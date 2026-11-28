@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IStore } from 'ilingo';
 import {
     Ilingo,
     MemoryStore,
@@ -20,6 +19,9 @@ import { describe, expect, it } from 'vitest';
 import { ref } from 'vue';
 import { createTranslate } from '../../../../src/core/translator/translate.ts';
 import { withoutIteratorHelpers } from '../../../utils/iterator.ts';
+
+/** ilingo's store contract, read off the constructor (the layering spec reserves its interface name). */
+type IlingoStore = NonNullable<NonNullable<ConstructorParameters<typeof Ilingo>[0]>['store']>;
 
 const ilingo = new Ilingo({
     store: new MemoryStore({
@@ -40,7 +42,7 @@ const ilingo = new Ilingo({
 });
 
 /** A store that cannot read without I/O, or one whose read fails with `error`. */
-function storeOf(error?: Error): IStore {
+function storeOf(error?: Error): IlingoStore {
     return {
         id: 'test',
         get: async () => undefined,
