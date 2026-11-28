@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+// Upstream: pending (an exported resolveSync in @ilingo/vue)
+
 import { injectIlingo, injectLocale } from '@ilingo/vue';
 import { isSyncUnavailableError } from 'ilingo';
 import type { IIlingo } from 'ilingo';

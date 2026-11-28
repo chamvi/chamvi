@@ -400,7 +400,9 @@ describe('the rendered text of ConnectionForm', () => {
           "Mail account: work
           Changing this connection needs
           chamvi_connection_write
-          for mail-work.
+          for
+          mail-work
+          .
           IMAP host
           *
           The server to read from.
@@ -747,7 +749,9 @@ describe('the rendered text of ConnectionForm', () => {
           ---
           Reading this connection needs
           chamvi_connection_read
-          for mail-work.
+          for
+          mail-work
+          .
           ---
           internal_error · Boom
           ---
@@ -755,6 +759,26 @@ describe('the rendered text of ConnectionForm', () => {
           mail
           is not available in this app."
         `);
+    });
+});
+
+describe('the connection name in a forbidden notice', () => {
+    const forbidden = () => {
+        throw new ApiError(403, 'forbidden', 'Missing permission');
+    };
+
+    it('renders an absent name (the add form) as nothing', async () => {
+        await mountForm({ name: undefined, routes: { 'GET /connection-types': forbidden } });
+
+        expect(document.body.querySelector('[data-testid="connection-form-error"]')?.textContent?.replace(/\s+/g, ' ').trim())
+            .toBe('Reading this connection needs chamvi_connection_read for .');
+    });
+
+    it('renders a name holding a slot placeholder literally', async () => {
+        await mountForm({ name: '{permission}', routes: { 'GET /connections/%7Bpermission%7D/config': forbidden } });
+
+        expect(document.body.querySelector('[data-testid="connection-form-error"]')?.textContent?.replace(/\s+/g, ' ').trim())
+            .toBe('Reading this connection needs chamvi_connection_read for {permission}.');
     });
 });
 
@@ -844,7 +868,9 @@ describe('the rendered text of ConnectionPanel', () => {
           whatsapp
           Pairing and reset need
           chamvi_connection_write
-          for whatsapp."
+          for
+          whatsapp
+          ."
         `);
     });
 
@@ -872,7 +898,9 @@ describe('the rendered text of ConnectionPanel', () => {
           ---
           Reading this connection needs
           chamvi_connection_read
-          for whatsapp.
+          for
+          whatsapp
+          .
           ---
           internal_error · Boom"
         `);

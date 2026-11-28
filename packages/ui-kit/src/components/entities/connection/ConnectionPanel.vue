@@ -91,10 +91,12 @@ watch(confirming, async (open) => {
             v-else-if="error.status === 403"
             tag=""
             :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.READ_FORBIDDEN}`"
-            :data="{ name }"
         >
             <template #permission>
                 <b class="ch-mono">chamvi_connection_read</b>
+            </template>
+            <template #name>
+                {{ name }}
             </template>
         </ITranslateT>
         <template v-else>
@@ -148,10 +150,12 @@ watch(confirming, async (open) => {
             <ITranslateT
                 tag=""
                 :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.RESET_WRITE_FORBIDDEN}`"
-                :data="{ name }"
             >
                 <template #permission>
                     <b class="ch-mono">chamvi_connection_write</b>
+                </template>
+                <template #name>
+                    {{ name }}
                 </template>
             </ITranslateT>
         </div>
