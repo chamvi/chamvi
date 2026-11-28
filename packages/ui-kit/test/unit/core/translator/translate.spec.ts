@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { IStore } from 'ilingo';
 import {
     Ilingo,
     MemoryStore,
@@ -13,6 +14,7 @@ import {
     defineNamespace,
     definePlural,
     defineTranslations,
+    throwSyncUnavailable,
 } from 'ilingo';
 import { describe, expect, it } from 'vitest';
 import { ref } from 'vue';
@@ -30,9 +32,28 @@ const ilingo = new Ilingo({
                     agent: definePlural({ one: 'Agent', other: 'Agents' }),
                 })]),
             ]),
+            defineLocale('de', [
+                defineNamespace('chamviTest', [defineTranslations({ greeting: 'Hallo' })]),
+            ]),
         ]),
     }),
 });
+
+/** A store that cannot read without I/O, or one whose read fails with `error`. */
+function storeOf(error?: Error): IStore {
+    return {
+        id: 'test',
+        get: async () => undefined,
+        getSync: (context) => {
+            if (error) {
+                throw error;
+            }
+
+            return throwSyncUnavailable(context, 'test');
+        },
+        getLocales: async () => ['en'],
+    };
+}
 
 describe('createTranslate', () => {
     it('reads a key', () => {
@@ -77,15 +98,27 @@ describe('createTranslate', () => {
         expect(withoutIteratorHelpers(() => translate({ namespace: 'chamviTest', key: 'missing' }))).toBe('chamviTest.missing');
     });
 
-    it('reads the current value of a locale ref and narrows a region tag', () => {
+    it('reads the current value of a locale ref on every call', () => {
         const locale = ref('en-US');
         const translate = createTranslate(ilingo, locale);
+        const read = () => withoutIteratorHelpers(() => translate({ namespace: 'chamviTest', key: 'greeting' }));
 
-        expect(withoutIteratorHelpers(() => translate({ namespace: 'chamviTest', key: 'greeting' }))).toBe('Hello');
+        expect(read()).toBe('Hello');
 
-        locale.value = 'xx';
+        locale.value = 'de';
 
-        // no xx catalog: ilingo falls back to its default locale
-        expect(withoutIteratorHelpers(() => translate({ namespace: 'chamviTest', key: 'greeting' }))).toBe('Hello');
+        expect(read()).toBe('Hallo');
+    });
+
+    it('falls back to namespace.key when a store cannot answer without I/O', () => {
+        const translate = createTranslate(new Ilingo({ store: storeOf() }), 'en');
+
+        expect(withoutIteratorHelpers(() => translate({ namespace: 'chamviTest', key: 'greeting' }))).toBe('chamviTest.greeting');
+    });
+
+    it('rethrows any other store error', () => {
+        const translate = createTranslate(new Ilingo({ store: storeOf(new Error('broken store')) }), 'en');
+
+        expect(() => withoutIteratorHelpers(() => translate({ namespace: 'chamviTest', key: 'greeting' }))).toThrow('broken store');
     });
 });

@@ -20,7 +20,7 @@ import type { TranslatorInstallOptions } from './types.ts';
 export function installTranslator(app: App, options: TranslatorInstallOptions = {}): void {
     installIlingoVue(app, {
         store: new MemoryStore({ data: CATALOGS }),
-        locale: options.locale,
+        ...(options.locale ? { locale: options.locale } : {}),
     });
     installIlingoValidup(app);
 }

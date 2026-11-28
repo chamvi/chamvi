@@ -13,11 +13,12 @@ import { unref } from 'vue';
 import type { Translate } from './types.ts';
 
 /**
- * A synchronous lookup over `ilingo` in the current value of `locale`, for
- * pure helpers that return visible text. A missing key, or a store that
- * cannot answer without I/O, gives `<namespace>.<key>`, the placeholder
- * `@ilingo/vue` shows for both. (`@ilingo/vue`'s `resolveSync` does this but
- * is not exported.)
+ * A synchronous lookup over `ilingo` in the current value of `locale` (read
+ * on every call), for pure helpers that return visible text. A missing key,
+ * or a store that cannot answer without I/O (`SyncUnavailableError`), gives
+ * `<namespace>.<key>`, the placeholder `@ilingo/vue` shows for both. Unlike
+ * `@ilingo/vue`'s internal (unexported) `resolveSync`, which swallows every
+ * store error with a warning, any other store error is rethrown.
  */
 export function createTranslate(ilingo: IIlingo, locale: MaybeRef<string>): Translate {
     return (input) => {
