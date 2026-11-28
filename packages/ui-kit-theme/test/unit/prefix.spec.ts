@@ -113,8 +113,12 @@ function* cssClasses(file: string): Generator<[string, string]> {
     }
 }
 
-/** Where the expression starting at `start` ends: `;` or a line end, with `list` also `,` and a closing bracket, at depth 0. */
-function expressionEnd(source: string, start: number, list = false): number {
+/**
+ * Where the expression starting at `start` ends: its unmatched closing
+ * bracket, or at depth 0 a `;` or a line end (`statement`), also a `,`
+ * (`list`); a function `body` ends only at its closing brace.
+ */
+function expressionEnd(source: string, start: number, mode: 'statement' | 'list' | 'body' = 'statement'): number {
     let depth = 0;
     let end = start;
 
@@ -133,7 +137,7 @@ function expressionEnd(source: string, start: number, list = false): number {
             }
 
             depth -= 1;
-        } else if (depth === 0 && (char === ';' || char === '\n' || (list && char === ','))) {
+        } else if (depth === 0 && mode !== 'body' && (char === ';' || char === '\n' || (mode === 'list' && char === ','))) {
             break;
         }
     }
@@ -160,13 +164,13 @@ function classExpressions(source: string): string[] {
     for (const match of source.matchAll(/\bfunction\s+\w*class\w*\s*\([^)]*\)[^{]*\{/gi)) {
         const start = match.index + match[0].length;
 
-        expressions.push(source.slice(start, expressionEnd(source, start)));
+        expressions.push(source.slice(start, expressionEnd(source, start, 'body')));
     }
 
     for (const match of source.matchAll(/[{,]\s*(?:class|classes)\s*:/g)) {
         const start = match.index + match[0].length;
 
-        expressions.push(source.slice(start, expressionEnd(source, start, true)));
+        expressions.push(source.slice(start, expressionEnd(source, start, 'list')));
     }
 
     return expressions;
@@ -215,10 +219,10 @@ function templateTokens(literal: string): string[] {
 function expressionClasses(expression: string): string[] {
     const templates = Array.from(expression.matchAll(/`[^`]*`/g), (match) => match[0]);
     const rest = expression
-        .replaceAll(/`[^`]*`/g, '""')
-        .replaceAll(/[!=]==?\s*'[^']*'/g, '')
-        .replaceAll(/'[^']*'\s*[!=]==?/g, '');
-    const quoted = Array.from(rest.matchAll(/'([^']*)'/g), (match) => match[1] ?? '').flatMap((value) => value.split(/\s+/));
+        .replaceAll(/`[^`]*`/g, "''")
+        .replaceAll(/[!=]==?\s*(?:'[^']*'|"[^"]*")/g, '')
+        .replaceAll(/(?:'[^']*'|"[^"]*")\s*[!=]==?/g, '');
+    const quoted = Array.from(rest.matchAll(/'([^']*)'|"([^"]*)"/g), (match) => match[1] ?? match[2] ?? '').flatMap((value) => value.split(/\s+/));
     const keys = Array.from(rest.matchAll(/[{,]\s*([A-Za-z_$][\w$-]*)\s*:\s*(?=[^\s'"`{[])/g), (match) => match[1] ?? '');
 
     return [...quoted, ...templates.flatMap((literal) => templateTokens(literal)), ...keys].filter(Boolean);
@@ -273,6 +277,7 @@ describe('the ch- prefix of the structural classes', () => {
             'const classes = computed(() => [`ch-step ch-step-${kind}`, { \'ch-step-err\': failed }]);',
             'const columns = [{ key: \'id\', class: \'ch-mono\' }, { key: \'go\', classes: { cell: \'ch-go\' } }];',
             'function rowClass(row) { return row.kind === \'llm\' ? \'ch-kind-llm\' : \'\'; }',
+            'function cellClass(cell) {\n    if (cell.kind === "id") {\n        return "ch-mono";\n    }\n\n    return \'\';\n}',
         ].join('\n'))).toEqual([]);
     });
 
@@ -283,10 +288,17 @@ describe('the ch- prefix of the structural classes', () => {
         ['a static template literal', 'const classes = `card`;'],
         ['an unquoted key of a class object', 'const classes = { err: failed };'],
         ['an unquoted key of a :class object', '<span :class="[\'ch-chip\', { err: failed }]" />'],
-        ['a string of a class function', 'function rowClass(row) { return row.ok ? \'card\' : \'\'; }'],
         ['a class property of a table', 'const columns = [{ key: \'id\', class: \'mono\' }];'],
         ['a classes property of a table', 'const columns = [{ key: \'id\', classes: { cell: \'mono\' } }];'],
     ])('catches %s', (_, source) => {
         expect(composedOffenders(source)).not.toEqual([]);
+    });
+
+    it.each([
+        ['a string of a one-line class function', 'function rowClass(row) { return row.ok ? \'card\' : \'\'; }'],
+        ['a string of a multiline class function', 'function rowClass(row) {\n    if (row.kind === \'llm\') {\n        return \'ch-kind-llm\';\n    }\n\n    return \'card\';\n}'],
+        ['a double-quoted class string', 'const classes = row.kind === "llm" ? "card" : "";'],
+    ])('reports the class of %s', (_, source) => {
+        expect(composedOffenders(source)).toEqual(['card']);
     });
 });
