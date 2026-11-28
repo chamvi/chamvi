@@ -6,12 +6,29 @@
  */
 
 import type { ConnectionStatus } from '@chamvi/core-kit';
+import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { STATUS_BADGES } from './constants.ts';
 import type { ConnectionWire } from '@chamvi/http-kit';
+import type { Translate } from '../../../core/translator/types.ts';
 import type { ConnectionBadge } from './types.ts';
 
-export function statusBadge(status: ConnectionStatus): ConnectionBadge {
-    return Object.hasOwn(STATUS_BADGES, status) ? STATUS_BADGES[status] : { label: String(status), tone: 'queued' };
+function connectionText(translate: Translate, key: TranslatorTranslationConnectionKey, data?: Record<string, unknown>): string {
+    return translate({
+        namespace: TranslatorTranslationNamespace.CONNECTION,
+        key,
+        ...(data ? { data } : {}),
+    });
+}
+
+export function statusBadge(status: ConnectionStatus, translate: Translate): ConnectionBadge {
+    if (!Object.hasOwn(STATUS_BADGES, status)) {
+        // a status the kit does not know is wire data: shown as it came
+        return { label: String(status), tone: 'queued' };
+    }
+
+    const badge = STATUS_BADGES[status];
+
+    return { label: translate(badge.label), tone: badge.tone };
 }
 
 /**
@@ -19,34 +36,36 @@ export function statusBadge(status: ConnectionStatus): ConnectionBadge {
  * connection with nothing running in this process (no failure: mail and
  * calendar never hold one) as `configured`, else its live status.
  */
-export function connectionBadge(connection: Pick<ConnectionWire, 'status' | 'state' | 'live'>): ConnectionBadge {
+export function connectionBadge(connection: Pick<ConnectionWire, 'status' | 'state' | 'live'>, translate: Translate): ConnectionBadge {
     if (connection.state === 'not_configured') {
-        return { label: 'not configured', tone: 'cancelled' };
+        return { label: connectionText(translate, TranslatorTranslationConnectionKey.STATE_NOT_CONFIGURED), tone: 'cancelled' };
     }
 
     if (connection.state === 'incomplete') {
-        return { label: 'incomplete', tone: 'waiting' };
+        return { label: connectionText(translate, TranslatorTranslationConnectionKey.STATE_INCOMPLETE), tone: 'waiting' };
     }
 
     if (connection.state === 'failed') {
-        return { label: 'failed', tone: 'failed' };
+        return { label: connectionText(translate, TranslatorTranslationConnectionKey.STATE_FAILED), tone: 'failed' };
     }
 
     if (connection.state === 'configured' && connection.live === false) {
-        return { label: 'configured', tone: 'completed' };
+        return { label: connectionText(translate, TranslatorTranslationConnectionKey.STATE_CONFIGURED), tone: 'completed' };
     }
 
-    return statusBadge(connection.status);
+    return statusBadge(connection.status, translate);
 }
 
 /** What keeps a connection from working, in words, when its configuration does; `undefined` when nothing does. */
-export function connectionProblem(connection: Pick<ConnectionWire, 'state' | 'missing' | 'reason'>): string | undefined {
+export function connectionProblem(connection: Pick<ConnectionWire, 'state' | 'missing' | 'reason'>, translate: Translate): string | undefined {
     if (connection.state === 'not_configured') {
-        return 'Not configured yet.';
+        return connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_NOT_CONFIGURED);
     }
 
     if (connection.state === 'failed') {
-        return connection.reason ? `Failed: ${connection.reason}` : 'Failed.';
+        return connection.reason ?
+            connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_FAILED_REASON, { reason: connection.reason }) :
+            connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_FAILED);
     }
 
     if (connection.state !== 'incomplete') {
@@ -54,8 +73,10 @@ export function connectionProblem(connection: Pick<ConnectionWire, 'state' | 'mi
     }
 
     if (connection.reason) {
-        return `Incomplete: ${connection.reason}`;
+        return connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_INCOMPLETE_REASON, { reason: connection.reason });
     }
 
-    return connection.missing?.length ? `Incomplete: ${connection.missing.join(', ')} missing.` : 'Incomplete.';
+    return connection.missing?.length ?
+        connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_INCOMPLETE_MISSING, { missing: connection.missing.join(', ') }) :
+        connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_INCOMPLETE);
 }

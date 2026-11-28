@@ -14,11 +14,13 @@ import {
     connectionProblem,
     useAppContext,
     useConnections,
+    useTranslate,
 } from '@chamvi/ui-kit';
 import PageHead from '../components/page-head/PageHead.vue';
 import { RouteName } from '../router/constants.ts';
 
 const { client } = useAppContext();
+const translate = useTranslate();
 const {
     connections,
     error,
@@ -94,11 +96,11 @@ const {
                                 :live="connection.live"
                             />
                             <p
-                                v-if="connectionProblem(connection)"
+                                v-if="connectionProblem(connection, translate)"
                                 class="ch-hint"
                                 data-testid="connection-problem"
                             >
-                                {{ connectionProblem(connection) }}
+                                {{ connectionProblem(connection, translate) }}
                             </p>
                         </td>
                         <td>

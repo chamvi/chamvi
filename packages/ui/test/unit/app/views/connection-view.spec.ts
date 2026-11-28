@@ -11,7 +11,7 @@ import { Permission } from '@chamvi/access';
 import { describe, expect, it } from 'vitest';
 import { createApp } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { APP_CONTEXT } from '@chamvi/ui-kit';
+import { APP_CONTEXT, installTranslator } from '@chamvi/ui-kit';
 import { ApiError } from '@chamvi/http-kit';
 import type { AppContext } from '@chamvi/ui-kit';
 import ConnectionView from '../../../../app/views/ConnectionView.vue';
@@ -53,14 +53,14 @@ async function mountView(names: readonly string[], options: { refuseReset?: bool
         history: createMemoryHistory(),
         routes: [
             {
-                path: '/connections', 
-                name: RouteName.CONNECTIONS, 
-                component: { render: () => null }, 
+                path: '/connections',
+                name: RouteName.CONNECTIONS,
+                component: { render: () => null },
             },
             {
-                path: '/connections/:name', 
-                name: RouteName.CONNECTION, 
-                component: ConnectionView, 
+                path: '/connections/:name',
+                name: RouteName.CONNECTION,
+                component: ConnectionView,
             },
         ],
     });
@@ -71,6 +71,7 @@ async function mountView(names: readonly string[], options: { refuseReset?: bool
     const app = createApp(ConnectionView);
 
     app.use(router);
+    installTranslator(app);
     app.provide(APP_CONTEXT, {
         client,
         session: sessionOf(names),

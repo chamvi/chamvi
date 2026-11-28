@@ -7,6 +7,7 @@
 
 import type { ConnectionStatus } from '@chamvi/core-kit';
 import { describe, expect, it } from 'vitest';
+import { translate } from '../../../../utils/translate.ts';
 import { STATUS_BADGES } from '../../../../../src/components/entities/connection/constants.ts';
 import {
     connectionBadge,
@@ -20,13 +21,13 @@ describe('connectionBadge', () => {
             status: 'disconnected',
             state: 'not_configured',
             live: false,
-        }).label).toBe('not configured');
-        expect(connectionBadge({ status: 'connected', state: 'incomplete' }).label).toBe('incomplete');
+        }, translate).label).toBe('not configured');
+        expect(connectionBadge({ status: 'connected', state: 'incomplete' }, translate).label).toBe('incomplete');
         expect(connectionBadge({
             status: 'disconnected',
             state: 'failed',
             live: false,
-        })).toEqual({ label: 'failed', tone: 'failed' });
+        }, translate)).toEqual({ label: 'failed', tone: 'failed' });
     });
 
     it('does not read a configured connection without a handle as disconnected', () => {
@@ -34,24 +35,24 @@ describe('connectionBadge', () => {
             status: 'disconnected',
             state: 'configured',
             live: false,
-        })).toEqual({ label: 'configured', tone: 'completed' });
+        }, translate)).toEqual({ label: 'configured', tone: 'completed' });
     });
 
     it('keeps the live status of a handle, and of a connection with no configuration', () => {
-        expect(connectionBadge({ status: 'failed', state: 'configured' }).label).toBe('failed');
-        expect(connectionBadge({ status: 'pairing' }).label).toBe('pairing');
+        expect(connectionBadge({ status: 'failed', state: 'configured' }, translate).label).toBe('failed');
+        expect(connectionBadge({ status: 'pairing' }, translate).label).toBe('pairing');
     });
 });
 
 describe('connectionProblem', () => {
     it('says what is missing or why, and nothing for a configured one', () => {
-        expect(connectionProblem({ state: 'not_configured' })).toBe('Not configured yet.');
-        expect(connectionProblem({ state: 'incomplete', missing: ['Password', 'Host'] })).toBe('Incomplete: Password, Host missing.');
-        expect(connectionProblem({ state: 'incomplete', reason: 'PUBLIC_URL is required.' })).toBe('Incomplete: PUBLIC_URL is required.');
-        expect(connectionProblem({ state: 'failed', reason: 'The stored secrets cannot be read (decryption_failed).' })).toBe('Failed: The stored secrets cannot be read (decryption_failed).');
-        expect(connectionProblem({ state: 'failed' })).toBe('Failed.');
-        expect(connectionProblem({ state: 'configured' })).toBeUndefined();
-        expect(connectionProblem({})).toBeUndefined();
+        expect(connectionProblem({ state: 'not_configured' }, translate)).toBe('Not configured yet.');
+        expect(connectionProblem({ state: 'incomplete', missing: ['Password', 'Host'] }, translate)).toBe('Incomplete: Password, Host missing.');
+        expect(connectionProblem({ state: 'incomplete', reason: 'PUBLIC_URL is required.' }, translate)).toBe('Incomplete: PUBLIC_URL is required.');
+        expect(connectionProblem({ state: 'failed', reason: 'The stored secrets cannot be read (decryption_failed).' }, translate)).toBe('Failed: The stored secrets cannot be read (decryption_failed).');
+        expect(connectionProblem({ state: 'failed' }, translate)).toBe('Failed.');
+        expect(connectionProblem({ state: 'configured' }, translate)).toBeUndefined();
+        expect(connectionProblem({}, translate)).toBeUndefined();
     });
 });
 
@@ -68,7 +69,7 @@ const STATUSES: ConnectionStatus[] = [
 describe('statusBadge', () => {
     it('labels every status in words and gives it a tone', () => {
         for (const status of STATUSES) {
-            const badge = statusBadge(status);
+            const badge = statusBadge(status, translate);
 
             expect(badge.label).not.toContain('_');
             expect(badge.tone).toMatch(/^[a-z]+$/);
@@ -78,16 +79,16 @@ describe('statusBadge', () => {
     });
 
     it('maps the statuses onto the dashboard tones', () => {
-        expect(statusBadge('connected')).toEqual({ label: 'connected', tone: 'completed' });
-        expect(statusBadge('pairing')).toEqual({ label: 'pairing', tone: 'waiting' });
-        expect(statusBadge('connecting')).toEqual({ label: 'connecting', tone: 'running' });
-        expect(statusBadge('held_elsewhere')).toEqual({ label: 'held elsewhere', tone: 'waiting' });
-        expect(statusBadge('logged_out')).toEqual({ label: 'logged out', tone: 'failed' });
-        expect(statusBadge('failed')).toEqual({ label: 'failed', tone: 'failed' });
-        expect(statusBadge('disconnected')).toEqual({ label: 'disconnected', tone: 'cancelled' });
+        expect(statusBadge('connected', translate)).toEqual({ label: 'connected', tone: 'completed' });
+        expect(statusBadge('pairing', translate)).toEqual({ label: 'pairing', tone: 'waiting' });
+        expect(statusBadge('connecting', translate)).toEqual({ label: 'connecting', tone: 'running' });
+        expect(statusBadge('held_elsewhere', translate)).toEqual({ label: 'held elsewhere', tone: 'waiting' });
+        expect(statusBadge('logged_out', translate)).toEqual({ label: 'logged out', tone: 'failed' });
+        expect(statusBadge('failed', translate)).toEqual({ label: 'failed', tone: 'failed' });
+        expect(statusBadge('disconnected', translate)).toEqual({ label: 'disconnected', tone: 'cancelled' });
     });
 
     it('shows a status it does not know as is, muted', () => {
-        expect(statusBadge('suspended' as ConnectionStatus)).toEqual({ label: 'suspended', tone: 'queued' });
+        expect(statusBadge('suspended' as ConnectionStatus, translate)).toEqual({ label: 'suspended', tone: 'queued' });
     });
 });

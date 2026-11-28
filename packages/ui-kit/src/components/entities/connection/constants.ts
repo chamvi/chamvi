@@ -6,18 +6,21 @@
  */
 
 import type { ConnectionStatus } from '@chamvi/core-kit';
-import type { ConnectionBadge } from './types.ts';
+import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import type { ConnectionBadgeDefinition } from './types.ts';
+
+const label = (key: TranslatorTranslationConnectionKey) => ({ namespace: TranslatorTranslationNamespace.CONNECTION, key });
 
 /** How often the list (and a reader's detail, which has no stream) refreshes. */
 export const CONNECTIONS_POLL_MS = 15_000;
 
 /** Every `ConnectionStatus` as a chip; an unknown one renders as is, muted. */
-export const STATUS_BADGES: Record<ConnectionStatus, ConnectionBadge> = {
-    disconnected: { label: 'disconnected', tone: 'cancelled' },
-    pairing: { label: 'pairing', tone: 'waiting' },
-    connecting: { label: 'connecting', tone: 'running' },
-    connected: { label: 'connected', tone: 'completed' },
-    logged_out: { label: 'logged out', tone: 'failed' },
-    held_elsewhere: { label: 'held elsewhere', tone: 'waiting' },
-    failed: { label: 'failed', tone: 'failed' },
+export const STATUS_BADGES: Record<ConnectionStatus, ConnectionBadgeDefinition> = {
+    disconnected: { label: label(TranslatorTranslationConnectionKey.STATUS_DISCONNECTED), tone: 'cancelled' },
+    pairing: { label: label(TranslatorTranslationConnectionKey.STATUS_PAIRING), tone: 'waiting' },
+    connecting: { label: label(TranslatorTranslationConnectionKey.STATUS_CONNECTING), tone: 'running' },
+    connected: { label: label(TranslatorTranslationConnectionKey.STATUS_CONNECTED), tone: 'completed' },
+    logged_out: { label: label(TranslatorTranslationConnectionKey.STATUS_LOGGED_OUT), tone: 'failed' },
+    held_elsewhere: { label: label(TranslatorTranslationConnectionKey.STATUS_HELD_ELSEWHERE), tone: 'waiting' },
+    failed: { label: label(TranslatorTranslationConnectionKey.STATUS_FAILED), tone: 'failed' },
 };

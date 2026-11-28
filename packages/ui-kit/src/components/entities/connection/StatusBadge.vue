@@ -8,6 +8,7 @@
 
 import type { ConnectionState, ConnectionStatus } from '@chamvi/core-kit';
 import { computed } from 'vue';
+import { useTranslate } from '../../../core/translator/index.ts';
 import { connectionBadge } from './helpers.ts';
 
 const props = defineProps<{
@@ -17,7 +18,8 @@ const props = defineProps<{
     /** `false`: nothing runs in this process, so `status` says nothing. */
     live?: boolean;
 }>();
-const badge = computed(() => connectionBadge(props));
+const translate = useTranslate();
+const badge = computed(() => connectionBadge(props, translate));
 </script>
 
 <template>

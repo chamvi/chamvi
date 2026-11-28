@@ -23,15 +23,16 @@ import {
 } from 'vue';
 import type { App } from 'vue';
 import { Permission } from '@chamvi/access';
-import type { 
-    
-    ConnectionWire, 
-    IClient, 
-    MeWire, 
+import type {
+
+    ConnectionWire,
+    IClient,
+    MeWire,
 } from '@chamvi/http-kit';
 import type { UiConfig } from '../../../../src/core/config/types.ts';
 import { install } from '../../../../src/module.ts';
 import AppShell from '../../../../src/components/utility/AppShell.vue';
+import { installTranslator } from '../../../../src/core/translator/install.ts';
 import { routedClient } from '../../../utils/client.ts';
 import { json } from '../../../utils/fetch.ts';
 import { ALL, verdicts } from '../../../utils/permissions.ts';
@@ -118,6 +119,7 @@ async function mountShell(world: World): Promise<HTMLElement> {
         ...(world.accounts ? { accounts: world.accounts } : {}),
     })));
 
+    installTranslator(app);
     install(app, {
         context: {
             config: CONFIG,
@@ -143,9 +145,9 @@ describe('AppShell', () => {
         const root = await mountShell({
             allowed: [Permission.CONNECTION_READ],
             connections: [{
-                name: 'mail-work', 
-                type: 'mail', 
-                status: 'disconnected', 
+                name: 'mail-work',
+                type: 'mail',
+                status: 'disconnected',
             }],
         });
 
@@ -163,9 +165,9 @@ describe('AppShell', () => {
         const root = await mountShell({
             allowed: [Permission.CONNECTION_READ],
             connections: [{
-                name: 'other', 
-                type: 'whatsapp', 
-                status: 'connected', 
+                name: 'other',
+                type: 'whatsapp',
+                status: 'connected',
             }],
         });
 
@@ -203,9 +205,9 @@ describe('AppShell', () => {
         const root = await mountShell({
             allowed: ALL,
             connections: [{
-                name: 'mail-work', 
-                type: 'mail', 
-                status: 'connected', 
+                name: 'mail-work',
+                type: 'mail',
+                status: 'connected',
             }],
         });
         const labels = [...root.querySelectorAll('a.ch-nav-item')].map((link) => link.textContent?.trim());

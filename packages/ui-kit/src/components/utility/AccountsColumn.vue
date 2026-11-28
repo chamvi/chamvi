@@ -6,7 +6,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationConnectionKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import { computed } from 'vue';
+import { useTranslate, useTranslationsForNamespace } from '../../core/translator/index.ts';
 import { connectionBadge, connectionProblem } from '../entities/connection/helpers.ts';
 import type { ConnectionTypeWire, ConnectionWire } from '@chamvi/http-kit';
 
@@ -21,13 +27,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [name: string]; add: [] }>();
 
+const translate = useTranslate();
+const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [
+    { key: TranslatorTranslationEntityKey.ACCOUNT },
+]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.ACCOUNTS_EMPTY },
+    { key: TranslatorTranslationConnectionKey.ACCOUNT_ADD },
+]);
+
 const accounts = computed(() => props.connections
     .filter((connection) => connection.type === props.type.type)
     .map((connection) => ({
         name: connection.name,
         label: connection.account ?? connection.name,
-        badge: connectionBadge(connection),
-        problem: connectionProblem(connection),
+        badge: connectionBadge(connection, translate),
+        problem: connectionProblem(connection, translate),
     })));
 
 // the type takes several accounts, the app can store them (`creatable`), and the session may create
@@ -37,10 +52,10 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
 <template>
     <nav
         class="ch-accounts"
-        aria-label="Accounts"
+        :aria-label="entities.account"
     >
         <div class="ch-nav-group">
-            Accounts
+            {{ entities.account }}
         </div>
         <button
             v-for="account in accounts"
@@ -69,7 +84,7 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
             v-if="accounts.length === 0"
             class="ch-accounts-empty"
         >
-            No accounts yet.
+            {{ t.accountsEmpty }}
         </p>
         <button
             v-if="canAdd"
@@ -77,7 +92,7 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
             class="ch-nav-item ch-account-add"
             @click="emit('add')"
         >
-            + Add account
+            {{ t.accountAdd }}
         </button>
     </nav>
 </template>

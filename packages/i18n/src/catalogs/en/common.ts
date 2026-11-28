@@ -5,7 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { TranslatorTranslationCommonKey } from '../../constants.ts';
+import { TranslatorTranslationCommonKey } from '../../constants.ts';
 import type { NamespaceTranslations } from '../../types.ts';
 
-export const TranslatorTranslationCommonEnglish : NamespaceTranslations<`${TranslatorTranslationCommonKey}`> = {};
+export const TranslatorTranslationCommonEnglish : NamespaceTranslations<`${TranslatorTranslationCommonKey}`> = {
+    [TranslatorTranslationCommonKey.NO]: 'No',
+    [TranslatorTranslationCommonKey.RESTART_TO_APPLY]: 'Restart the app to apply.',
+    [TranslatorTranslationCommonKey.YES]: 'Yes',
+};

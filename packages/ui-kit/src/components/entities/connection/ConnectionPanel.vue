@@ -6,7 +6,15 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationConnectionKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { nextTick, ref, watch } from 'vue';
+import { useTranslate, useTranslationsForNamespace } from '../../../core/translator/index.ts';
 import { useConnection } from './composables.ts';
 import { connectionProblem } from './helpers.ts';
 import StatusBadge from './StatusBadge.vue';
@@ -31,6 +39,30 @@ const {
     resetError,
 } = state;
 
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.RESET_HELD },
+    { key: TranslatorTranslationConnectionKey.RESET_HINT },
+]);
+const fields = useTranslationsForNamespace(TranslatorTranslationNamespace.FIELD, [
+    { key: TranslatorTranslationFieldKey.TYPE },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.RESET_SESSION },
+    { key: TranslatorTranslationActionKey.KEEP_SESSION },
+    { key: TranslatorTranslationActionKey.RESET },
+]);
+const connectionNamespace = TranslatorTranslationNamespace.CONNECTION;
+
+/** A notice with the error's code and message. */
+function errorText(key: TranslatorTranslationConnectionKey, failure: { code: string; message: string }): string {
+    return translate({
+        namespace: TranslatorTranslationNamespace.CONNECTION,
+        key,
+        data: { code: failure.code, message: failure.message },
+    });
+}
+
 // the button that had the focus leaves the DOM: the focus follows into the confirmation and back
 const resetButton = ref<globalThis.HTMLElement>();
 const keepButton = ref<globalThis.HTMLElement>();
@@ -46,12 +78,25 @@ watch(confirming, async (open) => {
         v-if="error && !connection"
         class="ch-card ch-notice"
     >
-        <template v-if="error.status === 404">
-            Connection <b class="ch-mono">{{ name }}</b> does not exist.
-        </template>
-        <template v-else-if="error.status === 403">
-            Reading this connection needs <b class="ch-mono">chamvi_connection_read</b> for {{ name }}.
-        </template>
+        <ITranslateT
+            v-if="error.status === 404"
+            tag=""
+            :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.NOT_FOUND}`"
+        >
+            <template #name>
+                <b class="ch-mono">{{ name }}</b>
+            </template>
+        </ITranslateT>
+        <ITranslateT
+            v-else-if="error.status === 403"
+            tag=""
+            :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.READ_FORBIDDEN}`"
+            :data="{ name }"
+        >
+            <template #permission>
+                <b class="ch-mono">chamvi_connection_read</b>
+            </template>
+        </ITranslateT>
         <template v-else>
             {{ error.code }} · {{ error.message }}
         </template>
@@ -59,11 +104,11 @@ watch(confirming, async (open) => {
 
     <template v-if="connection">
         <div
-            v-if="connectionProblem(connection)"
+            v-if="connectionProblem(connection, translate)"
             class="ch-card ch-notice"
             data-testid="connection-state"
         >
-            {{ connectionProblem(connection) }}
+            {{ connectionProblem(connection, translate) }}
         </div>
         <section class="ch-card ch-run-head">
             <div class="ch-run-head-top">
@@ -79,7 +124,7 @@ watch(confirming, async (open) => {
                 </div>
                 <dl class="ch-facts">
                     <div>
-                        <dt>type</dt>
+                        <dt>{{ fields.type }}</dt>
                         <dd class="ch-mono">
                             {{ connection.type }}
                         </dd>
@@ -93,21 +138,29 @@ watch(confirming, async (open) => {
             class="ch-card ch-notice"
             data-testid="connection-stale"
         >
-            The status may be out of date: {{ error.code }} · {{ error.message }}
+            {{ errorText(TranslatorTranslationConnectionKey.STATUS_STALE, error) }}
         </div>
         <div
             v-if="!writable"
             class="ch-card ch-notice"
             data-testid="connection-readonly"
         >
-            Pairing and reset need <b class="ch-mono">chamvi_connection_write</b> for {{ name }}.
+            <ITranslateT
+                tag=""
+                :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.RESET_WRITE_FORBIDDEN}`"
+                :data="{ name }"
+            >
+                <template #permission>
+                    <b class="ch-mono">chamvi_connection_write</b>
+                </template>
+            </ITranslateT>
         </div>
         <template v-else>
             <div
                 v-if="error"
                 class="ch-card ch-notice"
             >
-                The live view stopped: {{ error.code }} · {{ error.message }}
+                {{ errorText(TranslatorTranslationConnectionKey.LIVE_STOPPED, error) }}
             </div>
             <slot
                 name="widgets"
@@ -127,14 +180,13 @@ watch(confirming, async (open) => {
                         class="ch-hint"
                         data-testid="connection-reset-held"
                     >
-                        Another process holds this session, so a reset is refused here:
-                        reset it where it is held, or once it is no longer held elsewhere.
+                        {{ t.resetHeld }}
                     </p>
                     <p
                         v-else
                         class="ch-hint"
                     >
-                        Reset clears the stored session and connects again, so a new pairing starts.
+                        {{ t.resetHint }}
                     </p>
                     <button
                         ref="resetButton"
@@ -143,7 +195,7 @@ watch(confirming, async (open) => {
                         data-testid="connection-reset"
                         @click="state.askReset()"
                     >
-                        Reset session
+                        {{ actions.resetSession }}
                     </button>
                 </div>
                 <div
@@ -154,7 +206,14 @@ watch(confirming, async (open) => {
                     data-testid="connection-reset-confirm"
                 >
                     <p id="reset-question">
-                        Reset <b class="ch-mono">{{ name }}</b>? The linked session is deleted and the account must be paired again.
+                        <ITranslateT
+                            tag=""
+                            :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.RESET_CONFIRM}`"
+                        >
+                            <template #name>
+                                <b class="ch-mono">{{ name }}</b>
+                            </template>
+                        </ITranslateT>
                     </p>
                     <div class="ch-connection-action-buttons">
                         <button
@@ -165,7 +224,7 @@ watch(confirming, async (open) => {
                             data-testid="connection-reset-keep"
                             @click="state.cancelReset()"
                         >
-                            Keep session
+                            {{ actions.keepSession }}
                         </button>
                         <button
                             type="button"
@@ -174,7 +233,7 @@ watch(confirming, async (open) => {
                             data-testid="connection-reset-yes"
                             @click="state.confirmReset()"
                         >
-                            Reset
+                            {{ actions.reset }}
                         </button>
                     </div>
                 </div>

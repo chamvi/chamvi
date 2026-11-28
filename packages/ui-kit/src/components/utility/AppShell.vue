@@ -8,9 +8,16 @@
 
 import { useColorMode } from '@vuecs/design';
 import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationAppKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import { computed } from 'vue';
 import type { MeWire } from '@chamvi/http-kit';
 import { useAppContext } from '../../core/context/module.ts';
+import { useTranslate, useTranslationsForNamespace } from '../../core/translator/index.ts';
 import BrandLogo from './BrandLogo.vue';
 import { useUiPages } from '../../composables/index.ts';
 import NavIcon from './NavIcon.vue';
@@ -30,47 +37,67 @@ const props = defineProps<{
 
 const { config, session } = useAppContext();
 const {
-    pages, 
-    types, 
-    connections, 
+    pages,
+    types,
+    connections,
 } = useUiPages();
 const { host } = globalThis.location;
 const colorMode = useColorMode();
 
+const translate = useTranslate();
+const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [
+    { key: TranslatorTranslationEntityKey.AGENT },
+    { key: TranslatorTranslationEntityKey.RUN },
+    { key: TranslatorTranslationEntityKey.APPROVAL },
+    { key: TranslatorTranslationEntityKey.SCHEDULE },
+    { key: TranslatorTranslationEntityKey.COMPONENT },
+    { key: TranslatorTranslationEntityKey.CONNECTION },
+]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APP, [
+    { key: TranslatorTranslationAppKey.NAV_MAIN },
+    { key: TranslatorTranslationAppKey.NAV_OPERATE },
+    { key: TranslatorTranslationAppKey.NAV_CONNECT },
+    { key: TranslatorTranslationAppKey.LIGHT_MODE },
+    { key: TranslatorTranslationAppKey.DARK_MODE },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.SIGN_OUT },
+]);
+
 const items: ReadonlyArray<{
-    key: string; 
-    label: string; 
-    icon: IconName 
+    key: string;
+    label: () => string;
+    icon: IconName
 }> = [
     {
-        key: 'agents', 
-        label: 'Agents', 
-        icon: 'agents', 
+        key: 'agents',
+        label: () => entities.agent,
+        icon: 'agents',
     },
     {
-        key: 'runs', 
-        label: 'Runs', 
-        icon: 'runs', 
+        key: 'runs',
+        label: () => entities.run,
+        icon: 'runs',
     },
     {
-        key: 'approvals', 
-        label: 'Approvals', 
-        icon: 'approvals', 
+        key: 'approvals',
+        label: () => entities.approval,
+        icon: 'approvals',
     },
     {
-        key: 'schedules', 
-        label: 'Schedules', 
-        icon: 'schedules', 
+        key: 'schedules',
+        label: () => entities.schedule,
+        icon: 'schedules',
     },
     {
         key: 'components',
-        label: 'Components',
+        label: () => entities.component,
         icon: 'components',
     },
     {
-        key: 'connections', 
-        label: 'Connections', 
-        icon: 'connections', 
+        key: 'connections',
+        label: () => entities.connection,
+        icon: 'connections',
     },
 ];
 
@@ -111,20 +138,30 @@ async function signOut(): Promise<void> {
 const displayName = computed(() => props.principal?.name ?? props.principal?.id ?? '');
 const initials = computed(() => displayName.value.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || '?');
 // the names the permission check allowed, not the grants behind them (the server keeps those)
-const grants = computed(() => {
-    const count = session.permissions.value.size;
+const grants = computed(() => translate({
+    namespace: TranslatorTranslationNamespace.APP,
+    key: TranslatorTranslationAppKey.PRINCIPAL_GRANTS,
+    count: session.permissions.value.size,
+    data: { kind: props.principal?.kind ?? '' },
+}));
+const darkLabel = computed(() => (colorMode.isDark.value ? t.lightMode : t.darkMode));
 
-    return `${props.principal?.kind ?? ''} · ${count} ${count === 1 ? 'permission' : 'permissions'}`;
-});
+function waitingLabel(count: number): string {
+    return translate({
+        namespace: TranslatorTranslationNamespace.APP,
+        key: TranslatorTranslationAppKey.NAV_WAITING,
+        data: { count },
+    });
+}
 </script>
 
 <template>
     <div :class="['ch-app', 'ch-shell', { 'has-accounts': $slots.accounts }]">
         <aside class="ch-side">
             <BrandLogo />
-            <nav aria-label="Main">
+            <nav :aria-label="t.navMain">
                 <div class="ch-nav-group">
-                    Operate
+                    {{ t.navOperate }}
                 </div>
                 <a
                     v-for="item in visible"
@@ -136,16 +173,16 @@ const grants = computed(() => {
                     @click="follow($event, item.key)"
                 >
                     <NavIcon :name="item.icon" />
-                    {{ item.label }}
+                    {{ item.label() }}
                     <span
                         v-if="badges?.[item.key]"
                         class="ch-badge"
-                        :aria-label="`${badges[item.key]} waiting`"
+                        :aria-label="waitingLabel(badges[item.key]!)"
                     >{{ badges[item.key] }}</span>
                 </a>
                 <template v-if="pages.length > 0">
                     <div class="ch-nav-group ch-nav-group-next">
-                        Connect
+                        {{ t.navConnect }}
                     </div>
                     <a
                         v-for="page in pages"
@@ -187,8 +224,8 @@ const grants = computed(() => {
                         <button
                             type="button"
                             class="ch-icon-btn"
-                            :title="colorMode.isDark.value ? 'Light mode' : 'Dark mode'"
-                            :aria-label="colorMode.isDark.value ? 'Light mode' : 'Dark mode'"
+                            :title="darkLabel"
+                            :aria-label="darkLabel"
                             @click="colorMode.toggle()"
                         >
                             <NavIcon :name="colorMode.isDark.value ? 'sun' : 'moon'" />
@@ -196,8 +233,8 @@ const grants = computed(() => {
                         <button
                             type="button"
                             class="ch-icon-btn"
-                            title="Sign out"
-                            aria-label="Sign out"
+                            :title="actions.signOut"
+                            :aria-label="actions.signOut"
                             @click="signOut"
                         >
                             <NavIcon name="logout" />

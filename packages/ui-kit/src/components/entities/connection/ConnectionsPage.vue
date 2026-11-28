@@ -7,8 +7,14 @@
  */
 
 import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationConnectionKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import { computed, shallowRef, watch } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
+import { useTranslate, useTranslationsForNamespace } from '../../../core/translator/index.ts';
 import AccountsColumn from '../../utility/AccountsColumn.vue';
 import AppShell from '../../utility/AppShell.vue';
 import { useUiPages } from '../../../composables/index.ts';
@@ -24,6 +30,15 @@ const props = defineProps<{
 }>();
 
 const { session } = useAppContext();
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.DELETED },
+    { key: TranslatorTranslationConnectionKey.CREATED_UNREADABLE },
+    { key: TranslatorTranslationConnectionKey.ACCOUNTS_EMPTY },
+]);
+const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON, [
+    { key: TranslatorTranslationCommonKey.RESTART_TO_APPLY },
+]);
 const {
     types,
     typesLoaded,
@@ -40,6 +55,12 @@ const deletedNotice = shallowRef(false);
 const createdNotice = shallowRef<ConnectionCreated>();
 // deleted here while the list may still hold them; a name leaves once a list arrives without it
 const removed = shallowRef<ReadonlySet<string>>(new Set());
+
+const createdText = computed(() => translate({
+    namespace: TranslatorTranslationNamespace.CONNECTION,
+    key: TranslatorTranslationConnectionKey.CREATED,
+    data: { name: createdNotice.value?.name },
+}));
 
 const definition = computed(() => types.value.find((entry) => entry.type === props.type));
 const listed = computed(() => connections.value.filter((connection) => !removed.value.has(connection.name)));
@@ -154,7 +175,7 @@ function onDeleted(result: ConnectionDeleted): void {
             role="status"
             data-testid="connection-deleted"
         >
-            Deleted. Restart the app to apply.
+            {{ t.deleted }}
         </div>
         <div
             v-if="createdNotice"
@@ -162,11 +183,11 @@ function onDeleted(result: ConnectionDeleted): void {
             role="status"
             data-testid="connection-created"
         >
-            Added {{ createdNotice.name }}.
+            {{ createdText }}
             <template v-if="createdNotice.restartRequired">
-                Restart the app to apply.
+                {{ common.restartToApply }}
             </template>
-            Opening it needs read access to this connection.
+            {{ t.createdUnreadable }}
         </div>
 
         <ConnectionForm
@@ -187,7 +208,7 @@ function onDeleted(result: ConnectionDeleted): void {
             class="ch-card ch-notice"
             data-testid="connections-empty"
         >
-            No accounts yet.
+            {{ t.accountsEmpty }}
         </div>
     </AppShell>
 </template>
