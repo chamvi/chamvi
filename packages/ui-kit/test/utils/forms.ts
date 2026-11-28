@@ -9,7 +9,7 @@ import vuecs from '@vuecs/core';
 import installForms from '@vuecs/forms';
 import type { App } from 'vue';
 import uiKitTheme from '@chamvi/ui-kit-theme';
-import { installValidation } from '../../src/shell/validation.ts';
+import { installValidation } from '../../src/core/vuecs/validation.ts';
 
 /** What mountPage installs for a form: vuecs with the kit's theme, its form components, the validation messages. */
 export function installFormKit(app: App): void {

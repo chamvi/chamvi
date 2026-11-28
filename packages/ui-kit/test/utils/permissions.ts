@@ -7,7 +7,7 @@
 
 import { PERMISSION_NAMES } from '@chamvi/access';
 import { shallowRef } from 'vue';
-import type { ISession } from '../../src/auth/types.ts';
+import type { ISession } from '../../src/core/auth/types.ts';
 
 /** Every chamvi permission name (what the check answers a `'*'` token). */
 export const ALL: readonly string[] = PERMISSION_NAMES;

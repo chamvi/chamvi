@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { AppContext } from './context/types.ts';
+import type { AppContext } from './core/context/types.ts';
 
 export type UiKitOptions = {
     /** Provides the app context to every component (`useAppContext`). */
