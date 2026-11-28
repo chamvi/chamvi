@@ -6,12 +6,12 @@
  */
 
 import type { App, Component } from 'vue';
-import ConnectionPanel from './connections/ConnectionPanel.vue';
-import StatusBadge from './connections/StatusBadge.vue';
-import { APP_CONTEXT } from './context/constants.ts';
-import BrandLogo from './shell/BrandLogo.vue';
-import NavIcon from './shell/NavIcon.vue';
-import StatusChip from './shell/StatusChip.vue';
+import ConnectionPanel from './components/entities/connection/ConnectionPanel.vue';
+import StatusBadge from './components/entities/connection/StatusBadge.vue';
+import { APP_CONTEXT } from './core/context/constants.ts';
+import BrandLogo from './components/utility/BrandLogo.vue';
+import NavIcon from './components/utility/NavIcon.vue';
+import StatusChip from './components/utility/StatusChip.vue';
 import type { UiKitOptions } from './types.ts';
 
 const COMPONENTS: Record<string, Component> = {

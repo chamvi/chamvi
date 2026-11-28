@@ -1,0 +1,83 @@
+<script setup lang="ts">
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { computed } from 'vue';
+import { connectionBadge, connectionProblem } from '../entities/connection/helpers.ts';
+import type { ConnectionTypeWire, ConnectionWire } from '@chamvi/http-kit';
+
+const props = defineProps<{
+    type: ConnectionTypeWire;
+    connections: readonly ConnectionWire[];
+    /** The session is allowed `chamvi_connection_create` (`session.allowed(...)`). */
+    canCreate?: boolean;
+    /** The name of the open connection. */
+    current?: string;
+}>();
+
+const emit = defineEmits<{ select: [name: string]; add: [] }>();
+
+const accounts = computed(() => props.connections
+    .filter((connection) => connection.type === props.type.type)
+    .map((connection) => ({
+        name: connection.name,
+        label: connection.account ?? connection.name,
+        badge: connectionBadge(connection),
+        problem: connectionProblem(connection),
+    })));
+
+// the type takes several accounts, the app can store them (`creatable`), and the session may create
+const canAdd = computed(() => props.type.multiple && props.type.creatable && props.canCreate === true);
+</script>
+
+<template>
+    <nav
+        class="ch-accounts"
+        aria-label="Accounts"
+    >
+        <div class="ch-nav-group">
+            Accounts
+        </div>
+        <button
+            v-for="account in accounts"
+            :key="account.name"
+            type="button"
+            class="ch-nav-item"
+            :data-account="account.name"
+            :aria-current="current === account.name ? 'page' : undefined"
+            :title="account.problem"
+            @click="emit('select', account.name)"
+        >
+            <span
+                :class="['ch-dot', `ch-dot-${account.badge.tone}`]"
+                :title="account.badge.label"
+                role="img"
+                :aria-label="account.badge.label"
+            />
+            {{ account.label }}
+            <span
+                v-if="account.problem"
+                class="ch-hint"
+                data-testid="account-problem"
+            >{{ account.badge.label }}</span>
+        </button>
+        <p
+            v-if="accounts.length === 0"
+            class="ch-accounts-empty"
+        >
+            No accounts yet.
+        </p>
+        <button
+            v-if="canAdd"
+            type="button"
+            class="ch-nav-item ch-account-add"
+            @click="emit('add')"
+        >
+            + Add account
+        </button>
+    </nav>
+</template>
