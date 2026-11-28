@@ -16,6 +16,7 @@ import {
     pendingApprovals,
 } from '../../../../app/approvals/helpers/index.ts';
 import { wireRun } from '../../../utils/runs.ts';
+import { translate } from '../../../utils/translate.ts';
 
 describe('pendingApprovals', () => {
     const waitingOn = (id: string, approvalId: string) => ({
@@ -82,7 +83,7 @@ describe('notifiedLine', () => {
                 channel: 'capture',
                 notifiedAt: '2026-10-21T10:00:00.000Z',
             },
-        }))).toEqual({ text: 'capture', warn: false });
+        }), translate)).toEqual({ text: 'capture', warn: false });
         expect(notifiedLine(wireRun({
             waiting: {
                 ...waiting,
@@ -90,12 +91,12 @@ describe('notifiedLine', () => {
                 address: 'acme/api#12',
                 notifiedAt: '2026-10-21T10:00:00.000Z',
             },
-        }))).toEqual({ text: 'github · acme/api#12', warn: false });
+        }), translate)).toEqual({ text: 'github · acme/api#12', warn: false });
     });
 
     it('says inbox only without a channel, else that it retries', () => {
-        expect(notifiedLine(wireRun({ waiting }))).toEqual({ text: 'inbox only', warn: false });
-        expect(notifiedLine(wireRun({ waiting: { ...waiting, channel: 'capture' } }))).toEqual({ text: 'not sent (retrying)', warn: true });
+        expect(notifiedLine(wireRun({ waiting }), translate)).toEqual({ text: 'inbox only', warn: false });
+        expect(notifiedLine(wireRun({ waiting: { ...waiting, channel: 'capture' } }), translate)).toEqual({ text: 'not sent (retrying)', warn: true });
     });
 });
 

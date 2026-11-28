@@ -6,18 +6,39 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationActionKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunWire } from '@chamvi/http-kit';
-import { NavIcon, StatusChip } from '@chamvi/ui-kit';
+import {
+    NavIcon,
+    StatusChip,
+    useTranslate,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 import { approvalLinkQuery, approvalWaitOf } from '../../approvals/helpers/index.ts';
 import { RouteName } from '../../router/constants.ts';
 import { dispatchCallout, remoteCallout, waitToolName } from '../../runs/helpers/index.ts';
 
 const props = defineProps<{ run: RunWire }>();
 
-const dispatchLine = computed(() => dispatchCallout(props.run));
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
+    { key: TranslatorTranslationRunKey.WAITS_FOR_APPROVAL },
+    { key: TranslatorTranslationRunKey.REMOTE_ANSWER },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.OPEN_APPROVALS }]);
+const runNamespace = TranslatorTranslationNamespace.RUN;
+
+const dispatchLine = computed(() => dispatchCallout(props.run, translate));
 const remoteWait = computed(() => remoteCallout(props.run));
+// the remote approval's title is the peer's data: interpolated as plain text, never into a slot template
+const remoteApproval = (title: string) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key: TranslatorTranslationRunKey.REMOTE_APPROVAL,
+    data: { title },
+});
 </script>
 
 <template>
@@ -30,13 +51,13 @@ const remoteWait = computed(() => remoteCallout(props.run));
             <span class="ch-callout-icon"><NavIcon name="hand" /></span>
             <div class="ch-callout-title">
                 <h2>{{ approvalWaitOf(run)?.toolName }}<StatusChip status="waiting" /></h2>
-                <p>The run waits for an approval of this tool call.</p>
+                <p>{{ t.waitsForApproval }}</p>
             </div>
             <RouterLink
                 class="ch-btn ch-btn-sm"
                 :to="{ name: RouteName.APPROVALS, query: approvalLinkQuery(run) }"
             >
-                Open approvals
+                {{ actions.openApprovals }}
             </RouterLink>
         </div>
     </div>
@@ -67,13 +88,20 @@ const remoteWait = computed(() => remoteCallout(props.run));
             <div class="ch-callout-title">
                 <h2>{{ remoteWait.target }}<StatusChip status="waiting" /></h2>
                 <p>
-                    Waits for the remote run <span class="ch-mono">{{ remoteWait.remoteRunId }}</span>.
+                    <ITranslateT
+                        tag=""
+                        :path="`${runNamespace}.${TranslatorTranslationRunKey.REMOTE_WAIT}`"
+                    >
+                        <template #id>
+                            <span class="ch-mono">{{ remoteWait.remoteRunId }}</span>
+                        </template>
+                    </ITranslateT>
                 </p>
                 <p
                     v-if="remoteWait.approval"
                     data-testid="remote-approval"
                 >
-                    Waits for an approval at the peer: {{ remoteWait.approval.title }}
+                    {{ remoteApproval(remoteWait.approval.title) }}
                 </p>
             </div>
             <a
@@ -83,7 +111,7 @@ const remoteWait = computed(() => remoteCallout(props.run));
                 target="_blank"
                 rel="noopener noreferrer"
             >
-                Answer at the peer
+                {{ t.remoteAnswer }}
             </a>
         </div>
     </div>

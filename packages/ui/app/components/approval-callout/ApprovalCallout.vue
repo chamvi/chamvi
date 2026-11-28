@@ -6,6 +6,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationApprovalKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationRunKey,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import {
     VCFormCheckbox,
     VCFormCheckboxGroup,
@@ -31,7 +39,13 @@ import {
 import { useArtifactTiles } from '../../artifacts/composables.ts';
 import { approvalArtifactIds } from '../../artifacts/helpers.ts';
 import type { ArtifactTile } from '../../artifacts/types.ts';
-import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
+import {
+    NavIcon,
+    StatusChip,
+    useAppContext,
+    useTranslate,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 import { RouteName } from '../../router/constants.ts';
 import { shortId } from '../../runs/helpers/index.ts';
 import ArtifactStrip from '../artifact-strip/ArtifactStrip.vue';
@@ -116,8 +130,40 @@ function send(approved: boolean): void {
     emit('answer', approved, reason.value, approved ? [...chosen.value] : []);
 }
 
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
+    { key: TranslatorTranslationApprovalKey.EXPIRES_IN },
+    { key: TranslatorTranslationApprovalKey.THEN_DENIED },
+    { key: TranslatorTranslationApprovalKey.TAINT_WARNING },
+    { key: TranslatorTranslationApprovalKey.NO_DETAILS },
+    { key: TranslatorTranslationApprovalKey.CHOOSE_ONE },
+    { key: TranslatorTranslationApprovalKey.CHOOSE_MANY },
+    { key: TranslatorTranslationApprovalKey.DETAILS },
+    { key: TranslatorTranslationApprovalKey.META_REQUESTED },
+    { key: TranslatorTranslationApprovalKey.META_NOTIFIED },
+    { key: TranslatorTranslationApprovalKey.REASON_LABEL },
+    { key: TranslatorTranslationApprovalKey.REASON_PLACEHOLDER },
+    { key: TranslatorTranslationApprovalKey.ANSWER_HINT },
+]);
+// the tool row's label is the run timeline's fallback tool name
+const runTexts = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [{ key: TranslatorTranslationRunKey.STEP_TOOL }]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.DENY },
+    { key: TranslatorTranslationActionKey.APPROVE },
+]);
+// ANSWER_FORBIDDEN takes the agent name as data, not a slot: a name never holds braces (AGENT_NAME_PATTERN)
+const approvalNamespace = TranslatorTranslationNamespace.APPROVAL;
+// the title is the tool's text: plain interpolation, never a slot template
+const linkedLabel = computed(() => (waiting.value ?
+    translate({
+        namespace: TranslatorTranslationNamespace.APPROVAL,
+        key: TranslatorTranslationApprovalKey.LINKED_LABEL,
+        data: { title: waiting.value.title, id: shortId(props.run.id) },
+    }) :
+    undefined));
+
 const id = `reason-${props.run.id}`;
-const notified = computed(() => notifiedLine(props.run));
+const notified = computed(() => notifiedLine(props.run, translate));
 
 const root = ref<globalThis.HTMLElement>();
 async function reveal(): Promise<void> {
@@ -142,35 +188,43 @@ watch(() => props.highlight, reveal);
         :data-run="run.id"
         :data-linked="highlight ? 'true' : undefined"
         :tabindex="highlight ? -1 : undefined"
-        :aria-label="highlight ? `Linked approval: ${waiting.title}, run ${shortId(run.id)}` : undefined"
+        :aria-label="highlight ? linkedLabel : undefined"
     >
         <div class="ch-callout-head">
             <span class="ch-callout-icon"><NavIcon name="hand" /></span>
             <div class="ch-callout-title">
                 <h2><span data-testid="approval-title">{{ waiting.title }}</span><StatusChip status="waiting" /></h2>
                 <p>
-                    <RouterLink
-                        :to="{ name: RouteName.AGENT, params: { name: run.agent } }"
-                        data-testid="agent-link"
+                    <ITranslateT
+                        tag=""
+                        :path="`${approvalNamespace}.${TranslatorTranslationApprovalKey.RUN_LINE}`"
                     >
-                        {{ run.agent }}
-                    </RouterLink>
-                    · run
-                    <RouterLink
-                        class="ch-mono"
-                        :to="{ name: RouteName.RUN, params: { id: run.id } }"
-                    >
-                        {{ shortId(run.id) }}
-                    </RouterLink>
+                        <template #agent>
+                            <RouterLink
+                                :to="{ name: RouteName.AGENT, params: { name: run.agent } }"
+                                data-testid="agent-link"
+                            >
+                                {{ run.agent }}
+                            </RouterLink>
+                        </template>
+                        <template #id>
+                            <RouterLink
+                                class="ch-mono"
+                                :to="{ name: RouteName.RUN, params: { id: run.id } }"
+                            >
+                                {{ shortId(run.id) }}
+                            </RouterLink>
+                        </template>
+                    </ITranslateT>
                     <template v-if="run.concurrencyKey">
                         · {{ run.concurrencyKey }}
                     </template>
                 </p>
             </div>
             <div class="ch-timer">
-                <small>Expires in</small>
+                <small>{{ t.expiresIn }}</small>
                 <ExpiryCountdown :until="waiting.expiresAt" />
-                <span>then denied</span>
+                <span>{{ t.thenDenied }}</span>
             </div>
         </div>
         <div class="ch-callout-body">
@@ -181,7 +235,7 @@ watch(() => props.highlight, reveal);
                     role="note"
                     data-testid="approval-untrusted-content"
                 >
-                    This run consumed untrusted content. Review this request carefully before approving.
+                    {{ t.taintWarning }}
                 </p>
                 <div
                     v-if="structured !== undefined"
@@ -200,7 +254,7 @@ watch(() => props.highlight, reveal);
                     v-else
                     class="ch-callout-text ch-muted"
                 >
-                    No details given.
+                    {{ t.noDetails }}
                 </p>
                 <ArtifactStrip
                     :tiles="artifacts.tilesOf(waiting.artifacts)"
@@ -213,7 +267,7 @@ watch(() => props.highlight, reveal);
                     data-testid="approval-options"
                 >
                     <legend class="ch-field-label">
-                        {{ multiple ? 'Choose one or more' : 'Choose one' }}
+                        {{ multiple ? t.chooseMany : t.chooseOne }}
                     </legend>
                     <component
                         :is="choiceGroup"
@@ -250,7 +304,7 @@ watch(() => props.highlight, reveal);
                                 @download="artifacts.download"
                             />
                             <details v-if="option.detail">
-                                <summary>Details</summary>
+                                <summary>{{ t.details }}</summary>
                                 <pre class="ch-option-detail"><template
                                     v-for="(line, index) in detailLines(option.detail)"
                                     :key="index"
@@ -262,16 +316,16 @@ watch(() => props.highlight, reveal);
             </div>
             <div>
                 <dl class="ch-callout-meta">
-                    <dt>tool</dt>
+                    <dt>{{ runTexts.stepTool }}</dt>
                     <dd
                         class="ch-mono"
                         data-testid="approval-tool"
                     >
                         {{ waiting.toolName }}
                     </dd>
-                    <dt>requested</dt>
+                    <dt>{{ t.metaRequested }}</dt>
                     <dd><VCTimeago :datetime="run.updatedAt" /></dd>
-                    <dt>notified</dt>
+                    <dt>{{ t.metaNotified }}</dt>
                     <dd
                         :class="{ warn: notified.warn }"
                         data-testid="notified"
@@ -284,24 +338,32 @@ watch(() => props.highlight, reveal);
                     label-tag="span"
                 >
                     <template #label>
-                        <label :for="id">Reason (optional, sent to the model)</label>
+                        <label :for="id">{{ t.reasonLabel }}</label>
                     </template>
                     <VCFormTextarea
                         :id="id"
                         v-model="reason"
                         class="ch-textarea"
                         rows="3"
-                        placeholder="Why, in one line"
+                        :placeholder="t.reasonPlaceholder"
                     />
                 </VCFormGroup>
             </div>
         </div>
         <div class="ch-callout-foot">
             <p v-if="canAnswer">
-                Approving or denying queues the run again.
+                {{ t.answerHint }}
             </p>
             <p v-else>
-                Answering needs <span class="ch-mono">chamvi_agent_approve</span> for {{ run.agent }}.
+                <ITranslateT
+                    tag=""
+                    :path="`${approvalNamespace}.${TranslatorTranslationApprovalKey.ANSWER_FORBIDDEN}`"
+                    :data="{ agent: run.agent }"
+                >
+                    <template #permission>
+                        <span class="ch-mono">{{ Permission.AGENT_APPROVE }}</span>
+                    </template>
+                </ITranslateT>
             </p>
             <div
                 v-if="canAnswer"
@@ -313,7 +375,7 @@ watch(() => props.highlight, reveal);
                     data-testid="deny"
                     @click="send(false)"
                 >
-                    Deny
+                    {{ actions.deny }}
                 </VCButton>
                 <VCButton
                     class="ch-btn ch-btn-primary"
@@ -322,7 +384,7 @@ watch(() => props.highlight, reveal);
                     data-testid="approve"
                     @click="send(true)"
                 >
-                    <NavIcon name="check" />Approve
+                    <NavIcon name="check" />{{ actions.approve }}
                 </VCButton>
             </div>
         </div>

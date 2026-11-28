@@ -6,7 +6,9 @@
  */
 
 
+import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import type { RunWire } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 import type { ApprovalWaitWire, DecidedApproval, NotifiedLine } from '../types.ts';
 
 /** The run's approval wait point; `undefined` without one or for a dispatch wait. */
@@ -37,18 +39,21 @@ export function pendingApprovals(
  * out through once sent, `inbox only` for a request that names no channel,
  * else "not sent (retrying)" (the engine re-sends on every poll).
  */
-export function notifiedLine(run: RunWire): NotifiedLine {
+export function notifiedLine(run: RunWire, translate: Translate): NotifiedLine {
     const waiting = approvalWaitOf(run);
 
     if (!waiting?.channel) {
-        return { text: 'inbox only', warn: false };
+        return {
+            text: translate({ namespace: TranslatorTranslationNamespace.APPROVAL, key: TranslatorTranslationApprovalKey.INBOX_ONLY }),
+            warn: false,
+        };
     }
 
     if (waiting.notifiedAt) {
         return { text: waiting.address ? `${waiting.channel} · ${waiting.address}` : waiting.channel, warn: false };
     }
 
-    return { text: 'not sent (retrying)', warn: true };
+    return { text: translate({ namespace: TranslatorTranslationNamespace.APPROVAL, key: TranslatorTranslationApprovalKey.NOT_SENT }), warn: true };
 }
 
 /**

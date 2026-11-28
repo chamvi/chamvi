@@ -6,17 +6,27 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import type { RunWire } from '@chamvi/http-kit';
+import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 
 defineProps<{ taint?: RunWire['taint'] }>();
+
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [{ key: TranslatorTranslationRunKey.UNTRUSTED }]);
+const runText = (key: TranslatorTranslationRunKey, taint: NonNullable<RunWire['taint']>) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key,
+    data: { source: taint.source, at: taint.at },
+});
 </script>
 
 <template>
     <span
         v-if="taint"
         class="ch-chip ch-chip-untrusted"
-        :title="`First consumed from ${taint.source} at ${taint.at}`"
-        :aria-label="`Untrusted content: first consumed from ${taint.source} at ${taint.at}`"
+        :title="runText(TranslatorTranslationRunKey.UNTRUSTED_TITLE, taint)"
+        :aria-label="runText(TranslatorTranslationRunKey.UNTRUSTED_LABEL, taint)"
         data-testid="untrusted-content"
-    >Untrusted content</span>
+    >{{ t.untrusted }}</span>
 </template>

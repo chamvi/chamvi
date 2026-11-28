@@ -6,7 +6,7 @@
  */
 
 import { definePlural } from 'ilingo';
-import { TranslatorTranslationEntityKey } from '../../constants.ts';
+import { TranslatorTranslationEntityKey } from '../../constants/index.ts';
 import type { NamespaceTranslations } from '../../types.ts';
 
 export const TranslatorTranslationEntityEnglish : NamespaceTranslations<`${TranslatorTranslationEntityKey}`> = {

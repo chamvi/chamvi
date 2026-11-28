@@ -6,12 +6,17 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationActionKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import { useTranslationsForNamespace } from '@chamvi/ui-kit';
 import type { ArtifactTile } from '../../artifacts/types.ts';
 
 defineProps<{ tile?: ArtifactTile }>();
 
 /** Escape and a click on the backdrop close it (the modal's own handling). */
 const open = defineModel<boolean>('open', { required: true });
+
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [{ key: TranslatorTranslationRunKey.ARTIFACT_VIEWER_HINT }]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.CLOSE }]);
 </script>
 
 <template>
@@ -24,7 +29,7 @@ const open = defineModel<boolean>('open', { required: true });
                 {{ tile?.name }}
             </VCModalTitle>
             <VCModalDescription>
-                Full size. Escape closes.
+                {{ t.artifactViewerHint }}
             </VCModalDescription>
             <img
                 v-if="tile?.url"
@@ -37,7 +42,7 @@ const open = defineModel<boolean>('open', { required: true });
                     class="ch-btn"
                     @click="open = false"
                 >
-                    Close
+                    {{ actions.close }}
                 </VCButton>
             </div>
         </VCModalContent>

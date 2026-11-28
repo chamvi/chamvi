@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { TranslatorTranslationStateKey } from '../../constants.ts';
+import { TranslatorTranslationStateKey } from '../../constants/index.ts';
 import type { NamespaceTranslations } from '../../types.ts';
 
 export const TranslatorTranslationStateEnglish : NamespaceTranslations<`${TranslatorTranslationStateKey}`> = {

@@ -20,7 +20,8 @@ import type { AgentWire } from '@chamvi/http-kit';
 import type { RunListFilter } from '../../runs/types.ts';
 import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { useRunList } from '../../runs/composables.ts';
-import { RUN_DATE_PRESETS, RUN_STATUSES } from '../../runs/constants.ts';
+import { RUN_STATUSES } from '../../runs/constants.ts';
+import { runDatePresets } from '../../runs/helpers/index.ts';
 import { filterFromQuery, queryFromFilter } from '../../runs/query.ts';
 import EmptyState from '../empty-state/EmptyState.vue';
 import RunsTable from '../runs-table/RunsTable.vue';
@@ -64,6 +65,7 @@ function toggleStatus(status: RunStatusLiteral): void {
 }
 
 const translate = useTranslate();
+const presets = computed(() => runDatePresets(translate));
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.RUNS_NO_MATCH_TITLE },
     { key: TranslatorTranslationAgentKey.RUNS_EMPTY },
@@ -114,7 +116,7 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
         <div class="ch-field ch-date-range">
             <VCFormDateRange
                 v-model="range"
-                :presets="RUN_DATE_PRESETS"
+                :presets="presets"
                 :from-label="fields.createdFrom"
                 :to-label="fields.createdUntil"
                 :presets-label="fields.createdIn"

@@ -15,7 +15,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import type { AppContext } from '@chamvi/ui-kit';
 import type { RunWire } from '@chamvi/http-kit';
 import ApprovalCallout from '../../../../app/components/approval-callout/ApprovalCallout.vue';
-import { APP_CONTEXT } from '@chamvi/ui-kit';
+import { APP_CONTEXT, installTranslator } from '@chamvi/ui-kit';
 import { RouteName } from '../../../../app/router/constants.ts';
 import { fakeClient } from '../../../utils/client.ts';
 import { wireRun } from '../../../utils/runs.ts';
@@ -46,6 +46,7 @@ async function render(run: RunWire, canAnswer = false): Promise<string> {
     app.use(router);
     app.use(vuecs, { themes: [tailwind()] });
     app.use(installForms);
+    installTranslator(app);
     // SSR never mounts, so the client is never asked
     app.provide(APP_CONTEXT, { client: fakeClient() } as unknown as AppContext);
 

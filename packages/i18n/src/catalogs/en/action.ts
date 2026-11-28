@@ -5,19 +5,24 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { TranslatorTranslationActionKey } from '../../constants.ts';
+import { TranslatorTranslationActionKey } from '../../constants/index.ts';
 import type { NamespaceTranslations } from '../../types.ts';
 
 export const TranslatorTranslationActionEnglish : NamespaceTranslations<`${TranslatorTranslationActionKey}`> = {
+    [TranslatorTranslationActionKey.APPROVE]: 'Approve',
     [TranslatorTranslationActionKey.CANCEL]: 'Cancel',
+    [TranslatorTranslationActionKey.CANCEL_RUN]: 'Cancel run',
     [TranslatorTranslationActionKey.CLEAR]: 'Clear',
     [TranslatorTranslationActionKey.CLEAR_FILTER]: 'Clear filter',
     [TranslatorTranslationActionKey.CLEAR_FILTERS]: 'Clear filters',
     [TranslatorTranslationActionKey.CLEAR_SECRET]: 'Clear secret',
+    [TranslatorTranslationActionKey.CLOSE]: 'Close',
     [TranslatorTranslationActionKey.DELETE]: 'Delete',
     [TranslatorTranslationActionKey.DELETE_ACCOUNT]: 'Delete account',
+    [TranslatorTranslationActionKey.DENY]: 'Deny',
     [TranslatorTranslationActionKey.KEEP_ACCOUNT]: 'Keep account',
     [TranslatorTranslationActionKey.KEEP_CURRENT]: 'Keep current',
+    [TranslatorTranslationActionKey.KEEP_RUNNING]: 'Keep running',
     [TranslatorTranslationActionKey.KEEP_SECRET]: 'Keep secret',
     [TranslatorTranslationActionKey.KEEP_SESSION]: 'Keep session',
     [TranslatorTranslationActionKey.LOAD_MORE]: 'Load more',

@@ -16,25 +16,29 @@ import type {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
     TranslatorTranslationAppKey,
+    TranslatorTranslationApprovalKey,
     TranslatorTranslationCommonKey,
     TranslatorTranslationComponentKey,
     TranslatorTranslationConnectionKey,
     TranslatorTranslationEntityKey,
     TranslatorTranslationFieldKey,
+    TranslatorTranslationRunKey,
     TranslatorTranslationScheduleKey,
     TranslatorTranslationStateKey,
-} from '../constants.ts';
-import { TranslatorTranslationNamespace } from '../constants.ts';
+} from '../constants/index.ts';
+import { TranslatorTranslationNamespace } from '../constants/index.ts';
 import type { NamespaceTranslations } from '../types.ts';
 import {
     TranslatorTranslationActionEnglish,
     TranslatorTranslationAgentEnglish,
     TranslatorTranslationAppEnglish,
+    TranslatorTranslationApprovalEnglish,
     TranslatorTranslationCommonEnglish,
     TranslatorTranslationComponentEnglish,
     TranslatorTranslationConnectionEnglish,
     TranslatorTranslationEntityEnglish,
     TranslatorTranslationFieldEnglish,
+    TranslatorTranslationRunEnglish,
     TranslatorTranslationScheduleEnglish,
     TranslatorTranslationStateEnglish,
 } from './en/index.ts';
@@ -57,6 +61,8 @@ type LocaleNamespaces = {
     schedule: NamespaceTranslations<`${TranslatorTranslationScheduleKey}`>,
     state: NamespaceTranslations<`${TranslatorTranslationStateKey}`>,
     component: NamespaceTranslations<`${TranslatorTranslationComponentKey}`>,
+    run: NamespaceTranslations<`${TranslatorTranslationRunKey}`>,
+    approval: NamespaceTranslations<`${TranslatorTranslationApprovalKey}`>,
 };
 
 /** One locale as an ilingo descriptor tree: the namespace wiring lives here only. */
@@ -72,6 +78,8 @@ function defineChamviLocale(code: string, namespaces: LocaleNamespaces) {
         defineNamespace(TranslatorTranslationNamespace.SCHEDULE, [defineTranslations(namespaces.schedule)]),
         defineNamespace(TranslatorTranslationNamespace.STATE, [defineTranslations(namespaces.state)]),
         defineNamespace(TranslatorTranslationNamespace.COMPONENT, [defineTranslations(namespaces.component)]),
+        defineNamespace(TranslatorTranslationNamespace.RUN, [defineTranslations(namespaces.run)]),
+        defineNamespace(TranslatorTranslationNamespace.APPROVAL, [defineTranslations(namespaces.approval)]),
     ];
 
     return defineLocale(code, children);
@@ -93,5 +101,7 @@ export const CATALOGS = defineCatalog([
         schedule: TranslatorTranslationScheduleEnglish,
         state: TranslatorTranslationStateEnglish,
         component: TranslatorTranslationComponentEnglish,
+        run: TranslatorTranslationRunEnglish,
+        approval: TranslatorTranslationApprovalEnglish,
     }),
 ]);

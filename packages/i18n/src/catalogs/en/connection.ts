@@ -5,29 +5,37 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { TranslatorTranslationConnectionKey } from '../../constants.ts';
+import { definePlural } from 'ilingo';
+import { TranslatorTranslationConnectionKey } from '../../constants/index.ts';
 import type { NamespaceTranslations } from '../../types.ts';
 
 /** `{name}` (single braces) is an `<ITranslateT>` slot for inline markup, `{{name}}` plain data. */
 export const TranslatorTranslationConnectionEnglish : NamespaceTranslations<`${TranslatorTranslationConnectionKey}`> = {
+    [TranslatorTranslationConnectionKey.ACCOUNTS_EMPTY]: 'No accounts yet.',
     [TranslatorTranslationConnectionKey.ACCOUNT_ADD]: '+ Add account',
     [TranslatorTranslationConnectionKey.ACCOUNT_ID_HINT]: 'Lower-case letters, digits and dashes, for example work.',
-    [TranslatorTranslationConnectionKey.ACCOUNTS_EMPTY]: 'No accounts yet.',
+    [TranslatorTranslationConnectionKey.BACK]: 'connections / {{name}}',
     [TranslatorTranslationConnectionKey.CLEAR_SECRET_CONFIRM]: 'Clear {label}? The stored value is removed.',
     [TranslatorTranslationConnectionKey.CLEAR_SECRET_QUESTION]: 'Clear this secret?',
     [TranslatorTranslationConnectionKey.CLEAR_STOPS_NEXT_START]: 'This account is declared in the environment, so clearing it stops the next start until it is set again.',
+    [TranslatorTranslationConnectionKey.COLUMN_TYPE]: 'Type',
     [TranslatorTranslationConnectionKey.CREATED]: 'Added {{name}}.',
     [TranslatorTranslationConnectionKey.CREATED_UNREADABLE]: 'Opening it needs read access to this connection.',
+    [TranslatorTranslationConnectionKey.DELETED]: 'Deleted. Restart the app to apply.',
     [TranslatorTranslationConnectionKey.DELETE_CONFIRM]: 'Delete {account}? Its settings and secrets are removed.',
     [TranslatorTranslationConnectionKey.DELETE_QUESTION]: 'Delete this account?',
-    [TranslatorTranslationConnectionKey.DELETED]: 'Deleted. Restart the app to apply.',
     [TranslatorTranslationConnectionKey.FORM_HEADING]: '{{label}}: {{name}}',
     [TranslatorTranslationConnectionKey.FORM_HEADING_ACCOUNT]: '{{label}} account: {{account}}',
     [TranslatorTranslationConnectionKey.FORM_HEADING_ADD]: 'Add {{label}} account',
+    [TranslatorTranslationConnectionKey.LIST_COUNT]: definePlural({ one: '{{count}} connection', other: '{{count}} connections' }),
+    [TranslatorTranslationConnectionKey.LIST_EMPTY_TEXT]: 'No module of this app exposes a connection you may read ({{read}} or {{write}}).',
+    [TranslatorTranslationConnectionKey.LIST_EMPTY_TITLE]: 'No connections',
     [TranslatorTranslationConnectionKey.LIST_HINT]: 'Comma separated.',
+    [TranslatorTranslationConnectionKey.LIST_LEDE]: 'The accounts this app\'s channels hold, their status and pairing.',
     [TranslatorTranslationConnectionKey.LIVE_STOPPED]: 'The live view stopped: {{code}} · {{message}}',
-    [TranslatorTranslationConnectionKey.NO_CONFIGURATION]: 'Connection {name} has no configuration.',
     [TranslatorTranslationConnectionKey.NOT_FOUND]: 'Connection {name} does not exist.',
+    [TranslatorTranslationConnectionKey.NO_CONFIGURATION]: 'Connection {name} has no configuration.',
+    [TranslatorTranslationConnectionKey.PAIRING_NOTICE]: 'This connection waits to be paired. Its QR shows on its page in the sidebar. No page there? Add the dashboard module of its type\'s {suffix} package to the app.',
     [TranslatorTranslationConnectionKey.PAIRING_QR_ALT]: 'Pairing QR code',
     [TranslatorTranslationConnectionKey.PAIRING_QR_HINT]: 'Scan with the app to link this connection. The code changes while it waits.',
     [TranslatorTranslationConnectionKey.PROBLEM_FAILED]: 'Failed.',

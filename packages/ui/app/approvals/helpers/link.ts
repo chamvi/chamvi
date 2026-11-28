@@ -8,6 +8,8 @@
 
 import type { ApiError, RunWire } from '@chamvi/http-kit';
 import { Permission } from '@chamvi/access';
+import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import type { Translate } from '@chamvi/ui-kit';
 import { shortId } from '../../runs/helpers/index.ts';
 import type {
     ApprovalLink,
@@ -152,28 +154,42 @@ export function linkedApprovalState(input: {
 }
 
 /** The notice for a linked approval this page cannot answer; `undefined` while loading, pending or answered. */
-export function linkNotice(state: LinkedApprovalState, link: ApprovalLink): LinkNotice | undefined {
+export function linkNotice(state: LinkedApprovalState, link: ApprovalLink, translate: Translate): LinkNotice | undefined {
+    const text = (key: TranslatorTranslationApprovalKey, data: Record<string, unknown> = {}) => translate({
+        namespace: TranslatorTranslationNamespace.APPROVAL,
+        key,
+        data,
+    });
+    const id = shortId(link.runId);
+
     switch (state.kind) {
         case 'forbidden':
             return {
                 status: 403,
-                text: `Answering this approval needs ${Permission.AGENT_APPROVE} for ${state.run.agent}, which you do not hold.`,
+                text: text(TranslatorTranslationApprovalKey.LINK_FORBIDDEN, { permission: Permission.AGENT_APPROVE, agent: state.run.agent }),
                 runId: state.run.id,
             };
         case 'unreadable':
-            return { status: 403, text: `Run ${shortId(link.runId)} is not readable with your permissions (${Permission.RUN_READ} or ${Permission.AGENT_RUN} for its agent).` };
+            return {
+                status: 403,
+                text: text(TranslatorTranslationApprovalKey.LINK_UNREADABLE, {
+                    id,
+                    runRead: Permission.RUN_READ,
+                    agentRun: Permission.AGENT_RUN,
+                }),
+            };
         case 'not-found':
-            return { text: `Run ${shortId(link.runId)} was not found.` };
+            return { text: text(TranslatorTranslationApprovalKey.LINK_NOT_FOUND, { id }) };
         case 'failed':
-            return { text: `Run ${shortId(link.runId)} could not be loaded: ${state.message}` };
+            return { text: text(TranslatorTranslationApprovalKey.LINK_FAILED, { id, message: state.message }) };
         case 'moved-on': {
             const texts = {
-                'not-waiting': `This run no longer waits on this approval: it is ${state.run.status} now.`,
-                'other-approval': `This run now waits on another approval (${approvalWaitOf(state.run)?.toolName}); it is listed below.`,
-                expired: 'This approval expired; the engine denies it on its next poll.',
+                'not-waiting': () => text(TranslatorTranslationApprovalKey.LINK_NOT_WAITING, { status: state.run.status }),
+                'other-approval': () => text(TranslatorTranslationApprovalKey.LINK_OTHER_APPROVAL, { tool: String(approvalWaitOf(state.run)?.toolName) }),
+                expired: () => text(TranslatorTranslationApprovalKey.LINK_EXPIRED),
             } as const;
 
-            return { text: texts[state.reason], runId: state.run.id };
+            return { text: texts[state.reason](), runId: state.run.id };
         }
         default:
             return undefined;

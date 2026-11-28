@@ -6,6 +6,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationApprovalKey,
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationRunKey,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { useToast } from '@vuecs/overlays';
 import { computed, inject, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
@@ -22,7 +30,13 @@ import {
     readApprovalLink,
 } from '../approvals/helpers/index.ts';
 import type { AnswerResult, DecidedApproval } from '../approvals/types.ts';
-import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
+import {
+    NavIcon,
+    StatusChip,
+    useAppContext,
+    useTranslate,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 import ApprovalCallout from '../components/approval-callout/ApprovalCallout.vue';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
@@ -31,6 +45,41 @@ import { shortId, waitToolName } from '../runs/helpers/index.ts';
 
 const { client, session } = useAppContext();
 const toast = useToast();
+const translate = useTranslate();
+const approvalText = (key: TranslatorTranslationApprovalKey, data: Record<string, unknown> = {}) => translate({
+    namespace: TranslatorTranslationNamespace.APPROVAL,
+    key,
+    data,
+});
+const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.APPROVAL }]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
+    { key: TranslatorTranslationApprovalKey.LEDE },
+    { key: TranslatorTranslationApprovalKey.EMPTY_TITLE },
+    { key: TranslatorTranslationApprovalKey.EMPTY_TEXT },
+]);
+const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON, [
+    { key: TranslatorTranslationCommonKey.POLLING, data: { seconds: INBOX_POLL_MS / 1000 } },
+]);
+const approvalNamespace = TranslatorTranslationNamespace.APPROVAL;
+/** The decided card's line per variant (by whom, why); `undefined` for the message alone. */
+function decidedKey(entry: DecidedApproval): TranslatorTranslationApprovalKey | undefined {
+    const by = entry.result === 'answered' && !!entry.by;
+
+    if (by && entry.reason) {
+        return TranslatorTranslationApprovalKey.DECIDED_BY_REASON;
+    }
+
+    if (by) {
+        return TranslatorTranslationApprovalKey.DECIDED_BY;
+    }
+
+    return entry.reason ? TranslatorTranslationApprovalKey.DECIDED_REASON : undefined;
+}
+const byText = (name: string) => translate({
+    namespace: TranslatorTranslationNamespace.RUN, 
+    key: TranslatorTranslationRunKey.BY, 
+    data: { name }, 
+});
 const inbox = inject(INBOX, undefined) ?? useApprovals(client);
 
 const principalName = computed(() => session.principal.value?.name ?? session.principal.value?.id);
@@ -64,16 +113,16 @@ const linkedRun = computed(() => {
 
     return state?.kind === 'pending' || state?.kind === 'forbidden' ? state.run : undefined;
 });
-const notice = computed(() => (linkedState.value && linked.link.value ? linkNotice(linkedState.value, linked.link.value) : undefined));
+const notice = computed(() => (linkedState.value && linked.link.value ? linkNotice(linkedState.value, linked.link.value, translate) : undefined));
 
 const linkRunId = computed(() => linkedRun.value?.id);
 const pending = computed(() => pendingApprovals(inbox.runs.value, decided.value, linkRunId.value));
 
 const MESSAGES: Record<AnswerResult, (approved: boolean, agent: string) => string> = {
-    answered: (approved) => (approved ? 'Approved' : 'Denied'),
-    'already-answered': () => 'Already answered, expired or moved on',
+    answered: (approved) => approvalText(approved ? TranslatorTranslationApprovalKey.APPROVED : TranslatorTranslationApprovalKey.DENIED),
+    'already-answered': () => approvalText(TranslatorTranslationApprovalKey.ALREADY_ANSWERED),
     // the API refused (403): the session's verdict is an upper bound
-    forbidden: (_approved, agent) => `Answering this approval needs ${Permission.AGENT_APPROVE} for ${agent}`,
+    forbidden: (_approved, agent) => approvalText(TranslatorTranslationApprovalKey.ANSWER_REFUSED, { permission: Permission.AGENT_APPROVE, agent }),
 };
 
 async function answer(run: RunWire, approved: boolean, reason: string, selected: string[] = []): Promise<void> {
@@ -90,14 +139,17 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
             by: principalName.value,
             at: new Date().toISOString(),
         }, ...decided.value.filter((d) => d.run.id !== run.id)];
-        toast.add({ title: `${MESSAGES[result](approved, run.agent)} · run ${shortId(run.id)}`, color: result === 'answered' ? 'success' : 'warning' });
+        toast.add({
+            title: approvalText(TranslatorTranslationApprovalKey.ANSWERED, { message: MESSAGES[result](approved, run.agent), id: shortId(run.id) }),
+            color: result === 'answered' ? 'success' : 'warning',
+        });
 
         if (run.id === linked.link.value?.runId) {
             void linked.refresh();
         }
     } catch (e) {
         toast.add({
-            title: 'The answer failed',
+            title: approvalText(TranslatorTranslationApprovalKey.ANSWER_FAILED),
             description: e instanceof Error ? e.message : String(e),
             color: 'error',
         });
@@ -110,10 +162,10 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
 
 <template>
     <PageHead
-        title="Approvals"
-        lede="Tool calls waiting for a person. Approving or denying queues the run again; the model sees your reason."
+        :title="entities.approval"
+        :lede="t.lede"
     >
-        <span :class="['ch-live', { off: !!inbox.error.value }]">polling · {{ INBOX_POLL_MS / 1000 }} s</span>
+        <span :class="['ch-live', { off: !!inbox.error.value }]">{{ common.polling }}</span>
     </PageHead>
 
     <div class="ch-callouts">
@@ -135,7 +187,7 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
                 :to="{ name: RouteName.RUN, params: { id: notice.runId } }"
                 data-testid="link-notice-run"
             >
-                Open run {{ shortId(notice.runId) }}
+                {{ approvalText(TranslatorTranslationApprovalKey.OPEN_RUN, { id: shortId(notice.runId) }) }}
             </RouterLink>
         </div>
 
@@ -153,8 +205,17 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
             v-if="inbox.error.value?.status === 403"
             class="ch-card ch-notice"
         >
-            Listing waiting runs needs <b class="ch-mono">chamvi_run_read</b>.
-            An approval link still opens a run of an agent you may run (<b class="ch-mono">chamvi_agent_run</b>).
+            <ITranslateT
+                tag=""
+                :path="`${approvalNamespace}.${TranslatorTranslationApprovalKey.INBOX_FORBIDDEN}`"
+            >
+                <template #runRead>
+                    <b class="ch-mono">chamvi_run_read</b>
+                </template>
+                <template #agentRun>
+                    <b class="ch-mono">chamvi_agent_run</b>
+                </template>
+            </ITranslateT>
         </div>
 
         <div
@@ -174,24 +235,46 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
                         />
                     </h2>
                     <p>
-                        <RouterLink
-                            :to="{ name: RouteName.AGENT, params: { name: entry.run.agent } }"
-                            data-testid="agent-link"
+                        <ITranslateT
+                            tag=""
+                            :path="`${approvalNamespace}.${TranslatorTranslationApprovalKey.RUN_LINE}`"
                         >
-                            {{ entry.run.agent }}
-                        </RouterLink> · run
-                        <RouterLink
-                            class="ch-mono"
-                            :to="{ name: RouteName.RUN, params: { id: entry.run.id } }"
-                        >
-                            {{ shortId(entry.run.id) }}
-                        </RouterLink>
+                            <template #agent>
+                                <RouterLink
+                                    :to="{ name: RouteName.AGENT, params: { name: entry.run.agent } }"
+                                    data-testid="agent-link"
+                                >
+                                    {{ entry.run.agent }}
+                                </RouterLink>
+                            </template>
+                            <template #id>
+                                <RouterLink
+                                    class="ch-mono"
+                                    :to="{ name: RouteName.RUN, params: { id: entry.run.id } }"
+                                >
+                                    {{ shortId(entry.run.id) }}
+                                </RouterLink>
+                            </template>
+                        </ITranslateT>
                     </p>
                 </div>
                 <span class="ch-decision">
-                    <b>{{ MESSAGES[entry.result](entry.approved, entry.run.agent) }}</b>
-                    <template v-if="entry.result === 'answered' && entry.by"> by {{ entry.by }}</template>
-                    <template v-if="entry.reason">: “{{ entry.reason }}”</template>
+                    <ITranslateT
+                        v-if="decidedKey(entry)"
+                        tag=""
+                        :path="`${approvalNamespace}.${decidedKey(entry)}`"
+                    >
+                        <template #message>
+                            <b>{{ MESSAGES[entry.result](entry.approved, entry.run.agent) }}</b>
+                        </template>
+                        <template #by>
+                            {{ byText(entry.by ?? '') }}
+                        </template>
+                        <template #reason>
+                            {{ approvalText(TranslatorTranslationApprovalKey.REASON, { reason: entry.reason ?? '' }) }}
+                        </template>
+                    </ITranslateT>
+                    <b v-else>{{ MESSAGES[entry.result](entry.approved, entry.run.agent) }}</b>
                     <template v-if="entry.at">
                         <span> · </span>
                         <VCTimeago :datetime="entry.at" />
@@ -215,8 +298,8 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
         >
             <EmptyState
                 icon="check"
-                title="Nothing waiting for you"
-                text="Every paused tool call has an answer. New ones appear here and in the channel that asked."
+                :title="t.emptyTitle"
+                :text="t.emptyText"
             />
         </div>
     </div>
