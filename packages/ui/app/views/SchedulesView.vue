@@ -26,19 +26,19 @@ const list = computed(() => groupByAgent(schedules.value).flatMap((group) => gro
     >
         <span
             v-if="!error"
-            class="live"
+            class="ch-live"
         >{{ list.length }} cron {{ list.length === 1 ? 'subscription' : 'subscriptions' }}</span>
     </PageHead>
 
     <div
         v-if="error?.status === 403"
-        class="card notice"
+        class="ch-card ch-notice"
     >
-        Listing schedules needs <b class="mono">chamvi_run_read</b>.
+        Listing schedules needs <b class="ch-mono">chamvi_run_read</b>.
     </div>
     <div
         v-else-if="list.length === 0"
-        class="card"
+        class="ch-card"
     >
         <EmptyState
             icon="schedules"
@@ -48,7 +48,7 @@ const list = computed(() => groupByAgent(schedules.value).flatMap((group) => gro
     </div>
     <div
         v-else
-        class="sched-cards"
+        class="ch-sched-cards"
     >
         <ScheduleCard
             v-for="schedule in list"

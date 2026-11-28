@@ -18,13 +18,13 @@ const label = computed(() => activityLabel(props.activity));
 </script>
 
 <template>
-    <div class="activity">
-        <div class="act-top">
+    <div class="ch-activity">
+        <div class="ch-act-top">
             <span>Activity · 24 h</span>
             <span :title="hint">{{ activity.count ? `${count} runs` : 'none' }}</span>
         </div>
         <div
-            class="strip"
+            class="ch-strip"
             role="img"
             :aria-label="label"
             data-testid="activity"
@@ -32,16 +32,16 @@ const label = computed(() => activityLabel(props.activity));
             <i
                 v-for="mark in activity.marks"
                 :key="mark.id"
-                :class="`m-${mark.status}`"
+                :class="`ch-m-${mark.status}`"
                 :style="{ left: `${mark.left.toFixed(2)}%` }"
             />
             <span
                 v-if="activity.marks.length === 0"
-                class="strip-none"
+                class="ch-strip-none"
             ><span>no runs yet</span></span>
         </div>
         <div
-            class="act-axis"
+            class="ch-act-axis"
             aria-hidden="true"
         >
             <span>−24 h</span><span>−12 h</span><span>now</span>

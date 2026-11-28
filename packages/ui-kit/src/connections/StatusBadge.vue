@@ -22,7 +22,7 @@ const badge = computed(() => connectionBadge(props));
 
 <template>
     <span
-        :class="['chip', `chip-${badge.tone}`]"
+        :class="['ch-chip', `ch-chip-${badge.tone}`]"
         data-testid="connection-status"
         :data-status="status"
     >{{ badge.label }}</span>

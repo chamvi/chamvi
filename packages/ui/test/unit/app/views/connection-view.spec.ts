@@ -89,7 +89,7 @@ describe('the connection view', () => {
         expect(root.querySelector('[data-testid="connection-status"]')).not.toBeNull();
         expect(root.querySelector('[data-testid="connection-reset"]')).not.toBeNull();
         expect(root.querySelector('[data-testid="connection-qr"]')).toBeNull();
-        expect(root.querySelector('.connection-widget')).toBeNull();
+        expect(root.querySelector('.ch-connection-widget')).toBeNull();
         expect(root.querySelector('img')).toBeNull();
         expect(root.innerHTML).not.toContain('secret-pairing-material');
         expect(root.querySelector('[data-testid="connection-pairing"]')?.textContent).toContain('its page in the sidebar');

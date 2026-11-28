@@ -57,37 +57,37 @@ function scheduleOf(chip: Chip) {
 <template>
     <div
         v-if="!detail.forbidden.value"
-        class="stats"
+        class="ch-stats"
     >
-        <div class="card stat stat-run">
+        <div class="ch-card ch-stat ch-stat-run">
             <small>Runs · 24 h</small>
             <b data-testid="runs-24h">{{ activity.count }}{{ activity.saturated ? '+' : '' }}</b>
             <span>{{ activity.count || detail.running.value ? `${detail.running.value} running now` : 'nothing started yet' }}</span>
         </div>
-        <div class="card stat stat-fail">
+        <div class="ch-card ch-stat ch-stat-fail">
             <small>Failed · 24 h</small>
             <b>{{ activity.failed }}</b>
             <span>{{ failedSummary(activity) }}</span>
         </div>
-        <div class="card stat stat-wait">
+        <div class="ch-card ch-stat ch-stat-wait">
             <small>Waiting</small>
             <b>{{ detail.waitingTotal.value }}</b>
             <span v-if="oldest">oldest asked <VCTimeago :datetime="oldest.updatedAt" /></span>
             <span v-else>no approvals open</span>
         </div>
-        <div class="card stat">
+        <div class="ch-card ch-stat">
             <small>Tokens · 24 h</small>
             <b>{{ formatTokens(activity.tokens) }}{{ activity.saturated ? '+' : '' }}</b>
             <span>{{ agent.budget.maxTokens ? `cap ${formatTokens(agent.budget.maxTokens)} per run` : 'no per-run cap' }}</span>
         </div>
     </div>
-    <div class="ov">
-        <div class="ov-col">
+    <div class="ch-ov">
+        <div class="ch-ov-col">
             <section
                 v-if="!detail.forbidden.value"
-                class="card panel"
+                class="ch-card ch-panel"
             >
-                <div class="panel-head">
+                <div class="ch-panel-head">
                     <h3>Recent runs</h3>
                     <RouterLink
                         v-if="detail.recent.value.length"
@@ -98,7 +98,7 @@ function scheduleOf(chip: Chip) {
                 </div>
                 <ul
                     v-if="detail.recent.value.length"
-                    class="rows"
+                    class="ch-rows"
                     data-testid="recent-runs"
                 >
                     <li
@@ -106,15 +106,15 @@ function scheduleOf(chip: Chip) {
                         :key="run.id"
                     >
                         <RouterLink
-                            class="rrow"
+                            class="ch-rrow"
                             :to="{ name: RouteName.RUN, params: { id: run.id } }"
                         >
                             <StatusChip :status="run.status" />
-                            <span class="rrow-main">
-                                <span class="id">{{ shortId(run.id) }}</span>
-                                <span class="sub">{{ runSub(run) }}</span>
+                            <span class="ch-rrow-main">
+                                <span class="ch-id">{{ shortId(run.id) }}</span>
+                                <span class="ch-sub">{{ runSub(run) }}</span>
                             </span>
-                            <span class="when"><VCTimeago :datetime="run.createdAt" /></span>
+                            <span class="ch-when"><VCTimeago :datetime="run.createdAt" /></span>
                         </RouterLink>
                     </li>
                 </ul>
@@ -126,7 +126,7 @@ function scheduleOf(chip: Chip) {
                 >
                     <VCButton
                         v-if="canStart"
-                        class="btn btn-sm btn-primary"
+                        class="ch-btn ch-btn-sm ch-btn-primary"
                         @click="emit('start')"
                     >
                         <NavIcon name="play" />Start run
@@ -134,16 +134,16 @@ function scheduleOf(chip: Chip) {
                 </EmptyState>
             </section>
         </div>
-        <div class="ov-col">
+        <div class="ch-ov-col">
             <section
                 v-if="!detail.forbidden.value"
-                class="card panel"
+                class="ch-card ch-panel"
             >
-                <div class="panel-head">
+                <div class="ch-panel-head">
                     <h3>
                         Waiting for approval<span
                             v-if="detail.waitingTotal.value"
-                            class="badge"
+                            class="ch-badge"
                         >{{ detail.waitingTotal.value }}</span>
                     </h3>
                     <RouterLink
@@ -155,46 +155,46 @@ function scheduleOf(chip: Chip) {
                 </div>
                 <ul
                     v-if="detail.waitingRuns.value.length"
-                    class="rows"
+                    class="ch-rows"
                 >
                     <li
                         v-for="run in detail.waitingRuns.value"
                         :key="run.id"
                     >
                         <RouterLink
-                            class="aprow"
+                            class="ch-aprow"
                             :to="{ name: RouteName.APPROVALS, query: approvalLinkQuery(run) }"
                         >
                             <b>{{ waitToolName(run) }}</b>
-                            <span class="aprow-timer"><ExpiryCountdown :until="run.waiting!.expiresAt" /></span>
-                            <span class="sub">run {{ shortId(run.id) }}{{ run.concurrencyKey ? ` · ${run.concurrencyKey}` : '' }}</span>
+                            <span class="ch-aprow-timer"><ExpiryCountdown :until="run.waiting!.expiresAt" /></span>
+                            <span class="ch-sub">run {{ shortId(run.id) }}{{ run.concurrencyKey ? ` · ${run.concurrencyKey}` : '' }}</span>
                         </RouterLink>
                     </li>
                 </ul>
                 <p
                     v-else
-                    class="panel-empty"
+                    class="ch-panel-empty"
                 >
                     Nothing waiting for a person.
                 </p>
             </section>
-            <section class="card panel">
-                <div class="panel-head">
+            <section class="ch-card ch-panel">
+                <div class="ch-panel-head">
                     <h3>Channels</h3>
                     <span>{{ chips.length }}</span>
                 </div>
-                <ul class="rows tlist">
+                <ul class="ch-rows ch-tlist">
                     <li
                         v-for="chip in chips"
                         :key="`${chip.channel}:${chip.id}`"
                     >
-                        <div class="tlist-top">
+                        <div class="ch-tlist-top">
                             <ChannelChip :chip="chip" />
                             <code v-if="chip.id !== chip.channel && chip.id !== `${chip.channel}:${chip.detail}`">{{ chip.id }}</code>
                         </div>
                         <div
                             v-if="scheduleOf(chip)"
-                            class="endpoint"
+                            class="ch-endpoint"
                         >
                             <em>next</em>
                             <code><ExpiryCountdown
@@ -204,13 +204,13 @@ function scheduleOf(chip: Chip) {
                         </div>
                         <div
                             v-else-if="chip.hook"
-                            class="endpoint"
+                            class="ch-endpoint"
                         >
                             <em>hook</em><code>POST {{ chip.hook }}</code>
                         </div>
                         <div
                             v-else-if="chip.channel === 'http'"
-                            class="endpoint"
+                            class="ch-endpoint"
                         >
                             <em>route</em><code>POST {{ config.apiBase }}/agents/{{ agent.name }}/runs</code>
                         </div>

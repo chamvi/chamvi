@@ -179,12 +179,12 @@ describe('AppShell', () => {
     it('shows the kind and the number of allowed names', async () => {
         const one = await mountShell({ allowed: [Permission.RUN_READ], principal: { kind: 'authup' } });
 
-        expect(one.querySelector('.who-sub')?.textContent?.trim()).toBe('authup · 1 permission');
+        expect(one.querySelector('.ch-who-sub')?.textContent?.trim()).toBe('authup · 1 permission');
         mounted?.unmount();
 
         const two = await mountShell({ allowed: [Permission.RUN_READ, Permission.CONNECTION_READ] });
 
-        expect(two.querySelector('.who-sub')?.textContent?.trim()).toBe('token · 2 permissions');
+        expect(two.querySelector('.ch-who-sub')?.textContent?.trim()).toBe('token · 2 permissions');
     });
 
     it('links a page by its full path and leaves it to the browser', async () => {
@@ -208,7 +208,7 @@ describe('AppShell', () => {
                 status: 'connected', 
             }],
         });
-        const labels = [...root.querySelectorAll('a.nav-item')].map((link) => link.textContent?.trim());
+        const labels = [...root.querySelectorAll('a.ch-nav-item')].map((link) => link.textContent?.trim());
 
         expect(labels).toEqual(['Agents', 'Runs', 'Approvals', 'Schedules', 'Components', 'Connections', 'Mail']);
         expect(root.querySelector('a[data-nav="agents"]')?.getAttribute('href')).toBe('/ui/agents');
@@ -217,7 +217,7 @@ describe('AppShell', () => {
 
     it('hides the components item from a session not allowed chamvi_component_read', async () => {
         const root = await mountShell({ allowed: ALL.filter((name) => name !== Permission.COMPONENT_READ) });
-        const labels = [...root.querySelectorAll('a.nav-item')].map((link) => link.textContent?.trim());
+        const labels = [...root.querySelectorAll('a.ch-nav-item')].map((link) => link.textContent?.trim());
 
         expect(root.querySelector('a[data-nav="components"]')).toBeNull();
         expect(labels).toContain('Schedules');
@@ -296,7 +296,7 @@ describe('AppShell', () => {
 
         expect(pageLink(root)?.getAttribute('aria-current')).toBe('page');
         expect(root.querySelector('a[data-nav="agents"]')?.getAttribute('aria-current')).toBeNull();
-        expect(root.querySelector('.side-sub')).toBeNull();
+        expect(root.querySelector('.ch-side-sub')).toBeNull();
     });
 
     it('renders the accounts slot as a second column', async () => {
@@ -305,7 +305,7 @@ describe('AppShell', () => {
             accounts: () => h('p', { id: 'accounts' }, 'work'),
         });
 
-        expect(root.querySelector('.side-sub #accounts')?.textContent).toBe('work');
-        expect(root.querySelector('.shell')?.classList.contains('has-accounts')).toBe(true);
+        expect(root.querySelector('.ch-side-sub #accounts')?.textContent).toBe('work');
+        expect(root.querySelector('.ch-shell')?.classList.contains('has-accounts')).toBe(true);
     });
 });

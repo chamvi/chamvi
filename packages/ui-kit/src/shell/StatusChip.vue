@@ -11,7 +11,7 @@ defineProps<{ status: string }>();
 
 <template>
     <span
-        :class="['chip', `chip-${status}`]"
+        :class="['ch-chip', `ch-chip-${status}`]"
         data-testid="status"
     >{{ status }}</span>
 </template>

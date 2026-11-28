@@ -137,16 +137,16 @@ watch(() => props.highlight, reveal);
     <article
         v-if="waiting"
         ref="root"
-        :class="['callout', { linked: highlight }]"
+        :class="['ch-callout', { linked: highlight }]"
         data-testid="approval"
         :data-run="run.id"
         :data-linked="highlight ? 'true' : undefined"
         :tabindex="highlight ? -1 : undefined"
         :aria-label="highlight ? `Linked approval: ${waiting.title}, run ${shortId(run.id)}` : undefined"
     >
-        <div class="callout-head">
-            <span class="callout-icon"><NavIcon name="hand" /></span>
-            <div class="callout-title">
+        <div class="ch-callout-head">
+            <span class="ch-callout-icon"><NavIcon name="hand" /></span>
+            <div class="ch-callout-title">
                 <h2><span data-testid="approval-title">{{ waiting.title }}</span><StatusChip status="waiting" /></h2>
                 <p>
                     <RouterLink
@@ -157,7 +157,7 @@ watch(() => props.highlight, reveal);
                     </RouterLink>
                     · run
                     <RouterLink
-                        class="mono"
+                        class="ch-mono"
                         :to="{ name: RouteName.RUN, params: { id: run.id } }"
                     >
                         {{ shortId(run.id) }}
@@ -167,17 +167,17 @@ watch(() => props.highlight, reveal);
                     </template>
                 </p>
             </div>
-            <div class="timer">
+            <div class="ch-timer">
                 <small>Expires in</small>
                 <ExpiryCountdown :until="waiting.expiresAt" />
                 <span>then denied</span>
             </div>
         </div>
-        <div class="callout-body">
+        <div class="ch-callout-body">
             <div>
                 <p
                     v-if="run.taint"
-                    class="taint-warning"
+                    class="ch-taint-warning"
                     role="note"
                     data-testid="approval-untrusted-content"
                 >
@@ -185,20 +185,20 @@ watch(() => props.highlight, reveal);
                 </p>
                 <div
                     v-if="structured !== undefined"
-                    class="callout-json"
+                    class="ch-callout-json"
                     data-testid="approval-body"
                 >
                     <JsonBlock :value="structured" />
                 </div>
                 <p
                     v-else-if="waiting.body"
-                    class="callout-text"
+                    class="ch-callout-text"
                     data-testid="approval-body"
                     v-text="waiting.body"
                 />
                 <p
                     v-else
-                    class="callout-text muted"
+                    class="ch-callout-text ch-muted"
                 >
                     No details given.
                 </p>
@@ -209,10 +209,10 @@ watch(() => props.highlight, reveal);
                 />
                 <fieldset
                     v-if="options.length > 0"
-                    class="callout-options"
+                    class="ch-callout-options"
                     data-testid="approval-options"
                 >
-                    <legend class="field-label">
+                    <legend class="ch-field-label">
                         {{ multiple ? 'Choose one or more' : 'Choose one' }}
                     </legend>
                     <component
@@ -220,16 +220,16 @@ watch(() => props.highlight, reveal);
                         :model-value="choiceModel"
                         :name="`option-${run.id}`"
                         :disabled="!canAnswer"
-                        class="callout-option-list"
+                        class="ch-callout-option-list"
                         @update:model-value="choose"
                     >
                         <div
                             v-for="(option, index) in options"
                             :key="option.id"
-                            class="callout-option"
+                            class="ch-callout-option"
                         >
                             <div
-                                class="callout-option-head"
+                                class="ch-callout-option-head"
                                 data-testid="approval-option"
                                 :data-option="option.id"
                             >
@@ -241,7 +241,7 @@ watch(() => props.highlight, reveal);
                                 />
                                 <label :for="optionId(index)">
                                     <span>{{ option.label }}</span>
-                                    <span class="mono muted">{{ option.id }}</span>
+                                    <span class="ch-mono ch-muted">{{ option.id }}</span>
                                 </label>
                             </div>
                             <ArtifactStrip
@@ -251,20 +251,20 @@ watch(() => props.highlight, reveal);
                             />
                             <details v-if="option.detail">
                                 <summary>Details</summary>
-                                <pre class="option-detail"><template
+                                <pre class="ch-option-detail"><template
                                     v-for="(line, index) in detailLines(option.detail)"
                                     :key="index"
-                                ><span :class="line.kind ? `diff-${line.kind}` : undefined">{{ line.text }}</span>{{ '\n' }}</template></pre>
+                                ><span :class="line.kind ? `ch-diff-${line.kind}` : undefined">{{ line.text }}</span>{{ '\n' }}</template></pre>
                             </details>
                         </div>
                     </component>
                 </fieldset>
             </div>
             <div>
-                <dl class="callout-meta">
+                <dl class="ch-callout-meta">
                     <dt>tool</dt>
                     <dd
-                        class="mono"
+                        class="ch-mono"
                         data-testid="approval-tool"
                     >
                         {{ waiting.toolName }}
@@ -289,26 +289,26 @@ watch(() => props.highlight, reveal);
                     <VCFormTextarea
                         :id="id"
                         v-model="reason"
-                        class="textarea"
+                        class="ch-textarea"
                         rows="3"
                         placeholder="Why, in one line"
                     />
                 </VCFormGroup>
             </div>
         </div>
-        <div class="callout-foot">
+        <div class="ch-callout-foot">
             <p v-if="canAnswer">
                 Approving or denying queues the run again.
             </p>
             <p v-else>
-                Answering needs <span class="mono">chamvi_agent_approve</span> for {{ run.agent }}.
+                Answering needs <span class="ch-mono">chamvi_agent_approve</span> for {{ run.agent }}.
             </p>
             <div
                 v-if="canAnswer"
-                class="callout-actions"
+                class="ch-callout-actions"
             >
                 <VCButton
-                    class="btn"
+                    class="ch-btn"
                     :disabled="busy"
                     data-testid="deny"
                     @click="send(false)"
@@ -316,7 +316,7 @@ watch(() => props.highlight, reveal);
                     Deny
                 </VCButton>
                 <VCButton
-                    class="btn btn-primary"
+                    class="ch-btn ch-btn-primary"
                     :loading="busy"
                     :disabled="busy || !approvable"
                     data-testid="approve"

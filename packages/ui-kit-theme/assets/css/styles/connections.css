@@ -7,18 +7,18 @@
 
 @layer components {
     /* connections */
-    .connection-widget { margin-bottom: 16px; padding: 20px 22px; }
-    .connection-actions { display: grid; gap: 10px; padding: 16px 22px; }
-    .connection-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; }
-    .connection-action p { margin: 0; font-size: 13.5px; }
-    .connection-action-buttons { display: flex; gap: 8px; }
+    .ch-connection-widget { margin-bottom: 16px; padding: 20px 22px; }
+    .ch-connection-actions { display: grid; gap: 10px; padding: 16px 22px; }
+    .ch-connection-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; }
+    .ch-connection-action p { margin: 0; font-size: 13.5px; }
+    .ch-connection-action-buttons { display: flex; gap: 8px; }
     /* the schema form of a connection */
-    .connection-form { display: grid; gap: 14px; max-width: 560px; }
-    .banner { padding: 9px 13px; border-radius: var(--ch-radius); background: var(--ch-wait-tint); color: var(--ch-wait); font-size: 13.5px; }
-    .connection-fields { display: grid; gap: 15px; padding: 18px; }
-    .field-value { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 4px 11px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); font-size: 13.5px; }
-    .field-value-locked { background: var(--ch-sunken); color: var(--ch-muted); }
-    .field-value-actions { display: inline-flex; gap: 4px; }
-    .connection-confirm { display: grid; gap: 10px; padding: 12px 13px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); background: var(--ch-sunken); font-size: 13.5px; }
-    .connection-delete { margin-left: auto; }
+    .ch-connection-form { display: grid; gap: 14px; max-width: 560px; }
+    .ch-banner { padding: 9px 13px; border-radius: var(--ch-radius); background: var(--ch-wait-tint); color: var(--ch-wait); font-size: 13.5px; }
+    .ch-connection-fields { display: grid; gap: 15px; padding: 18px; }
+    .ch-field-value { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 4px 11px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); font-size: 13.5px; }
+    .ch-field-value-locked { background: var(--ch-sunken); color: var(--ch-muted); }
+    .ch-field-value-actions { display: inline-flex; gap: 4px; }
+    .ch-connection-confirm { display: grid; gap: 10px; padding: 12px 13px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); background: var(--ch-sunken); font-size: 13.5px; }
+    .ch-connection-delete { margin-left: auto; }
 }

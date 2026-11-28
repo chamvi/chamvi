@@ -113,25 +113,25 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
         title="Approvals"
         lede="Tool calls waiting for a person. Approving or denying queues the run again; the model sees your reason."
     >
-        <span :class="['live', { off: !!inbox.error.value }]">polling · {{ INBOX_POLL_MS / 1000 }} s</span>
+        <span :class="['ch-live', { off: !!inbox.error.value }]">polling · {{ INBOX_POLL_MS / 1000 }} s</span>
     </PageHead>
 
-    <div class="callouts">
+    <div class="ch-callouts">
         <div
             v-if="notice"
-            class="card notice link-notice"
+            class="ch-card ch-notice ch-link-notice"
             role="status"
             data-testid="link-notice"
             :data-kind="linkedState?.kind"
         >
             <span
                 v-if="notice.status"
-                class="status"
+                class="ch-status"
             >{{ notice.status }}</span>
             <span>{{ notice.text }}</span>
             <RouterLink
                 v-if="notice.runId"
-                class="mono"
+                class="ch-mono"
                 :to="{ name: RouteName.RUN, params: { id: notice.runId } }"
                 data-testid="link-notice-run"
             >
@@ -151,21 +151,21 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
 
         <div
             v-if="inbox.error.value?.status === 403"
-            class="card notice"
+            class="ch-card ch-notice"
         >
-            Listing waiting runs needs <b class="mono">chamvi_run_read</b>.
-            An approval link still opens a run of an agent you may run (<b class="mono">chamvi_agent_run</b>).
+            Listing waiting runs needs <b class="ch-mono">chamvi_run_read</b>.
+            An approval link still opens a run of an agent you may run (<b class="ch-mono">chamvi_agent_run</b>).
         </div>
 
         <div
             v-for="entry in decided"
             :key="`decided-${entry.run.id}`"
-            :class="['callout', 'decided', { denied: !(entry.result === 'answered' && entry.approved) }]"
+            :class="['ch-callout', 'decided', { denied: !(entry.result === 'answered' && entry.approved) }]"
             data-testid="decided"
         >
-            <div class="callout-head">
-                <span class="callout-icon"><NavIcon :name="entry.result === 'answered' && entry.approved ? 'check' : 'cross'" /></span>
-                <div class="callout-title">
+            <div class="ch-callout-head">
+                <span class="ch-callout-icon"><NavIcon :name="entry.result === 'answered' && entry.approved ? 'check' : 'cross'" /></span>
+                <div class="ch-callout-title">
                     <h2>
                         {{ waitToolName(entry.run) }}
                         <StatusChip
@@ -181,14 +181,14 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
                             {{ entry.run.agent }}
                         </RouterLink> · run
                         <RouterLink
-                            class="mono"
+                            class="ch-mono"
                             :to="{ name: RouteName.RUN, params: { id: entry.run.id } }"
                         >
                             {{ shortId(entry.run.id) }}
                         </RouterLink>
                     </p>
                 </div>
-                <span class="decision">
+                <span class="ch-decision">
                     <b>{{ MESSAGES[entry.result](entry.approved, entry.run.agent) }}</b>
                     <template v-if="entry.result === 'answered' && entry.by"> by {{ entry.by }}</template>
                     <template v-if="entry.reason">: “{{ entry.reason }}”</template>
@@ -211,7 +211,7 @@ async function answer(run: RunWire, approved: boolean, reason: string, selected:
 
         <div
             v-if="!inbox.error.value && pending.length === 0 && !linkedRun && !notice && linkedState?.kind !== 'loading'"
-            class="card"
+            class="ch-card"
         >
             <EmptyState
                 icon="check"

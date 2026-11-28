@@ -10,12 +10,12 @@ defineProps<{ title: string; lede?: string }>();
 </script>
 
 <template>
-    <header class="page-head">
-        <div class="page-head-main">
-            <div class="crumbs">
+    <header class="ch-page-head">
+        <div class="ch-page-head-main">
+            <div class="ch-crumbs">
                 operate <i>/</i> {{ title.toLowerCase() }}
             </div>
-            <h1 class="display">
+            <h1 class="ch-display">
                 {{ title }}
             </h1>
             <p v-if="lede">
@@ -24,7 +24,7 @@ defineProps<{ title: string; lede?: string }>();
         </div>
         <div
             v-if="$slots.default"
-            class="page-head-aside"
+            class="ch-page-head-aside"
         >
             <slot />
         </div>

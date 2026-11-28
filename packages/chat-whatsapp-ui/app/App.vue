@@ -68,7 +68,7 @@ function open(name: string): void {
                 <section
                     v-for="(widget, index) in widgets"
                     :key="`${widget.kind}:${index}`"
-                    class="card connection-widget"
+                    class="ch-card ch-connection-widget"
                 >
                     <QrWidget
                         v-if="widget.kind === 'qr'"
@@ -79,7 +79,7 @@ function open(name: string): void {
         </ConnectionPanel>
         <div
             v-else-if="loaded && !current"
-            class="card notice"
+            class="ch-card ch-notice"
             data-testid="connections-empty"
         >
             No WhatsApp session in this app.

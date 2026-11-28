@@ -17,10 +17,10 @@ const open = defineModel<boolean>('open', { required: true });
 <template>
     <VCModal v-model:open="open">
         <VCModalContent
-            class="modal card artifact-viewer"
+            class="ch-modal ch-card ch-artifact-viewer"
             data-testid="artifact-viewer"
         >
-            <VCModalTitle class="mono artifact-viewer-title">
+            <VCModalTitle class="ch-mono ch-artifact-viewer-title">
                 {{ tile?.name }}
             </VCModalTitle>
             <VCModalDescription>
@@ -31,10 +31,10 @@ const open = defineModel<boolean>('open', { required: true });
                 :src="tile.url"
                 :alt="tile.name"
             >
-            <div class="modal-actions">
+            <div class="ch-modal-actions">
                 <VCButton
                     type="button"
-                    class="btn"
+                    class="ch-btn"
                     @click="open = false"
                 >
                     Close

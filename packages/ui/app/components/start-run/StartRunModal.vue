@@ -77,14 +77,14 @@ async function submit(): Promise<void> {
 
 <template>
     <VCModal v-model:open="open">
-        <VCModalContent class="modal card">
+        <VCModalContent class="ch-modal ch-card">
             <form
                 style="display: grid; gap: 12px"
                 novalidate
                 data-testid="start-run"
                 @submit.prevent="submit"
             >
-                <VCModalTitle class="display">
+                <VCModalTitle class="ch-display">
                     Start a run of {{ agent }}
                 </VCModalTitle>
                 <VCModalDescription>
@@ -106,7 +106,7 @@ async function submit(): Promise<void> {
                         <VCFormTextarea
                             :id="`payload-${agent}`"
                             v-model="v.fields.payload.$model.value"
-                            class="textarea mono"
+                            class="ch-textarea ch-mono"
                             rows="7"
                             spellcheck="false"
                             name="payload"
@@ -118,22 +118,22 @@ async function submit(): Promise<void> {
                 </IFieldValidation>
                 <p
                     v-if="error"
-                    class="form-err"
+                    class="ch-form-err"
                     role="alert"
                 >
                     {{ error }}
                 </p>
-                <div class="modal-actions">
+                <div class="ch-modal-actions">
                     <VCButton
                         type="button"
-                        class="btn"
+                        class="ch-btn"
                         @click="open = false"
                     >
                         Cancel
                     </VCButton>
                     <VCButton
                         type="submit"
-                        class="btn btn-primary"
+                        class="ch-btn ch-btn-primary"
                         :loading="busy"
                     >
                         Start run

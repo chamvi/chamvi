@@ -60,17 +60,17 @@ function toggle(which: 'kv' | 'doc', key: string): void {
 </script>
 
 <template>
-    <div class="tab-lede">
+    <div class="ch-tab-lede">
         <p>What {{ agent }} remembers between runs. Read-only for now.</p>
-        <span class="ro"><NavIcon name="lock" />read-only</span>
+        <span class="ch-ro"><NavIcon name="lock" />read-only</span>
     </div>
 
     <div
         v-if="state.error.value?.status === 403"
-        class="card notice"
+        class="ch-card ch-notice"
     >
-        Reading agent state needs <b class="mono">chamvi_state_read</b><template v-if="isPrivate">
-            and, for this private agent, <b class="mono">chamvi_agent_read</b>
+        Reading agent state needs <b class="ch-mono">chamvi_state_read</b><template v-if="isPrivate">
+            and, for this private agent, <b class="ch-mono">chamvi_agent_read</b>
         </template>.
     </div>
     <template v-else>
@@ -82,10 +82,10 @@ function toggle(which: 'kv' | 'doc', key: string): void {
         >
             <template #tab="{ tab: id }">
                 <template v-if="id === 'kv'">
-                    Key-value <span class="count">{{ state.kv.value.length }}{{ state.moreKv.value ? '+' : '' }}</span>
+                    Key-value <span class="ch-count">{{ state.kv.value.length }}{{ state.moreKv.value ? '+' : '' }}</span>
                 </template>
                 <template v-else>
-                    Collections <span class="count">{{ state.collections.value.length }}</span>
+                    Collections <span class="ch-count">{{ state.collections.value.length }}</span>
                 </template>
             </template>
         </TabList>
@@ -98,7 +98,7 @@ function toggle(which: 'kv' | 'doc', key: string): void {
             <template v-if="tab === 'kv'">
                 <div
                     v-if="state.kv.value.length === 0"
-                    class="card"
+                    class="ch-card"
                 >
                     <EmptyState
                         icon="lock"
@@ -108,11 +108,11 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                 </div>
                 <div
                     v-else
-                    class="card table-card"
+                    class="ch-card ch-table-card"
                 >
-                    <div class="table-wrap">
+                    <div class="ch-table-wrap">
                         <table
-                            class="t stack"
+                            class="ch-t ch-stack"
                             data-testid="kv"
                         >
                             <thead>
@@ -137,21 +137,21 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                                     >
                                         <td
                                             data-label="Key"
-                                            class="mono"
+                                            class="ch-mono"
                                             style="font-size: 13px; white-space: nowrap"
                                         >
-                                            <span class="caret-x" />{{ entry.key }}
+                                            <span class="ch-caret-x" />{{ entry.key }}
                                         </td>
                                         <td
                                             data-label="Value"
                                             class="full"
                                         >
-                                            <span class="json-inline">{{ inlineJson(entry.value) }}</span>
+                                            <span class="ch-json-inline">{{ inlineJson(entry.value) }}</span>
                                         </td>
                                     </tr>
                                     <tr
                                         v-if="kvOpen.includes(entry.key)"
-                                        class="expansion"
+                                        class="ch-expansion"
                                     >
                                         <td colspan="2">
                                             <JsonBlock :value="entry.value" />
@@ -163,11 +163,11 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                     </div>
                     <div
                         v-if="state.moreKv.value"
-                        class="pager"
+                        class="ch-pager"
                     >
                         <span>{{ state.kv.value.length }} shown</span>
                         <VCButton
-                            class="btn btn-sm"
+                            class="ch-btn ch-btn-sm"
                             @click="state.loadMoreKv()"
                         >
                             Load more
@@ -178,7 +178,7 @@ function toggle(which: 'kv' | 'doc', key: string): void {
 
             <div
                 v-else-if="state.collections.value.length === 0"
-                class="card"
+                class="ch-card"
             >
                 <EmptyState
                     icon="lock"
@@ -188,13 +188,13 @@ function toggle(which: 'kv' | 'doc', key: string): void {
             </div>
             <div
                 v-else
-                class="split"
+                class="ch-split"
             >
-                <div class="card">
-                    <div class="list-head field-label">
+                <div class="ch-card">
+                    <div class="ch-list-head ch-field-label">
                         Collections
                     </div>
-                    <ul class="list">
+                    <ul class="ch-list">
                         <li
                             v-for="name in state.collections.value"
                             :key="name"
@@ -215,14 +215,14 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                 >
                     <p
                         v-if="docs.length === DOC_PAGE_SIZE"
-                        class="hint"
+                        class="ch-hint"
                         style="margin-bottom: 10px"
                     >
                         Showing the first {{ DOC_PAGE_SIZE }} documents.
                     </p>
-                    <div class="card table-card">
-                        <div class="table-wrap">
-                            <table class="t stack">
+                    <div class="ch-card ch-table-card">
+                        <div class="ch-table-wrap">
+                            <table class="ch-t ch-stack">
                                 <thead>
                                     <tr>
                                         <th
@@ -249,18 +249,18 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                                                 v-for="key in docKeys"
                                                 :key="key"
                                                 :data-label="key"
-                                                :class="['mono', { full: key === 'id' }]"
+                                                :class="['ch-mono', { full: key === 'id' }]"
                                                 style="font-size: 12.5px"
                                             >
                                                 <span
                                                     v-if="key === 'id'"
-                                                    class="caret-x"
-                                                /><span :class="{ 'json-inline': key !== 'id' }">{{ cell(doc, key) }}</span>
+                                                    class="ch-caret-x"
+                                                /><span :class="{ 'ch-json-inline': key !== 'id' }">{{ cell(doc, key) }}</span>
                                             </td>
                                         </tr>
                                         <tr
                                             v-if="docOpen.includes(doc.id)"
-                                            class="expansion"
+                                            class="ch-expansion"
                                         >
                                             <td :colspan="docKeys.length">
                                                 <JsonBlock :value="doc" />

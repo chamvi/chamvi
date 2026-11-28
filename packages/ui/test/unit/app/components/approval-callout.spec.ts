@@ -107,7 +107,7 @@ describe('ApprovalCallout', () => {
         const html = await render(wireRun({ status: 'waiting', waiting: { ...waiting, body } }));
         const block = html.match(/<div[^>]*data-testid="approval-body"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
 
-        expect(block).toContain('<pre class="code">');
+        expect(block).toContain('<pre class="ch-code">');
         expect(block.replace(/<[^>]+>/g, '')).toContain('{\n  &quot;tool&quot;: &quot;git_push&quot;,\n  &quot;input&quot;: {\n    &quot;branch&quot;');
         expect(html).not.toContain(body.replace(/"/g, '&quot;'));
     });
@@ -115,8 +115,8 @@ describe('ApprovalCallout', () => {
     it.each(['{ not json', '42', '"quoted"'])('keeps a body that is no JSON object as text: %s', async (body) => {
         const html = await render(wireRun({ status: 'waiting', waiting: { ...waiting, body } }));
 
-        expect(html).toContain('<p class="callout-text" data-testid="approval-body"');
-        expect(html).not.toContain('<pre class="code">');
+        expect(html).toContain('<p class="ch-callout-text" data-testid="approval-body"');
+        expect(html).not.toContain('<pre class="ch-code">');
     });
 
     it('leaves the body out when the request has none', async () => {
@@ -154,10 +154,10 @@ describe('ApprovalCallout', () => {
         }
 
         expect(html.match(/<details/g)).toHaveLength(1);
-        expect(html).toContain('<pre class="option-detail"');
-        expect(html).toContain('<span class="diff-add">+new &lt;script&gt;x&lt;/script&gt;</span>');
+        expect(html).toContain('<pre class="ch-option-detail"');
+        expect(html).toContain('<span class="ch-diff-add">+new &lt;script&gt;x&lt;/script&gt;</span>');
         // one line per span, the SSR fragment markers aside
-        expect(html.replace(/<!--[[\]]-->/g, '')).toContain('<span class="diff-del">-old</span>\n<span class="diff-add">');
+        expect(html.replace(/<!--[[\]]-->/g, '')).toContain('<span class="ch-diff-del">-old</span>\n<span class="ch-diff-add">');
         expect(html).not.toContain('<script>x');
         expect(html).toContain('Alpha');
         expect(html).toContain('Beta');
@@ -226,7 +226,7 @@ describe('ApprovalCallout', () => {
                 ],
             },
         }));
-        const rows = html.split('class="callout-option"').slice(1);
+        const rows = html.split('class="ch-callout-option"').slice(1);
 
         expect(rows).toHaveLength(2);
         expect(rows[0]!.match(/data-artifact="[^"]+"/g)).toEqual(['data-artifact="r1.k.a1"', 'data-artifact="r1.k.a2"']);

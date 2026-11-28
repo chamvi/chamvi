@@ -91,28 +91,28 @@ async function useAuthup(): Promise<void> {
 </script>
 
 <template>
-    <div class="login">
-        <div class="login-wrap">
-            <div class="card login-card">
+    <div class="ch-login">
+        <div class="ch-login-wrap">
+            <div class="ch-card ch-login-card">
                 <BrandLogo />
                 <div>
-                    <p class="eyebrow">
+                    <p class="ch-eyebrow">
                         Dashboard
                     </p>
-                    <h1 class="display">
+                    <h1 class="ch-display">
                         Sign in
                     </h1>
                 </div>
                 <template v-if="config.auth.authup">
                     <VCButton
-                        class="btn btn-primary btn-block"
+                        class="ch-btn ch-btn-primary ch-btn-block"
                         :loading="busy"
                         @click="useAuthup"
                     >
                         Continue with authup
                     </VCButton>
                     <p
-                        class="hint"
+                        class="ch-hint"
                         style="text-align: center; margin-top: -8px"
                     >
                         Redirects to {{ authupHost }} and back (OIDC code flow).
@@ -120,7 +120,7 @@ async function useAuthup(): Promise<void> {
                 </template>
                 <div
                     v-if="config.auth.authup && config.auth.tokens"
-                    class="or"
+                    class="ch-or"
                 >
                     or paste a token
                 </div>
@@ -142,7 +142,7 @@ async function useAuthup(): Promise<void> {
                             <VCFormInput
                                 id="login-token"
                                 v-model="v.fields.token.$model.value"
-                                class="mono"
+                                class="ch-mono"
                                 type="password"
                                 placeholder="paste a static token"
                                 autocomplete="off"
@@ -152,24 +152,24 @@ async function useAuthup(): Promise<void> {
                     </IFieldValidation>
                     <VCButton
                         type="submit"
-                        :class="['btn', 'btn-block', { 'btn-primary': !config.auth.authup }]"
+                        :class="['ch-btn', 'ch-btn-block', { 'ch-btn-primary': !config.auth.authup }]"
                         :loading="busy"
                     >
                         Use token
                     </VCButton>
-                    <p class="hint">
-                        A static token from <span class="mono">staticTokens()</span>. Kept in sessionStorage for this tab only.
+                    <p class="ch-hint">
+                        A static token from <span class="ch-mono">staticTokens()</span>. Kept in sessionStorage for this tab only.
                     </p>
                 </form>
                 <p
                     v-if="error"
-                    class="form-err"
+                    class="ch-form-err"
                     role="alert"
                 >
                     {{ error }}
                 </p>
             </div>
-            <p class="login-foot">
+            <p class="ch-login-foot">
                 chamvi {{ UI_VERSION }} · self-hosted at {{ host }}
             </p>
         </div>

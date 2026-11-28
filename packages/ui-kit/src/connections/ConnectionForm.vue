@@ -126,14 +126,14 @@ watch(confirmation, async (open, previous) => {
 <template>
     <div
         v-if="loadError"
-        class="card notice"
+        class="ch-card ch-notice"
         data-testid="connection-form-error"
     >
         <template v-if="loadError.status === 404">
-            Connection <b class="mono">{{ name }}</b> has no configuration.
+            Connection <b class="ch-mono">{{ name }}</b> has no configuration.
         </template>
         <template v-else-if="loadError.status === 403">
-            Reading this connection needs <b class="mono">chamvi_connection_read</b> for {{ name }}.
+            Reading this connection needs <b class="ch-mono">chamvi_connection_read</b> for {{ name }}.
         </template>
         <template v-else>
             {{ loadError.code }} · {{ loadError.message }}
@@ -142,23 +142,23 @@ watch(confirmation, async (open, previous) => {
 
     <div
         v-else-if="loaded && !definition"
-        class="card notice"
+        class="ch-card ch-notice"
     >
-        The connection type <b class="mono">{{ type }}</b> is not available in this app.
+        The connection type <b class="ch-mono">{{ type }}</b> is not available in this app.
     </div>
 
     <div
         v-else-if="loaded"
         ref="root"
-        class="connection-form"
+        class="ch-connection-form"
     >
-        <h1 class="display">
+        <h1 class="ch-display">
             {{ heading }}
         </h1>
 
         <div
             v-if="view?.restartRequired"
-            class="banner"
+            class="ch-banner"
             role="status"
             data-testid="connection-restart"
         >
@@ -167,7 +167,7 @@ watch(confirmation, async (open, previous) => {
 
         <div
             v-if="problem"
-            class="card notice"
+            class="ch-card ch-notice"
             role="status"
             data-testid="connection-state"
         >
@@ -176,14 +176,14 @@ watch(confirmation, async (open, previous) => {
 
         <div
             v-if="!canWrite"
-            class="card notice"
+            class="ch-card ch-notice"
             data-testid="connection-form-readonly"
         >
-            Changing this connection needs <b class="mono">chamvi_connection_write</b> for {{ name }}.
+            Changing this connection needs <b class="ch-mono">chamvi_connection_write</b> for {{ name }}.
         </div>
 
         <form
-            class="card connection-fields"
+            class="ch-card ch-connection-fields"
             novalidate
             @submit.prevent="form.save()"
         >
@@ -203,12 +203,12 @@ watch(confirmation, async (open, previous) => {
                     <VCFormInput
                         id="connection-account"
                         v-model="fieldOf(ACCOUNT_KEY).$model.value"
-                        class="mono"
+                        class="ch-mono"
                         autocomplete="off"
                         aria-required="true"
                         :disabled="busy"
                     />
-                    <p class="hint">
+                    <p class="ch-hint">
                         Lower-case letters, digits and dashes, for example work.
                     </p>
                 </VCFormGroup>
@@ -233,12 +233,12 @@ watch(confirmation, async (open, previous) => {
                     </template>
 
                     <template v-if="field.lock">
-                        <div class="field-value field-value-locked">
+                        <div class="ch-field-value ch-field-value-locked">
                             Locked
                         </div>
-                        <p class="hint">
+                        <p class="ch-hint">
                             <template v-if="field.lock.kind === 'env'">
-                                Set from <code class="mono">{{ field.lock.variable }}</code>
+                                Set from <code class="ch-mono">{{ field.lock.variable }}</code>
                             </template>
                             <template v-else>
                                 Set in code
@@ -253,7 +253,7 @@ watch(confirmation, async (open, previous) => {
                                 v-if="field.multiline"
                                 :id="`connection-${field.key}`"
                                 v-model="fieldOf(field.key).$model.value"
-                                class="mono"
+                                class="ch-mono"
                                 rows="6"
                                 autocomplete="off"
                                 autocapitalize="off"
@@ -273,16 +273,16 @@ watch(confirmation, async (open, previous) => {
                         </template>
                         <div
                             v-if="field.secretSet"
-                            class="field-value"
+                            class="ch-field-value"
                         >
                             <span data-testid="secret-set">Set</span>
                             <span
                                 v-if="canEdit"
-                                class="field-value-actions"
+                                class="ch-field-value-actions"
                             >
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-ghost"
+                                    class="ch-btn ch-btn-sm ch-btn-ghost"
                                     :disabled="busy"
                                     @click="form.toggleReplace(field.key)"
                                 >
@@ -290,7 +290,7 @@ watch(confirmation, async (open, previous) => {
                                 </button>
                                 <button
                                     type="button"
-                                    class="btn btn-sm btn-ghost btn-danger"
+                                    class="ch-btn ch-btn-sm ch-btn-ghost ch-btn-danger"
                                     :data-clear="field.key"
                                     :disabled="busy"
                                     @click="form.askClear(field)"
@@ -301,13 +301,13 @@ watch(confirmation, async (open, previous) => {
                         </div>
                         <div
                             v-else-if="!canEdit"
-                            class="field-value field-value-locked"
+                            class="ch-field-value ch-field-value-locked"
                         >
                             Not set
                         </div>
                         <div
                             v-if="confirmation?.kind === 'clear' && confirmation.key === field.key"
-                            class="connection-confirm"
+                            class="ch-connection-confirm"
                             role="alertdialog"
                             aria-label="Clear this secret?"
                         >
@@ -317,10 +317,10 @@ watch(confirmation, async (open, previous) => {
                                     This account is declared in the environment, so clearing it stops the next start until it is set again.
                                 </template>
                             </p>
-                            <div class="connection-action-buttons">
+                            <div class="ch-connection-action-buttons">
                                 <button
                                     type="button"
-                                    class="btn"
+                                    class="ch-btn"
                                     data-confirm-keep
                                     :disabled="busy"
                                     @click="form.cancelConfirmation()"
@@ -329,7 +329,7 @@ watch(confirmation, async (open, previous) => {
                                 </button>
                                 <button
                                     type="button"
-                                    class="btn btn-primary"
+                                    class="ch-btn ch-btn-primary"
                                     :disabled="busy"
                                     @click="form.confirm()"
                                 >
@@ -338,7 +338,7 @@ watch(confirmation, async (open, previous) => {
                             </div>
                             <p
                                 v-if="confirmError"
-                                class="form-err"
+                                class="ch-form-err"
                             >
                                 {{ confirmError }}
                             </p>
@@ -376,13 +376,13 @@ watch(confirmation, async (open, previous) => {
 
                     <p
                         v-if="field.description"
-                        class="hint"
+                        class="ch-hint"
                     >
                         {{ field.description }}
                     </p>
                     <p
                         v-if="field.kind === 'list' && !field.lock"
-                        class="hint"
+                        class="ch-hint"
                     >
                         Comma separated.
                     </p>
@@ -391,7 +391,7 @@ watch(confirmation, async (open, previous) => {
 
             <p
                 v-if="rebindNotice && canEdit"
-                class="hint"
+                class="ch-hint"
                 role="status"
                 data-testid="connection-rebind"
             >
@@ -400,7 +400,7 @@ watch(confirmation, async (open, previous) => {
 
             <p
                 v-if="formError"
-                class="form-err"
+                class="ch-form-err"
                 data-testid="connection-form-failure"
             >
                 {{ formError }}
@@ -408,14 +408,14 @@ watch(confirmation, async (open, previous) => {
 
             <div
                 v-if="stale"
-                class="form-err"
+                class="ch-form-err"
                 role="status"
                 data-testid="connection-stale"
             >
                 This connection changed since you opened it.
                 <button
                     type="button"
-                    class="btn"
+                    class="ch-btn"
                     :disabled="busy"
                     @click="form.reload()"
                 >
@@ -423,11 +423,11 @@ watch(confirmation, async (open, previous) => {
                 </button>
             </div>
 
-            <div class="connection-action-buttons">
+            <div class="ch-connection-action-buttons">
                 <button
                     v-if="canEdit"
                     type="submit"
-                    class="btn btn-primary"
+                    class="ch-btn ch-btn-primary"
                     :disabled="busy || stale"
                 >
                     Save
@@ -435,7 +435,7 @@ watch(confirmation, async (open, previous) => {
                 <button
                     v-if="canTest"
                     type="button"
-                    class="btn"
+                    class="ch-btn"
                     title="Tests the saved values"
                     :disabled="busy"
                     @click="form.test()"
@@ -445,7 +445,7 @@ watch(confirmation, async (open, previous) => {
                 <button
                     v-if="canDelete && confirmation?.kind !== 'delete'"
                     type="button"
-                    class="btn btn-danger connection-delete"
+                    class="ch-btn ch-btn-danger ch-connection-delete"
                     data-delete
                     :disabled="busy"
                     @click="form.askDelete()"
@@ -456,7 +456,7 @@ watch(confirmation, async (open, previous) => {
 
             <p
                 v-if="testResult"
-                :class="testResult.ok ? 'hint' : 'form-err'"
+                :class="testResult.ok ? 'ch-hint' : 'ch-form-err'"
                 role="status"
                 data-testid="connection-test-result"
             >
@@ -465,17 +465,17 @@ watch(confirmation, async (open, previous) => {
 
             <div
                 v-if="confirmation?.kind === 'delete'"
-                class="connection-confirm"
+                class="ch-connection-confirm"
                 role="alertdialog"
                 aria-label="Delete this account?"
             >
                 <p>
-                    Delete <b class="mono">{{ accountId }}</b>? Its settings and secrets are removed.
+                    Delete <b class="ch-mono">{{ accountId }}</b>? Its settings and secrets are removed.
                 </p>
-                <div class="connection-action-buttons">
+                <div class="ch-connection-action-buttons">
                     <button
                         type="button"
-                        class="btn"
+                        class="ch-btn"
                         data-confirm-keep
                         :disabled="busy"
                         @click="form.cancelConfirmation()"
@@ -484,7 +484,7 @@ watch(confirmation, async (open, previous) => {
                     </button>
                     <button
                         type="button"
-                        class="btn btn-primary"
+                        class="ch-btn ch-btn-primary"
                         :disabled="busy"
                         @click="form.confirm()"
                     >
@@ -493,7 +493,7 @@ watch(confirmation, async (open, previous) => {
                 </div>
                 <p
                     v-if="confirmError"
-                    class="form-err"
+                    class="ch-form-err"
                 >
                     {{ confirmError }}
                 </p>

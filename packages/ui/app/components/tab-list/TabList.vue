@@ -29,7 +29,7 @@ const onKeydown = (event: Parameters<typeof onTabKeydown>[0]) => onTabKeydown(ev
 
 <template>
     <div
-        class="tabs"
+        class="ch-tabs"
         role="tablist"
         :aria-label="label"
         @keydown="onKeydown"

@@ -37,27 +37,27 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
     >
         <span
             v-if="loaded && !error"
-            class="live"
+            class="ch-live"
         >{{ agents.length }} {{ agents.length === 1 ? 'agent' : 'agents' }}</span>
     </PageHead>
 
     <div
         v-if="error?.status === 403"
-        class="card notice"
+        class="ch-card ch-notice"
     >
-        Listing agents needs <b class="mono">chamvi_run_read</b>. An approval link from a notification still works.
+        Listing agents needs <b class="ch-mono">chamvi_run_read</b>. An approval link from a notification still works.
     </div>
     <template v-else>
         <p
             v-if="error"
-            class="err-line"
+            class="ch-err-line"
             style="margin-bottom: 14px"
         >
             {{ error.code }} · {{ error.message }}
         </p>
         <div
             v-if="issues.length > 0"
-            class="card notice load-issues"
+            class="ch-card ch-notice ch-load-issues"
             role="status"
             data-testid="agent-issues"
         >
@@ -66,10 +66,10 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
                 v-for="issue in issues"
                 :key="issue.agent"
             >
-                <code class="mono">{{ issue.agent }}</code> {{ issue.message }}
+                <code class="ch-mono">{{ issue.agent }}</code> {{ issue.message }}
             </p>
         </div>
-        <div class="toolbar">
+        <div class="ch-toolbar">
             <VCFormGroup
                 label-tag="span"
                 style="width: 260px; max-width: 100%"
@@ -80,7 +80,7 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
                 <VCFormInput
                     id="agent-filter"
                     v-model="query"
-                    class="mono"
+                    class="ch-mono"
                     type="search"
                     placeholder="e.g. triage"
                     autocomplete="off"
@@ -90,7 +90,7 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
         </div>
         <div
             v-if="shown.length > 0"
-            class="agent-cards"
+            class="ch-agent-cards"
         >
             <AgentCard
                 v-for="agent in shown"
@@ -103,7 +103,7 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
         </div>
         <div
             v-else-if="loaded && agents.length > 0"
-            class="card"
+            class="ch-card"
         >
             <EmptyState
                 variant="noResults"
@@ -116,7 +116,7 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
         </div>
         <div
             v-else-if="loaded && !error"
-            class="card"
+            class="ch-card"
         >
             <EmptyState
                 icon="agents"

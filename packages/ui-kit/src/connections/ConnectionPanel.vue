@@ -44,13 +44,13 @@ watch(confirming, async (open) => {
 <template>
     <div
         v-if="error && !connection"
-        class="card notice"
+        class="ch-card ch-notice"
     >
         <template v-if="error.status === 404">
-            Connection <b class="mono">{{ name }}</b> does not exist.
+            Connection <b class="ch-mono">{{ name }}</b> does not exist.
         </template>
         <template v-else-if="error.status === 403">
-            Reading this connection needs <b class="mono">chamvi_connection_read</b> for {{ name }}.
+            Reading this connection needs <b class="ch-mono">chamvi_connection_read</b> for {{ name }}.
         </template>
         <template v-else>
             {{ error.code }} · {{ error.message }}
@@ -60,15 +60,15 @@ watch(confirming, async (open) => {
     <template v-if="connection">
         <div
             v-if="connectionProblem(connection)"
-            class="card notice"
+            class="ch-card ch-notice"
             data-testid="connection-state"
         >
             {{ connectionProblem(connection) }}
         </div>
-        <section class="card run-head">
-            <div class="run-head-top">
-                <div class="run-title">
-                    <h1 class="display">
+        <section class="ch-card ch-run-head">
+            <div class="ch-run-head-top">
+                <div class="ch-run-title">
+                    <h1 class="ch-display">
                         {{ connection.name }}
                     </h1>
                     <StatusBadge
@@ -77,10 +77,10 @@ watch(confirming, async (open) => {
                         :live="connection.live"
                     />
                 </div>
-                <dl class="facts">
+                <dl class="ch-facts">
                     <div>
                         <dt>type</dt>
-                        <dd class="mono">
+                        <dd class="ch-mono">
                             {{ connection.type }}
                         </dd>
                     </div>
@@ -90,22 +90,22 @@ watch(confirming, async (open) => {
 
         <div
             v-if="error && !writable"
-            class="card notice"
+            class="ch-card ch-notice"
             data-testid="connection-stale"
         >
             The status may be out of date: {{ error.code }} · {{ error.message }}
         </div>
         <div
             v-if="!writable"
-            class="card notice"
+            class="ch-card ch-notice"
             data-testid="connection-readonly"
         >
-            Pairing and reset need <b class="mono">chamvi_connection_write</b> for {{ name }}.
+            Pairing and reset need <b class="ch-mono">chamvi_connection_write</b> for {{ name }}.
         </div>
         <template v-else>
             <div
                 v-if="error"
-                class="card notice"
+                class="ch-card ch-notice"
             >
                 The live view stopped: {{ error.code }} · {{ error.message }}
             </div>
@@ -116,15 +116,15 @@ watch(confirming, async (open) => {
 
             <section
                 v-if="connection.canReset"
-                class="card connection-actions"
+                class="ch-card ch-connection-actions"
             >
                 <div
                     v-if="!confirming"
-                    class="connection-action"
+                    class="ch-connection-action"
                 >
                     <p
                         v-if="connection.status === 'held_elsewhere'"
-                        class="hint"
+                        class="ch-hint"
                         data-testid="connection-reset-held"
                     >
                         Another process holds this session, so a reset is refused here:
@@ -132,14 +132,14 @@ watch(confirming, async (open) => {
                     </p>
                     <p
                         v-else
-                        class="hint"
+                        class="ch-hint"
                     >
                         Reset clears the stored session and connects again, so a new pairing starts.
                     </p>
                     <button
                         ref="resetButton"
                         type="button"
-                        class="btn btn-danger"
+                        class="ch-btn ch-btn-danger"
                         data-testid="connection-reset"
                         @click="state.askReset()"
                     >
@@ -148,19 +148,19 @@ watch(confirming, async (open) => {
                 </div>
                 <div
                     v-else
-                    class="connection-action"
+                    class="ch-connection-action"
                     role="alertdialog"
                     aria-labelledby="reset-question"
                     data-testid="connection-reset-confirm"
                 >
                     <p id="reset-question">
-                        Reset <b class="mono">{{ name }}</b>? The linked session is deleted and the account must be paired again.
+                        Reset <b class="ch-mono">{{ name }}</b>? The linked session is deleted and the account must be paired again.
                     </p>
-                    <div class="connection-action-buttons">
+                    <div class="ch-connection-action-buttons">
                         <button
                             ref="keepButton"
                             type="button"
-                            class="btn"
+                            class="ch-btn"
                             :disabled="resetting"
                             data-testid="connection-reset-keep"
                             @click="state.cancelReset()"
@@ -169,7 +169,7 @@ watch(confirming, async (open) => {
                         </button>
                         <button
                             type="button"
-                            class="btn btn-primary"
+                            class="ch-btn ch-btn-primary"
                             :disabled="resetting"
                             data-testid="connection-reset-yes"
                             @click="state.confirmReset()"
@@ -180,7 +180,7 @@ watch(confirming, async (open) => {
                 </div>
                 <p
                     v-if="resetError"
-                    class="form-err"
+                    class="ch-form-err"
                     data-testid="connection-reset-error"
                 >
                     {{ resetError.status === 409 ? resetError.message : `${resetError.code} · ${resetError.message}` }}

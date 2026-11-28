@@ -189,7 +189,7 @@ test('the components page lists the cron channel and its status', async ({ page 
     const cron = page.locator('tr[data-component="cron"]');
 
     await expect(cron).toBeVisible();
-    await expect(cron.locator('.kind')).toHaveText('channel');
+    await expect(cron.locator('.ch-kind')).toHaveText('channel');
     await expect(cron.getByTestId('component-status')).toHaveText(/^(idle|running|healthy|failing)$/);
     expect(errors).toEqual([]);
 });
@@ -310,7 +310,7 @@ test('choose an option on an approval card', async ({ page, request }) => {
     await expect(viewer).toBeHidden();
 
     await card.locator('[data-option="1.4.0"]').locator('xpath=..').getByText('Details').click();
-    await expect(card.locator('.diff-add')).toHaveText('+"version": "1.4.0"');
+    await expect(card.locator('.ch-diff-add')).toHaveText('+"version": "1.4.0"');
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.setViewportSize({ width: 1280, height: 800 });

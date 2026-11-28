@@ -13,7 +13,7 @@ defineProps<{ chip: ChannelChip }>();
 
 <template>
     <span
-        :class="['trig', `trig-${chip.channel}`]"
+        :class="['ch-trig', `ch-trig-${chip.channel}`]"
         :title="chip.id"
         data-testid="channel-chip"
     ><b>{{ chip.channel }}</b><span v-if="chip.detail">{{ chip.detail }}</span></span>

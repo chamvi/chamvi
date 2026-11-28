@@ -20,7 +20,7 @@ const remaining = computed(() => Math.max(0, Date.parse(props.until) - Date.now(
         as="b"
     >
         <template #default="{ totalMilliseconds }">
-            <span :class="['countdown', { soon: totalMilliseconds < (soonMs ?? 3 * 3600 * 1000) }]">{{ formatCountdown(totalMilliseconds) }}</span>
+            <span :class="['ch-countdown', { soon: totalMilliseconds < (soonMs ?? 3 * 3600 * 1000) }]">{{ formatCountdown(totalMilliseconds) }}</span>
         </template>
     </VCCountdown>
 </template>

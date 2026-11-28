@@ -182,7 +182,7 @@ async function mount(options: {
         /** A select's trigger (vuecs/Reka: a button showing the chosen label). */
         select: (key: string) => root.querySelector<HTMLButtonElement>(`[data-field="${CSS.escape(key)}"] [role="combobox"]`),
         /** The validation message under a field. */
-        message: (key: string) => root.querySelector(`[data-field="${CSS.escape(key)}"] .field-msg`)?.textContent?.trim(),
+        message: (key: string) => root.querySelector(`[data-field="${CSS.escape(key)}"] .ch-field-msg`)?.textContent?.trim(),
         button: (text: string) => Array.from(root.querySelectorAll('button')).find((entry) => entry.textContent?.trim() === text),
         submit: async () => {
             root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));

@@ -36,24 +36,24 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
 
 <template>
     <nav
-        class="accounts"
+        class="ch-accounts"
         aria-label="Accounts"
     >
-        <div class="nav-group">
+        <div class="ch-nav-group">
             Accounts
         </div>
         <button
             v-for="account in accounts"
             :key="account.name"
             type="button"
-            class="nav-item"
+            class="ch-nav-item"
             :data-account="account.name"
             :aria-current="current === account.name ? 'page' : undefined"
             :title="account.problem"
             @click="emit('select', account.name)"
         >
             <span
-                :class="['dot', `dot-${account.badge.tone}`]"
+                :class="['ch-dot', `ch-dot-${account.badge.tone}`]"
                 :title="account.badge.label"
                 role="img"
                 :aria-label="account.badge.label"
@@ -61,20 +61,20 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
             {{ account.label }}
             <span
                 v-if="account.problem"
-                class="hint"
+                class="ch-hint"
                 data-testid="account-problem"
             >{{ account.badge.label }}</span>
         </button>
         <p
             v-if="accounts.length === 0"
-            class="accounts-empty"
+            class="ch-accounts-empty"
         >
             No accounts yet.
         </p>
         <button
             v-if="canAdd"
             type="button"
-            class="nav-item account-add"
+            class="ch-nav-item ch-account-add"
             @click="emit('add')"
         >
             + Add account

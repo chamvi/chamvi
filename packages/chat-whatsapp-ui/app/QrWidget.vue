@@ -15,7 +15,7 @@ const src = computed(() => qrDataUrl(props.value));
 </script>
 
 <template>
-    <figure class="qr-widget">
+    <figure class="ch-qr-widget">
         <img
             :src="src"
             alt="Pairing QR code"

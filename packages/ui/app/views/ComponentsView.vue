@@ -40,28 +40,28 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
     >
         <span
             v-if="loaded && !error"
-            class="live"
+            class="ch-live"
             data-testid="components-count"
         >{{ componentSummary(components) }}</span>
     </PageHead>
 
     <div
         v-if="error?.status === 403"
-        class="card notice"
+        class="ch-card ch-notice"
         data-testid="components-forbidden"
     >
-        Listing components needs <b class="mono">{{ Permission.COMPONENT_READ }}</b>.
+        Listing components needs <b class="ch-mono">{{ Permission.COMPONENT_READ }}</b>.
     </div>
     <div
         v-else-if="error"
-        class="card notice"
+        class="ch-card ch-notice"
         data-testid="components-error"
     >
         {{ error.code }} · {{ error.message }}
     </div>
     <div
         v-else-if="loaded && components.length === 0"
-        class="card"
+        class="ch-card"
     >
         <EmptyState
             icon="components"
@@ -71,11 +71,11 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
     </div>
     <div
         v-else-if="components.length > 0"
-        class="card table-card"
+        class="ch-card ch-table-card"
     >
-        <div class="table-wrap">
+        <div class="ch-table-wrap">
             <table
-                class="t stack"
+                class="ch-t ch-stack"
                 data-testid="components"
             >
                 <thead>
@@ -94,18 +94,18 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
                     <tr
                         v-for="(component, index) in components"
                         :key="`${component.kind}:${component.name}`"
-                        :class="{ 'kind-break': startsChannels(components, index) }"
+                        :class="{ 'ch-kind-break': startsChannels(components, index) }"
                         :data-component="component.name"
                         :data-kind="component.kind"
                     >
                         <td class="full">
-                            <span class="comp-name">{{ component.name }}</span>
+                            <span class="ch-comp-name">{{ component.name }}</span>
                             {{ ' ' }}
-                            <span :class="['kind', { 'kind-channel': component.kind === 'channel' }]">{{ component.kind }}</span>
+                            <span :class="['ch-kind', { 'ch-kind-channel': component.kind === 'channel' }]">{{ component.kind }}</span>
                         </td>
                         <td data-label="Status">
                             <span
-                                :class="['chip', `chip-${componentState(component).tone}`]"
+                                :class="['ch-chip', `ch-chip-${componentState(component).tone}`]"
                                 data-testid="component-status"
                             >{{ componentState(component).label }}</span>
                         </td>
@@ -117,12 +117,12 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
                         >
                             <span
                                 v-if="component[column.key]"
-                                :class="['when', { 'when-fail': failMark(component, column.key) }]"
+                                :class="['ch-when', { 'ch-when-fail': failMark(component, column.key) }]"
                                 :title="absoluteTime(component[column.key]!)"
                             ><VCTimeago :datetime="component[column.key]!" /></span>
                             <span
                                 v-else
-                                class="muted"
+                                class="ch-muted"
                             >—</span>
                         </td>
                     </tr>

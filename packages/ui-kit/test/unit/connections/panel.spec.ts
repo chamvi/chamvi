@@ -77,7 +77,7 @@ describe('ConnectionPanel', () => {
         const { root, unmount } = await mount({});
 
         expect(root.querySelector('[data-testid="connection-status"]')).not.toBeNull();
-        expect(root.querySelector('.connection-widget')).toBeNull();
+        expect(root.querySelector('.ch-connection-widget')).toBeNull();
         expect(root.innerHTML).not.toContain('pairing-material');
         unmount();
     });
