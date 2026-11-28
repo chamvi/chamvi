@@ -7,11 +7,17 @@
 
 import type { ConnectionSettingsFieldView } from '@chamvi/core-kit';
 import type { ConnectionStreamOptions, ConnectionTypeWire } from '@chamvi/http-kit';
+import type { TranslateInput } from '../../../core/translator/types.ts';
 
 /** The chip a status renders as: its words and one of the dashboard's status tones. */
 export type ConnectionBadge = {
     label: string;
     tone: 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
+};
+
+/** A chip of `STATUS_BADGES`: its words as a catalog lookup. */
+export type ConnectionBadgeDefinition = Omit<ConnectionBadge, 'label'> & {
+    label: TranslateInput;
 };
 
 /** One field as the form draws it: its definition, what locks it, whether a secret has a value. */

@@ -6,23 +6,29 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import { useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { computed } from 'vue';
 import { qrDataUrl } from './helpers.ts';
 
 // pairing material: rendered here only, never shown as text or logged
 const props = defineProps<{ value: string }>();
 const src = computed(() => qrDataUrl(props.value));
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.PAIRING_QR_ALT },
+    { key: TranslatorTranslationConnectionKey.PAIRING_QR_HINT },
+]);
 </script>
 
 <template>
     <figure class="ch-qr-widget">
         <img
             :src="src"
-            alt="Pairing QR code"
+            :alt="t.pairingQrAlt"
             width="264"
             height="264"
             data-testid="connection-qr"
         >
-        <figcaption>Scan with the app to link this connection. The code changes while it waits.</figcaption>
+        <figcaption>{{ t.pairingQrHint }}</figcaption>
     </figure>
 </template>

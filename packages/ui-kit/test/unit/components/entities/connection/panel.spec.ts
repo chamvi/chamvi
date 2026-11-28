@@ -14,6 +14,7 @@ import {
 } from 'vitest';
 import { createApp, defineComponent, h } from 'vue';
 import ConnectionPanel from '../../../../../src/components/entities/connection/ConnectionPanel.vue';
+import { installTranslator } from '../../../../../src/core/translator/install.ts';
 import type { ConnectionDetailWire, ConnectionWidgetWire, IConnectionAPI } from '@chamvi/http-kit';
 import { fakeClient } from '../../../../utils/client.ts';
 import { flush } from '../../../../utils/timers.ts';
@@ -51,6 +52,7 @@ async function mount(
         write: true,
     }, slots)));
 
+    installTranslator(app);
     app.mount(root);
     await flush();
 

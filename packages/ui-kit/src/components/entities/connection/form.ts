@@ -14,6 +14,7 @@ import {
     shallowRef,
     watch,
 } from 'vue';
+import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { asApiError } from '@chamvi/http-kit';
 import type {
     ApiError,
@@ -28,6 +29,7 @@ import type {
     ConnectionFormValues,
     UseConnectionFormOptions,
 } from './types.ts';
+import { useTranslate } from '../../../core/translator/translate.ts';
 import { ACCOUNT_KEY, buildConnectionContainer, parseNumberDraft } from './validators.ts';
 
 /** The code of a refused save made from a view another save, a reset or a delete and create replaced. */
@@ -87,6 +89,7 @@ function toField(field: ConnectionTypeWire['fields'][number], view: ConnectionSe
  */
 export function useConnectionForm(client: Pick<IClient, 'connection' | 'connectionType'>, options: UseConnectionFormOptions) {
     const { name } = options;
+    const translate = useTranslate();
     const definition = shallowRef<ConnectionTypeWire>();
     const view = shallowRef<ConnectionSettingsWire>();
     const loadError = shallowRef<ApiError>();
@@ -144,12 +147,20 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         }
 
         if (locked.length > 0) {
-            return `${moved} cannot change here: ${locked.map((field) => field.label).join(', ')} comes from the environment or code.`;
+            return translate({
+                namespace: TranslatorTranslationNamespace.CONNECTION,
+                key: TranslatorTranslationConnectionKey.REBIND_LOCKED,
+                data: { fields: moved, locked: locked.map((field) => field.label).join(', ') },
+            });
         }
 
         const secretList = secretFields.filter((field) => field.secretSet).map((field) => field.label).join(', ');
 
-        return secretList === '' ? undefined : `${moved} decides where the secrets are sent: enter ${secretList} again to save it.`;
+        return secretList === '' ? undefined : translate({
+            namespace: TranslatorTranslationNamespace.CONNECTION,
+            key: TranslatorTranslationConnectionKey.REBIND_REENTER,
+            data: { fields: moved, secrets: secretList },
+        });
     });
 
     /** Every control from the stored settings, secrets empty; the account id while adding stays. */

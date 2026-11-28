@@ -7,16 +7,17 @@
 
 // @vitest-environment happy-dom
 
-import { 
-    afterEach, 
-    describe, 
-    expect, 
-    it, 
+import {
+    afterEach,
+    describe,
+    expect,
+    it,
 } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import type { App } from 'vue';
 import type { ConnectionTypeWire, ConnectionWire } from '@chamvi/http-kit';
 import AccountsColumn from '../../../../src/components/utility/AccountsColumn.vue';
+import { installTranslator } from '../../../../src/core/translator/install.ts';
 import { flush } from '../../../utils/timers.ts';
 
 const TYPE: ConnectionTypeWire = {
@@ -42,9 +43,9 @@ const CONNECTIONS: ConnectionWire[] = [
         account: 'support',
     },
     {
-        name: 'wa', 
-        type: 'whatsapp', 
-        status: 'pairing', 
+        name: 'wa',
+        type: 'whatsapp',
+        status: 'pairing',
     },
     {
         name: 'mail-new',
@@ -82,9 +83,9 @@ afterEach(() => {
 });
 
 async function render(props: {
-    type?: ConnectionTypeWire; 
-    canCreate?: boolean; 
-    current?: string 
+    type?: ConnectionTypeWire;
+    canCreate?: boolean;
+    current?: string
 }): Promise<string> {
     const app = createApp({
         render: () => h(AccountsColumn, {
@@ -95,6 +96,7 @@ async function render(props: {
         }),
     });
 
+    installTranslator(app);
     document.body.innerHTML = '<div id="app"></div>';
     app.mount('#app');
     mounted = app;
@@ -144,10 +146,10 @@ describe('AccountsColumn', () => {
     it('hides Add for a single-instance type', async () => {
         expect(await render({
             type: {
-                ...TYPE, 
-                multiple: false, 
-                creatable: false, 
-            }, 
+                ...TYPE,
+                multiple: false,
+                creatable: false,
+            },
         })).not.toContain('+ Add account');
     });
 

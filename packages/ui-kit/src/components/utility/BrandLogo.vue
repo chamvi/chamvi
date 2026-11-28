@@ -5,6 +5,13 @@
  * For the full copyright and license information,
  * view the LICENSE file that was distributed with this source code.
  */
+
+import { TranslatorTranslationAppKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import { useTranslationsForNamespace } from '../../core/translator/index.ts';
+
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APP, [
+    { key: TranslatorTranslationAppKey.BRAND },
+]);
 </script>
 
 <template>
@@ -42,6 +49,6 @@
                 rx="11"
             />
         </svg>
-        <span>chamvi</span>
+        <span>{{ t.brand }}</span>
     </div>
 </template>

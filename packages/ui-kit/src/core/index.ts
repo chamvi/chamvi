@@ -10,4 +10,5 @@ export * from './config/index.ts';
 export * from './context/index.ts';
 export * from './mount/index.ts';
 export * from './polling/index.ts';
+export * from './translator/index.ts';
 export * from './vuecs/index.ts';

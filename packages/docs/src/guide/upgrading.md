@@ -33,6 +33,17 @@ A `*-ui` page (or any app on `@chamvi/ui-kit`) installs `@chamvi/ui-kit-theme` a
 |---|---|
 | `import '@chamvi/ui-kit/style.css'` | `npm install @chamvi/ui-kit-theme`, then `import '@chamvi/ui-kit-theme/index.css'` |
 
+### Dashboard strings come from `@chamvi/i18n`
+
+`@chamvi/ui-kit` reads its visible strings from the catalogs of the new `@chamvi/i18n`, a peer of ui-kit: a `*-ui` page (or any app on `@chamvi/ui-kit`) installs it next to the kit. `installVuecs()` and `mountPage()` install the translator, with the locale pinned to English, so nothing visible changes. The connection helpers take the translate function their text comes from.
+
+| Before | After |
+|---|---|
+| (nothing) | `npm install @chamvi/i18n` |
+| `connectionBadge(connection)`, `statusBadge(status)`, `connectionProblem(connection)` | `connectionBadge(connection, translate)`, ... with `const translate = useTranslate()` in `setup()` |
+| `STATUS_BADGES[status].label` (a string) | A `TranslateInput` (`{ namespace, key }`): `translate(STATUS_BADGES[status].label)` |
+| A component of the kit mounted without `installVuecs()` or `mountPage()` | Call `installTranslator(app)` first; without it the component throws (no ilingo instance or locale in the Vue context) |
+
 The kit's rules now sit in cascade layers (`@layer theme, vuecs, chamvi, base, components, utilities`), so a page's own Tailwind utilities and its unlayered CSS beat them; override a `--ch-*` token from `@layer base` or unlayered CSS. Import the kit stylesheet before any other `tailwindcss` import, so its layer order comes first.
 
 ### Dashboard classes take the `ch-` prefix

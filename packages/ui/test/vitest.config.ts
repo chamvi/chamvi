@@ -23,6 +23,7 @@ export default defineConfig({
             { find: /^@chamvi\/ui$/, replacement: fileURLToPath(new URL('../src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui\/module$/, replacement: fileURLToPath(new URL('../src/module/index.ts', import.meta.url)) },
             { find: /^@chamvi\/http-kit$/, replacement: fileURLToPath(new URL('../../http-kit/src/index.ts', import.meta.url)) },
+            { find: /^@chamvi\/i18n$/, replacement: fileURLToPath(new URL('../../i18n/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit$/, replacement: fileURLToPath(new URL('../../ui-kit/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit-theme$/, replacement: fileURLToPath(new URL('../../ui-kit-theme/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit\/vite$/, replacement: fileURLToPath(new URL('../../ui-kit/src/vite/index.ts', import.meta.url)) },

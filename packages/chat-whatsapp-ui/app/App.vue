@@ -6,12 +6,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { computed, shallowRef } from 'vue';
 import {
     AccountsColumn,
     AppShell,
     ConnectionPanel,
     useAppContext,
+    useTranslationsForNamespace,
     useUiPages,
 } from '@chamvi/ui-kit';
 import { CONNECTION_WRITE, WHATSAPP_TYPE } from './constants.ts';
@@ -20,6 +22,9 @@ import QrWidget from './QrWidget.vue';
 const { client, session } = useAppContext();
 const { connections, loaded } = useUiPages();
 const api = client.connection;
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.WHATSAPP_EMPTY },
+]);
 
 const chosen = shallowRef(new URLSearchParams(globalThis.location.search).get('connection') ?? undefined);
 const sessions = computed(() => connections.value.filter((connection) => connection.type === WHATSAPP_TYPE.type));
@@ -82,7 +87,7 @@ function open(name: string): void {
             class="ch-card ch-notice"
             data-testid="connections-empty"
         >
-            No WhatsApp session in this app.
+            {{ t.whatsappEmpty }}
         </div>
     </AppShell>
 </template>

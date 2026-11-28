@@ -7,7 +7,15 @@
  */
 
 import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationConnectionKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import { IFieldValidation } from '@ilingo/validup-vue';
+import { ITranslateT } from '@ilingo/vue';
 import {
     VCFormGroup,
     VCFormInput,
@@ -22,6 +30,7 @@ import {
     watch,
 } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
+import { useTranslate, useTranslationsForNamespace } from '../../../core/translator/index.ts';
 import { useConnectionForm } from './form.ts';
 import { connectionProblem } from './helpers.ts';
 import type { ConnectionCreated, ConnectionDeleted, ConnectionFormField } from './types.ts';
@@ -37,6 +46,45 @@ const props = defineProps<{
 const emit = defineEmits<{ created: [result: ConnectionCreated]; deleted: [result: ConnectionDeleted] }>();
 
 const { client, session } = useAppContext();
+const translate = useTranslate();
+const connectionNamespace = TranslatorTranslationNamespace.CONNECTION;
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.SAVED },
+    { key: TranslatorTranslationConnectionKey.ACCOUNT_ID_HINT },
+    { key: TranslatorTranslationConnectionKey.VALUE_LOCKED },
+    { key: TranslatorTranslationConnectionKey.VALUE_SET_IN_CODE },
+    { key: TranslatorTranslationConnectionKey.VALUE_SET },
+    { key: TranslatorTranslationConnectionKey.VALUE_NOT_SET },
+    { key: TranslatorTranslationConnectionKey.CLEAR_SECRET_QUESTION },
+    // shown after the clear question, whose component ends without the space between them
+    { key: TranslatorTranslationConnectionKey.CLEAR_STOPS_NEXT_START },
+    { key: TranslatorTranslationConnectionKey.LIST_HINT },
+    { key: TranslatorTranslationConnectionKey.STALE },
+    { key: TranslatorTranslationConnectionKey.TEST_TITLE },
+    { key: TranslatorTranslationConnectionKey.TEST_OK },
+    { key: TranslatorTranslationConnectionKey.TEST_FAILED },
+    { key: TranslatorTranslationConnectionKey.DELETE_QUESTION },
+]);
+const fieldText = useTranslationsForNamespace(TranslatorTranslationNamespace.FIELD, [
+    { key: TranslatorTranslationFieldKey.ACCOUNT_ID },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.KEEP_CURRENT },
+    { key: TranslatorTranslationActionKey.REPLACE },
+    { key: TranslatorTranslationActionKey.CLEAR },
+    { key: TranslatorTranslationActionKey.KEEP_SECRET },
+    { key: TranslatorTranslationActionKey.CLEAR_SECRET },
+    { key: TranslatorTranslationActionKey.RELOAD_VALUES },
+    { key: TranslatorTranslationActionKey.SAVE },
+    { key: TranslatorTranslationActionKey.TEST },
+    { key: TranslatorTranslationActionKey.DELETE },
+    { key: TranslatorTranslationActionKey.KEEP_ACCOUNT },
+    { key: TranslatorTranslationActionKey.DELETE_ACCOUNT },
+]);
+const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON, [
+    { key: TranslatorTranslationCommonKey.YES },
+    { key: TranslatorTranslationCommonKey.NO },
+]);
 const form = useConnectionForm(client, {
     ...(props.name === undefined ? {} : { name: props.name }),
     type: props.type,
@@ -61,7 +109,7 @@ const {
 } = form;
 
 const adding = computed(() => props.name === undefined);
-const problem = computed(() => (view.value ? connectionProblem(view.value) : undefined));
+const problem = computed(() => (view.value ? connectionProblem(view.value, translate) : undefined));
 // adding: the create verdict was checked before the form opened; editing: an upper bound, a 403 shows inline
 const canWrite = computed(() => props.name === undefined || session.allowed(Permission.CONNECTION_WRITE));
 const canEdit = computed(() => canWrite.value && (view.value?.editable ?? true));
@@ -74,12 +122,23 @@ const accountId = computed(() => {
 });
 const heading = computed(() => {
     const label = definition.value?.label ?? props.type;
+    const heading = (key: TranslatorTranslationConnectionKey) => translate({
+        namespace: TranslatorTranslationNamespace.CONNECTION,
+        key,
+        data: {
+            label,
+            account: accountId.value,
+            name: props.name,
+        },
+    });
 
     if (adding.value) {
-        return `Add ${label} account`;
+        return heading(TranslatorTranslationConnectionKey.FORM_HEADING_ADD);
     }
 
-    return definition.value?.multiple ? `${label} account: ${accountId.value}` : `${label}: ${props.name}`;
+    return heading(definition.value?.multiple ?
+        TranslatorTranslationConnectionKey.FORM_HEADING_ACCOUNT :
+        TranslatorTranslationConnectionKey.FORM_HEADING);
 });
 
 /** A field's validation state; its `$model` writes mark it dirty and drop the server's issue there. */
@@ -88,10 +147,10 @@ const fieldOf = (key: string) => v.fields.at<string | undefined>(key);
 /** A select's choices; the select has no empty value, so unset is `null` (an empty draft). */
 function choicesOf(field: ConnectionFormField): FormOption[] {
     const choices = field.kind === 'boolean' ?
-        [{ value: 'true', label: 'Yes' }, { value: 'false', label: 'No' }] :
+        [{ value: 'true', label: common.yes }, { value: 'false', label: common.no }] :
         (field.options ?? []).map((option) => ({ value: option, label: option }));
 
-    return [{ value: null, label: 'Not set' }, ...choices];
+    return [{ value: null, label: t.valueNotSet }, ...choices];
 }
 
 function choiceOf(key: string): string | null {
@@ -129,12 +188,27 @@ watch(confirmation, async (open, previous) => {
         class="ch-card ch-notice"
         data-testid="connection-form-error"
     >
-        <template v-if="loadError.status === 404">
-            Connection <b class="ch-mono">{{ name }}</b> has no configuration.
-        </template>
-        <template v-else-if="loadError.status === 403">
-            Reading this connection needs <b class="ch-mono">chamvi_connection_read</b> for {{ name }}.
-        </template>
+        <ITranslateT
+            v-if="loadError.status === 404"
+            tag=""
+            :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.NO_CONFIGURATION}`"
+        >
+            <template #name>
+                <b class="ch-mono">{{ name }}</b>
+            </template>
+        </ITranslateT>
+        <ITranslateT
+            v-else-if="loadError.status === 403"
+            tag=""
+            :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.READ_FORBIDDEN}`"
+        >
+            <template #permission>
+                <b class="ch-mono">chamvi_connection_read</b>
+            </template>
+            <template #name>
+                {{ name }}
+            </template>
+        </ITranslateT>
         <template v-else>
             {{ loadError.code }} · {{ loadError.message }}
         </template>
@@ -144,7 +218,14 @@ watch(confirmation, async (open, previous) => {
         v-else-if="loaded && !definition"
         class="ch-card ch-notice"
     >
-        The connection type <b class="ch-mono">{{ type }}</b> is not available in this app.
+        <ITranslateT
+            tag=""
+            :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.TYPE_UNAVAILABLE}`"
+        >
+            <template #type>
+                <b class="ch-mono">{{ type }}</b>
+            </template>
+        </ITranslateT>
     </div>
 
     <div
@@ -162,7 +243,7 @@ watch(confirmation, async (open, previous) => {
             role="status"
             data-testid="connection-restart"
         >
-            Saved. Restart the app to apply.
+            {{ t.saved }}
         </div>
 
         <div
@@ -179,7 +260,17 @@ watch(confirmation, async (open, previous) => {
             class="ch-card ch-notice"
             data-testid="connection-form-readonly"
         >
-            Changing this connection needs <b class="ch-mono">chamvi_connection_write</b> for {{ name }}.
+            <ITranslateT
+                tag=""
+                :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.WRITE_FORBIDDEN}`"
+            >
+                <template #permission>
+                    <b class="ch-mono">chamvi_connection_write</b>
+                </template>
+                <template #name>
+                    {{ name }}
+                </template>
+            </ITranslateT>
         </div>
 
         <form
@@ -198,7 +289,7 @@ watch(confirmation, async (open, previous) => {
                     :validation="validation"
                 >
                     <template #label>
-                        <label for="connection-account">Account id</label>
+                        <label for="connection-account">{{ fieldText.accountId }}</label>
                     </template>
                     <VCFormInput
                         id="connection-account"
@@ -209,7 +300,7 @@ watch(confirmation, async (open, previous) => {
                         :disabled="busy"
                     />
                     <p class="ch-hint">
-                        Lower-case letters, digits and dashes, for example work.
+                        {{ t.accountIdHint }}
                     </p>
                 </VCFormGroup>
             </IFieldValidation>
@@ -234,14 +325,20 @@ watch(confirmation, async (open, previous) => {
 
                     <template v-if="field.lock">
                         <div class="ch-field-value ch-field-value-locked">
-                            Locked
+                            {{ t.valueLocked }}
                         </div>
                         <p class="ch-hint">
-                            <template v-if="field.lock.kind === 'env'">
-                                Set from <code class="ch-mono">{{ field.lock.variable }}</code>
-                            </template>
+                            <ITranslateT
+                                v-if="field.lock.kind === 'env'"
+                                tag=""
+                                :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.VALUE_SET_FROM}`"
+                            >
+                                <template #variable>
+                                    <code class="ch-mono">{{ field.lock.variable }}</code>
+                                </template>
+                            </ITranslateT>
                             <template v-else>
-                                Set in code
+                                {{ t.valueSetInCode }}
                             </template>
                         </p>
                     </template>
@@ -275,7 +372,7 @@ watch(confirmation, async (open, previous) => {
                             v-if="field.secretSet"
                             class="ch-field-value"
                         >
-                            <span data-testid="secret-set">Set</span>
+                            <span data-testid="secret-set">{{ t.valueSet }}</span>
                             <span
                                 v-if="canEdit"
                                 class="ch-field-value-actions"
@@ -286,7 +383,7 @@ watch(confirmation, async (open, previous) => {
                                     :disabled="busy"
                                     @click="form.toggleReplace(field.key)"
                                 >
-                                    {{ replacing[field.key] ? 'Keep current' : 'Replace' }}
+                                    {{ replacing[field.key] ? actions.keepCurrent : actions.replace }}
                                 </button>
                                 <button
                                     type="button"
@@ -295,7 +392,7 @@ watch(confirmation, async (open, previous) => {
                                     :disabled="busy"
                                     @click="form.askClear(field)"
                                 >
-                                    Clear
+                                    {{ actions.clear }}
                                 </button>
                             </span>
                         </div>
@@ -303,18 +400,25 @@ watch(confirmation, async (open, previous) => {
                             v-else-if="!canEdit"
                             class="ch-field-value ch-field-value-locked"
                         >
-                            Not set
+                            {{ t.valueNotSet }}
                         </div>
                         <div
                             v-if="confirmation?.kind === 'clear' && confirmation.key === field.key"
                             class="ch-connection-confirm"
                             role="alertdialog"
-                            aria-label="Clear this secret?"
+                            :aria-label="t.clearSecretQuestion"
                         >
                             <p>
-                                Clear <b>{{ confirmation.label }}</b>? The stored value is removed.
+                                <ITranslateT
+                                    tag=""
+                                    :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.CLEAR_SECRET_CONFIRM}`"
+                                >
+                                    <template #label>
+                                        <b>{{ confirmation.label }}</b>
+                                    </template>
+                                </ITranslateT>
                                 <template v-if="confirmation.stopsNextStart">
-                                    This account is declared in the environment, so clearing it stops the next start until it is set again.
+                                    {{ ` ${t.clearStopsNextStart}` }}
                                 </template>
                             </p>
                             <div class="ch-connection-action-buttons">
@@ -325,7 +429,7 @@ watch(confirmation, async (open, previous) => {
                                     :disabled="busy"
                                     @click="form.cancelConfirmation()"
                                 >
-                                    Keep secret
+                                    {{ actions.keepSecret }}
                                 </button>
                                 <button
                                     type="button"
@@ -333,7 +437,7 @@ watch(confirmation, async (open, previous) => {
                                     :disabled="busy"
                                     @click="form.confirm()"
                                 >
-                                    Clear secret
+                                    {{ actions.clearSecret }}
                                 </button>
                             </div>
                             <p
@@ -350,7 +454,7 @@ watch(confirmation, async (open, previous) => {
                         :id="`connection-${field.key}`"
                         :model-value="choiceOf(field.key)"
                         :options="choicesOf(field)"
-                        placeholder="Not set"
+                        :placeholder="t.valueNotSet"
                         :disabled="!canEdit || busy"
                         @update:model-value="(next: unknown) => choose(field.key, next)"
                     />
@@ -384,7 +488,7 @@ watch(confirmation, async (open, previous) => {
                         v-if="field.kind === 'list' && !field.lock"
                         class="ch-hint"
                     >
-                        Comma separated.
+                        {{ t.listHint }}
                     </p>
                 </VCFormGroup>
             </IFieldValidation>
@@ -412,14 +516,14 @@ watch(confirmation, async (open, previous) => {
                 role="status"
                 data-testid="connection-stale"
             >
-                This connection changed since you opened it.
+                {{ t.stale }}
                 <button
                     type="button"
                     class="ch-btn"
                     :disabled="busy"
                     @click="form.reload()"
                 >
-                    Reload values
+                    {{ actions.reloadValues }}
                 </button>
             </div>
 
@@ -430,17 +534,17 @@ watch(confirmation, async (open, previous) => {
                     class="ch-btn ch-btn-primary"
                     :disabled="busy || stale"
                 >
-                    Save
+                    {{ actions.save }}
                 </button>
                 <button
                     v-if="canTest"
                     type="button"
                     class="ch-btn"
-                    title="Tests the saved values"
+                    :title="t.testTitle"
                     :disabled="busy"
                     @click="form.test()"
                 >
-                    Test
+                    {{ actions.test }}
                 </button>
                 <button
                     v-if="canDelete && confirmation?.kind !== 'delete'"
@@ -450,7 +554,7 @@ watch(confirmation, async (open, previous) => {
                     :disabled="busy"
                     @click="form.askDelete()"
                 >
-                    Delete
+                    {{ actions.delete }}
                 </button>
             </div>
 
@@ -460,17 +564,24 @@ watch(confirmation, async (open, previous) => {
                 role="status"
                 data-testid="connection-test-result"
             >
-                {{ testResult.ok ? 'The saved values work.' : testResult.message ?? 'The connection test failed.' }}
+                {{ testResult.ok ? t.testOk : testResult.message ?? t.testFailed }}
             </p>
 
             <div
                 v-if="confirmation?.kind === 'delete'"
                 class="ch-connection-confirm"
                 role="alertdialog"
-                aria-label="Delete this account?"
+                :aria-label="t.deleteQuestion"
             >
                 <p>
-                    Delete <b class="ch-mono">{{ accountId }}</b>? Its settings and secrets are removed.
+                    <ITranslateT
+                        tag=""
+                        :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.DELETE_CONFIRM}`"
+                    >
+                        <template #account>
+                            <b class="ch-mono">{{ accountId }}</b>
+                        </template>
+                    </ITranslateT>
                 </p>
                 <div class="ch-connection-action-buttons">
                     <button
@@ -480,7 +591,7 @@ watch(confirmation, async (open, previous) => {
                         :disabled="busy"
                         @click="form.cancelConfirmation()"
                     >
-                        Keep account
+                        {{ actions.keepAccount }}
                     </button>
                     <button
                         type="button"
@@ -488,7 +599,7 @@ watch(confirmation, async (open, previous) => {
                         :disabled="busy"
                         @click="form.confirm()"
                     >
-                        Delete account
+                        {{ actions.deleteAccount }}
                     </button>
                 </div>
                 <p
