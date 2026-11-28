@@ -15,6 +15,7 @@ export const TranslatorTranslationAppEnglish : NamespaceTranslations<`${Translat
     [TranslatorTranslationAppKey.BRAND]: 'chamvi',
     [TranslatorTranslationAppKey.COMPLETING_AUTHUP]: 'Completing the authup sign-in.',
     [TranslatorTranslationAppKey.CONTINUE_WITH_AUTHUP]: 'Continue with authup',
+    [TranslatorTranslationAppKey.CRUMB_OPERATE]: 'operate',
     [TranslatorTranslationAppKey.DARK_MODE]: 'Dark mode',
     [TranslatorTranslationAppKey.DASHBOARD]: 'Dashboard',
     [TranslatorTranslationAppKey.FOOTER]: 'chamvi {{version}} · self-hosted at {{host}}',

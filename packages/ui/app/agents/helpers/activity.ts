@@ -139,7 +139,12 @@ export function tokenShares(runs: readonly RunWire[]): string {
 export function failedSummary(activity: Activity, translate: Translate): string {
     const run = activity.lastFailed;
 
-    return run ?
-        `${shortId(run.id)} · ${run.error?.code ?? 'failed'}` :
-        translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.NO_FAILURES });
+    if (!run) {
+        return translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.NO_FAILURES });
+    }
+
+    const code = run.error?.code ??
+        translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.FAILED_FALLBACK });
+
+    return `${shortId(run.id)} · ${code}`;
 }

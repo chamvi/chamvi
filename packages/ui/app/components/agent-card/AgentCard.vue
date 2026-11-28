@@ -13,6 +13,7 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { ACTIVITY_LIMIT } from '../../agents/constants.ts';
 import { formatBudgetTime } from '../../agents/helpers/index.ts';
@@ -53,6 +54,7 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
 const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON, [{ key: TranslatorTranslationCommonKey.LAST_RUN }]);
 const state = useTranslationsForNamespace(TranslatorTranslationNamespace.STATE, [{ key: TranslatorTranslationStateKey.TITLE }]);
 
+const agentNamespace = TranslatorTranslationNamespace.AGENT;
 const agentText = (key: TranslatorTranslationAgentKey, data: Record<string, unknown>) => translate({
     namespace: TranslatorTranslationNamespace.AGENT,
     key,
@@ -148,10 +150,18 @@ const budget = computed(() => agentText(TranslatorTranslationAgentKey.BUDGET_SUM
                 <p v-else-if="rollup.lastBeyond">
                     {{ t.lastBeyond }}
                 </p>
+                <p v-else-if="chips.some((c) => c.channel === 'http')">
+                    <ITranslateT
+                        tag=""
+                        :path="`${agentNamespace}.${TranslatorTranslationAgentKey.NO_RUNS_STARTABLE}`"
+                    >
+                        <template #start>
+                            {{ t.startFromPage }}
+                        </template>
+                    </ITranslateT>
+                </p>
                 <p v-else>
-                    {{ t.noRuns }}<template v-if="chips.some((c) => c.channel === 'http')">
-                        {{ ` ${t.startFromPage}` }}
-                    </template>
+                    {{ t.noRuns }}
                 </p>
             </div>
         </template>

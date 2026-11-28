@@ -84,7 +84,6 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.BACK, data: { name } },
     { key: TranslatorTranslationAgentKey.NOT_FOUND_TITLE },
     { key: TranslatorTranslationAgentKey.NOT_FOUND_TEXT, data: { name } },
-    { key: TranslatorTranslationAgentKey.STALE },
     { key: TranslatorTranslationAgentKey.PRIVATE },
     { key: TranslatorTranslationAgentKey.FACT_MAX_STEPS },
     { key: TranslatorTranslationAgentKey.FACT_TIMEOUT },
@@ -172,9 +171,18 @@ function onStarted(result: StartRunResult): void {
         class="ch-err-line"
         data-testid="agent-error"
     >
-        <template v-if="agent">
-            {{ `${t.stale} ` }}
-        </template>{{ error.code }} · {{ error.message }}
+        <ITranslateT
+            v-if="agent"
+            tag=""
+            :path="`${agentNamespace}.${TranslatorTranslationAgentKey.STALE}`"
+        >
+            <template #error>
+                {{ error.code }} · {{ error.message }}
+            </template>
+        </ITranslateT>
+        <template v-else>
+            {{ error.code }} · {{ error.message }}
+        </template>
     </p>
 
     <template v-if="agent">
