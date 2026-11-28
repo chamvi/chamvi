@@ -61,15 +61,15 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
 </script>
 
 <template>
-    <div class="toolbar">
+    <div class="ch-toolbar">
         <div
-            class="field"
+            class="ch-field"
             style="min-width: 0; flex: 1"
         >
-            <span class="field-label">Status</span>
+            <span class="ch-field-label">Status</span>
             <div>
                 <div
-                    class="seg"
+                    class="ch-seg"
                     role="group"
                     aria-label="Status filter"
                 >
@@ -86,14 +86,14 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
                 </div>
             </div>
         </div>
-        <div class="field date-range">
+        <div class="ch-field ch-date-range">
             <VCFormDateRange
                 v-model="range"
                 :presets="RUN_DATE_PRESETS"
                 from-label="Created from"
                 to-label="Created until"
                 presets-label="Created in"
-                :theme-class="{ label: 'field-label' }"
+                :theme-class="{ label: 'ch-field-label' }"
             />
         </div>
     </div>

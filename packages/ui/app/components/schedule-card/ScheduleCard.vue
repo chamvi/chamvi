@@ -30,29 +30,29 @@ const reading = computed(() => {
 
 <template>
     <div
-        class="card sched"
+        class="ch-card ch-sched"
         data-testid="schedule"
     >
-        <div class="sched-top">
+        <div class="ch-sched-top">
             <b><RouterLink
                 :to="{ name: RouteName.AGENT, params: { name: schedule.agent } }"
                 data-testid="agent-link"
             >{{ schedule.agent }}</RouterLink></b>
             <span>{{ schedule.trigger }}</span>
         </div>
-        <div class="sched-expr">
-            <span class="cron">{{ schedule.expression }}</span>
+        <div class="ch-sched-expr">
+            <span class="ch-cron">{{ schedule.expression }}</span>
             <span>{{ reading }}</span>
         </div>
-        <div class="sched-next">
-            <span class="field-label">Next fire in</span>
+        <div class="ch-sched-next">
+            <span class="ch-field-label">Next fire in</span>
             <ExpiryCountdown
                 :until="schedule.nextAt"
                 :soon-ms="0"
             />
             <span>{{ formatFireTime(schedule.nextAt, schedule.timezone) }}</span>
         </div>
-        <div class="sched-foot">
+        <div class="ch-sched-foot">
             <span>overlap <b>{{ schedule.overlap }}</b></span>
             <span v-if="last">last <StatusChip :status="last.status" /> <VCTimeago :datetime="last.createdAt" /></span>
             <span v-else-if="last === null">no recent run</span>

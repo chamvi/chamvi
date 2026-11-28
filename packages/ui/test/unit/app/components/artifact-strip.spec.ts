@@ -44,8 +44,8 @@ describe('ArtifactStrip', () => {
             expect.stringContaining('src="blob:test/2"'),
         ]);
         expect(html).toContain('alt="button-actual.png"');
-        expect(html).toContain('<figcaption class="artifact-name mono">button-actual.png</figcaption>');
-        expect(html).toContain('<figcaption class="artifact-name mono">button-diff.png</figcaption>');
+        expect(html).toContain('<figcaption class="ch-artifact-name ch-mono">button-actual.png</figcaption>');
+        expect(html).toContain('<figcaption class="ch-artifact-name ch-mono">button-diff.png</figcaption>');
     });
 
     it('renders image/svg+xml and application/pdf as download links, never as images or new tabs', async () => {

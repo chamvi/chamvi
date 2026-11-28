@@ -77,7 +77,7 @@ const range = computed(() => {
 
 const row = (value: unknown) => value as RunWire;
 
-/* the mockup's quiet mono pager (`.pager .vc-pagination`, @chamvi/ui-kit-theme), not the theme's filled buttons */
+/* the mockup's quiet mono pager (`.ch-pager .vc-pagination`, @chamvi/ui-kit-theme), not the theme's filled buttons */
 const PAGER_CLASSES = {
     root: 'vc-pagination',
     item: 'vc-pagination-item',
@@ -89,7 +89,7 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
 </script>
 
 <template>
-    <div class="card table-card">
+    <div class="ch-card ch-table-card">
         <div
             v-if="page && page.data.length === 0"
             data-testid="runs-empty"
@@ -98,10 +98,10 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
         </div>
         <div
             v-else
-            class="table-wrap"
+            class="ch-table-wrap"
         >
             <VCTable
-                class="t stack"
+                class="ch-t ch-stack"
                 :columns="columns"
                 :data="page?.data ?? []"
                 :busy="loading && !page"
@@ -110,8 +110,8 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
                 @row-click="(value: RunWire) => open(value)"
             >
                 <template #cell-id="{ row: value }">
-                    <span class="id">{{ shortId(row(value).id) }}</span>
-                    <div class="sub mono">
+                    <span class="ch-id">{{ shortId(row(value).id) }}</span>
+                    <div class="ch-sub ch-mono">
                         {{ row(value).concurrencyKey ?? '—' }}
                     </div>
                 </template>
@@ -123,16 +123,16 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
                     >
                         {{ row(value).agent }}
                     </RouterLink>
-                    <div class="sub">
+                    <div class="ch-sub">
                         {{ row(value).trigger.trigger }}
                     </div>
                 </template>
                 <template #cell-trigger="{ row: value }">
                     <span
-                        class="mono"
+                        class="ch-mono"
                         style="font-size: 12.5px"
                     >{{ row(value).trigger.trigger }}</span>
-                    <div class="sub">
+                    <div class="ch-sub">
                         {{ by(row(value)) }}
                     </div>
                 </template>
@@ -140,22 +140,22 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
                     <StatusChip :status="row(value).status" />
                 </template>
                 <template #cell-usage="{ row: value }">
-                    <div class="usage">
-                        <div class="usage-top">
-                            <span class="muted">{{ inOut(row(value)) }}</span>
+                    <div class="ch-usage">
+                        <div class="ch-usage-top">
+                            <span class="ch-muted">{{ inOut(row(value)) }}</span>
                             <span>{{ formatTokens(tokens(row(value))) }} tok</span>
                         </div>
-                        <div :class="['bar', `u-${row(value).status}`]">
+                        <div :class="['ch-bar', `ch-u-${row(value).status}`]">
                             <i :style="{ width: `${ratio(row(value))}%` }" />
                         </div>
                     </div>
                 </template>
                 <template #cell-createdAt="{ row: value }">
-                    <span class="when"><VCTimeago :datetime="row(value).createdAt" /></span>
+                    <span class="ch-when"><VCTimeago :datetime="row(value).createdAt" /></span>
                 </template>
                 <template #cell-go>
                     <span
-                        class="go"
+                        class="ch-go"
                         aria-hidden="true"
                     ><NavIcon name="go" /></span>
                 </template>
@@ -163,9 +163,9 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
         </div>
         <div
             v-if="page && page.data.length > 0"
-            class="pager"
+            class="ch-pager"
         >
-            <span class="tnum">{{ range }}</span>
+            <span class="ch-tnum">{{ range }}</span>
             <VCPagination
                 v-if="page.meta.total > RUN_LIST_PAGE_SIZE"
                 :total="page.meta.total"

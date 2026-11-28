@@ -41,21 +41,21 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="login">
-        <div class="login-wrap">
-            <div class="card login-card">
+    <div class="ch-login">
+        <div class="ch-login-wrap">
+            <div class="ch-card ch-login-card">
                 <BrandLogo />
                 <div>
-                    <p class="eyebrow">
+                    <p class="ch-eyebrow">
                         Dashboard
                     </p>
-                    <h1 class="display">
+                    <h1 class="ch-display">
                         {{ error ? 'Sign-in failed' : 'Signing in' }}
                     </h1>
                 </div>
                 <template v-if="error">
                     <p
-                        class="form-err"
+                        class="ch-form-err"
                         role="alert"
                     >
                         {{ error }}
@@ -66,7 +66,7 @@ onMounted(async () => {
                 </template>
                 <p
                     v-else
-                    class="hint"
+                    class="ch-hint"
                 >
                     Completing the authup sign-in.
                 </p>

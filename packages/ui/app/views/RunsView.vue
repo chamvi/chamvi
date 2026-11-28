@@ -97,36 +97,36 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
         title="Runs"
         :lede="`Every run of every agent, newest first. Refreshes every ${RUN_LIST_POLL_MS / 1000} s.`"
     >
-        <span :class="['live', { off: !!error }]">polling · {{ RUN_LIST_POLL_MS / 1000 }} s</span>
+        <span :class="['ch-live', { off: !!error }]">polling · {{ RUN_LIST_POLL_MS / 1000 }} s</span>
     </PageHead>
 
     <div
         v-if="error?.status === 403"
-        class="card notice"
+        class="ch-card ch-notice"
     >
-        Listing runs needs <b class="mono">chamvi_run_read</b>. Ask for it, or open a run or an approval by its link.
+        Listing runs needs <b class="ch-mono">chamvi_run_read</b>. Ask for it, or open a run or an approval by its link.
     </div>
     <template v-else>
-        <div class="stats">
-            <div class="card stat stat-run">
+        <div class="ch-stats">
+            <div class="ch-card ch-stat ch-stat-run">
                 <small>Running</small><b>{{ counts.running ?? '—' }}</b><span>right now</span>
             </div>
-            <div class="card stat stat-wait">
+            <div class="ch-card ch-stat ch-stat-wait">
                 <small>Waiting</small><b>{{ counts.waiting ?? '—' }}</b>
                 <span v-if="oldest">oldest asked <VCTimeago :datetime="oldest.updatedAt" /></span>
                 <span v-else>for an approval</span>
             </div>
-            <div class="card stat stat-fail">
+            <div class="ch-card ch-stat ch-stat-fail">
                 <small>Failed · 24 h</small><b>{{ activity.failed }}{{ plus }}</b>
                 <span>{{ failedSummary(activity) }}</span>
             </div>
-            <div class="card stat">
+            <div class="ch-card ch-stat">
                 <small>Tokens · 24 h</small><b>{{ formatTokens(activity.tokens) }}{{ plus }}</b>
                 <span>{{ tokenShares(activity.runs) || 'no runs' }}</span>
             </div>
         </div>
 
-        <div class="toolbar">
+        <div class="ch-toolbar">
             <VCFormGroup label-tag="span">
                 <template #label>
                     <label for="runs-agent">Agent</label>
@@ -139,13 +139,13 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
                 />
             </VCFormGroup>
             <div
-                class="field"
+                class="ch-field"
                 style="min-width: 0; flex: 1"
             >
-                <span class="field-label">Status</span>
+                <span class="ch-field-label">Status</span>
                 <div>
                     <div
-                        class="seg"
+                        class="ch-seg"
                         role="group"
                         aria-label="Status filter"
                     >
@@ -162,21 +162,21 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
                     </div>
                 </div>
             </div>
-            <div class="field date-range">
+            <div class="ch-field ch-date-range">
                 <VCFormDateRange
                     v-model="range"
                     :presets="RUN_DATE_PRESETS"
                     from-label="Created from"
                     to-label="Created until"
                     presets-label="Created in"
-                    :theme-class="{ label: 'field-label' }"
+                    :theme-class="{ label: 'ch-field-label' }"
                 />
             </div>
         </div>
 
         <p
             v-if="error"
-            class="err-line"
+            class="ch-err-line"
             style="margin-bottom: 12px"
         >
             {{ error.code }} · {{ error.message }}

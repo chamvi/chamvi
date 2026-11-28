@@ -22,7 +22,7 @@ const write = computed(() => session.allowed(Permission.CONNECTION_WRITE));
 
 <template>
     <RouterLink
-        class="back"
+        class="ch-back"
         :to="{ name: RouteName.CONNECTIONS }"
     >
         <NavIcon name="back" />connections / {{ name }}
@@ -38,11 +38,11 @@ const write = computed(() => session.allowed(Permission.CONNECTION_WRITE));
         <template #widgets="{ widgets }">
             <div
                 v-if="widgets.some((widget) => widget.kind === 'qr')"
-                class="card notice"
+                class="ch-card ch-notice"
                 data-testid="connection-pairing"
             >
                 This connection waits to be paired. Its QR shows on its page in the sidebar.
-                No page there? Add the dashboard module of its type's <b class="mono">-ui</b> package to the app.
+                No page there? Add the dashboard module of its type's <b class="ch-mono">-ui</b> package to the app.
             </div>
         </template>
     </ConnectionPanel>

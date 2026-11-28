@@ -33,19 +33,19 @@ const {
     >
         <span
             v-if="loaded && !error"
-            class="live"
+            class="ch-live"
         >{{ connections.length }} {{ connections.length === 1 ? 'connection' : 'connections' }}</span>
     </PageHead>
 
     <div
         v-if="error"
-        class="card notice"
+        class="ch-card ch-notice"
     >
         {{ error.code }} · {{ error.message }}
     </div>
     <div
         v-else-if="loaded && connections.length === 0"
-        class="card"
+        class="ch-card"
     >
         <EmptyState
             icon="connections"
@@ -55,11 +55,11 @@ const {
     </div>
     <div
         v-else-if="connections.length > 0"
-        class="card table-card"
+        class="ch-card ch-table-card"
     >
-        <div class="table-wrap">
+        <div class="ch-table-wrap">
             <table
-                class="t"
+                class="ch-t"
                 data-testid="connections"
             >
                 <thead>
@@ -78,13 +78,13 @@ const {
                     >
                         <td>
                             <RouterLink
-                                class="id"
+                                class="ch-id"
                                 :to="{ name: RouteName.CONNECTION, params: { name: connection.name } }"
                             >
                                 {{ connection.name }}
                             </RouterLink>
                         </td>
-                        <td class="mono">
+                        <td class="ch-mono">
                             {{ connection.type }}
                         </td>
                         <td>
@@ -95,14 +95,14 @@ const {
                             />
                             <p
                                 v-if="connectionProblem(connection)"
-                                class="hint"
+                                class="ch-hint"
                                 data-testid="connection-problem"
                             >
                                 {{ connectionProblem(connection) }}
                             </p>
                         </td>
                         <td>
-                            <span class="go"><NavIcon name="go" /></span>
+                            <span class="ch-go"><NavIcon name="go" /></span>
                         </td>
                     </tr>
                 </tbody>

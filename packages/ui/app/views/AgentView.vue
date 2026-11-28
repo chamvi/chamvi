@@ -75,7 +75,7 @@ function onStarted(result: StartRunResult): void {
 
 <template>
     <RouterLink
-        class="back"
+        class="ch-back"
         :to="{ name: RouteName.AGENTS }"
     >
         <NavIcon name="back" />agents / {{ name }}
@@ -83,13 +83,13 @@ function onStarted(result: StartRunResult): void {
 
     <div
         v-if="error?.status === 403"
-        class="card notice"
+        class="ch-card ch-notice"
     >
-        Reading an agent needs <b class="mono">chamvi_run_read</b>.
+        Reading an agent needs <b class="ch-mono">chamvi_run_read</b>.
     </div>
     <div
         v-else-if="detail.notFound.value"
-        class="card"
+        class="ch-card"
     >
         <EmptyState
             icon="search"
@@ -99,7 +99,7 @@ function onStarted(result: StartRunResult): void {
     </div>
     <p
         v-else-if="error"
-        class="err-line"
+        class="ch-err-line"
         data-testid="agent-error"
     >
         <template v-if="agent">
@@ -108,45 +108,45 @@ function onStarted(result: StartRunResult): void {
     </p>
 
     <template v-if="agent">
-        <section class="card run-head agent-head">
-            <div class="run-head-top">
-                <div class="run-title">
-                    <h1 class="display">
+        <section class="ch-card ch-run-head ch-agent-head">
+            <div class="ch-run-head-top">
+                <div class="ch-run-title">
+                    <h1 class="ch-display">
                         {{ agent.name }}
                     </h1>
                     <span
                         v-if="agent.private"
-                        class="tag"
+                        class="ch-tag"
                         data-testid="agent-private"
                         :title="`Private: reading its runs and state needs chamvi_agent_read for ${agent.name}`"
                     ><NavIcon name="lock" />private</span>
-                    <div class="head-actions">
+                    <div class="ch-head-actions">
                         <VCButton
                             v-if="canStart"
-                            class="btn btn-primary"
+                            class="ch-btn ch-btn-primary"
                             @click="startOpen = true"
                         >
                             <NavIcon name="play" />Start run
                         </VCButton>
                         <RouterLink
-                            class="btn"
+                            class="ch-btn"
                             :to="{ name: RouteName.RUNS, query: queryFromFilter({ agent: agent.name }) }"
                         >
                             View all runs
                         </RouterLink>
                     </div>
                 </div>
-                <div class="trigs">
+                <div class="ch-trigs">
                     <ChannelChip
                         v-for="chip in chips"
                         :key="`${chip.channel}:${chip.id}`"
                         :chip="chip"
                     />
                 </div>
-                <dl class="facts">
+                <dl class="ch-facts">
                     <div>
                         <dt>max steps</dt>
-                        <dd class="tnum">
+                        <dd class="ch-tnum">
                             {{ agent.budget.maxSteps ?? '—' }}
                         </dd>
                     </div>
@@ -156,7 +156,7 @@ function onStarted(result: StartRunResult): void {
                     </div>
                     <div>
                         <dt>max tokens</dt>
-                        <dd :class="agent.budget.maxTokens ? 'tnum' : 'muted'">
+                        <dd :class="agent.budget.maxTokens ? 'ch-tnum' : 'ch-muted'">
                             {{ agent.budget.maxTokens ? formatTokens(agent.budget.maxTokens) : 'no limit' }}
                         </dd>
                     </div>
@@ -166,19 +166,19 @@ function onStarted(result: StartRunResult): void {
                             <span
                                 v-for="collection in agent.state"
                                 :key="collection"
-                                class="tag"
+                                class="ch-tag"
                             >{{ collection }}</span>
                         </dd>
                         <dd
                             v-else
-                            class="muted"
+                            class="ch-muted"
                         >
                             no collections
                         </dd>
                     </div>
                 </dl>
             </div>
-            <p class="head-note">
+            <p class="ch-head-note">
                 Tools appear here only when they need approval: an agent can build its tool set per run, so the full list is not known ahead of time.
             </p>
         </section>
@@ -194,16 +194,16 @@ function onStarted(result: StartRunResult): void {
                     Overview
                 </template>
                 <template v-else-if="id === 'runs'">
-                    Runs <span class="count">{{ detail.totalRuns.value }}</span>
+                    Runs <span class="ch-count">{{ detail.totalRuns.value }}</span>
                 </template>
                 <template v-else-if="id === 'state'">
                     State <span
                         v-if="stateCount !== undefined"
-                        class="count"
+                        class="ch-count"
                     >{{ stateCount }}</span>
                 </template>
                 <template v-else>
-                    Schedules <span class="count">{{ schedules.length }}</span>
+                    Schedules <span class="ch-count">{{ schedules.length }}</span>
                 </template>
             </template>
         </TabList>
@@ -215,10 +215,10 @@ function onStarted(result: StartRunResult): void {
         >
             <div
                 v-if="detail.forbidden.value && tab !== 'state' && tab !== 'schedules'"
-                class="card notice"
+                class="ch-card ch-notice"
                 data-testid="agent-forbidden"
             >
-                Reading this agent's runs needs <b class="mono">chamvi_agent_read</b> for {{ agent.name }}.
+                Reading this agent's runs needs <b class="ch-mono">chamvi_agent_read</b> for {{ agent.name }}.
             </div>
             <template v-if="tab === 'runs'">
                 <AgentRuns
@@ -234,10 +234,10 @@ function onStarted(result: StartRunResult): void {
             />
             <template v-else-if="tab === 'schedules'">
                 <template v-if="schedules.length">
-                    <div class="tab-lede">
+                    <div class="ch-tab-lede">
                         <p>Cron subscriptions of {{ agent.name }}. Times are in each subscription's time zone.</p>
                     </div>
-                    <div class="sched-cards">
+                    <div class="ch-sched-cards">
                         <ScheduleCard
                             v-for="schedule in schedules"
                             :key="`${schedule.channel}:${schedule.trigger}`"
@@ -248,7 +248,7 @@ function onStarted(result: StartRunResult): void {
                 </template>
                 <div
                     v-else
-                    class="card"
+                    class="ch-card"
                 >
                     <EmptyState
                         icon="schedules"

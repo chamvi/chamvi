@@ -29,15 +29,15 @@ defineProps<{
 
 <template>
     <article
-        class="card agent-card"
+        class="ch-card ch-agent-card"
         data-testid="agent-card"
         :data-agent="agent.name"
     >
-        <div class="agent-top">
-            <h2 class="display">
+        <div class="ch-agent-top">
+            <h2 class="ch-display">
                 <!-- the one link of the card, stretched over it (::after); the last-run link sits above -->
                 <RouterLink
-                    class="card-link"
+                    class="ch-card-link"
                     :to="{ name: RouteName.AGENT, params: { name: agent.name } }"
                 >
                     {{ agent.name }}
@@ -45,19 +45,19 @@ defineProps<{
             </h2>
             <span
                 v-if="agent.private"
-                class="tag"
+                class="ch-tag"
                 data-testid="agent-private"
                 :title="`Private: reading its runs and state needs chamvi_agent_read for ${agent.name}`"
             ><NavIcon name="lock" />private</span>
             <span
                 v-if="agent.remote"
-                class="tag"
+                class="ch-tag"
                 data-testid="agent-remote"
                 :title="`Runs at the peer ${agent.remote.peer} as ${agent.remote.agent}`"
             >remote: {{ remoteLabel(agent.remote) }}</span>
             <NavIcon name="go" />
         </div>
-        <div class="trigs">
+        <div class="ch-trigs">
             <ChannelChip
                 v-for="chip in chips"
                 :key="`${chip.channel}:${chip.id}`"
@@ -66,17 +66,17 @@ defineProps<{
         </div>
         <p
             v-if="hidden"
-            class="hidden-runs"
+            class="ch-hidden-runs"
             data-testid="agent-runs-hidden"
         >
             <NavIcon name="lock" />{{ hidden }}
         </p>
         <template v-else-if="rollup">
-            <div class="nums">
-                <div :class="['n-run', { zero: !rollup.running }]">
+            <div class="ch-nums">
+                <div :class="['ch-n-run', { zero: !rollup.running }]">
                     <small>Running</small><b>{{ rollup.running }}</b>
                 </div>
-                <div :class="['n-wait', { zero: !rollup.waiting }]">
+                <div :class="['ch-n-wait', { zero: !rollup.waiting }]">
                     <small>Waiting</small><b>{{ rollup.waiting }}</b>
                 </div>
                 <div :class="{ zero: !rollup.nextFire }">
@@ -88,25 +88,25 @@ defineProps<{
                     />
                     <b
                         v-else
-                        class="mono"
+                        class="ch-mono"
                     >—</b>
                 </div>
             </div>
             <ActivityStrip :activity="rollup.activity" />
-            <div class="last">
-                <span class="field-label">Last run</span>
+            <div class="ch-last">
+                <span class="ch-field-label">Last run</span>
                 <div
                     v-if="rollup.last"
-                    class="last-row"
+                    class="ch-last-row"
                 >
                     <StatusChip :status="rollup.last.status" />
                     <RouterLink
-                        class="id"
+                        class="ch-id"
                         :to="{ name: RouteName.RUN, params: { id: rollup.last.id } }"
                     >
                         {{ shortId(rollup.last.id) }}
                     </RouterLink>
-                    <span class="when"><VCTimeago :datetime="rollup.last.createdAt" /></span>
+                    <span class="ch-when"><VCTimeago :datetime="rollup.last.createdAt" /></span>
                 </div>
                 <p v-else-if="rollup.lastBeyond">
                     None among the newest {{ ACTIVITY_LIMIT }} runs.
@@ -118,7 +118,7 @@ defineProps<{
                 </p>
             </div>
         </template>
-        <dl class="agent-foot">
+        <dl class="ch-agent-foot">
             <div>
                 <dt>Budget</dt>
                 <dd>
@@ -133,7 +133,7 @@ defineProps<{
                     <span
                         v-for="collection in agent.state"
                         :key="collection"
-                        class="tag"
+                        class="ch-tag"
                     >{{ collection }}</span>
                 </dd>
                 <dd

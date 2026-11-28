@@ -18,14 +18,14 @@ const width = computed(() => `${Math.round(Math.min(1, Math.max(0, props.ratio ?
 
 <template>
     <div
-        class="meter"
+        class="ch-meter"
         data-testid="usage-meter"
     >
-        <div class="meter-top">
-            <span class="muted">{{ label }}</span>
+        <div class="ch-meter-top">
+            <span class="ch-muted">{{ label }}</span>
             <span>{{ value }}</span>
         </div>
-        <div class="bar u-accent">
+        <div class="ch-bar ch-u-accent">
             <i :style="{ width }" />
         </div>
     </div>

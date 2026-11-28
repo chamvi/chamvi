@@ -15,9 +15,9 @@ const tokens = computed(() => tokenizeJson(toJson(props.value)));
 </script>
 
 <template>
-    <pre class="code"><span
+    <pre class="ch-code"><span
         v-for="(token, i) in tokens"
         :key="i"
-        :class="token.kind"
+        :class="token.kind ? `ch-${token.kind}` : undefined"
     >{{ token.text }}</span></pre>
 </template>

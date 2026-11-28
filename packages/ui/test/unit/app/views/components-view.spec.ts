@@ -82,13 +82,13 @@ describe('the components view', () => {
 
         const purge = row(view.root, 'store-purge');
 
-        expect(purge.querySelector('.comp-name')?.textContent).toBe('store-purge');
-        expect(purge.querySelector('.kind')?.textContent).toBe('job');
-        expect(purge.querySelector('.kind-channel')).toBeNull();
-        expect(purge.querySelector('[data-testid="component-status"]')?.className).toContain('chip-completed');
+        expect(purge.querySelector('.ch-comp-name')?.textContent).toBe('store-purge');
+        expect(purge.querySelector('.ch-kind')?.textContent).toBe('job');
+        expect(purge.querySelector('.ch-kind-channel')).toBeNull();
+        expect(purge.querySelector('[data-testid="component-status"]')?.className).toContain('ch-chip-completed');
         expect(purge.querySelector('[data-testid="component-status"]')?.textContent).toBe('healthy');
 
-        const when = cell(purge, 'lastSuccessAt').querySelector('.when')!;
+        const when = cell(purge, 'lastSuccessAt').querySelector('.ch-when')!;
 
         // relative text, the absolute time as the title
         expect(when.getAttribute('title')).toBe(new Date(success).toLocaleString());
@@ -99,22 +99,22 @@ describe('the components view', () => {
         const failing = row(view.root, 'agents-packages');
 
         expect(failing.querySelector('[data-testid="component-status"]')?.textContent).toBe('failing');
-        expect(failing.querySelector('[data-testid="component-status"]')?.className).toContain('chip-failed');
-        expect(cell(failing, 'lastErrorAt').querySelector('.when-fail')).not.toBeNull();
-        expect(cell(failing, 'lastSuccessAt').querySelector('.when-fail')).toBeNull();
+        expect(failing.querySelector('[data-testid="component-status"]')?.className).toContain('ch-chip-failed');
+        expect(cell(failing, 'lastErrorAt').querySelector('.ch-when-fail')).not.toBeNull();
+        expect(cell(failing, 'lastSuccessAt').querySelector('.ch-when-fail')).toBeNull();
 
         const idle = row(view.root, 'knowledge-managed').querySelector('[data-testid="component-status"]');
 
         expect(idle?.textContent).toBe('idle');
-        expect(idle?.className).toContain('chip-queued');
+        expect(idle?.className).toContain('ch-chip-queued');
 
         const cron = row(view.root, 'cron');
 
-        expect(cron.classList.contains('kind-break')).toBe(true);
-        expect(row(view.root, 'store-purge').classList.contains('kind-break')).toBe(false);
-        expect(cron.querySelector('.kind.kind-channel')?.textContent).toBe('channel');
-        expect(cron.querySelector('[data-testid="component-status"]')?.className).toContain('chip-running');
-        expect(cell(cron, 'runningSince').querySelector('.when')?.textContent).toMatch(/ago/);
+        expect(cron.classList.contains('ch-kind-break')).toBe(true);
+        expect(row(view.root, 'store-purge').classList.contains('ch-kind-break')).toBe(false);
+        expect(cron.querySelector('.ch-kind.ch-kind-channel')?.textContent).toBe('channel');
+        expect(cron.querySelector('[data-testid="component-status"]')?.className).toContain('ch-chip-running');
+        expect(cell(cron, 'runningSince').querySelector('.ch-when')?.textContent).toMatch(/ago/);
     });
 
     it('shows the empty state when the app has no component', async () => {

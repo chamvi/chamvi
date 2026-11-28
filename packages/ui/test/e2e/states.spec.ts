@@ -91,7 +91,7 @@ const CONTROLS: Control[] = [
         path: () => 'approvals',
         locate: (page) => page.getByPlaceholder('Why, in one line'),
     },
-    // the shell's icon buttons are the dashboard's ghost buttons (`.btn-ghost` shows only for a stored secret)
+    // the shell's icon buttons are the dashboard's ghost buttons (`.ch-btn-ghost` shows only for a stored secret)
     {
         name: 'ghost button',
         kind: 'button',

@@ -144,7 +144,7 @@ async function onCancel(): Promise<void> {
 
 <template>
     <RouterLink
-        class="back"
+        class="ch-back"
         :to="{ name: RouteName.RUNS }"
     >
         <NavIcon name="back" />runs / {{ shortId(runId) }}
@@ -152,14 +152,14 @@ async function onCancel(): Promise<void> {
 
     <div
         v-if="error && !state"
-        class="card notice"
+        class="ch-card ch-notice"
     >
         <template v-if="error.status === 404">
-            Run <b class="mono">{{ runId }}</b> does not exist.
+            Run <b class="ch-mono">{{ runId }}</b> does not exist.
         </template>
         <template v-else-if="error.status === 403">
-            Reading this run needs <b class="mono">chamvi_run_read</b> or <b class="mono">chamvi_agent_run</b> for its agent;
-            a private agent's run needs <b class="mono">chamvi_agent_read</b> for its agent.
+            Reading this run needs <b class="ch-mono">chamvi_run_read</b> or <b class="ch-mono">chamvi_agent_run</b> for its agent;
+            a private agent's run needs <b class="ch-mono">chamvi_agent_read</b> for its agent.
         </template>
         <template v-else>
             {{ error.code }} · {{ error.message }}
@@ -167,17 +167,17 @@ async function onCancel(): Promise<void> {
     </div>
 
     <template v-if="state && run">
-        <section class="card run-head">
-            <div class="run-head-top">
-                <div class="run-title">
-                    <h1 class="display">
-                        Run <span class="mono">{{ shortId(run.id) }}</span>
+        <section class="ch-card ch-run-head">
+            <div class="ch-run-head-top">
+                <div class="ch-run-title">
+                    <h1 class="ch-display">
+                        Run <span class="ch-mono">{{ shortId(run.id) }}</span>
                     </h1>
                     <StatusChip :status="run.status" />
                     <UntrustedChip :taint="run.taint" />
                     <VCButton
                         v-if="cancellable"
-                        class="btn btn-danger"
+                        class="ch-btn ch-btn-danger"
                         @click="onCancel"
                     >
                         Cancel run
@@ -185,13 +185,13 @@ async function onCancel(): Promise<void> {
                 </div>
                 <p
                     v-if="cancelError"
-                    class="form-err"
+                    class="ch-form-err"
                     role="alert"
                     data-testid="cancel-error"
                 >
                     {{ cancelError }}
                 </p>
-                <dl class="facts">
+                <dl class="ch-facts">
                     <div>
                         <dt>agent</dt>
                         <dd data-testid="run-agent">
@@ -205,13 +205,13 @@ async function onCancel(): Promise<void> {
                     </div>
                     <div>
                         <dt>trigger</dt>
-                        <dd class="mono">
+                        <dd class="ch-mono">
                             {{ run.trigger.trigger }}
                         </dd>
                     </div>
                     <div v-if="parent">
                         <dt>{{ parent.label }}</dt>
-                        <dd class="mono">
+                        <dd class="ch-mono">
                             <span v-if="parent.remote">{{ parent.runId }}</span>
                             <RouterLink
                                 v-else
@@ -224,7 +224,7 @@ async function onCancel(): Promise<void> {
                     <div v-if="subtree !== undefined">
                         <dt>subtree</dt>
                         <dd
-                            class="tnum"
+                            class="ch-tnum"
                             data-testid="subtree-total"
                         >
                             {{ formatTokens(subtree) }} tok
@@ -232,7 +232,7 @@ async function onCancel(): Promise<void> {
                     </div>
                     <div v-if="run.concurrencyKey">
                         <dt>key</dt>
-                        <dd class="mono">
+                        <dd class="ch-mono">
                             {{ run.concurrencyKey }}
                         </dd>
                     </div>
@@ -240,12 +240,12 @@ async function onCancel(): Promise<void> {
                         <dt>invoker</dt>
                         <dd>
                             {{ run.trigger.invoker.name ?? run.trigger.invoker.id }}
-                            <span class="muted mono">({{ run.trigger.invoker.kind }})</span>
+                            <span class="ch-muted ch-mono">({{ run.trigger.invoker.kind }})</span>
                         </dd>
                     </div>
                     <div>
                         <dt>started</dt>
-                        <dd class="tnum">
+                        <dd class="ch-tnum">
                             {{ startedAt }}
                         </dd>
                     </div>
@@ -263,11 +263,11 @@ async function onCancel(): Promise<void> {
             </div>
             <div
                 v-if="run.error"
-                class="err-line"
+                class="ch-err-line"
             >
                 {{ errorText(run.error) }}
             </div>
-            <div class="meters">
+            <div class="ch-meters">
                 <UsageMeter
                     label="Steps"
                     :value="budget ? `${llmSteps} / ${budget.maxSteps}` : String(llmSteps)"
@@ -293,26 +293,26 @@ async function onCancel(): Promise<void> {
             :forbidden="childrenForbidden"
         />
 
-        <div class="section-head">
-            <h2 class="display">
+        <div class="ch-section-head">
+            <h2 class="ch-display">
                 Steps
             </h2>
             <span data-testid="steps-count">{{ stepsCount }}</span>
         </div>
         <ol
-            class="timeline"
+            class="ch-timeline"
             data-testid="timeline"
         >
-            <li class="step step-trigger">
-                <span class="step-mark" />
-                <VCCollapse class="card step-card">
-                    <VCCollapseTrigger class="step-sum">
-                        <span class="step-idx">in</span>
-                        <span class="kind kind-trigger">trigger</span>
-                        <span class="title">Envelope (first user message)</span>
-                        <span class="meta">received <VCTimeago :datetime="run.trigger.receivedAt" /></span>
+            <li class="ch-step ch-step-trigger">
+                <span class="ch-step-mark" />
+                <VCCollapse class="ch-card ch-step-card">
+                    <VCCollapseTrigger class="ch-step-sum">
+                        <span class="ch-step-idx">in</span>
+                        <span class="ch-kind ch-kind-trigger">trigger</span>
+                        <span class="ch-title">Envelope (first user message)</span>
+                        <span class="ch-meta">received <VCTimeago :datetime="run.trigger.receivedAt" /></span>
                     </VCCollapseTrigger>
-                    <VCCollapseContent class="step-body">
+                    <VCCollapseContent class="ch-step-body">
                         <JsonBlock :value="envelope" />
                     </VCCollapseContent>
                 </VCCollapse>
@@ -325,32 +325,32 @@ async function onCancel(): Promise<void> {
             <li
                 v-for="(entry, i) in liveSteps"
                 :key="`live-${entry.step}`"
-                class="step step-llm step-live"
+                class="ch-step ch-step-llm ch-step-live"
                 data-testid="live-step"
             >
-                <span class="step-mark" />
-                <div class="card step-card live-card">
-                    <div class="step-sum static">
-                        <span class="step-idx">#{{ nextIndex + i }}</span>
-                        <span class="kind kind-llm">llm</span>
-                        <span class="title">Model turn</span>
-                        <span class="streaming-tag">streaming</span>
-                        <span class="meta">run.delta · {{ entry.reasoning ? 'reasoning, text' : 'text' }}</span>
+                <span class="ch-step-mark" />
+                <div class="ch-card ch-step-card ch-live-card">
+                    <div class="ch-step-sum static">
+                        <span class="ch-step-idx">#{{ nextIndex + i }}</span>
+                        <span class="ch-kind ch-kind-llm">llm</span>
+                        <span class="ch-title">Model turn</span>
+                        <span class="ch-streaming-tag">streaming</span>
+                        <span class="ch-meta">run.delta · {{ entry.reasoning ? 'reasoning, text' : 'text' }}</span>
                     </div>
-                    <div class="stream">
+                    <div class="ch-stream">
                         <span
                             v-if="entry.reasoning"
-                            class="reasoning"
+                            class="ch-reasoning"
                         >{{ entry.reasoning }}
-                        </span><span>{{ entry.text }}</span><span class="caret" />
+                        </span><span>{{ entry.text }}</span><span class="ch-caret" />
                     </div>
                 </div>
             </li>
         </ol>
 
         <template v-if="run.status === 'completed' && run.output !== undefined">
-            <div class="section-head spaced">
-                <h2 class="display">
+            <div class="ch-section-head spaced">
+                <h2 class="ch-display">
                     Output
                 </h2>
             </div>
@@ -360,7 +360,7 @@ async function onCancel(): Promise<void> {
             />
             <div
                 v-else
-                class="card output-card"
+                class="ch-card ch-output-card"
                 data-testid="output"
             >
                 {{ run.output }}

@@ -8,57 +8,57 @@
 @layer components {
     /* ---------- responsive ---------- */
     @media (max-width: 1060px) {
-        .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .ov { grid-template-columns: minmax(0, 1fr); }
-        .main { padding: 24px 24px 48px; }
+        .ch-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ch-ov { grid-template-columns: minmax(0, 1fr); }
+        .ch-main { padding: 24px 24px 48px; }
     }
     @media (max-width: 760px) {
-        .shell, .shell.has-accounts { grid-template-columns: minmax(0, 1fr); }
-        .side-sub { position: static; height: auto; padding: 0 16px 10px; }
-        .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px 10px; }
-        .side .brand { padding: 0; }
-        .side nav { display: flex; gap: 2px; width: 100%; overflow-x: auto; scrollbar-width: none; order: 3; padding: 2px; }
-        .nav-item { width: auto; flex: none; }
-        .nav-group, .env, .who-text { display: none; }
-        .who { display: flex; gap: 10px; }
-        .side-foot { margin: 0 0 0 auto; }
-        .who { padding: 0; }
-        .canvas { margin: 0; border-radius: 0; border-width: 1px 0 0; }
-        .main { padding: 22px 16px 40px; }
-        .page-head { padding-bottom: 18px; margin-bottom: 18px; }
-        .page-head h1 { font-size: 28px; }
-        .toolbar .field { width: 100%; }
-        .meters { grid-template-columns: minmax(0, 1fr); }
-        .meter + .meter { border-left: 0; border-top: 1px solid var(--ch-line); }
-        .meter { padding: 12px 16px; }
-        .run-head-top { padding: 16px; }
-        .run-head .err-line { margin: 0 16px 16px; }
-        .run-title h1 { font-size: 24px; }
-        .run-title h1 .mono { font-size: 19px; }
-        .run-title > .btn { margin-left: 0; }
-        .callout-body, .split { grid-template-columns: minmax(0, 1fr); }
-        .callout-head, .callout-body, .callout-foot { padding-left: 16px; padding-right: 16px; }
-        .timer { justify-items: start; text-align: left; }
-        .head-actions { margin-left: 0; width: 100%; }
-        .head-note { padding: 9px 16px; }
-        a.rrow { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; }
-        a.rrow .chip { grid-column: 1 / -1; justify-self: start; }
-        .agent-cards { grid-template-columns: minmax(0, 1fr); }
+        .ch-shell, .ch-shell.has-accounts { grid-template-columns: minmax(0, 1fr); }
+        .ch-side-sub { position: static; height: auto; padding: 0 16px 10px; }
+        .ch-side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 16px 10px; }
+        .ch-side .ch-brand { padding: 0; }
+        .ch-side nav { display: flex; gap: 2px; width: 100%; overflow-x: auto; scrollbar-width: none; order: 3; padding: 2px; }
+        .ch-nav-item { width: auto; flex: none; }
+        .ch-nav-group, .ch-env, .ch-who-text { display: none; }
+        .ch-who { display: flex; gap: 10px; }
+        .ch-side-foot { margin: 0 0 0 auto; }
+        .ch-who { padding: 0; }
+        .ch-canvas { margin: 0; border-radius: 0; border-width: 1px 0 0; }
+        .ch-main { padding: 22px 16px 40px; }
+        .ch-page-head { padding-bottom: 18px; margin-bottom: 18px; }
+        .ch-page-head h1 { font-size: 28px; }
+        .ch-toolbar .ch-field { width: 100%; }
+        .ch-meters { grid-template-columns: minmax(0, 1fr); }
+        .ch-meter + .ch-meter { border-left: 0; border-top: 1px solid var(--ch-line); }
+        .ch-meter { padding: 12px 16px; }
+        .ch-run-head-top { padding: 16px; }
+        .ch-run-head .ch-err-line { margin: 0 16px 16px; }
+        .ch-run-title h1 { font-size: 24px; }
+        .ch-run-title h1 .ch-mono { font-size: 19px; }
+        .ch-run-title > .ch-btn { margin-left: 0; }
+        .ch-callout-body, .ch-split { grid-template-columns: minmax(0, 1fr); }
+        .ch-callout-head, .ch-callout-body, .ch-callout-foot { padding-left: 16px; padding-right: 16px; }
+        .ch-timer { justify-items: start; text-align: left; }
+        .ch-head-actions { margin-left: 0; width: 100%; }
+        .ch-head-note { padding: 9px 16px; }
+        a.ch-rrow { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; }
+        a.ch-rrow .ch-chip { grid-column: 1 / -1; justify-self: start; }
+        .ch-agent-cards { grid-template-columns: minmax(0, 1fr); }
 
         /* tables collapse into stacked rows */
-        .stack thead { display: none; }
-        .stack, .stack tbody, .stack tr, .stack td { display: block; width: 100%; }
-        .stack tr.clickable:hover, .stack tr[tabindex]:hover { background: var(--ch-hover); }
-        .stack td[data-label]::before { content: attr(data-label); display: block; font: 500 10px/1.4 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 3px; }
-        .stack td.full { grid-column: 1 / -1; }
-        .stack td:has(> .go) { display: none; }
-        .usage { max-width: none; }
+        .ch-stack thead { display: none; }
+        .ch-stack, .ch-stack tbody, .ch-stack tr, .ch-stack td { display: block; width: 100%; }
+        .ch-stack tr.clickable:hover, .ch-stack tr[tabindex]:hover { background: var(--ch-hover); }
+        .ch-stack td[data-label]::before { content: attr(data-label); display: block; font: 500 10px/1.4 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 3px; }
+        .ch-stack td.full { grid-column: 1 / -1; }
+        .ch-stack td:has(> .ch-go) { display: none; }
+        .ch-usage { max-width: none; }
     }
     @media (max-width: 420px) {
-        .stats { gap: 8px; }
-        .stat { padding: 12px; }
-        .stat b { font-size: 24px; }
-        .page-head h1 { font-size: 26px; }
+        .ch-stats { gap: 8px; }
+        .ch-stat { padding: 12px; }
+        .ch-stat b { font-size: 24px; }
+        .ch-page-head h1 { font-size: 26px; }
     }
     @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation: none !important; transition: none !important; }

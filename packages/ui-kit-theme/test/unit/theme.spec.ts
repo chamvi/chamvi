@@ -69,21 +69,21 @@ function group(severity: 'error' | 'warning', control: () => VNode): () => VNode
 describe('uiKitTheme', () => {
     it('renders a form group with an error and its input', async () => {
         expect(await render(group('error', () => h(VCFormInput, { modelValue: '' })))).toMatchInlineSnapshot(`
-          "div  field field-invalid
-            label  field-label
+          "div  ch-field ch-field-invalid
+            label  ch-field-label
             input  vc-form-input block w-full rounded-md border border-border bg-bg px-3 py-2 text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted is-invalid
-            div  form-group-hint group-required field-msg field-msg-error
-            div  hint"
+            div  form-group-hint group-required ch-field-msg ch-field-msg-error
+            div  ch-hint"
         `);
     });
 
     it('renders a form group with a warning and its textarea', async () => {
         expect(await render(group('warning', () => h(VCFormTextarea, { modelValue: '' })))).toMatchInlineSnapshot(`
-          "div  field
-            label  field-label
+          "div  ch-field
+            label  ch-field-label
             textarea  block w-full rounded-md border border-border bg-bg px-3 py-2 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted
-            div  form-group-hint group-required field-msg field-msg-warning
-            div  hint"
+            div  form-group-hint group-required ch-field-msg ch-field-msg-warning
+            div  ch-hint"
         `);
     });
 
@@ -121,7 +121,7 @@ describe('uiKitTheme', () => {
           "div  vc-empty-state p-8 text-center
             h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
             p  vc-empty-state-description max-w-prose text-sm text-fg-muted
-            button  vc-empty-state-action btn btn-sm btn-primary"
+            button  vc-empty-state-action ch-btn ch-btn-sm ch-btn-primary"
         `);
     });
 
@@ -134,7 +134,7 @@ describe('uiKitTheme', () => {
           "div  vc-empty-state p-8 text-center
             h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
             p  vc-empty-state-description max-w-prose text-sm text-fg-muted
-            button  vc-empty-state-action btn btn-sm"
+            button  vc-empty-state-action ch-btn ch-btn-sm"
         `);
     });
 

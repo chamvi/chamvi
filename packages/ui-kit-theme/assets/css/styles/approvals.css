@@ -7,77 +7,77 @@
 
 @layer components {
     /* approvals callout: tinted head, a footer bar */
-    .callouts { display: grid; gap: 16px; }
-    .callout { background: var(--ch-surface); border: 1px solid color-mix(in srgb, var(--ch-wait) 35%, var(--ch-line)); border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-2); overflow: hidden; min-width: 0; }
-    .callout-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px 14px 20px; background: var(--ch-wait-tint); border-bottom: 1px solid color-mix(in srgb, var(--ch-wait) 25%, var(--ch-line)); }
-    .callout-head::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ch-wait); }
-    .callout-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--ch-radius); background: var(--ch-surface); color: var(--ch-wait); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-wait) 40%, transparent), var(--ch-shadow-1); flex: none; }
-    .callout-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; }
-    .callout-icon svg rect { fill: currentColor; stroke: none; }
-    .callout-title { display: grid; gap: 3px; min-width: 0; flex: 1 1 260px; }
-    .callout-title h2 { font: 500 16px/1.2 var(--ch-font-mono); letter-spacing: -0.01em; overflow-wrap: anywhere; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .callout-title p { font-size: 12.5px; color: var(--ch-ink); opacity: .82; overflow-wrap: anywhere; }
-    .callout-title p a.mono { font-family: var(--ch-font-mono); }
-    .timer { display: grid; gap: 3px; justify-items: end; text-align: right; }
-    .timer small { font: 500 10px/1 var(--ch-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); }
-    .timer b, .timer .countdown { font: 500 18px/1 var(--ch-font-mono); font-variant-numeric: tabular-nums; color: var(--ch-ink); }
-    .timer .countdown.soon { color: var(--ch-wait); }
-    .timer span { font-size: 11.5px; color: var(--ch-muted); }
-    .callout-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 18px 22px; padding: 18px 20px; }
-    .callout-body > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
-    .callout-body.single { grid-template-columns: minmax(0, 1fr); }
-    .callout-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 0 4px; font-size: 13px; }
-    .callout-meta dt { font: 400 11.5px/1.6 var(--ch-font-mono); color: var(--ch-muted); }
-    .callout-meta dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
-    .callout-meta dd.warn { color: var(--ch-wait); }
-    .callout-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
-    .callout-json { min-width: 0; }
-    .callout-json .code { margin: 0; max-height: 360px; overflow: auto; }
-    .callout-options { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; border: 0; min-width: 0; }
-    .callout-options legend { padding: 0; margin-bottom: 6px; }
-    .callout-option { display: grid; gap: 6px; min-width: 0; padding: 8px 10px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm); background: var(--ch-surface); }
-    .callout-option-list { display: grid; gap: 8px; }
-    .callout-option-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
-    .callout-option-head > button { margin-top: 3px; }
-    .callout-option label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
-    .callout-option label .mono { font-size: 11.5px; }
-    .callout-option summary { font-size: 12.5px; color: var(--ch-muted); cursor: pointer; }
-    .option-detail {
+    .ch-callouts { display: grid; gap: 16px; }
+    .ch-callout { background: var(--ch-surface); border: 1px solid color-mix(in srgb, var(--ch-wait) 35%, var(--ch-line)); border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-2); overflow: hidden; min-width: 0; }
+    .ch-callout-head { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 18px 14px 20px; background: var(--ch-wait-tint); border-bottom: 1px solid color-mix(in srgb, var(--ch-wait) 25%, var(--ch-line)); }
+    .ch-callout-head::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ch-wait); }
+    .ch-callout-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: var(--ch-radius); background: var(--ch-surface); color: var(--ch-wait); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-wait) 40%, transparent), var(--ch-shadow-1); flex: none; }
+    .ch-callout-icon svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+    .ch-callout-icon svg rect { fill: currentColor; stroke: none; }
+    .ch-callout-title { display: grid; gap: 3px; min-width: 0; flex: 1 1 260px; }
+    .ch-callout-title h2 { font: 500 16px/1.2 var(--ch-font-mono); letter-spacing: -0.01em; overflow-wrap: anywhere; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ch-callout-title p { font-size: 12.5px; color: var(--ch-ink); opacity: .82; overflow-wrap: anywhere; }
+    .ch-callout-title p a.ch-mono { font-family: var(--ch-font-mono); }
+    .ch-timer { display: grid; gap: 3px; justify-items: end; text-align: right; }
+    .ch-timer small { font: 500 10px/1 var(--ch-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); }
+    .ch-timer b, .ch-timer .ch-countdown { font: 500 18px/1 var(--ch-font-mono); font-variant-numeric: tabular-nums; color: var(--ch-ink); }
+    .ch-timer .ch-countdown.soon { color: var(--ch-wait); }
+    .ch-timer span { font-size: 11.5px; color: var(--ch-muted); }
+    .ch-callout-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 18px 22px; padding: 18px 20px; }
+    .ch-callout-body > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
+    .ch-callout-body.single { grid-template-columns: minmax(0, 1fr); }
+    .ch-callout-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 0 4px; font-size: 13px; }
+    .ch-callout-meta dt { font: 400 11.5px/1.6 var(--ch-font-mono); color: var(--ch-muted); }
+    .ch-callout-meta dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+    .ch-callout-meta dd.warn { color: var(--ch-wait); }
+    .ch-callout-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+    .ch-callout-json { min-width: 0; }
+    .ch-callout-json .ch-code { margin: 0; max-height: 360px; overflow: auto; }
+    .ch-callout-options { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; border: 0; min-width: 0; }
+    .ch-callout-options legend { padding: 0; margin-bottom: 6px; }
+    .ch-callout-option { display: grid; gap: 6px; min-width: 0; padding: 8px 10px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm); background: var(--ch-surface); }
+    .ch-callout-option-list { display: grid; gap: 8px; }
+    .ch-callout-option-head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+    .ch-callout-option-head > button { margin-top: 3px; }
+    .ch-callout-option label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+    .ch-callout-option label .ch-mono { font-size: 11.5px; }
+    .ch-callout-option summary { font-size: 12.5px; color: var(--ch-muted); cursor: pointer; }
+    .ch-option-detail {
         margin: 6px 0 0; padding: 8px 10px; max-width: 100%; max-height: 24rem; overflow: auto;
         font: 400 12.5px/1.5 var(--ch-font-mono); white-space: pre; color: var(--ch-ink);
         background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm);
     }
-    .option-detail .diff-add { color: var(--ch-ok); background: var(--ch-ok-tint); }
+    .ch-option-detail .ch-diff-add { color: var(--ch-ok); background: var(--ch-ok-tint); }
     /* removed lines: ink on the fail tint with a fail bar; fail-coloured text on the dark tint is only about 3:1 */
-    .option-detail .diff-del { color: var(--ch-ink); background: var(--ch-fail-tint); box-shadow: inset 3px 0 var(--ch-fail); }
-    .option-detail .diff-hunk { color: var(--ch-run); background: var(--ch-run-tint); }
+    .ch-option-detail .ch-diff-del { color: var(--ch-ink); background: var(--ch-fail-tint); box-shadow: inset 3px 0 var(--ch-fail); }
+    .ch-option-detail .ch-diff-hunk { color: var(--ch-run); background: var(--ch-run-tint); }
     /* approval artifacts: a thumbnail strip (request above the options, per option under its label) and a full-size viewer */
-    .artifact-strip { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; margin: 2px 0; }
-    .artifact { display: grid; gap: 4px; margin: 0; width: 120px; min-width: 0; }
-    .artifact-thumb { display: grid; place-items: center; width: 120px; height: 72px; padding: 0; overflow: hidden; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm); color: var(--ch-muted); font: 400 11.5px/1.3 var(--ch-font-mono); }
-    button.artifact-thumb { cursor: pointer; }
-    button.artifact-thumb:hover { border-color: var(--ch-accent); }
-    button.artifact-thumb:focus-visible { outline: none; box-shadow: var(--ch-ring); }
-    .artifact-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
-    .artifact-file { color: var(--ch-accent-text); text-decoration: underline; }
-    .artifact-name { font-size: 11px; color: var(--ch-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .artifact-viewer-title { font-size: 14px; overflow-wrap: anywhere; }
-    .artifact-viewer img { display: block; max-width: 100%; max-height: 72vh; margin: 0 auto; object-fit: contain; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm); }
-    .callout-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; padding: 12px 20px; background: var(--ch-sunken); border-top: 1px solid var(--ch-line); }
-    .callout-foot p { font-size: 12.5px; color: var(--ch-muted); }
-    .callout-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
-    .callout.linked { border-color: var(--ch-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ch-accent) 28%, transparent), var(--ch-shadow-2); scroll-margin: 24px; }
-    .callout.linked:focus { outline: none; }
-    .callout.linked:focus-visible { box-shadow: var(--ch-ring), var(--ch-shadow-2); }
-    .link-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--ch-ink); }
-    .link-notice .status { font: 500 12px/1 var(--ch-font-mono); color: var(--ch-accent); }
-    .callout.decided { border-color: var(--ch-line); box-shadow: var(--ch-shadow-1); }
-    .callout.decided .callout-head { background: var(--ch-surface); border-bottom: 0; }
-    .callout.decided .callout-head::before { background: var(--ch-ok); }
-    .callout.decided.denied .callout-head::before { background: var(--ch-fail); }
-    .callout.decided .callout-icon { color: var(--ch-ok); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ok) 40%, transparent); background: var(--ch-ok-tint); }
-    .callout.decided.denied .callout-icon { color: var(--ch-ink); background: var(--ch-fail-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-fail) 40%, transparent); }
-    .decision { font-size: 13px; color: var(--ch-muted); margin-left: auto; }
-    .decision b { color: var(--ch-ink); font-weight: 500; }
-    .callout-link { margin-left: auto; font-size: 13px; }
+    .ch-artifact-strip { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; margin: 2px 0; }
+    .ch-artifact { display: grid; gap: 4px; margin: 0; width: 120px; min-width: 0; }
+    .ch-artifact-thumb { display: grid; place-items: center; width: 120px; height: 72px; padding: 0; overflow: hidden; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm); color: var(--ch-muted); font: 400 11.5px/1.3 var(--ch-font-mono); }
+    button.ch-artifact-thumb { cursor: pointer; }
+    button.ch-artifact-thumb:hover { border-color: var(--ch-accent); }
+    button.ch-artifact-thumb:focus-visible { outline: none; box-shadow: var(--ch-ring); }
+    .ch-artifact-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .ch-artifact-file { color: var(--ch-accent-text); text-decoration: underline; }
+    .ch-artifact-name { font-size: 11px; color: var(--ch-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ch-artifact-viewer-title { font-size: 14px; overflow-wrap: anywhere; }
+    .ch-artifact-viewer img { display: block; max-width: 100%; max-height: 72vh; margin: 0 auto; object-fit: contain; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-sm); }
+    .ch-callout-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; padding: 12px 20px; background: var(--ch-sunken); border-top: 1px solid var(--ch-line); }
+    .ch-callout-foot p { font-size: 12.5px; color: var(--ch-muted); }
+    .ch-callout-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+    .ch-callout.linked { border-color: var(--ch-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ch-accent) 28%, transparent), var(--ch-shadow-2); scroll-margin: 24px; }
+    .ch-callout.linked:focus { outline: none; }
+    .ch-callout.linked:focus-visible { box-shadow: var(--ch-ring), var(--ch-shadow-2); }
+    .ch-link-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--ch-ink); }
+    .ch-link-notice .ch-status { font: 500 12px/1 var(--ch-font-mono); color: var(--ch-accent); }
+    .ch-callout.decided { border-color: var(--ch-line); box-shadow: var(--ch-shadow-1); }
+    .ch-callout.decided .ch-callout-head { background: var(--ch-surface); border-bottom: 0; }
+    .ch-callout.decided .ch-callout-head::before { background: var(--ch-ok); }
+    .ch-callout.decided.denied .ch-callout-head::before { background: var(--ch-fail); }
+    .ch-callout.decided .ch-callout-icon { color: var(--ch-ok); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-ok) 40%, transparent); background: var(--ch-ok-tint); }
+    .ch-callout.decided.denied .ch-callout-icon { color: var(--ch-ink); background: var(--ch-fail-tint); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-fail) 40%, transparent); }
+    .ch-decision { font-size: 13px; color: var(--ch-muted); margin-left: auto; }
+    .ch-decision b { color: var(--ch-ink); font-weight: 500; }
+    .ch-callout-link { margin-left: auto; font-size: 13px; }
 }

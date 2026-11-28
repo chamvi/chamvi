@@ -23,17 +23,17 @@ const remoteWait = computed(() => remoteCallout(props.run));
 <template>
     <div
         v-if="run.status === 'waiting' && approvalWaitOf(run)"
-        class="callout"
+        class="ch-callout"
         style="margin-bottom: 26px"
     >
-        <div class="callout-head">
-            <span class="callout-icon"><NavIcon name="hand" /></span>
-            <div class="callout-title">
+        <div class="ch-callout-head">
+            <span class="ch-callout-icon"><NavIcon name="hand" /></span>
+            <div class="ch-callout-title">
                 <h2>{{ approvalWaitOf(run)?.toolName }}<StatusChip status="waiting" /></h2>
                 <p>The run waits for an approval of this tool call.</p>
             </div>
             <RouterLink
-                class="btn btn-sm"
+                class="ch-btn ch-btn-sm"
                 :to="{ name: RouteName.APPROVALS, query: approvalLinkQuery(run) }"
             >
                 Open approvals
@@ -43,13 +43,13 @@ const remoteWait = computed(() => remoteCallout(props.run));
 
     <div
         v-if="dispatchLine"
-        class="callout"
+        class="ch-callout"
         style="margin-bottom: 26px"
         data-testid="dispatch-callout"
     >
-        <div class="callout-head">
-            <span class="callout-icon"><NavIcon name="play" /></span>
-            <div class="callout-title">
+        <div class="ch-callout-head">
+            <span class="ch-callout-icon"><NavIcon name="play" /></span>
+            <div class="ch-callout-title">
                 <h2>{{ waitToolName(run) }}<StatusChip status="waiting" /></h2>
                 <p>{{ dispatchLine }}.</p>
             </div>
@@ -58,16 +58,16 @@ const remoteWait = computed(() => remoteCallout(props.run));
 
     <div
         v-if="remoteWait"
-        class="callout"
+        class="ch-callout"
         style="margin-bottom: 26px"
         data-testid="remote-callout"
     >
-        <div class="callout-head">
-            <span class="callout-icon"><NavIcon name="play" /></span>
-            <div class="callout-title">
+        <div class="ch-callout-head">
+            <span class="ch-callout-icon"><NavIcon name="play" /></span>
+            <div class="ch-callout-title">
                 <h2>{{ remoteWait.target }}<StatusChip status="waiting" /></h2>
                 <p>
-                    Waits for the remote run <span class="mono">{{ remoteWait.remoteRunId }}</span>.
+                    Waits for the remote run <span class="ch-mono">{{ remoteWait.remoteRunId }}</span>.
                 </p>
                 <p
                     v-if="remoteWait.approval"
@@ -78,7 +78,7 @@ const remoteWait = computed(() => remoteCallout(props.run));
             </div>
             <a
                 v-if="remoteWait.approval?.url"
-                class="btn btn-sm"
+                class="ch-btn ch-btn-sm"
                 :href="remoteWait.approval.url"
                 target="_blank"
                 rel="noopener noreferrer"

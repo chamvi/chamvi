@@ -21,13 +21,13 @@ const emit = defineEmits<{
 <template>
     <div
         v-if="tiles.length > 0"
-        class="artifact-strip"
+        class="ch-artifact-strip"
         data-testid="artifact-strip"
     >
         <figure
             v-for="tile in tiles"
             :key="tile.id"
-            class="artifact"
+            class="ch-artifact"
             data-testid="artifact"
             :data-artifact="tile.id"
             :data-status="tile.status"
@@ -35,7 +35,7 @@ const emit = defineEmits<{
             <button
                 v-if="tile.status === 'image'"
                 type="button"
-                class="artifact-thumb"
+                class="ch-artifact-thumb"
                 data-testid="artifact-open"
                 @click="emit('open', tile)"
             >
@@ -48,7 +48,7 @@ const emit = defineEmits<{
             <button
                 v-else-if="tile.status === 'file'"
                 type="button"
-                class="artifact-thumb artifact-file"
+                class="ch-artifact-thumb ch-artifact-file"
                 data-testid="artifact-download"
                 :title="tile.mediaType"
                 :aria-label="`Download ${tile.name}`"
@@ -58,11 +58,11 @@ const emit = defineEmits<{
             </button>
             <div
                 v-else
-                class="artifact-thumb artifact-placeholder"
+                class="ch-artifact-thumb ch-artifact-placeholder"
             >
                 {{ tile.status === 'missing' ? 'Not available' : 'Loading' }}
             </div>
-            <figcaption class="artifact-name mono">
+            <figcaption class="ch-artifact-name ch-mono">
                 {{ tile.name }}
             </figcaption>
         </figure>

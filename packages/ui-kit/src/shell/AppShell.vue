@@ -119,18 +119,18 @@ const grants = computed(() => {
 </script>
 
 <template>
-    <div :class="['app', 'shell', { 'has-accounts': $slots.accounts }]">
-        <aside class="side">
+    <div :class="['ch-app', 'ch-shell', { 'has-accounts': $slots.accounts }]">
+        <aside class="ch-side">
             <BrandLogo />
             <nav aria-label="Main">
-                <div class="nav-group">
+                <div class="ch-nav-group">
                     Operate
                 </div>
                 <a
                     v-for="item in visible"
                     :key="item.key"
                     :href="`${config.uiBase}/${item.key}`"
-                    class="nav-item"
+                    class="ch-nav-item"
                     :data-nav="item.key"
                     :aria-current="current === item.key ? 'page' : undefined"
                     @click="follow($event, item.key)"
@@ -139,19 +139,19 @@ const grants = computed(() => {
                     {{ item.label }}
                     <span
                         v-if="badges?.[item.key]"
-                        class="badge"
+                        class="ch-badge"
                         :aria-label="`${badges[item.key]} waiting`"
                     >{{ badges[item.key] }}</span>
                 </a>
                 <template v-if="pages.length > 0">
-                    <div class="nav-group nav-group-next">
+                    <div class="ch-nav-group ch-nav-group-next">
                         Connect
                     </div>
                     <a
                         v-for="page in pages"
                         :key="page.slug"
                         :href="page.path"
-                        class="nav-item"
+                        class="ch-nav-item"
                         :data-page="page.slug"
                         :aria-current="current === page.slug ? 'page' : undefined"
                     >
@@ -160,33 +160,33 @@ const grants = computed(() => {
                     </a>
                 </template>
             </nav>
-            <div class="side-foot">
+            <div class="ch-side-foot">
                 <div
-                    class="env"
+                    class="ch-env"
                     :title="host"
                 >
                     <span>{{ host }}</span>
                 </div>
-                <div class="who">
+                <div class="ch-who">
                     <span
-                        class="avatar"
+                        class="ch-avatar"
                         aria-hidden="true"
                     >{{ initials }}</span>
-                    <div class="who-text">
+                    <div class="ch-who-text">
                         <div
-                            class="who-name"
+                            class="ch-who-name"
                             data-testid="principal"
                         >
                             {{ displayName }}
                         </div>
-                        <div class="who-sub">
+                        <div class="ch-who-sub">
                             {{ grants }}
                         </div>
                     </div>
-                    <div class="who-actions">
+                    <div class="ch-who-actions">
                         <button
                             type="button"
-                            class="icon-btn"
+                            class="ch-icon-btn"
                             :title="colorMode.isDark.value ? 'Light mode' : 'Dark mode'"
                             :aria-label="colorMode.isDark.value ? 'Light mode' : 'Dark mode'"
                             @click="colorMode.toggle()"
@@ -195,7 +195,7 @@ const grants = computed(() => {
                         </button>
                         <button
                             type="button"
-                            class="icon-btn"
+                            class="ch-icon-btn"
                             title="Sign out"
                             aria-label="Sign out"
                             @click="signOut"
@@ -208,7 +208,7 @@ const grants = computed(() => {
         </aside>
         <aside
             v-if="$slots.accounts"
-            class="side-sub"
+            class="ch-side-sub"
         >
             <slot
                 name="accounts"
@@ -216,8 +216,8 @@ const grants = computed(() => {
                 :connections="connections"
             />
         </aside>
-        <div class="canvas">
-            <main class="main">
+        <div class="ch-canvas">
+            <main class="ch-main">
                 <slot />
             </main>
         </div>

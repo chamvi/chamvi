@@ -8,15 +8,15 @@
 </script>
 
 <template>
-    <div class="brand">
+    <div class="ch-brand">
         <!-- the small chamvi mark: an approval seal around one chamber holding its running step -->
         <svg
-            class="logo"
+            class="ch-logo"
             viewBox="0 0 256 256"
             aria-hidden="true"
         >
             <path
-                class="seal"
+                class="ch-seal"
                 d="M236.7 116.4 Q229.4 104.9 231.0 91.3 Q232.5 77.7 220.9 70.4 Q209.3 63.2 204.8 50.2 Q200.3 37.3 186.7 35.8
                    Q173.1 34.3 163.5 24.6 Q153.8 14.9 140.9 19.5 Q128.0 24.0 115.1 19.5 Q102.2 14.9 92.5 24.6
                    Q82.9 34.3 69.3 35.8 Q55.7 37.3 51.2 50.2 Q46.7 63.2 35.1 70.4 Q23.5 77.7 25.0 91.3 Q26.6 104.9 19.3 116.4
@@ -26,15 +26,15 @@
                    Q232.5 178.3 231.0 164.7 Q229.4 151.1 236.7 139.6 Q244.0 128.0 236.7 116.4 Z"
             />
             <path
-                class="chamber"
+                class="ch-chamber"
                 d="M84 196 V112 A44 44 0 0 1 172 112 V196 Z"
             />
             <path
-                class="arch"
+                class="ch-arch"
                 d="M84 196 V112 A44 44 0 0 1 172 112 V196 M64 200 H192"
             />
             <rect
-                class="step"
+                class="ch-step"
                 x="106"
                 y="150"
                 width="44"

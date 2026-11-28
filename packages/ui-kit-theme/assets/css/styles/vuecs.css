@@ -13,7 +13,7 @@
  */
 
 /* VCButton: inline-flex gap-2 rounded-md font-medium shadow-sm px-3 py-1.5 text-sm bg-primary-600 text-on-primary transition-colors */
-.btn {
+.ch-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 7px;
     height: 34px; padding: 0 14px; border-radius: var(--ch-radius);
     border: 1px solid var(--ch-line-strong); background: var(--ch-surface); color: var(--ch-ink);
@@ -22,27 +22,27 @@
     transition: background-color .12s, border-color .12s, box-shadow .12s, transform .06s;
 }
 /* VCButton: hover:bg-primary-700 */
-.btn:hover { background: var(--ch-hover); border-color: var(--ch-muted); text-decoration: none; }
+.ch-btn:hover { background: var(--ch-hover); border-color: var(--ch-muted); text-decoration: none; }
 /* VCButton: focus:outline-none focus:ring-2 (box-shadow) */
-.btn:focus-visible { outline: none; box-shadow: var(--ch-ring); }
-/* over the cursor of .btn above (disabled:cursor-not-allowed loses to it) */
-.btn:disabled, .btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; transform: none; }
+.ch-btn:focus-visible { outline: none; box-shadow: var(--ch-ring); }
+/* over the cursor of .ch-btn above (disabled:cursor-not-allowed loses to it) */
+.ch-btn:disabled, .ch-btn[aria-disabled="true"] { opacity: .6; cursor: not-allowed; transform: none; }
 /* VCButton: bg-primary-600 text-on-primary shadow-sm */
-.btn-primary { background: var(--ch-btn); border-color: var(--ch-btn); color: var(--ch-btn-ink); box-shadow: var(--ch-shadow-1), inset 0 1px 0 var(--ch-btn-sheen); }
+.ch-btn-primary { background: var(--ch-btn); border-color: var(--ch-btn); color: var(--ch-btn-ink); box-shadow: var(--ch-shadow-1), inset 0 1px 0 var(--ch-btn-sheen); }
 /* VCButton: hover:bg-primary-700 */
-.btn-primary:hover { background: var(--ch-btn-hover); border-color: var(--ch-btn-hover); }
-/* VCButton: px-3 py-1.5 text-sm, and the height, padding and size of .btn above */
-.btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.ch-btn-primary:hover { background: var(--ch-btn-hover); border-color: var(--ch-btn-hover); }
+/* VCButton: px-3 py-1.5 text-sm, and the height, padding and size of .ch-btn above */
+.ch-btn-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
 /* VCButton: bg-primary-600 text-on-primary shadow-sm */
-.btn-ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ch-muted); }
+.ch-btn-ghost { border-color: transparent; background: transparent; box-shadow: none; color: var(--ch-muted); }
 /* VCButton: hover:bg-primary-700 */
-.btn-ghost:hover { background: var(--ch-hover); border-color: transparent; color: var(--ch-ink); }
+.ch-btn-ghost:hover { background: var(--ch-hover); border-color: transparent; color: var(--ch-ink); }
 /* VCButton: text-on-primary */
-.btn-danger { color: var(--ch-ink); }
-/* over the colour of .btn-danger above */
-.btn-danger:hover { color: var(--ch-fail); }
+.ch-btn-danger { color: var(--ch-ink); }
+/* over the colour of .ch-btn-danger above */
+.ch-btn-danger:hover { color: var(--ch-fail); }
 /* VCFormInput, VCFormTextarea, VCFormSelect trigger: w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm */
-.input, .textarea, .vc-form-input, .vc-form-select-trigger {
+.ch-input, .ch-textarea, .vc-form-input, .vc-form-select-trigger {
     width: 100%; min-width: 0; height: 34px;
     background: var(--ch-surface); color: var(--ch-ink);
     border: 1px solid var(--ch-field-line); border-radius: var(--ch-radius);
@@ -52,83 +52,83 @@
 /* VCFormSelect icon: text-fg-muted */
 .vc-form-select-icon { color: var(--ch-muted); }
 /* VCFormTextarea: px-3 py-2, and the height and padding of the controls above */
-.textarea { height: auto; padding: 8px 10px; resize: vertical; min-height: 64px; line-height: 1.45; }
+.ch-textarea { height: auto; padding: 8px 10px; resize: vertical; min-height: 64px; line-height: 1.45; }
 /* over the border of the controls above */
-.input:hover, .textarea:hover, .vc-form-input:hover, .vc-form-select-trigger:hover { border-color: var(--ch-muted); }
+.ch-input:hover, .ch-textarea:hover, .vc-form-input:hover, .vc-form-select-trigger:hover { border-color: var(--ch-muted); }
 /* VCFormInput, VCFormSelect trigger: focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring */
-.input:focus, .textarea:focus, .vc-form-input:focus, .vc-form-select-trigger:focus,
+.ch-input:focus, .ch-textarea:focus, .vc-form-input:focus, .vc-form-select-trigger:focus,
 .vc-form-select-trigger[data-state="open"] { outline: none; border-color: var(--ch-accent); box-shadow: 0 0 0 3px var(--ch-accent-tint); }
-/* VCModalContent (.modal.card): rounded-lg border border-border bg-bg shadow-lg */
-.card { background: var(--ch-surface); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-1), inset 0 1px 0 var(--ch-highlight); }
+/* VCModalContent (.ch-modal.ch-card): rounded-lg border border-border bg-bg shadow-lg */
+.ch-card { background: var(--ch-surface); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-1), inset 0 1px 0 var(--ch-highlight); }
 /* VCFormInput, VCFormTextarea, VCFormSelect trigger: border-border, and the border of the controls above */
-.input.is-invalid, .textarea.is-invalid, .vc-form-input.is-invalid, .vc-form-select-trigger.is-invalid { border-color: var(--ch-fail); }
+.ch-input.is-invalid, .ch-textarea.is-invalid, .vc-form-input.is-invalid, .vc-form-select-trigger.is-invalid { border-color: var(--ch-fail); }
 /* VCTable root: w-full border-collapse text-sm text-fg */
-table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; color: var(--ch-ink); }
+table.ch-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; color: var(--ch-ink); }
 /* VCTable header: border-b border-border bg-bg-muted/30 text-xs uppercase tracking-wide text-fg-muted */
-.t thead { background: transparent; border: 0; text-transform: none; letter-spacing: normal; }
+.ch-t thead { background: transparent; border: 0; text-transform: none; letter-spacing: normal; }
 /* VCTable row: border-b border-border last:border-b-0 */
-.t thead tr, .t tbody tr { border: 0; }
+.ch-t thead tr, .ch-t tbody tr { border: 0; }
 /* VCTable head cell: px-3 text-left font-medium, the root's [&_th]:py-2.5 */
-.t th { text-align: left; font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); padding: 10px 14px; background: var(--ch-sunken); border-bottom: 1px solid var(--ch-line); white-space: nowrap; }
+.ch-t th { text-align: left; font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); padding: 10px 14px; background: var(--ch-sunken); border-bottom: 1px solid var(--ch-line); white-space: nowrap; }
 /* VCTable cell: px-3 align-middle, the root's [&_td]:py-2 */
-.t td { padding: 12px 14px; border-bottom: 1px solid var(--ch-line); vertical-align: middle; transition: background-color .1s; }
-/* over the border of .t td above */
-.t tbody tr:last-child td { border-bottom: 0; }
+.ch-t td { padding: 12px 14px; border-bottom: 1px solid var(--ch-line); vertical-align: middle; transition: background-color .1s; }
+/* over the border of .ch-t td above */
+.ch-t tbody tr:last-child td { border-bottom: 0; }
 /* VCTable row (focused): outline outline-2 outline-ring */
-.t tbody tr.clickable:focus-visible, .t tbody tr[tabindex]:focus-visible { outline: none; }
-/* VCTable cell: px-3, and the padding of .t td above */
-.t td:has(> .go) { width: 32px; padding-left: 0; text-align: right; }
-/* over the border of .stack td below (760 px) */
-.t tr.kind-break td { border-top: 1px solid var(--ch-line-strong); }
-/* over the border of .card above */
-.step-card:hover { border-color: var(--ch-line-strong); }
-/* over the shadow of .card above */
-.step-card[data-state="open"] { box-shadow: var(--ch-shadow-2); }
+.ch-t tbody tr.clickable:focus-visible, .ch-t tbody tr[tabindex]:focus-visible { outline: none; }
+/* VCTable cell: px-3, and the padding of .ch-t td above */
+.ch-t td:has(> .ch-go) { width: 32px; padding-left: 0; text-align: right; }
+/* over the border of .ch-stack td below (760 px) */
+.ch-t tr.ch-kind-break td { border-top: 1px solid var(--ch-line-strong); }
+/* over the border of .ch-card above */
+.ch-step-card:hover { border-color: var(--ch-line-strong); }
+/* over the shadow of .ch-card above */
+.ch-step-card[data-state="open"] { box-shadow: var(--ch-shadow-2); }
 /* VCCollapseTrigger: inline-flex justify-between gap-2 rounded-md */
-.step-sum {
+.ch-step-sum {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 6px 10px; padding: 9px 14px; min-height: 42px; width: 100%;
     cursor: pointer; list-style: none; border-radius: var(--ch-radius-lg); background: none; border: 0; text-align: left; color: inherit; font: inherit;
 }
 /* VCCollapseTrigger: focus-visible:ring-2 focus-visible:ring-ring */
-.step-sum:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ch-accent); }
+.ch-step-sum:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ch-accent); }
 /* VCCollapseTrigger chevron: inline-flex */
-.step-sum .vc-collapse-chevron { display: none; }
-/* over the cursor of .step-sum above */
-.step-sum.static { cursor: default; }
-/* VCCollapseTrigger: rounded-md, and the radius of .step-sum above */
-.step-sum[data-state="open"] { border-bottom: 1px solid var(--ch-line); border-radius: var(--ch-radius-lg) var(--ch-radius-lg) 0 0; }
-/* over the border and shadow of .card above */
-.live-card { border-color: color-mix(in srgb, var(--ch-accent) 45%, var(--ch-line)); box-shadow: 0 0 0 3px var(--ch-accent-tint), var(--ch-shadow-2); }
+.ch-step-sum .vc-collapse-chevron { display: none; }
+/* over the cursor of .ch-step-sum above */
+.ch-step-sum.static { cursor: default; }
+/* VCCollapseTrigger: rounded-md, and the radius of .ch-step-sum above */
+.ch-step-sum[data-state="open"] { border-bottom: 1px solid var(--ch-line); border-radius: var(--ch-radius-lg) var(--ch-radius-lg) 0 0; }
+/* over the border and shadow of .ch-card above */
+.ch-live-card { border-color: color-mix(in srgb, var(--ch-accent) 45%, var(--ch-line)); box-shadow: 0 0 0 3px var(--ch-accent-tint), var(--ch-shadow-2); }
 /* VCModalContent: max-w-lg */
-.modal.artifact-viewer { max-width: min(1100px, calc(100% - 32px)); }
-/* over the padding of .t td above */
-tr.expansion td { background: var(--ch-sunken); padding: 12px 14px; cursor: default; }
-/* over the border and shadow of .card above */
-.sched:hover { border-color: var(--ch-line-strong); box-shadow: var(--ch-shadow-2); }
-/* over the border and shadow of .card above */
-.agent-card:hover { border-color: var(--ch-line-strong); box-shadow: var(--ch-shadow-2), inset 0 1px 0 var(--ch-highlight); }
-/* over the shadow of .card above */
-.agent-card:has(.card-link:focus-visible) { box-shadow: var(--ch-ring); }
-/* over the shadow of .card above */
-.login-card { padding: 30px; display: grid; gap: 18px; box-shadow: var(--ch-shadow-3), inset 0 1px 0 var(--ch-highlight); }
-/* VCModalContent: grid w-full max-w-lg gap-4 rounded-lg p-6 shadow-lg, and .card above */
-.modal { max-width: 440px; width: calc(100% - 32px); padding: 22px 22px 18px; display: grid; gap: 12px; border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-3), inset 0 1px 0 var(--ch-highlight); }
+.ch-modal.ch-artifact-viewer { max-width: min(1100px, calc(100% - 32px)); }
+/* over the padding of .ch-t td above */
+tr.ch-expansion td { background: var(--ch-sunken); padding: 12px 14px; cursor: default; }
+/* over the border and shadow of .ch-card above */
+.ch-sched:hover { border-color: var(--ch-line-strong); box-shadow: var(--ch-shadow-2); }
+/* over the border and shadow of .ch-card above */
+.ch-agent-card:hover { border-color: var(--ch-line-strong); box-shadow: var(--ch-shadow-2), inset 0 1px 0 var(--ch-highlight); }
+/* over the shadow of .ch-card above */
+.ch-agent-card:has(.ch-card-link:focus-visible) { box-shadow: var(--ch-ring); }
+/* over the shadow of .ch-card above */
+.ch-login-card { padding: 30px; display: grid; gap: 18px; box-shadow: var(--ch-shadow-3), inset 0 1px 0 var(--ch-highlight); }
+/* VCModalContent: grid w-full max-w-lg gap-4 rounded-lg p-6 shadow-lg, and .ch-card above */
+.ch-modal { max-width: 440px; width: calc(100% - 32px); padding: 22px 22px 18px; display: grid; gap: 12px; border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-3), inset 0 1px 0 var(--ch-highlight); }
 /* VCModalTitle: text-lg */
-.modal h2 { font-size: 21px; letter-spacing: -0.025em; }
+.ch-modal h2 { font-size: 21px; letter-spacing: -0.025em; }
 /* VCModalDescription: text-sm text-fg-muted */
-.modal p { color: var(--ch-muted); font-size: 13.5px; }
+.ch-modal p { color: var(--ch-muted); font-size: 13.5px; }
 /* VCFormTextarea: text-sm, and the size of the controls above */
-.modal .textarea.mono { font-size: 12.5px; }
+.ch-modal .ch-textarea.ch-mono { font-size: 12.5px; }
 
 @media (max-width: 760px) {
-    /* over the padding of .login-card above */
-    .login-card { padding: 24px 20px; }
-    /* VCTable row: border-b border-border, and .t tbody tr above */
-    .stack tr, .t.stack tbody tr { padding: 12px 14px; border-bottom: 1px solid var(--ch-line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; }
+    /* over the padding of .ch-login-card above */
+    .ch-login-card { padding: 24px 20px; }
+    /* VCTable row: border-b border-border, and .ch-t tbody tr above */
+    .ch-stack tr, .ch-t.ch-stack tbody tr { padding: 12px 14px; border-bottom: 1px solid var(--ch-line); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; }
     /* over the border of the rows above */
-    .stack tbody tr:last-child { border-bottom: 0; }
-    /* VCTable cell: px-3, the root's [&_td]:py-2, and .t td above */
-    .stack td { border: 0; padding: 0; text-align: left !important; min-width: 0; overflow-wrap: anywhere; background: transparent !important; box-shadow: none !important; }
+    .ch-stack tbody tr:last-child { border-bottom: 0; }
+    /* VCTable cell: px-3, the root's [&_td]:py-2, and .ch-t td above */
+    .ch-stack td { border: 0; padding: 0; text-align: left !important; min-width: 0; overflow-wrap: anywhere; background: transparent !important; box-shadow: none !important; }
     /* over the display of the rows above */
-    .stack tr.expansion { display: block; background: var(--ch-sunken); }
+    .ch-stack tr.ch-expansion { display: block; background: var(--ch-sunken); }
 }

@@ -27,35 +27,35 @@ const childRow = (value: unknown) => value as RunWire;
 
 <template>
     <template v-if="forbidden || rows.length > 0">
-        <div class="section-head">
-            <h2 class="display">
+        <div class="ch-section-head">
+            <h2 class="ch-display">
                 Dispatched runs
             </h2>
             <span v-if="page">{{ page.meta.total }}</span>
         </div>
         <div
             v-if="forbidden"
-            class="card notice"
+            class="ch-card ch-notice"
             style="margin-bottom: 26px"
             data-testid="children-forbidden"
         >
-            Listing dispatched runs needs <b class="mono">chamvi_run_read</b>.
+            Listing dispatched runs needs <b class="ch-mono">chamvi_run_read</b>.
         </div>
         <div
             v-else
-            class="card table-card"
+            class="ch-card ch-table-card"
             style="margin-bottom: 26px"
         >
-            <div class="table-wrap">
+            <div class="ch-table-wrap">
                 <VCTable
-                    class="t stack"
+                    class="ch-t ch-stack"
                     :columns="CHILD_COLUMNS"
                     :data="rows"
                     data-testid="children"
                 >
                     <template #cell-id="{ row: value }">
                         <RouterLink
-                            class="id"
+                            class="ch-id"
                             :to="{ name: RouteName.RUN, params: { id: childRow(value).id } }"
                             data-testid="child-link"
                         >
@@ -68,7 +68,7 @@ const childRow = (value: unknown) => value as RunWire;
                         </RouterLink>
                     </template>
                     <template #cell-role="{ row: value }">
-                        <span class="mono">{{ childRole(childRow(value)) }}</span>
+                        <span class="ch-mono">{{ childRole(childRow(value)) }}</span>
                     </template>
                     <template #cell-status="{ row: value }">
                         <StatusChip :status="childRow(value).status" />

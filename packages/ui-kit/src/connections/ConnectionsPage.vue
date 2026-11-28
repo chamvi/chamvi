@@ -150,7 +150,7 @@ function onDeleted(result: ConnectionDeleted): void {
 
         <div
             v-if="deletedNotice"
-            class="banner"
+            class="ch-banner"
             role="status"
             data-testid="connection-deleted"
         >
@@ -158,7 +158,7 @@ function onDeleted(result: ConnectionDeleted): void {
         </div>
         <div
             v-if="createdNotice"
-            class="banner"
+            class="ch-banner"
             role="status"
             data-testid="connection-created"
         >
@@ -184,7 +184,7 @@ function onDeleted(result: ConnectionDeleted): void {
         />
         <div
             v-else-if="!pending && !createdNotice"
-            class="card notice"
+            class="ch-card ch-notice"
             data-testid="connections-empty"
         >
             No accounts yet.

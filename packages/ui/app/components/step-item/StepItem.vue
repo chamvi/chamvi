@@ -24,7 +24,7 @@ const props = defineProps<{ step: StepWire }>();
 const llm = computed(() => llmOutput(props.step));
 const wait = computed(() => waitOutput(props.step));
 const selected = computed(() => (props.step.kind === 'wait' ? selectedLabels(props.step) : []));
-const classes = computed(() => ['step', `step-${props.step.kind}`, { 'step-err': props.step.error !== undefined }]);
+const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-step-err': props.step.error !== undefined }]);
 </script>
 
 <template>
@@ -33,46 +33,46 @@ const classes = computed(() => ['step', `step-${props.step.kind}`, { 'step-err':
         :data-kind="step.kind"
         data-testid="step"
     >
-        <span class="step-mark" />
-        <VCCollapse class="card step-card">
-            <VCCollapseTrigger class="step-sum">
-                <span class="step-idx">#{{ step.index }}</span>
-                <span :class="['kind', `kind-${step.kind}`]">{{ step.kind }}</span>
-                <span :class="['title', { mono: step.kind !== 'llm' }]">{{ stepTitle(step) }}</span>
+        <span class="ch-step-mark" />
+        <VCCollapse class="ch-card ch-step-card">
+            <VCCollapseTrigger class="ch-step-sum">
+                <span class="ch-step-idx">#{{ step.index }}</span>
+                <span :class="['ch-kind', `ch-kind-${step.kind}`]">{{ step.kind }}</span>
+                <span :class="['ch-title', { 'ch-mono': step.kind !== 'llm' }]">{{ stepTitle(step) }}</span>
                 <span
                     v-if="step.error !== undefined"
-                    class="tag tag-error"
+                    class="ch-tag ch-tag-error"
                 >tool error</span>
                 <span
                     v-if="step.kind === 'wait'"
-                    :class="['tag', wait.approved ? 'tag-effect' : 'tag-error']"
+                    :class="['ch-tag', wait.approved ? 'ch-tag-effect' : 'ch-tag-error']"
                     data-testid="decision"
                 >{{ wait.approved ? 'approved' : 'denied' }}<template v-if="approverName(wait)"> by {{ approverName(wait) }}</template></span>
-                <span class="meta">{{ stepMeta(step) }}</span>
+                <span class="ch-meta">{{ stepMeta(step) }}</span>
             </VCCollapseTrigger>
-            <VCCollapseContent class="step-body">
+            <VCCollapseContent class="ch-step-body">
                 <template v-if="step.kind === 'llm'">
-                    <span class="field-label">Finish reason</span>
-                    <div class="step-text mono">
+                    <span class="ch-field-label">Finish reason</span>
+                    <div class="ch-step-text ch-mono">
                         {{ llm.finishReason ?? '—' }}
                     </div>
                     <template v-if="llm.text">
-                        <span class="field-label">Text</span>
-                        <div class="step-text">
+                        <span class="ch-field-label">Text</span>
+                        <div class="ch-step-text">
                             {{ llm.text }}
                         </div>
                     </template>
                     <template v-if="llm.toolCalls?.length">
-                        <span class="field-label">Tool calls</span>
+                        <span class="ch-field-label">Tool calls</span>
                         <JsonBlock :value="llm.toolCalls" />
                     </template>
                 </template>
                 <template v-else>
-                    <span class="field-label">Input</span>
+                    <span class="ch-field-label">Input</span>
                     <JsonBlock :value="step.input" />
                     <template v-if="step.kind === 'wait'">
-                        <span class="field-label">Decision</span>
-                        <div class="step-text">
+                        <span class="ch-field-label">Decision</span>
+                        <div class="ch-step-text">
                             {{ wait.approved ? 'Approved' : 'Denied' }}<template v-if="approverName(wait)">
                                 by <b>{{ approverName(wait) }}</b> ({{ wait.approver?.kind }})
                             </template><template v-if="wait.reason">
@@ -81,20 +81,20 @@ const classes = computed(() => ['step', `step-${props.step.kind}`, { 'step-err':
                         </div>
                         <div
                             v-if="selected.length > 0"
-                            class="step-text"
+                            class="ch-step-text"
                             data-testid="selected"
                         >
                             Selected: {{ selected.join(', ') }}
                         </div>
                     </template>
                     <template v-else-if="step.error === undefined">
-                        <span class="field-label">Output</span>
+                        <span class="ch-field-label">Output</span>
                         <JsonBlock :value="step.output" />
                     </template>
                 </template>
                 <div
                     v-if="step.error !== undefined"
-                    class="err-line"
+                    class="ch-err-line"
                 >
                     {{ errorText(step.error) }}
                 </div>

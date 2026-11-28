@@ -14,7 +14,7 @@ defineProps<{ taint?: RunWire['taint'] }>();
 <template>
     <span
         v-if="taint"
-        class="chip chip-untrusted"
+        class="ch-chip ch-chip-untrusted"
         :title="`First consumed from ${taint.source} at ${taint.at}`"
         :aria-label="`Untrusted content: first consumed from ${taint.source} at ${taint.at}`"
         data-testid="untrusted-content"

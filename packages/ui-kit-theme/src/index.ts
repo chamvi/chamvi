@@ -48,24 +48,24 @@ export default function uiKitTheme(): Theme {
     return defineTheme({
         extends: [tailwind],
         elements: {
-            // a VCFormGroup is a `.field` with the mockup's label, hint and message
+            // a VCFormGroup is a `.ch-field` with the mockup's label, hint and message
             // classes, and a control of an invalid field gets `is-invalid`; a pristine
             // required field (severity `warning`) keeps its plain border
             formGroup: {
                 classes: {
-                    root: 'field',
-                    label: 'field-label',
-                    hint: 'hint',
-                    validationError: 'field-invalid',
+                    root: 'ch-field',
+                    label: 'ch-field-label',
+                    hint: 'ch-hint',
+                    validationError: 'ch-field-invalid',
                     validationWarning: '',
                 },
             },
             validationGroup: {
-                classes: { item: 'field-msg' },
+                classes: { item: 'ch-field-msg' },
                 variants: {
                     severity: {
-                        error: { item: 'field-msg-error' },
-                        warning: { item: 'field-msg-warning' },
+                        error: { item: 'ch-field-msg-error' },
+                        warning: { item: 'ch-field-msg-warning' },
                         success: { item: '' },
                     },
                 },
@@ -89,18 +89,18 @@ export default function uiKitTheme(): Theme {
                 variants: { severity: { error: { trigger: 'is-invalid' }, warning: { trigger: '' } } },
             },
             formDateRange: { classes: { preset: drop(['formDateRange', 'classes', 'preset'], ['text-xs', 'font-medium', 'text-fg-muted', 'hover:text-fg']) } },
-            // a VCEmptyState sits inside a `.card`, which is its frame, so it drops the
-            // theme's dashed border; its built-in button is the dashboard's `.btn`
-            // (`.btn-primary` for the `empty` variant)
+            // a VCEmptyState sits inside a `.ch-card`, which is its frame, so it drops the
+            // theme's dashed border; its built-in button is the dashboard's `.ch-btn`
+            // (`.ch-btn-primary` for the `empty` variant)
             emptyState: {
                 classes: {
                     root: 'p-8 text-center',
                     title: heading(['emptyState', 'classes', 'title']),
-                    action: 'btn btn-sm',
+                    action: 'ch-btn ch-btn-sm',
                 },
-                variants: { variant: { empty: { action: 'btn-primary' }, noResults: { action: '' } } },
+                variants: { variant: { empty: { action: 'ch-btn-primary' }, noResults: { action: '' } } },
             },
-            // in the dashboard's dialogs `.modal h2` sets the size
+            // in the dashboard's dialogs `.ch-modal h2` sets the size
             modal: { classes: { title: heading(['modal', 'classes', 'title']) } },
             alertDialog: {
                 classes: {
