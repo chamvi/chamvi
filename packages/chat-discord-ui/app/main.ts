@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import '@chamvi/ui-kit/style.css';
+import '@chamvi/ui-kit-theme/index.css';
 import { mountPage } from '@chamvi/ui-kit';
 import App from './App.vue';
 

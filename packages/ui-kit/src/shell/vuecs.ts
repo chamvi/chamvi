@@ -16,20 +16,19 @@ import installOverlays from '@vuecs/overlays';
 import installPagination from '@vuecs/pagination';
 import installPlaceholder from '@vuecs/placeholder';
 import installTable from '@vuecs/table';
-import tailwind from '@vuecs/theme-tailwind';
 import installTimeago from '@vuecs/timeago';
+import uiKitTheme from '@chamvi/ui-kit-theme';
 import type { App } from 'vue';
-import { EMPTY_STATE_THEME, FORM_THEME } from './constants.ts';
 import { installValidation } from './validation.ts';
 
 /**
- * vuecs with the kit's themes, its component packages and the form
+ * vuecs with the kit's theme, its component packages and the form
  * validation messages: what `mountPage` installs before a page mounts, for an
  * app or a test that mounts a page itself. The vuecs theme manager is
  * first-install-wins, so call it before any other vuecs install.
  */
 export function installVuecs(app: App): void {
-    app.use(vuecs, { themes: [tailwind(), FORM_THEME, EMPTY_STATE_THEME], icons: [lucide()] });
+    app.use(vuecs, { themes: [uiKitTheme()], icons: [lucide()] });
 
     for (const plugin of [
         installIcon,

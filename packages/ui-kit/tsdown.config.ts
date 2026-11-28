@@ -13,6 +13,4 @@ export default defineConfig({
     plugins: [vue()],
     // provided by the icon plugin of definePageConfig in the consumer's Vite build
     external: ['virtual:chamvi-icons'],
-    // raw, so the consumer's Tailwind compiles it
-    copy: [{ from: 'src/shell/style.css', to: 'dist' }],
 });

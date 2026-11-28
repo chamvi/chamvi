@@ -65,7 +65,7 @@ describe('the vuecs themes of installVuecs', () => {
         expect(await render(group('error', () => h(VCFormInput, { modelValue: '' })))).toMatchInlineSnapshot(`
           "div  field field-invalid
             label  field-label
-            input  vc-form-input block w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted is-invalid
+            input  vc-form-input block w-full rounded-md border border-border bg-bg px-3 py-2 text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted is-invalid
             div  form-group-hint group-required field-msg field-msg-error
             div  hint"
         `);
@@ -75,7 +75,7 @@ describe('the vuecs themes of installVuecs', () => {
         expect(await render(group('warning', () => h(VCFormTextarea, { modelValue: '' })))).toMatchInlineSnapshot(`
           "div  field
             label  field-label
-            textarea  block w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted
+            textarea  block w-full rounded-md border border-border bg-bg px-3 py-2 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted
             div  form-group-hint group-required field-msg field-msg-warning
             div  hint"
         `);
@@ -87,7 +87,7 @@ describe('the vuecs themes of installVuecs', () => {
             options: [{ value: 'a', label: 'A' }],
             themeVariant: { severity: 'error' },
         }))).toMatchInlineSnapshot(`
-          "button  vc-form-select-trigger flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring data-[disabled]:cursor-not-allowed data-[disabled]:bg-bg-muted data-[placeholder]:text-fg-muted is-invalid
+          "button  vc-form-select-trigger flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2 text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring data-[disabled]:cursor-not-allowed data-[disabled]:bg-bg-muted data-[placeholder]:text-fg-muted is-invalid
             span  vc-form-select-value truncate
             span  vc-form-select-icon inline-flex h-4 w-4 shrink-0 items-center justify-center text-fg-muted"
         `);
@@ -99,7 +99,7 @@ describe('the vuecs themes of installVuecs', () => {
             options: [{ value: 'a', label: 'A' }],
             themeVariant: { severity: 'warning' },
         }))).toMatchInlineSnapshot(`
-          "button  vc-form-select-trigger flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring data-[disabled]:cursor-not-allowed data-[disabled]:bg-bg-muted data-[placeholder]:text-fg-muted
+          "button  vc-form-select-trigger flex w-full items-center justify-between gap-2 rounded-md border border-border bg-bg px-3 py-2 text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring data-[disabled]:cursor-not-allowed data-[disabled]:bg-bg-muted data-[placeholder]:text-fg-muted
             span  vc-form-select-value truncate
             span  vc-form-select-icon inline-flex h-4 w-4 shrink-0 items-center justify-center text-fg-muted"
         `);
@@ -113,7 +113,7 @@ describe('the vuecs themes of installVuecs', () => {
             actionLabel: 'Start',
         }))).toMatchInlineSnapshot(`
           "div  vc-empty-state p-8 text-center
-            h3  vc-empty-state-title text-base font-semibold text-fg
+            h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
             p  vc-empty-state-description max-w-prose text-sm text-fg-muted
             button  vc-empty-state-action btn btn-sm btn-primary"
         `);
@@ -126,7 +126,7 @@ describe('the vuecs themes of installVuecs', () => {
             actionLabel: 'Clear filters',
         }))).toMatchInlineSnapshot(`
           "div  vc-empty-state p-8 text-center
-            h3  vc-empty-state-title text-base font-semibold text-fg
+            h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
             p  vc-empty-state-description max-w-prose text-sm text-fg-muted
             button  vc-empty-state-action btn btn-sm"
         `);

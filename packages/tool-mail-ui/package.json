@@ -55,6 +55,7 @@
         "@chamvi/tool-mail": "^0.12.0",
         "@chamvi/ui": "^0.12.0",
         "@chamvi/ui-kit": "^0.12.0",
+        "@chamvi/ui-kit-theme": "^0.12.0",
         "@playwright/test": "^1.65.1",
         "ai": "^7.0.181",
         "vite": "^8.3.8",

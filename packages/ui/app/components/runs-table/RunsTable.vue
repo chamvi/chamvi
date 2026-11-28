@@ -77,7 +77,7 @@ const range = computed(() => {
 
 const row = (value: unknown) => value as RunWire;
 
-/* the mockup's quiet mono pager (style.css `.pager .vc-pagination`), not the theme's filled buttons */
+/* the mockup's quiet mono pager (`.pager .vc-pagination`, @chamvi/ui-kit-theme), not the theme's filled buttons */
 const PAGER_CLASSES = {
     root: 'vc-pagination',
     item: 'vc-pagination-item',

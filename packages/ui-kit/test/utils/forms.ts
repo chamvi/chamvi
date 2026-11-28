@@ -7,14 +7,13 @@
 
 import vuecs from '@vuecs/core';
 import installForms from '@vuecs/forms';
-import tailwind from '@vuecs/theme-tailwind';
 import type { App } from 'vue';
-import { FORM_THEME } from '../../src/shell/constants.ts';
+import uiKitTheme from '@chamvi/ui-kit-theme';
 import { installValidation } from '../../src/shell/validation.ts';
 
-/** What mountPage installs for a form: vuecs with the form theme, its form components, the validation messages. */
+/** What mountPage installs for a form: vuecs with the kit's theme, its form components, the validation messages. */
 export function installFormKit(app: App): void {
-    app.use(vuecs, { themes: [tailwind(), FORM_THEME] });
+    app.use(vuecs, { themes: [uiKitTheme()] });
     app.use(installForms);
     installValidation(app);
 }
