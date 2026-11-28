@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+@layer components {
+    /* tables (VCTable and plain) */
+    .table-card { overflow: hidden; }
+    .table-wrap { overflow-x: auto; max-width: 100%; }
+    .t tbody tr.clickable, .t tbody tr[tabindex] { cursor: pointer; }
+    .t tbody tr.clickable:hover td, .t tbody tr[tabindex]:hover td { background: var(--ch-hover); }
+    .t tbody tr.clickable:hover td:first-child, .t tbody tr[tabindex]:hover td:first-child { box-shadow: inset 2px 0 0 var(--ch-accent); }
+    .t tbody tr.clickable:focus-visible td, .t tbody tr[tabindex]:focus-visible td { background: var(--ch-hover); }
+    .t tbody tr.clickable:focus-visible td:first-child, .t tbody tr[tabindex]:focus-visible td:first-child { box-shadow: inset 3px 0 0 var(--ch-accent); }
+    .t .sub { font-size: 12px; color: var(--ch-muted); margin-top: 2px; }
+    .t .sub.mono { font-size: 11.5px; }
+    .t .go { display: inline-flex; color: var(--ch-muted); }
+    .t .go svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; opacity: 0; transform: translateX(-4px); transition: opacity .12s, transform .12s; }
+    .t tbody tr:hover .go svg, .t tbody tr:focus-visible .go svg { opacity: 1; transform: none; }
+    .usage { display: grid; gap: 5px; min-width: 120px; max-width: 180px; }
+    .usage-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+    .usage-top span:last-child { font-family: var(--ch-font-mono); font-size: 11.5px; color: var(--ch-ink); }
+    .bar { height: 4px; background: var(--ch-sunken); box-shadow: inset 0 0 0 1px var(--ch-line); border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--c, var(--ch-line-strong)); border-radius: 2px; }
+    .u-running { --c: var(--ch-run); }
+    .u-waiting { --c: var(--ch-wait); }
+    .u-failed { --c: var(--ch-fail); }
+    .u-completed { --c: var(--ch-ok); }
+    .u-accent { --c: var(--ch-accent); }
+    .when { font-size: 12.5px; color: var(--ch-muted); white-space: nowrap; }
+    .when[title] { cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--ch-muted) 40%, transparent); text-underline-offset: 3px; }
+    .when-fail { color: var(--ch-ink); }
+    .when-fail::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; background: var(--ch-fail); transform: translateY(-1px) rotate(45deg); }
+    .comp-name { font: 500 13px var(--ch-font-mono); color: var(--ch-ink); }
+    .comp-name + .kind { margin-left: 6px; }
+    .t tr.kind-break td { border-top: 1px solid var(--ch-line-strong); }
+    .pager { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 10px 14px; font-size: 12.5px; color: var(--ch-muted); border-top: 1px solid var(--ch-line); background: var(--ch-sunken); }
+    .pager .vc-pagination { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+    .pager .vc-pagination-link { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border: 1px solid transparent; background: transparent; border-radius: var(--ch-radius-sm); cursor: pointer; font: 400 12px var(--ch-font-mono); color: var(--ch-muted); }
+    .pager .vc-pagination-link svg { width: 14px; height: 14px; }
+    .pager .vc-pagination-link:hover { background: var(--ch-hover); color: var(--ch-ink); }
+    .pager .vc-pagination-link:focus-visible { outline: none; box-shadow: var(--ch-ring); }
+    .pager .vc-pagination-link[aria-current="page"] { border-color: var(--ch-line); background: var(--ch-surface); color: var(--ch-ink); box-shadow: var(--ch-shadow-1); }
+    .pager .vc-pagination-ellipsis { cursor: default; }
+    .pager .vc-pagination-ellipsis:hover { background: transparent; color: var(--ch-muted); }
+
+    /* a NavIcon in VCEmptyState's icon slot, sized by the theme's text size */
+    .vc-empty-state-icon svg { width: 1em; height: 1em; stroke: currentColor; fill: none; stroke-width: 1.4; }
+}

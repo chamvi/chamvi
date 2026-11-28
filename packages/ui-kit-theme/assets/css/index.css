@@ -1,0 +1,70 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+/*
+ * The cascade layer order, declared before anything else: a layer's place is
+ * fixed by its first appearance, and `@import "tailwindcss"` below declares
+ * `theme, base, components, utilities` itself.
+ *   - `vuecs` right after `theme`: `@vuecs/design`'s `--vc-*` defaults, which
+ *     `chamvi` overrides.
+ *   - `chamvi` before `base`: the `--ch-*` tokens (styles/tokens.css), so an
+ *     app overrides them from `@layer base` or unlayered CSS.
+ * The rules that have to beat a utility of the vuecs theme stay unlayered
+ * (styles/vuecs.css).
+ */
+@layer theme, vuecs, chamvi, base, components, utilities;
+
+@import "tailwindcss";
+@import "@vuecs/design";
+@import "@vuecs/theme-tailwind";
+
+/* structural CSS of the vuecs component packages, before the kit's components in the same layer */
+@import "@vuecs/button" layer(components);
+@import "@vuecs/elements" layer(components);
+@import "@vuecs/forms" layer(components);
+@import "@vuecs/pagination" layer(components);
+@import "@vuecs/placeholder" layer(components);
+@import "@vuecs/table" layer(components);
+
+/* self-hosted variable fonts, bundled by Vite (CSP font-src 'self'); one file covers every weight */
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+
+/* Layout (approved mockup, version 3): the sidebar on the page ground, the work on one raised canvas, cards raised again inside it */
+@import "./styles/tokens.css";
+@import "./styles/base.css";
+@import "./styles/primitives.css";
+@import "./styles/shell.css";
+@import "./styles/pages.css";
+@import "./styles/tables.css";
+@import "./styles/connections.css";
+@import "./styles/approvals.css";
+@import "./styles/agents.css";
+@import "./styles/login.css";
+@import "./styles/modals.css";
+@import "./styles/vuecs.css";
+@import "./styles/responsive.css";
+
+/* class-based dark mode: useColorMode() (App.vue) toggles .dark on <html> */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * The class names the theme emits. Tailwind resolves a `@source` from this
+ * file and skips a missing one, so each path covers one layout:
+ *   - `../../src` (workspace) and `../../dist` (published): the class strings
+ *     of `uiKitTheme()`.
+ *   - `../../node_modules/@vuecs`: the vuecs packages nested in this package.
+ *   - `../../../../node_modules/@vuecs`: hoisted to the workspace root, from
+ *     packages/ui-kit-theme/assets/css.
+ *   - `../../../../@vuecs`: beside @chamvi in an installed node_modules, from
+ *     node_modules/@chamvi/ui-kit-theme/assets/css.
+ */
+@source "../../src";
+@source "../../dist";
+@source "../../node_modules/@vuecs";
+@source "../../../../node_modules/@vuecs";
+@source "../../../../@vuecs";

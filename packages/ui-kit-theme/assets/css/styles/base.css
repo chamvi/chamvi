@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+@layer base {
+    /* ---------- base ---------- */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+        background: var(--ch-bg);
+        color: var(--ch-ink);
+        font: 400 14.5px/1.55 var(--ch-font-sans);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        font-feature-settings: "ss01" on;
+        overflow-x: hidden;
+    }
+    h1, h2, h3 { margin: 0; line-height: 1.15; text-wrap: balance; }
+    p { margin: 0; }
+    a { color: var(--ch-accent-text); text-decoration: none; font-weight: 500; border-radius: 2px; }
+    a:hover { text-decoration: underline; text-underline-offset: 3px; }
+    a:focus-visible { outline: none; box-shadow: var(--ch-ring); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    ::selection { background: var(--ch-accent-tint); color: var(--ch-ink); }
+}
