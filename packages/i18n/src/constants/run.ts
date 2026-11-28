@@ -26,6 +26,7 @@ export enum TranslatorTranslationRunKey {
     COLUMN_STARTED = 'columnStarted',
     COLUMN_TRIGGER = 'columnTrigger',
     COLUMN_USAGE = 'columnUsage',
+    COUNTDOWN_DAYS = 'countdownDays',
     DECISION_APPROVER = 'decisionApprover',
     DISPATCHED_FROM = 'dispatchedFrom',
     DISPATCH_WAIT = 'dispatchWait',

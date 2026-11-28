@@ -76,9 +76,9 @@ function decidedKey(entry: DecidedApproval): TranslatorTranslationApprovalKey | 
     return entry.reason ? TranslatorTranslationApprovalKey.DECIDED_REASON : undefined;
 }
 const byText = (name: string) => translate({
-    namespace: TranslatorTranslationNamespace.RUN, 
-    key: TranslatorTranslationRunKey.BY, 
-    data: { name }, 
+    namespace: TranslatorTranslationNamespace.RUN,
+    key: TranslatorTranslationRunKey.BY,
+    data: { name },
 });
 const inbox = inject(INBOX, undefined) ?? useApprovals(client);
 

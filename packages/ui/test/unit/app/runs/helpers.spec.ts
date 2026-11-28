@@ -183,10 +183,10 @@ describe('parentOf', () => {
 
         expect(parentOf(wireRun({
             trigger: {
-                ...base.trigger, 
-                channel: 'agent', 
-                parent: { ...parent, origin: 'Ann' }, 
-            }, 
+                ...base.trigger,
+                channel: 'agent',
+                parent: { ...parent, origin: 'Ann' },
+            },
         }), translate)).toEqual({
             runId: 'remote-p1',
             label: 'from dev/maintainer (Ann)',
@@ -194,10 +194,10 @@ describe('parentOf', () => {
         });
         expect(parentOf(wireRun({
             trigger: {
-                ...base.trigger, 
-                channel: 'agent', 
-                parent, 
-            }, 
+                ...base.trigger,
+                channel: 'agent',
+                parent,
+            },
         }), translate)).toEqual({
             runId: 'remote-p1',
             label: 'from dev/maintainer',
@@ -238,8 +238,8 @@ describe('dispatchCallout', () => {
             expiresAt: '2026-10-22T10:00:00.000Z',
         };
 
-        expect(dispatchCallout(wireRun({ status: 'waiting', waiting }), translate)).toBe('Waits for 2 dispatched runs');
-        expect(dispatchCallout(wireRun({ status: 'waiting', waiting: { ...waiting, runIds: ['c1'] } }), translate)).toBe('Waits for 1 dispatched run');
+        expect(dispatchCallout(wireRun({ status: 'waiting', waiting }), translate)).toBe('Waits for 2 dispatched runs.');
+        expect(dispatchCallout(wireRun({ status: 'waiting', waiting: { ...waiting, runIds: ['c1'] } }), translate)).toBe('Waits for 1 dispatched run.');
     });
 
     it('is undefined for an approval wait or a run that does not wait', () => {

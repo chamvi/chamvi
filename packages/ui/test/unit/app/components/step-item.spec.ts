@@ -1,0 +1,48 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+// @vitest-environment happy-dom
+
+import { describe, expect, it } from 'vitest';
+import { createApp, h } from 'vue';
+import { installVuecs } from '@chamvi/ui-kit';
+import StepItem from '../../../../app/components/step-item/StepItem.vue';
+import { wireStep } from '../../../utils/runs.ts';
+import { settle } from '../../../utils/view.ts';
+
+describe('StepItem', () => {
+    it('renders an approver kind with braces literally, never as a placeholder', async () => {
+        const root = document.createElement('div');
+        const app = createApp({
+            render: () => h(StepItem, {
+                step: wireStep(0, 'wait', {
+                    name: 'deploy',
+                    input: {},
+                    output: {
+                        approved: true,
+                        reason: 'ship {it}',
+                        approver: {
+                            id: 'u1', 
+                            kind: '{name}', 
+                            name: 'Ada', 
+                        },
+                    },
+                }),
+            }),
+        });
+
+        installVuecs(app);
+        app.mount(root);
+        root.querySelector<HTMLElement>('.ch-step-sum')!.click();
+        await settle(30);
+
+        const decision = Array.from(root.querySelectorAll('.ch-step-text')).map((element) => element.textContent?.replace(/\s+/g, ' ').trim());
+
+        expect(decision).toContain('Approved by Ada ({name}) : “ship {it}”');
+        app.unmount();
+    });
+});

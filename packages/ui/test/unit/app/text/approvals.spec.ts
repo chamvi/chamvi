@@ -79,9 +79,9 @@ const CHOICE = waiting('01890000-0000-7000-8000-00000000000b', {
             artifacts: ['art-file'],
         },
         {
-            id: 'green', 
-            label: 'Green slot', 
-            detail: 'Keeps the current slot.', 
+            id: 'green',
+            label: 'Green slot',
+            detail: 'Keeps the current slot.',
         },
     ],
 });

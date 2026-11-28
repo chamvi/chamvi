@@ -80,9 +80,9 @@ export function stepMeta(step: StepWire, translate: Translate): string {
     const ms = Date.parse(step.finishedAt) - Date.parse(step.startedAt);
     const parts = [ms >= 1000 ?
         translate({
-            namespace: TranslatorTranslationNamespace.AGENT, 
-            key: TranslatorTranslationAgentKey.BUDGET_SECONDS, 
-            data: { value: (ms / 1000).toFixed(1) }, 
+            namespace: TranslatorTranslationNamespace.AGENT,
+            key: TranslatorTranslationAgentKey.BUDGET_SECONDS,
+            data: { value: (ms / 1000).toFixed(1) },
         }) :
         runText(translate, TranslatorTranslationRunKey.STEP_MILLISECONDS, { value: Math.max(0, ms) })];
     const usage = step.kind === 'llm' ? llmOutput(step).usage : undefined;

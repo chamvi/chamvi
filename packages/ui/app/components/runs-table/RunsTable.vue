@@ -44,10 +44,10 @@ const columns = computed(() => [
     {
         key: 'id',
         label: translate({
-            namespace: TranslatorTranslationNamespace.ENTITY, 
-            key: TranslatorTranslationEntityKey.RUN, 
-            count: 1, 
-        }), 
+            namespace: TranslatorTranslationNamespace.ENTITY,
+            key: TranslatorTranslationEntityKey.RUN,
+            count: 1,
+        }),
     },
     props.scoped ?
         { key: 'trigger', label: runText(TranslatorTranslationRunKey.COLUMN_TRIGGER) } :

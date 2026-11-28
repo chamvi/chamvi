@@ -62,7 +62,7 @@ export function subtreeTotal(run: RunWire): number | undefined {
     return run.subtreeUsage ? run.subtreeUsage.inputTokens + run.subtreeUsage.outputTokens : undefined;
 }
 
-/** The run page's line for a dispatch wait (distinct runs); undefined for any other run. */
+/** The run page's sentence for a dispatch wait (distinct runs); undefined for any other run. */
 export function dispatchCallout(run: RunWire, translate: Translate): string | undefined {
     if (run.status !== 'waiting' || run.waiting?.kind !== 'dispatch') {
         return undefined;

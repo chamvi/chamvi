@@ -72,7 +72,7 @@ const remoteApproval = (title: string) => translate({
             <span class="ch-callout-icon"><NavIcon name="play" /></span>
             <div class="ch-callout-title">
                 <h2>{{ waitToolName(run) }}<StatusChip status="waiting" /></h2>
-                <p>{{ dispatchLine }}.</p>
+                <p>{{ dispatchLine }}</p>
             </div>
         </div>
     </div>

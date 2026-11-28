@@ -30,18 +30,18 @@ const columns = computed(() => [
     {
         key: 'id',
         label: translate({
-            namespace: TranslatorTranslationNamespace.ENTITY, 
-            key: TranslatorTranslationEntityKey.RUN, 
-            count: 1, 
-        }), 
+            namespace: TranslatorTranslationNamespace.ENTITY,
+            key: TranslatorTranslationEntityKey.RUN,
+            count: 1,
+        }),
     },
     {
         key: 'agent',
         label: translate({
-            namespace: TranslatorTranslationNamespace.ENTITY, 
-            key: TranslatorTranslationEntityKey.AGENT, 
-            count: 1, 
-        }), 
+            namespace: TranslatorTranslationNamespace.ENTITY,
+            key: TranslatorTranslationEntityKey.AGENT,
+            count: 1,
+        }),
     },
     { key: 'role', label: translate({ namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.COLUMN_ROLE }) },
     { key: 'status', label: translate({ namespace: TranslatorTranslationNamespace.FIELD, key: TranslatorTranslationFieldKey.STATUS }) },

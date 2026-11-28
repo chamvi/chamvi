@@ -67,17 +67,17 @@ const decisionKey = computed(() => {
 
     return approved ? TranslatorTranslationApprovalKey.APPROVED_REASON : TranslatorTranslationApprovalKey.DENIED_REASON;
 });
-// the approver's name and the reason are data: plain interpolation, or slot content for the name;
-// the approver kind (a principal kind code, no braces) is the only data in the DECISION_APPROVER template
+// the approver's name and kind, and the reason, are the run's data: slot content or plain interpolation,
+// never data in a slot template (a kind is a free string)
 const byText = (name: string) => translate({
-    namespace: TranslatorTranslationNamespace.RUN, 
-    key: TranslatorTranslationRunKey.BY, 
-    data: { name }, 
+    namespace: TranslatorTranslationNamespace.RUN,
+    key: TranslatorTranslationRunKey.BY,
+    data: { name },
 });
 const reasonText = (reason: string) => translate({
-    namespace: TranslatorTranslationNamespace.APPROVAL, 
-    key: TranslatorTranslationApprovalKey.REASON, 
-    data: { reason }, 
+    namespace: TranslatorTranslationNamespace.APPROVAL,
+    key: TranslatorTranslationApprovalKey.REASON,
+    data: { reason },
 });
 const selectedText = computed(() => translate({
     namespace: TranslatorTranslationNamespace.RUN,
@@ -157,10 +157,12 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
                                     <ITranslateT
                                         tag=""
                                         :path="`${runNamespace}.${TranslatorTranslationRunKey.DECISION_APPROVER}`"
-                                        :data="{ kind: wait.approver?.kind }"
                                     >
                                         <template #name>
                                             <b>{{ approverName(wait) }}</b>
+                                        </template>
+                                        <template #kind>
+                                            {{ wait.approver?.kind }}
                                         </template>
                                     </ITranslateT>
                                 </template>

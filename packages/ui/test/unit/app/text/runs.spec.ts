@@ -142,9 +142,9 @@ const STEPS: StepWire[] = [
             approved: true,
             reason: 'ship it',
             approver: {
-                id: 'u1', 
-                kind: 'user', 
-                name: 'Ada', 
+                id: 'u1',
+                kind: 'user',
+                name: 'Ada',
             },
             selected: ['blue', 'other'],
         },
@@ -485,9 +485,9 @@ describe('the rendered text of the run page', () => {
                 payload: { env: 'prod' },
                 receivedAt: at(-30 * MINUTE),
                 invoker: {
-                    kind: 'token', 
-                    id: 'admin', 
-                    name: 'Ada', 
+                    kind: 'token',
+                    id: 'admin',
+                    name: 'Ada',
                 },
                 parent: {
                     kind: 'dispatch',
@@ -672,7 +672,9 @@ describe('the rendered text of the run page', () => {
           Approved
           by
           Ada
-          (user)
+          (
+          user
+          )
           : “ship it”
           Selected: Blue slot, other
           #3
