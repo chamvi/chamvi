@@ -21,6 +21,7 @@
     "packages/chat-whatsapp": "0.12.0",
     "packages/ui": "0.12.0",
     "packages/ui-kit": "0.12.0",
+    "packages/ui-kit-theme": "0.12.0",
     "packages/tool-mail-ui": "0.12.0",
     "packages/tool-calendar-ui": "0.12.0",
     "packages/github-ui": "0.12.0",

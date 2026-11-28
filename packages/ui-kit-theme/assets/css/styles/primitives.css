@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+@layer components {
+    .display { font-family: var(--ch-font-display); font-weight: 600; letter-spacing: -0.03em; }
+    .mono { font-family: var(--ch-font-mono); }
+    .muted { color: var(--ch-muted); }
+    .tnum { font-variant-numeric: tabular-nums; }
+    /* ---------- primitives ---------- */
+    .btn:active { transform: translateY(1px); }
+    .btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+    .btn-block { width: 100%; }
+    .btn .vc-button-label { display: inline-flex; align-items: center; gap: 7px; }
+
+    .vc-form-select-trigger { cursor: pointer; }
+    .input::placeholder, .textarea::placeholder, .vc-form-input::placeholder { color: var(--ch-muted); opacity: .8; }
+    .field { display: grid; gap: 6px; min-width: 0; }
+    .field-label { font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); }
+
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font: 500 10.5px/1 var(--ch-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ch-accent-text); }
+    .eyebrow::before { content: ""; width: 7px; height: 7px; background: var(--ch-accent); }
+
+    .tag { display: inline-flex; align-items: center; gap: 4px; border-radius: var(--ch-radius-sm); background: var(--ch-sunken); border: 1px solid var(--ch-line); padding: 0 6px; font: 400 11.5px/19px var(--ch-font-mono); color: var(--ch-muted); white-space: nowrap; }
+    .tag-effect { color: var(--ch-ok); background: var(--ch-ok-tint); border-color: color-mix(in srgb, var(--ch-ok) 30%, transparent); }
+    .tag-error { color: var(--ch-ink); background: var(--ch-fail-tint); border-color: color-mix(in srgb, var(--ch-fail) 35%, transparent); }
+    .tag-approve { color: var(--ch-wait); background: var(--ch-wait-tint); border-color: color-mix(in srgb, var(--ch-wait) 32%, transparent); }
+    .badge { display: inline-flex; min-width: 19px; height: 19px; padding: 0 6px; align-items: center; justify-content: center; border-radius: var(--ch-radius-sm); background: var(--ch-wait-tint); color: var(--ch-wait); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-wait) 40%, transparent); font: 500 11px/1 var(--ch-font-mono); }
+    .id { font: 500 13px var(--ch-font-mono); color: var(--ch-accent-text); }
+    .hint { font-size: 12.5px; color: var(--ch-muted); }
+    .notice { padding: 16px 18px; color: var(--ch-muted); font-size: 13.5px; }
+    .notice b { color: var(--ch-ink); font-weight: 500; }
+    .load-issues { margin-bottom: 14px; overflow-wrap: anywhere; }
+    .load-issues code { color: var(--ch-ink); }
+    .form-err, .field-msg-error {
+        font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-ink); background: var(--ch-fail-tint);
+        border-left: 3px solid var(--ch-fail); border-radius: var(--ch-radius-sm); padding: 7px 10px; overflow-wrap: anywhere;
+    }
+    /* a VCFormGroup's messages (FORM_THEME): an error as .form-err, a pristine required field as a quiet line */
+    .field-msg { font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-muted); overflow-wrap: anywhere; }
+    .field-msg-warning { color: var(--ch-wait); }
+    .field-label label { cursor: pointer; }
+    .err-line {
+        font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-ink); background: var(--ch-fail-tint);
+        border: 1px solid color-mix(in srgb, var(--ch-fail) 30%, transparent); border-left: 3px solid var(--ch-fail);
+        border-radius: var(--ch-radius-sm); padding: 8px 10px; overflow-wrap: anywhere;
+    }
+
+    /* status chips: square corners, tinted, a shape per state */
+    .chip {
+        --c: var(--ch-muted); --t: var(--ch-sunken);
+        display: inline-flex; align-items: center; gap: 7px; height: 22px; padding: 0 8px 0 7px;
+        border-radius: var(--ch-radius-chip); background: var(--t); color: var(--c);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 32%, transparent);
+        font: 500 11.5px/1 var(--ch-font-mono); letter-spacing: .02em; white-space: nowrap;
+    }
+    .chip::before { content: ""; width: 7px; height: 7px; background: var(--c); flex: none; }
+    .chip-queued { --c: var(--ch-muted); }
+    .chip-queued::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+    .chip-running { --c: var(--ch-run); --t: var(--ch-run-tint); }
+    .chip-running::before { border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent); animation: ch-pulse 1.4s ease-in-out infinite; }
+    .chip-untrusted { --c: var(--ch-wait); --t: var(--ch-wait-tint); }
+    .taint-warning { color: var(--ch-wait); font-weight: 500; }
+    .chip-waiting { --c: var(--ch-wait); --t: var(--ch-wait-tint); }
+    .chip-waiting::before { width: 3px; height: 8px; background: transparent; box-shadow: -2px 0 0 0 var(--c), 2px 0 0 0 var(--c); margin: 0 2px; }
+    .chip-completed { --c: var(--ch-ok); --t: var(--ch-ok-tint); }
+    .chip-completed::before { width: 8px; height: 4px; background: transparent; border-left: 1.75px solid var(--c); border-bottom: 1.75px solid var(--c); transform: translateY(-1.5px) rotate(-45deg); }
+    .chip-failed { --c: var(--ch-fail-ink); --t: var(--ch-fail); box-shadow: none; }
+    .chip-failed::before { transform: rotate(45deg) scale(.9); }
+    .chip-cancelled { --c: var(--ch-muted); --t: transparent; }
+    .chip-cancelled::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); transform: rotate(45deg) scale(.9); }
+    .chip-interrupted { --c: var(--ch-muted); --t: transparent; box-shadow: none; outline: 1px dashed color-mix(in srgb, var(--ch-muted) 60%, transparent); outline-offset: -1px; }
+    .chip-interrupted::before { width: 8px; height: 2px; }
+    @keyframes ch-pulse { 50% { opacity: .35; } }
+
+    .code {
+        background: var(--ch-code-bg); color: var(--ch-code-ink); border-radius: var(--ch-radius);
+        border: 1px solid var(--ch-code-line);
+        font: 400 12.5px/1.65 var(--ch-font-mono); padding: 12px 14px; margin: 0; overflow-x: auto; white-space: pre; max-width: 100%;
+        scrollbar-color: var(--ch-code-line) transparent;
+    }
+    .code .k { color: var(--ch-code-key); }
+    .code .s { color: var(--ch-code-str); }
+    .code .c { color: var(--ch-code-com); }
+}

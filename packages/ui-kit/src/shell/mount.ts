@@ -24,7 +24,7 @@ import { installVuecs } from './vuecs.ts';
 /**
  * Boots one page: string polyfills, icons, authup when configured, vuecs, the session, the
  * API client, the app context, then mounts `component` on `#app`. The page's
- * entry imports `@chamvi/ui-kit/style.css`; its Vite config comes from
+ * entry imports `@chamvi/ui-kit-theme/index.css`; its Vite config comes from
  * `definePageConfig`, which provides the bundled icons this loads.
  */
 export async function mountPage(component: Component, options: MountPageOptions = {}): Promise<void> {

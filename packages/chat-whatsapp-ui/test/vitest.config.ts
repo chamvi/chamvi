@@ -21,6 +21,7 @@ export default defineConfig({
             { find: /^@chamvi\/chat-whatsapp-ui\/module$/, replacement: fileURLToPath(new URL('../src/module/index.ts', import.meta.url)) },
             { find: /^@chamvi\/http-kit$/, replacement: fileURLToPath(new URL('../../http-kit/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit$/, replacement: fileURLToPath(new URL('../../ui-kit/src/index.ts', import.meta.url)) },
+            { find: /^@chamvi\/ui-kit-theme$/, replacement: fileURLToPath(new URL('../../ui-kit-theme/src/index.ts', import.meta.url)) },
             // a page's Vite build gets this from definePageConfig's icon plugin
             { find: /^virtual:chamvi-icons$/, replacement: fileURLToPath(new URL('../../ui-kit/test/utils/icons.ts', import.meta.url)) },
         ],

@@ -23,7 +23,7 @@ The visual identity of the docs site, the logo and the README artwork. The sourc
 | Logo cobalt / seal fill (`--ch-logo`, `--ch-logo-seal` in the UI) | `#4a6ff0` / `#eef2fe` | `#7f9cff` / `#121418` |
 | Code ink / keyword / string / comment | `#e3e5ea` / `#8ea7ff` / `#e7c58c` / `#80858f` | same |
 
-The logo cobalt `#4a6ff0` is lighter than the UI accent on purpose: it is never text, while the UI accent must carry white button text and chip labels. The dashboard's full token set (canvas, sunken, tints, the vuecs primary scale) is in `packages/ui-kit/src/shell/style.css`.
+The logo cobalt `#4a6ff0` is lighter than the UI accent on purpose: it is never text, while the UI accent must carry white button text and chip labels. The dashboard's full token set (canvas, sunken, tints, the vuecs primary scale) is in `packages/ui-kit-theme/assets/css/styles/tokens.css`.
 
 Keep text contrast at 4.5:1 or more; the primary button and code comment colours were chosen for that.
 

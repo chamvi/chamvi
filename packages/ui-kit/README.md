@@ -23,7 +23,7 @@ export default definePageConfig({ root: 'app' });
 
 ```ts
 // app/main.ts
-import '@chamvi/ui-kit/style.css';
+import '@chamvi/ui-kit-theme/index.css';
 import { mountPage } from '@chamvi/ui-kit';
 import App from './App.vue';
 

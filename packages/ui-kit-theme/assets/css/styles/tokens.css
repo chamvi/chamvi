@@ -1,0 +1,137 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+@layer chamvi {
+    /* ---------- Cobalt tokens (see .agents/design.md) ---------- */
+    :root {
+        --ch-font-display: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+        --ch-font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+        --ch-font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+        --ch-radius-chip: 1px;
+        --ch-radius-sm: 4px;
+        --ch-radius: 6px;
+        --ch-radius-lg: 9px;
+        --ch-radius-canvas: 12px;
+
+        --ch-bg: #eef0f4;
+        --ch-canvas: #f8f9fb;
+        --ch-surface: #ffffff;
+        --ch-sunken: #f3f4f7;
+        --ch-hover: #eceef3;
+        --ch-line: #e2e4ea;
+        --ch-line-strong: #c9cdd6;
+        /* form-control boundary, at least 3:1 on surface and sunken (WCAG 1.4.11) */
+        --ch-field-line: #858b97;
+        --ch-ink: #121419;
+        --ch-muted: #555b67;
+        --ch-accent: #2f55e4;
+        --ch-btn: #2f55e4;
+        --ch-btn-hover: #2243c2;
+        --ch-btn-ink: #ffffff;
+        --ch-accent-text: #2243c2;
+        --ch-accent-tint: #eaeefd;
+        --ch-logo: #4a6ff0;
+        --ch-logo-seal: #eef2fe;
+        --ch-run: #2243c2;
+        --ch-run-tint: #e8edfd;
+        --ch-wait: #875700;
+        --ch-wait-tint: #fbf3e1;
+        --ch-ok: #2a7348;
+        --ch-ok-tint: #e7f3eb;
+        --ch-fail: #c1272d;
+        --ch-fail-ink: #ffffff;
+        --ch-fail-tint: #fde8e8;
+        --ch-code-bg: #0c0d10;
+        --ch-code-ink: #e3e5ea;
+        --ch-code-key: #8ea7ff;
+        --ch-code-str: #e7c58c;
+        --ch-code-com: #8a8f9a;
+        --ch-code-line: #1f2228;
+        --ch-shadow-c: rgba(18, 20, 25, 0.07);
+        --ch-shadow-c2: rgba(18, 20, 25, 0.14);
+        --ch-highlight: rgba(255, 255, 255, 0.7);
+        --ch-scrim: rgba(8, 9, 11, 0.45);
+
+        color-scheme: light;
+    }
+
+    .dark {
+        --ch-bg: #08090b;
+        --ch-canvas: #0c0d10;
+        --ch-surface: #121418;
+        --ch-sunken: #0a0b0e;
+        --ch-hover: #1a1d22;
+        --ch-line: #25282f;
+        --ch-line-strong: #353943;
+        --ch-field-line: #6b717d;
+        --ch-ink: #ececf0;
+        --ch-muted: #9a9fab;
+        --ch-accent: #7f9cff;
+        --ch-btn: #2f55e4;
+        --ch-btn-hover: #2a4ed8;
+        --ch-btn-ink: #ffffff;
+        --ch-accent-text: #a9bcff;
+        --ch-accent-tint: #18203d;
+        --ch-logo: #7f9cff;
+        --ch-logo-seal: #121418;
+        --ch-run: #7f9cff;
+        --ch-run-tint: #18203d;
+        --ch-wait: #eac27c;
+        --ch-wait-tint: #2c2416;
+        --ch-ok: #6fc493;
+        --ch-ok-tint: #13271c;
+        --ch-fail: #d23a3f;
+        --ch-fail-ink: #ffffff;
+        --ch-fail-tint: #3a1719;
+        --ch-code-bg: #08090b;
+        --ch-code-ink: #e3e5ea;
+        --ch-code-key: #8ea7ff;
+        --ch-code-str: #e7c58c;
+        --ch-code-com: #8a8f9a;
+        --ch-code-line: #17191d;
+        --ch-shadow-c: rgba(0, 0, 0, 0.35);
+        --ch-shadow-c2: rgba(0, 0, 0, 0.55);
+        --ch-highlight: rgba(255, 255, 255, 0.045);
+        --ch-scrim: rgba(0, 0, 0, 0.6);
+
+        color-scheme: dark;
+    }
+
+    :root {
+        --ch-shadow-1: 0 1px 2px var(--ch-shadow-c);
+        --ch-shadow-2: 0 1px 2px var(--ch-shadow-c), 0 4px 14px -4px var(--ch-shadow-c2);
+        --ch-shadow-3: 0 2px 6px var(--ch-shadow-c), 0 24px 48px -12px var(--ch-shadow-c2);
+        --ch-ring: 0 0 0 2px var(--ch-canvas), 0 0 0 4px var(--ch-accent);
+        --ch-btn-sheen: color-mix(in srgb, var(--ch-btn-ink) 16%, transparent);
+
+        /* vuecs tokens: the components (toasts, dialogs, pagination) follow the same palette */
+        --vc-color-primary-50: #f0f3fe;
+        --vc-color-primary-100: #e1e8fd;
+        --vc-color-primary-200: #c6d2fb;
+        --vc-color-primary-300: #9fb3f8;
+        --vc-color-primary-400: #6f8cf3;
+        --vc-color-primary-500: #4a6ff0;
+        --vc-color-primary-600: #2f55e4;
+        --vc-color-primary-700: #2243c2;
+        --vc-color-primary-800: #1f3a9c;
+        --vc-color-primary-900: #1e347b;
+        --vc-color-primary-950: #141f4a;
+        --vc-color-on-primary: #ffffff;
+        --vc-color-bg: var(--ch-surface);
+        --vc-color-bg-muted: var(--ch-sunken);
+        --vc-color-bg-elevated: var(--ch-surface);
+        --vc-color-fg: var(--ch-ink);
+        --vc-color-fg-muted: var(--ch-muted);
+        --vc-color-border: var(--ch-line-strong);
+        --vc-color-border-muted: var(--ch-line);
+        --vc-color-ring: var(--ch-accent);
+        --vc-radius-sm: 4px;
+        --vc-radius-md: 6px;
+        --vc-radius-lg: 9px;
+    }
+}
