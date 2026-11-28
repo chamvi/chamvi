@@ -59,8 +59,8 @@ const UTILITIES = themeTokens(tailwindTheme().elements);
 /** A Tailwind utility with an arbitrary value (`leading-[1.15]`). */
 const ARBITRARY_UTILITY = /^[a-z]+(-[a-z]+)*-\[[^\]\s]+\]$/;
 
-/** A template literal that builds an unprefixed class (`` `chip-${tone}` ``). */
-const UNPREFIXED_TEMPLATE = /`(?!ch-)[a-z]+-\$\{/;
+/** The stem a template literal completes with an interpolation (`` `ch-chip-${tone}` ``). */
+const PREFIXED_STEM = /^ch-[\w-]*-$/;
 
 function isAllowed(name: string): boolean {
     return name.startsWith('ch-') ||
@@ -113,71 +113,131 @@ function* cssClasses(file: string): Generator<[string, string]> {
     }
 }
 
-/** The quoted strings of an expression, without the ones it compares against (`kind === 'llm'`). */
-function literals(expression: string): string[] {
-    const uncompared = expression
-        .replaceAll(/[!=]==?\s*'[^']*'/g, '')
-        .replaceAll(/'[^']*'\s*[!=]==?/g, '');
+/** Where the expression starting at `start` ends: `;` or a line end, with `list` also `,` and a closing bracket, at depth 0. */
+function expressionEnd(source: string, start: number, list = false): number {
+    let depth = 0;
+    let end = start;
 
-    return Array.from(uncompared.matchAll(/'([^']*)'/g), (match) => match[1] ?? '');
-}
+    for (; end < source.length; end++) {
+        const char = source.charAt(end);
 
-function* tokens(value: string, file: string): Generator<[string, string]> {
-    for (const token of value.split(/\s+/)) {
-        if (token) {
-            yield [token, file];
-        }
-    }
-}
+        if (char === '\'' || char === '"' || char === '`') {
+            const close = source.indexOf(char, end + 1);
 
-/** The classes of a template: static `class`, the strings and keys of `:class`, the strings of `:theme-class`. */
-function* templateClasses(file: string): Generator<[string, string]> {
-    const source = read(file);
-
-    for (const [, value = ''] of source.matchAll(/\sclass="([^"]*)"/g)) {
-        yield* tokens(value, file);
-    }
-
-    for (const [, attribute, expression = ''] of source.matchAll(/\s(?::|v-bind:)(class|theme-class)="([^"]*)"/g)) {
-        for (const literal of literals(expression)) {
-            yield* tokens(literal, file);
-        }
-
-        if (attribute === 'class') {
-            for (const [, key = ''] of expression.matchAll(/[{,]\s*([A-Za-z_][\w-]*)\s*:/g)) {
-                yield [key, file];
+            end = close === -1 ? source.length : close;
+        } else if ('([{'.includes(char)) {
+            depth += 1;
+        } else if (')]}'.includes(char)) {
+            if (depth === 0) {
+                break;
             }
+
+            depth -= 1;
+        } else if (depth === 0 && (char === ';' || char === '\n' || (list && char === ','))) {
+            break;
         }
     }
+
+    return end;
 }
 
 /**
- * The expressions that compose classes: `:class` bindings and the
- * initializer of a constant whose name says class (`const classes = ...`).
+ * The expressions that compose classes: `:class` and `:theme-class`
+ * bindings, the initializer of a binding whose name says class
+ * (`const classes = ...`), the body of a function whose name says class
+ * (`function rowClass() {}`) and the value of a `class` or `classes`
+ * property (`{ key: 'id', class: 'ch-mono' }`).
  */
 function classExpressions(source: string): string[] {
     const expressions = Array.from(source.matchAll(/\s(?::|v-bind:)(?:class|theme-class)="([^"]*)"/g), (match) => match[1] ?? '');
 
-    for (const match of source.matchAll(/\bconst\s+\w*class\w*\s*=/gi)) {
-        let depth = 0;
-        let end = match.index + match[0].length;
+    for (const match of source.matchAll(/\b(?:const|let|var)\s+\w*class\w*\s*=/gi)) {
+        const start = match.index + match[0].length;
 
-        for (; end < source.length; end++) {
-            const char = source.charAt(end);
+        expressions.push(source.slice(start, expressionEnd(source, start)));
+    }
 
-            if ('([{'.includes(char)) {
-                depth += 1;
-            } else if (')]}'.includes(char)) {
-                depth -= 1;
-            } else if (depth === 0 && (char === ';' || char === '\n')) {
-                break;
-            }
-        }
+    for (const match of source.matchAll(/\bfunction\s+\w*class\w*\s*\([^)]*\)[^{]*\{/gi)) {
+        const start = match.index + match[0].length;
 
-        expressions.push(source.slice(match.index, end));
+        expressions.push(source.slice(start, expressionEnd(source, start)));
+    }
+
+    for (const match of source.matchAll(/[{,]\s*(?:class|classes)\s*:/g)) {
+        const start = match.index + match[0].length;
+
+        expressions.push(source.slice(start, expressionEnd(source, start, true)));
     }
 
     return expressions;
+}
+
+/**
+ * The class tokens of a template literal's static parts. A part that runs
+ * into an interpolation ends in a stem, which must be `ch-...-`; a stem or
+ * a suffix around an interpolation that is not comes back with its `${...}`,
+ * so it is never allowed.
+ */
+function templateTokens(literal: string): string[] {
+    const parts = literal.slice(1, -1).split(/\$\{(?:[^{}]|\{[^{}]*\})*\}/);
+    const found: string[] = [];
+
+    parts.forEach((part, index) => {
+        const words = part.split(/\s+/);
+        const last = words.length - 1;
+
+        words.forEach((word, position) => {
+            if (!word) {
+                return;
+            }
+
+            if (position === last && index < parts.length - 1) {
+                if (!PREFIXED_STEM.test(word)) {
+                    found.push(`${word}\${...}`);
+                }
+            } else if (position === 0 && index > 0) {
+                found.push(`\${...}${word}`);
+            } else {
+                found.push(word);
+            }
+        });
+    });
+
+    return found;
+}
+
+/**
+ * The classes of a class expression: the tokens of its quoted strings
+ * (not the ones it compares against, `kind === 'llm'`) and of its template
+ * literals, and every unquoted object key whose value is a condition
+ * (`{ off: !ok }`; a key with a string or object value is a slot name).
+ */
+function expressionClasses(expression: string): string[] {
+    const templates = Array.from(expression.matchAll(/`[^`]*`/g), (match) => match[0]);
+    const rest = expression
+        .replaceAll(/`[^`]*`/g, '""')
+        .replaceAll(/[!=]==?\s*'[^']*'/g, '')
+        .replaceAll(/'[^']*'\s*[!=]==?/g, '');
+    const quoted = Array.from(rest.matchAll(/'([^']*)'/g), (match) => match[1] ?? '').flatMap((value) => value.split(/\s+/));
+    const keys = Array.from(rest.matchAll(/[{,]\s*([A-Za-z_$][\w$-]*)\s*:\s*(?=[^\s'"`{[])/g), (match) => match[1] ?? '');
+
+    return [...quoted, ...templates.flatMap((literal) => templateTokens(literal)), ...keys].filter(Boolean);
+}
+
+/** The classes of a source that are not allowed. */
+function composedOffenders(source: string): string[] {
+    return classExpressions(source).flatMap((expression) => expressionClasses(expression)).filter((name) => !isAllowed(name));
+}
+
+/** The static `class` attributes of a template. */
+function* templateClasses(file: string): Generator<[string, string]> {
+    for (const [, value = ''] of read(file).matchAll(/\sclass="([^"]*)"/g)) {
+        for (const token of value.split(/\s+/)) {
+            if (token) {
+                yield [token, file];
+            }
+        }
+    }
 }
 
 describe('the ch- prefix of the structural classes', () => {
@@ -192,28 +252,41 @@ describe('the ch- prefix of the structural classes', () => {
         expect(offenders(css.flatMap((file) => Array.from(cssClasses(file))))).toEqual([]);
     });
 
-    it('prefixes every class of the ui, ui-kit and page templates', () => {
+    it('prefixes every static class of the ui, ui-kit and page templates', () => {
         expect(offenders(VUE_FILES.flatMap((file) => Array.from(templateClasses(file))))).toEqual([]);
     });
 
-    it('prefixes every class a script composes', () => {
-        const entries = SCRIPT_FILES.flatMap((file) => classExpressions(read(file))
-            .flatMap((expression) => literals(expression))
-            .flatMap((literal) => Array.from(tokens(literal, file))));
+    it('prefixes every class a binding or a script composes', () => {
+        const found = SCRIPT_FILES.flatMap((file) => composedOffenders(read(file)).map((name) => `${name}  ${file}`));
 
-        expect(offenders(entries)).toEqual([]);
+        expect(Array.from(new Set(found)).sort()).toEqual([]);
     });
 
     it('prefixes every class string of the theme', () => {
         expect(offenders(Array.from(themeTokens(uiKitTheme().elements), (name) => [name, 'ui-kit-theme/src/index.ts']))).toEqual([]);
     });
 
-    it('builds no unprefixed class in a template literal', () => {
-        const found = SCRIPT_FILES.flatMap((file) => classExpressions(read(file))
-            .flatMap((expression) => Array.from(expression.matchAll(/`[^`]*`/g), (match) => match[0]))
-            .filter((literal) => UNPREFIXED_TEMPLATE.test(literal))
-            .map((literal) => `${literal}  ${file}`));
+    it('accepts prefixed classes, stems, state modifiers and slot names', () => {
+        expect(composedOffenders([
+            '<span :class="[\'ch-chip\', `ch-chip-${tone}`, { \'is-invalid\': bad, off: !ok }]" />',
+            '<VCPagination :theme-class="{ label: \'ch-field-label\', root: \'vc-pagination\' }" />',
+            'const classes = computed(() => [`ch-step ch-step-${kind}`, { \'ch-step-err\': failed }]);',
+            'const columns = [{ key: \'id\', class: \'ch-mono\' }, { key: \'go\', classes: { cell: \'ch-go\' } }];',
+            'function rowClass(row) { return row.kind === \'llm\' ? \'ch-kind-llm\' : \'\'; }',
+        ].join('\n'))).toEqual([]);
+    });
 
-        expect(found).toEqual([]);
+    it.each([
+        ['a stem without ch-', 'const classes = computed(() => [`field-msg-${severity}`]);'],
+        ['an unprefixed stem after a prefixed class', 'const classes = `ch-chip x-${tone}`;'],
+        ['an unprefixed class before an interpolation', 'const classes = `card ${tone}`;'],
+        ['a static template literal', 'const classes = `card`;'],
+        ['an unquoted key of a class object', 'const classes = { err: failed };'],
+        ['an unquoted key of a :class object', '<span :class="[\'ch-chip\', { err: failed }]" />'],
+        ['a string of a class function', 'function rowClass(row) { return row.ok ? \'card\' : \'\'; }'],
+        ['a class property of a table', 'const columns = [{ key: \'id\', class: \'mono\' }];'],
+        ['a classes property of a table', 'const columns = [{ key: \'id\', classes: { cell: \'mono\' } }];'],
+    ])('catches %s', (_, source) => {
+        expect(composedOffenders(source)).not.toEqual([]);
     });
 });
