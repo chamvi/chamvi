@@ -1,0 +1,117 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { defineTheme } from '@vuecs/core';
+import type { Theme } from '@vuecs/core';
+import tailwindTheme from '@vuecs/theme-tailwind';
+
+// `ThemeElements` in @vuecs/core is empty until a component package's module
+// augmentation loads; these imports pull in the declarations for the element
+// keys styled below, so they type-check in every consumer compiling this file.
+import type {} from '@vuecs/elements';
+import type {} from '@vuecs/forms';
+import type {} from '@vuecs/overlays';
+
+/**
+ * A class list of the Tailwind theme without the given utilities. The kit's
+ * element rules (`h1, h2, h3` and `button, input, select, textarea` in
+ * styles/base.css) set the font and colour of these elements; a utility would
+ * beat them from its later layer.
+ */
+function withoutUtilities(theme: Theme, path: string[], drop: string[]): string {
+    let value: unknown = theme.elements;
+
+    for (const key of path) {
+        value = (value as Record<string, unknown> | undefined)?.[key];
+    }
+
+    return String(value ?? '').split(/\s+/).filter((name) => name && !drop.includes(name)).join(' ');
+}
+
+/**
+ * The kit's theme: `@vuecs/theme-tailwind` with the dashboard's classes on
+ * top (`assets/css`). Each value replaces the Tailwind theme's class list of
+ * that element.
+ *
+ *     app.use(vuecs, { themes: [uiKitTheme()] });
+ */
+export default function uiKitTheme(): Theme {
+    const tailwind = tailwindTheme();
+    const drop = (path: string[], names: string[]) => withoutUtilities(tailwind, path, names);
+    // a heading keeps the theme's size and takes the line height of base.css
+    const heading = (path: string[]) => `${drop(path, [])} leading-[1.15]`;
+
+    return defineTheme({
+        extends: [tailwind],
+        elements: {
+            // a VCFormGroup is a `.field` with the mockup's label, hint and message
+            // classes, and a control of an invalid field gets `is-invalid`; a pristine
+            // required field (severity `warning`) keeps its plain border
+            formGroup: {
+                classes: {
+                    root: 'field',
+                    label: 'field-label',
+                    hint: 'hint',
+                    validationError: 'field-invalid',
+                    validationWarning: '',
+                },
+            },
+            validationGroup: {
+                classes: { item: 'field-msg' },
+                variants: {
+                    severity: {
+                        error: { item: 'field-msg-error' },
+                        warning: { item: 'field-msg-warning' },
+                        success: { item: '' },
+                    },
+                },
+            },
+            // the controls take their font from base.css, the size from the kit's control rule
+            formInput: {
+                classes: { root: drop(['formInput', 'classes', 'root'], ['text-sm']) },
+                variants: { severity: { error: { root: 'is-invalid' }, warning: { root: '' } } },
+            },
+            formTextarea: {
+                classes: { root: drop(['formTextarea', 'classes', 'root'], ['text-sm', 'text-fg']) },
+                variants: { severity: { error: { root: 'is-invalid' }, warning: { root: '' } } },
+            },
+            formSelect: {
+                classes: { trigger: drop(['formSelect', 'classes', 'trigger'], ['text-sm']) },
+                variants: { severity: { error: { trigger: 'is-invalid' }, warning: { trigger: '' } } },
+            },
+            formDateRange: { classes: { preset: drop(['formDateRange', 'classes', 'preset'], ['text-xs', 'font-medium', 'text-fg-muted', 'hover:text-fg']) } },
+            // a VCEmptyState sits inside a `.card`, which is its frame, so it drops the
+            // theme's dashed border; its built-in button is the dashboard's `.btn`
+            // (`.btn-primary` for the `empty` variant)
+            emptyState: {
+                classes: {
+                    root: 'p-8 text-center',
+                    title: heading(['emptyState', 'classes', 'title']),
+                    action: 'btn btn-sm',
+                },
+                variants: { variant: { empty: { action: 'btn-primary' }, noResults: { action: '' } } },
+            },
+            // a dialog title's size is `.modal h2`'s
+            modal: { classes: { title: drop(['modal', 'classes', 'title'], ['text-lg']) } },
+            alertDialog: {
+                classes: {
+                    title: heading(['alertDialog', 'classes', 'title']),
+                    cancel: drop(['alertDialog', 'classes', 'cancel'], ['text-sm', 'font-medium', 'text-fg']),
+                    action: drop(['alertDialog', 'classes', 'action'], ['text-sm', 'font-medium']),
+                },
+                variants: { tone: { primary: { action: drop(['alertDialog', 'variants', 'tone', 'primary', 'action'], ['text-on-primary']) } } },
+            },
+            toast: {
+                classes: {
+                    close: drop(['toast', 'classes', 'close'], ['text-xs', 'font-medium', 'text-fg-muted', 'hover:text-fg']),
+                    closeIcon: drop(['toast', 'classes', 'closeIcon'], ['text-fg-muted', 'hover:text-fg']),
+                },
+            },
+            toastAction: { classes: { root: drop(['toastAction', 'classes', 'root'], ['text-xs', 'font-medium']) } },
+        },
+    });
+}
