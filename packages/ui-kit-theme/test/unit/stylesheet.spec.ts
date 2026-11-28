@@ -54,6 +54,28 @@ describe('assets/css/index.css', () => {
         expect(topLevel(read(`${CSS}index.css`))[0]).toBe('@layer theme, vuecs, chamvi, base, components, utilities;');
     });
 
+    it('scans exactly the theme and the vuecs packages', () => {
+        const sources = Array.from(withoutComments(read(`${CSS}index.css`)).matchAll(/@source\s+"([^"]+)"/g), (match) => match[1]);
+
+        expect(sources).toEqual([
+            '../../src',
+            '../../dist',
+            '../../node_modules/@vuecs',
+            '../../../../node_modules/@vuecs',
+            '../../../../@vuecs',
+        ]);
+    });
+
+    it('imports the CSS of the vuecs component packages into the components layer', () => {
+        const imports = topLevel(read(`${CSS}index.css`)).filter((statement) => /^@import "@vuecs\/(?!design"|theme-tailwind")/.test(statement));
+
+        expect(imports.length).toBeGreaterThan(0);
+
+        for (const statement of imports) {
+            expect(statement).toMatch(/^@import "@vuecs\/[a-z-]+" layer\(components\);$/);
+        }
+    });
+
     it('imports partials that exist', () => {
         expect(PARTIALS.length).toBeGreaterThan(0);
 

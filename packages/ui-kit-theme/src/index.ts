@@ -80,7 +80,12 @@ export default function uiKitTheme(): Theme {
                 variants: { severity: { error: { root: 'is-invalid' }, warning: { root: '' } } },
             },
             formSelect: {
-                classes: { trigger: drop(['formSelect', 'classes', 'trigger'], ['text-sm']) },
+                classes: {
+                    trigger: drop(['formSelect', 'classes', 'trigger'], ['text-sm']),
+                    // the item's padding and indicator are the vendor CSS's (@vuecs/forms)
+                    item: drop(['formSelect', 'classes', 'item'], ['pr-2']),
+                    itemIndicator: drop(['formSelect', 'classes', 'itemIndicator'], ['left-2', 'h-3.5', 'w-3.5']),
+                },
                 variants: { severity: { error: { trigger: 'is-invalid' }, warning: { trigger: '' } } },
             },
             formDateRange: { classes: { preset: drop(['formDateRange', 'classes', 'preset'], ['text-xs', 'font-medium', 'text-fg-muted', 'hover:text-fg']) } },
@@ -95,8 +100,8 @@ export default function uiKitTheme(): Theme {
                 },
                 variants: { variant: { empty: { action: 'btn-primary' }, noResults: { action: '' } } },
             },
-            // a dialog title's size is `.modal h2`'s
-            modal: { classes: { title: drop(['modal', 'classes', 'title'], ['text-lg']) } },
+            // in the dashboard's dialogs `.modal h2` sets the size
+            modal: { classes: { title: heading(['modal', 'classes', 'title']) } },
             alertDialog: {
                 classes: {
                     title: heading(['alertDialog', 'classes', 'title']),

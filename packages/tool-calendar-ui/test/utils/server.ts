@@ -32,6 +32,7 @@ declare module 'vitest' {
 
 let harness: ModuleHarness | undefined;
 
+/** A port the OS reported free; another process can still take it before the app binds it. */
 function freePort(): Promise<number> {
     return new Promise((resolve, reject) => {
         const server = createServer();
@@ -46,6 +47,10 @@ function freePort(): Promise<number> {
     });
 }
 
+function isAddressInUse(error: unknown): boolean {
+    return String((error as { code?: unknown } | undefined)?.code ?? error).includes('EADDRINUSE');
+}
+
 /**
  * A global setup: the real calendar module in an app, out of the specs'
  * happy-dom environment (the app's HTTP stack needs Node's own Response).
@@ -53,33 +58,45 @@ function freePort(): Promise<number> {
  * module's; a spec reaches it on `inject('modulePort')`.
  */
 export async function setup(project: TestProject): Promise<void> {
-    const port = await freePort();
+    // the app's PORT is at least 1, so it cannot bind port 0: a port taken between
+    // freePort() and the bind is retried with another one
+    for (let attempt = 1; ; attempt++) {
+        const port = await freePort();
 
-    harness = await createModuleHarness({
-        env: {
-            TOKENS: JSON.stringify([{
-                value: MODULE_TOKEN,
-                id: 'ops',
-                permissions: '*',
-            }]),
-            HOST: '127.0.0.1',
-            PORT: String(port),
-        },
-        keyring: createKeyring([{ id: 'k1', key: randomBytes(32) }]),
-        modules: [
-            configModule({ logger: createLogger({ write: () => undefined }) }),
-            memoryStoreModule(),
-            staticTokensModule(),
-            engineModule(),
-            httpModule({
-                metrics: false,
-                rateLimit: false,
-                openapi: false,
-            }),
-            toolCalendarModule({ env: {} }),
-        ],
-    });
-    project.provide('modulePort', port);
+        try {
+            harness = await createModuleHarness({
+                env: {
+                    TOKENS: JSON.stringify([{
+                        value: MODULE_TOKEN,
+                        id: 'ops',
+                        permissions: '*',
+                    }]),
+                    HOST: '127.0.0.1',
+                    PORT: String(port),
+                },
+                keyring: createKeyring([{ id: 'k1', key: randomBytes(32) }]),
+                modules: [
+                    configModule({ logger: createLogger({ write: () => undefined }) }),
+                    memoryStoreModule(),
+                    staticTokensModule(),
+                    engineModule(),
+                    httpModule({
+                        metrics: false,
+                        rateLimit: false,
+                        openapi: false,
+                    }),
+                    toolCalendarModule({ env: {} }),
+                ],
+            });
+            project.provide('modulePort', port);
+
+            return;
+        } catch (error) {
+            if (attempt >= 5 || !isAddressInUse(error)) {
+                throw error;
+            }
+        }
+    }
 }
 
 export async function teardown(): Promise<void> {

@@ -78,6 +78,8 @@ table.t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 
 .t tbody tr.clickable:focus-visible, .t tbody tr[tabindex]:focus-visible { outline: none; }
 /* VCTable cell: px-3, and the padding of .t td above */
 .t td:has(> .go) { width: 32px; padding-left: 0; text-align: right; }
+/* over the border of .stack td below (760 px) */
+.t tr.kind-break td { border-top: 1px solid var(--ch-line-strong); }
 /* over the border of .card above */
 .step-card:hover { border-color: var(--ch-line-strong); }
 /* over the shadow of .card above */

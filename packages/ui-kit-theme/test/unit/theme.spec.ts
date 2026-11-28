@@ -145,11 +145,13 @@ describe('uiKitTheme', () => {
         `);
     });
 
-    it('leaves the font and colour of the overlay and date range buttons to the kit', () => {
+    it('leaves the font, colour and metrics of the overlays, date range and select items to the kit', () => {
         const { elements } = uiKitTheme();
 
         expect({
             formDateRange: elements.formDateRange?.classes,
+            formSelectItem: elements.formSelect?.classes?.item,
+            formSelectItemIndicator: elements.formSelect?.classes?.itemIndicator,
             modal: elements.modal?.classes,
             alertDialog: elements.alertDialog?.classes,
             alertDialogPrimary: elements.alertDialog?.variants?.tone?.primary,
@@ -177,6 +179,8 @@ describe('uiKitTheme', () => {
               "preset": "inline-flex cursor-pointer items-center rounded-md px-2.5 py-1 transition-colors hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
               "presetActive": "bg-primary-600! text-on-primary! hover:bg-primary-700!",
             },
+            "formSelectItem": "relative flex cursor-pointer select-none items-center gap-2 rounded-sm py-1.5 pl-7 outline-none data-[highlighted]:bg-bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "formSelectItemIndicator": "absolute inline-flex items-center justify-center text-primary-600",
             "modal": {
               "back": "cursor-pointer inline-flex h-7 w-7 items-center justify-center rounded-md text-fg-muted hover:bg-bg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-ring",
               "body": "flex flex-col gap-2 text-sm text-fg",
@@ -187,7 +191,7 @@ describe('uiKitTheme', () => {
               "footer": "flex flex-row items-center justify-end gap-2",
               "header": "flex flex-col gap-1.5",
               "overlay": "fixed inset-0 z-50 bg-neutral-950/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-              "title": "font-semibold text-fg",
+              "title": "text-lg font-semibold text-fg leading-[1.15]",
               "trigger": "",
             },
             "toast": {

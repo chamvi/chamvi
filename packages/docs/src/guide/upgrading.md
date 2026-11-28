@@ -33,6 +33,8 @@ A `*-ui` page (or any app on `@chamvi/ui-kit`) installs `@chamvi/ui-kit-theme` a
 |---|---|
 | `import '@chamvi/ui-kit/style.css'` | `npm install @chamvi/ui-kit-theme`, then `import '@chamvi/ui-kit-theme/index.css'` |
 
+The kit's rules now sit in cascade layers (`@layer theme, vuecs, chamvi, base, components, utilities`), so a page's own Tailwind utilities and its unlayered CSS beat them; override a `--ch-*` token from `@layer base` or unlayered CSS. Import the kit stylesheet before any other `tailwindcss` import, so its layer order comes first.
+
 ### Permission checks in the run and state services
 
 `RunService` and `StateService` check the permissions of the HTTP API's run and state routes themselves. A custom `IRunService` adds `getOne`, `getMany`, `getCancelable` and `getAnswerable`; a custom `IStateService` adds `getMany`, `getOne`, `save` and `getDocuments`. Delegate them to the built-in `RunService` and `StateService` (or extend those classes). Routes, statuses and error bodies are unchanged.
