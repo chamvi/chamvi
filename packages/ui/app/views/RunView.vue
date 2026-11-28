@@ -16,7 +16,12 @@ import {
 import { RouterLink, useRoute } from 'vue-router';
 import { useAgents } from '../agents/composables.ts';
 import { Permission } from '@chamvi/access';
-import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
+import {
+    NavIcon,
+    StatusChip,
+    useAppContext,
+    useTranslate,
+} from '@chamvi/ui-kit';
 import JsonBlock from '../components/json-block/JsonBlock.vue';
 import RunCallouts from '../components/run-callouts/RunCallouts.vue';
 import RunChildren from '../components/run-children/RunChildren.vue';
@@ -39,6 +44,7 @@ import {
 } from '../runs/helpers/index.ts';
 
 const { client, session } = useAppContext();
+const translate = useTranslate();
 const route = useRoute();
 const confirm = useAlertDialog();
 const toast = useToast();
@@ -136,7 +142,7 @@ async function onCancel(): Promise<void> {
     } catch (e) {
         // the view may show another run by now: its refusal belongs to the run it was asked for
         if (runId.value === id) {
-            cancelError.value = refusalText(e, 'Cancelling this run', Permission.RUN_CANCEL, agent);
+            cancelError.value = refusalText(e, 'Cancelling this run', Permission.RUN_CANCEL, agent, translate);
         }
     }
 }

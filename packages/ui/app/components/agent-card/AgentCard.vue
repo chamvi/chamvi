@@ -6,6 +6,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationStateKey,
+} from '@chamvi/i18n';
+import { computed } from 'vue';
 import { ACTIVITY_LIMIT } from '../../agents/constants.ts';
 import { formatBudgetTime } from '../../agents/helpers/index.ts';
 import type { AgentRollup, ChannelChip as Chip } from '../../agents/types.ts';
@@ -15,9 +23,14 @@ import { remoteLabel, shortId } from '../../runs/helpers/index.ts';
 import ActivityStrip from '../activity-strip/ActivityStrip.vue';
 import ChannelChip from '../channel-chip/ChannelChip.vue';
 import ExpiryCountdown from '../expiry-countdown/ExpiryCountdown.vue';
-import { NavIcon, StatusChip } from '@chamvi/ui-kit';
+import {
+    NavIcon,
+    StatusChip,
+    useTranslate,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 
-defineProps<{
+const props = defineProps<{
     agent: AgentWire;
     chips: Chip[];
     rollup?: AgentRollup;
@@ -25,6 +38,30 @@ defineProps<{
     hidden?: string;
 }>();
 
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.PRIVATE },
+    { key: TranslatorTranslationAgentKey.RUNNING },
+    { key: TranslatorTranslationAgentKey.WAITING },
+    { key: TranslatorTranslationAgentKey.NEXT_CRON },
+    { key: TranslatorTranslationAgentKey.LAST_BEYOND, data: { count: ACTIVITY_LIMIT } },
+    { key: TranslatorTranslationAgentKey.NO_RUNS },
+    { key: TranslatorTranslationAgentKey.START_FROM_PAGE },
+    { key: TranslatorTranslationAgentKey.BUDGET },
+    { key: TranslatorTranslationAgentKey.NO_COLLECTIONS },
+]);
+const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON, [{ key: TranslatorTranslationCommonKey.LAST_RUN }]);
+const state = useTranslationsForNamespace(TranslatorTranslationNamespace.STATE, [{ key: TranslatorTranslationStateKey.TITLE }]);
+
+const agentText = (key: TranslatorTranslationAgentKey, data: Record<string, unknown>) => translate({
+    namespace: TranslatorTranslationNamespace.AGENT,
+    key,
+    data,
+});
+const budget = computed(() => agentText(TranslatorTranslationAgentKey.BUDGET_SUMMARY, {
+    steps: props.agent.budget.maxSteps ?? '—',
+    timeout: formatBudgetTime(props.agent.budget.timeoutMs, translate),
+}));
 </script>
 
 <template>
@@ -47,14 +84,14 @@ defineProps<{
                 v-if="agent.private"
                 class="ch-tag"
                 data-testid="agent-private"
-                :title="`Private: reading its runs and state needs chamvi_agent_read for ${agent.name}`"
-            ><NavIcon name="lock" />private</span>
+                :title="agentText(TranslatorTranslationAgentKey.PRIVATE_TITLE, { permission: Permission.AGENT_READ, name: agent.name })"
+            ><NavIcon name="lock" />{{ t.private }}</span>
             <span
                 v-if="agent.remote"
                 class="ch-tag"
                 data-testid="agent-remote"
-                :title="`Runs at the peer ${agent.remote.peer} as ${agent.remote.agent}`"
-            >remote: {{ remoteLabel(agent.remote) }}</span>
+                :title="agentText(TranslatorTranslationAgentKey.REMOTE_TITLE, { peer: agent.remote.peer, agent: agent.remote.agent })"
+            >{{ agentText(TranslatorTranslationAgentKey.REMOTE, { target: remoteLabel(agent.remote) }) }}</span>
             <NavIcon name="go" />
         </div>
         <div class="ch-trigs">
@@ -74,13 +111,13 @@ defineProps<{
         <template v-else-if="rollup">
             <div class="ch-nums">
                 <div :class="['ch-n-run', { zero: !rollup.running }]">
-                    <small>Running</small><b>{{ rollup.running }}</b>
+                    <small>{{ t.running }}</small><b>{{ rollup.running }}</b>
                 </div>
                 <div :class="['ch-n-wait', { zero: !rollup.waiting }]">
-                    <small>Waiting</small><b>{{ rollup.waiting }}</b>
+                    <small>{{ t.waiting }}</small><b>{{ rollup.waiting }}</b>
                 </div>
                 <div :class="{ zero: !rollup.nextFire }">
-                    <small>Next cron</small>
+                    <small>{{ t.nextCron }}</small>
                     <ExpiryCountdown
                         v-if="rollup.nextFire"
                         :until="rollup.nextFire.nextAt"
@@ -94,7 +131,7 @@ defineProps<{
             </div>
             <ActivityStrip :activity="rollup.activity" />
             <div class="ch-last">
-                <span class="ch-field-label">Last run</span>
+                <span class="ch-field-label">{{ common.lastRun }}</span>
                 <div
                     v-if="rollup.last"
                     class="ch-last-row"
@@ -109,24 +146,24 @@ defineProps<{
                     <span class="ch-when"><VCTimeago :datetime="rollup.last.createdAt" /></span>
                 </div>
                 <p v-else-if="rollup.lastBeyond">
-                    None among the newest {{ ACTIVITY_LIMIT }} runs.
+                    {{ t.lastBeyond }}
                 </p>
                 <p v-else>
-                    No runs yet.<template v-if="chips.some((c) => c.channel === 'http')">
-                        Start one from its page.
+                    {{ t.noRuns }}<template v-if="chips.some((c) => c.channel === 'http')">
+                        {{ ` ${t.startFromPage}` }}
                     </template>
                 </p>
             </div>
         </template>
         <dl class="ch-agent-foot">
             <div>
-                <dt>Budget</dt>
+                <dt>{{ t.budget }}</dt>
                 <dd>
-                    {{ agent.budget.maxSteps ?? '—' }} steps · {{ formatBudgetTime(agent.budget.timeoutMs) }}
+                    {{ budget }}
                 </dd>
             </div>
             <div>
-                <dt>State</dt>
+                <dt>{{ state.title }}</dt>
                 <dd
                     v-if="agent.state.length"
                 >
@@ -140,7 +177,7 @@ defineProps<{
                     v-else
                     class="none"
                 >
-                    no collections
+                    {{ t.noCollections }}
                 </dd>
             </div>
         </dl>

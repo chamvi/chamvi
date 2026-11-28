@@ -6,12 +6,14 @@
  */
 
 
+import { TranslatorTranslationAgentKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import type {
     AgentWire,
     RunPage,
     RunWire,
     ScheduleWire,
 } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 import { shortId } from '../../runs/helpers/index.ts';
 import { ACTIVITY_WINDOW_MS } from '../constants.ts';
 import type { Activity, AgentRollup } from '../types.ts';
@@ -92,9 +94,9 @@ export function buildRollups(
 }
 
 /** The activity strip's accessible name: "12 runs in the last 24 h: 10 completed, 2 failed". */
-export function activityLabel(activity: Activity): string {
+export function activityLabel(activity: Activity, translate: Translate): string {
     if (activity.count === 0) {
-        return 'No runs in the last 24 h';
+        return translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.ACTIVITY_LABEL_NONE });
     }
 
     const counts = new Map<string, number>();
@@ -105,7 +107,11 @@ export function activityLabel(activity: Activity): string {
 
     const parts = Array.from(counts, ([status, n]) => `${n} ${status}`).join(', ');
 
-    return `${activity.count}${activity.saturated ? '+' : ''} runs in the last 24 h: ${parts}`;
+    return translate({
+        namespace: TranslatorTranslationNamespace.AGENT,
+        key: TranslatorTranslationAgentKey.ACTIVITY_LABEL,
+        data: { count: `${activity.count}${activity.saturated ? '+' : ''}`, parts },
+    });
 }
 
 /** "triage 71% · digest 29%": the two largest token shares by agent. */
@@ -130,8 +136,10 @@ export function tokenShares(runs: readonly RunWire[]): string {
 }
 
 /** The failed tile's line: the newest failed run and its error code. */
-export function failedSummary(activity: Activity): string {
+export function failedSummary(activity: Activity, translate: Translate): string {
     const run = activity.lastFailed;
 
-    return run ? `${shortId(run.id)} · ${run.error?.code ?? 'failed'}` : 'no failures';
+    return run ?
+        `${shortId(run.id)} · ${run.error?.code ?? 'failed'}` :
+        translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.NO_FAILURES });
 }

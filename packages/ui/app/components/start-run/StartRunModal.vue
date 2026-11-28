@@ -6,15 +6,23 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import { IFieldValidation } from '@ilingo/validup-vue';
+import { ITranslateT } from '@ilingo/vue';
 import { useValidup } from '@validup/vue';
 import { Container } from 'validup';
 import {
+    computed,
     reactive,
     ref,
     watch,
 } from 'vue';
 import { Permission } from '@chamvi/access';
+import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { createStartKeys } from '../../agents/helpers/index.ts';
 import { refusalText } from '../../errors/helpers.ts';
 import { isPayload } from '../../forms/validators.ts';
@@ -40,6 +48,21 @@ const v = useValidup(payloadForm, form);
 const error = ref<string>();
 const busy = ref(false);
 const keys = createStartKeys();
+
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.START_TITLE, data: { name: computed(() => props.agent) } },
+    { key: TranslatorTranslationAgentKey.START_AS, data: { invoker: computed(() => props.invoker) } },
+    { key: TranslatorTranslationAgentKey.START_DESCRIPTION },
+    { key: TranslatorTranslationAgentKey.PAYLOAD_LABEL },
+    { key: TranslatorTranslationAgentKey.PAYLOAD_HINT },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.CANCEL },
+    { key: TranslatorTranslationActionKey.START_RUN },
+]);
+// the invoker goes into START_DESCRIPTION_AS as slot content, so a name with braces never reads as a placeholder
+const agentNamespace = TranslatorTranslationNamespace.AGENT;
 
 watch(open, (value) => {
     if (!value) {
@@ -68,7 +91,9 @@ async function submit(): Promise<void> {
         open.value = false;
         emit('started', result);
     } catch (e) {
-        error.value = refusalText(e, 'Starting a run', Permission.AGENT_RUN, props.agent);
+        const action = translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.START_ACTION });
+
+        error.value = refusalText(e, action, Permission.AGENT_RUN, props.agent, translate);
     } finally {
         busy.value = false;
     }
@@ -85,12 +110,21 @@ async function submit(): Promise<void> {
                 @submit.prevent="submit"
             >
                 <VCModalTitle class="ch-display">
-                    Start a run of {{ agent }}
+                    {{ t.startTitle }}
                 </VCModalTitle>
                 <VCModalDescription>
-                    Dispatches through the http trigger<template v-if="invoker">
-                        as {{ invoker }}
-                    </template>. The payload becomes the run's first message, checked against the trigger's schema if it has one.
+                    <ITranslateT
+                        v-if="invoker"
+                        tag=""
+                        :path="`${agentNamespace}.${TranslatorTranslationAgentKey.START_DESCRIPTION_AS}`"
+                    >
+                        <template #as>
+                            {{ t.startAs }}
+                        </template>
+                    </ITranslateT>
+                    <template v-else>
+                        {{ t.startDescription }}
+                    </template>
                 </VCModalDescription>
                 <IFieldValidation
                     v-slot="{ value: validation }"
@@ -101,7 +135,7 @@ async function submit(): Promise<void> {
                         :validation="validation"
                     >
                         <template #label>
-                            <label :for="`payload-${agent}`">Payload (JSON)</label>
+                            <label :for="`payload-${agent}`">{{ t.payloadLabel }}</label>
                         </template>
                         <VCFormTextarea
                             :id="`payload-${agent}`"
@@ -112,7 +146,7 @@ async function submit(): Promise<void> {
                             name="payload"
                         />
                         <template #hint>
-                            Empty sends {}.
+                            {{ t.payloadHint }}
                         </template>
                     </VCFormGroup>
                 </IFieldValidation>
@@ -129,14 +163,14 @@ async function submit(): Promise<void> {
                         class="ch-btn"
                         @click="open = false"
                     >
-                        Cancel
+                        {{ actions.cancel }}
                     </VCButton>
                     <VCButton
                         type="submit"
                         class="ch-btn ch-btn-primary"
                         :loading="busy"
                     >
-                        Start run
+                        {{ actions.startRun }}
                     </VCButton>
                 </div>
             </form>

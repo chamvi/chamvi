@@ -7,19 +7,29 @@
 
 
 import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import type { AgentWire, RunWire, ScheduleWire } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 
 /**
  * Why the agent's runs are hidden: a private agent while the session is not
  * allowed `chamvi_agent_read`, whose runs the server leaves out of every
  * listing (its rollup would read as zero); else `undefined`.
  */
-export function hiddenRunsNotice(agent: AgentWire, allowed: (name: string) => boolean): string | undefined {
+export function hiddenRunsNotice(agent: AgentWire, allowed: (name: string) => boolean, translate: Translate): string | undefined {
     if (!agent.private || allowed(Permission.AGENT_READ)) {
         return undefined;
     }
 
-    return `Runs hidden: reading them needs ${Permission.AGENT_READ} for ${agent.name}`;
+    return translate({
+        namespace: TranslatorTranslationNamespace.AGENT,
+        key: TranslatorTranslationAgentKey.RUNS_HIDDEN,
+        data: { permission: Permission.AGENT_READ, name: agent.name },
+    });
 }
 
 export function matchesName(agent: AgentWire, query: string): boolean {
@@ -43,18 +53,24 @@ export function oldestWaiting(runs: readonly RunWire[]): RunWire | undefined {
 }
 
 /** A budget timeout as "15 min", "45 s" or "2 h". */
-export function formatBudgetTime(ms: number | undefined): string {
+export function formatBudgetTime(ms: number | undefined, translate: Translate): string {
     if (ms === undefined) {
-        return 'none';
+        return translate({ namespace: TranslatorTranslationNamespace.COMMON, key: TranslatorTranslationCommonKey.NONE });
     }
 
+    const unit = (key: TranslatorTranslationAgentKey, value: number) => translate({
+        namespace: TranslatorTranslationNamespace.AGENT,
+        key,
+        data: { value },
+    });
+
     if (ms % 3_600_000 === 0) {
-        return `${ms / 3_600_000} h`;
+        return unit(TranslatorTranslationAgentKey.BUDGET_HOURS, ms / 3_600_000);
     }
 
     if (ms % 60_000 === 0) {
-        return `${ms / 60_000} min`;
+        return unit(TranslatorTranslationAgentKey.BUDGET_MINUTES, ms / 60_000);
     }
 
-    return `${Math.round(ms / 1000)} s`;
+    return unit(TranslatorTranslationAgentKey.BUDGET_SECONDS, Math.round(ms / 1000));
 }

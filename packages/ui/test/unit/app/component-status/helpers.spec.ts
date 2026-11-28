@@ -15,6 +15,7 @@ import {
     startsChannels,
 } from '../../../../app/component-status/helpers.ts';
 import { withoutIteratorHelpers } from '../../../utils/iterator.ts';
+import { translate } from '../../../utils/translate.ts';
 
 const EARLY = '2026-11-18T10:00:00.000Z';
 const LATE = '2026-11-18T11:00:00.000Z';
@@ -62,8 +63,8 @@ describe('componentSummary', () => {
             job(),
             job({ name: 'agents-watcher' }),
             { name: 'cron', kind: 'channel' },
-        ])).toBe('2 jobs · 1 channel');
-        expect(componentSummary([job()])).toBe('1 job · 0 channels');
+        ], translate)).toBe('2 jobs · 1 channel');
+        expect(componentSummary([job()], translate)).toBe('1 job · 0 channels');
     });
 });
 
@@ -89,5 +90,5 @@ describe('absoluteTime', () => {
 it('needs no iterator helpers (Safari before 18.4)', () => {
     const list: ComponentWire[] = [job({ lastErrorAt: LATE }), { name: 'cron', kind: 'channel' }];
 
-    expect(withoutIteratorHelpers(() => [componentSummary(list), componentState(list[0]!).label])).toEqual(['1 job · 1 channel', 'failing']);
+    expect(withoutIteratorHelpers(() => [componentSummary(list, translate), componentState(list[0]!).label])).toEqual(['1 job · 1 channel', 'failing']);
 });

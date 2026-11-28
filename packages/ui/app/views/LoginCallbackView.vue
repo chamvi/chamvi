@@ -6,15 +6,28 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationAppKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { onMounted, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { BrandLogo, isPagePath, useAppContext } from '@chamvi/ui-kit';
+import {
+    BrandLogo,
+    isPagePath,
+    useAppContext,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 import { RouteName } from '../router/constants.ts';
 
 const { config, session } = useAppContext();
 const route = useRoute();
 const router = useRouter();
 const error = ref<string>();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APP, [
+    { key: TranslatorTranslationAppKey.DASHBOARD },
+    { key: TranslatorTranslationAppKey.SIGN_IN_FAILED },
+    { key: TranslatorTranslationAppKey.SIGNING_IN },
+    { key: TranslatorTranslationAppKey.BACK_TO_SIGN_IN },
+    { key: TranslatorTranslationAppKey.COMPLETING_AUTHUP },
+]);
 
 onMounted(async () => {
     const pick = (value: unknown) => (typeof value === 'string' ? value : undefined);
@@ -47,10 +60,10 @@ onMounted(async () => {
                 <BrandLogo />
                 <div>
                     <p class="ch-eyebrow">
-                        Dashboard
+                        {{ t.dashboard }}
                     </p>
                     <h1 class="ch-display">
-                        {{ error ? 'Sign-in failed' : 'Signing in' }}
+                        {{ error ? t.signInFailed : t.signingIn }}
                     </h1>
                 </div>
                 <template v-if="error">
@@ -61,14 +74,14 @@ onMounted(async () => {
                         {{ error }}
                     </p>
                     <RouterLink :to="{ name: RouteName.LOGIN }">
-                        Back to sign-in
+                        {{ t.backToSignIn }}
                     </RouterLink>
                 </template>
                 <p
                     v-else
                     class="ch-hint"
                 >
-                    Completing the authup sign-in.
+                    {{ t.completingAuthup }}
                 </p>
             </div>
         </div>

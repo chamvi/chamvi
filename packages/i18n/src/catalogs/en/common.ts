@@ -9,7 +9,10 @@ import { TranslatorTranslationCommonKey } from '../../constants.ts';
 import type { NamespaceTranslations } from '../../types.ts';
 
 export const TranslatorTranslationCommonEnglish : NamespaceTranslations<`${TranslatorTranslationCommonKey}`> = {
+    [TranslatorTranslationCommonKey.LAST_RUN]: 'Last run',
     [TranslatorTranslationCommonKey.NO]: 'No',
+    [TranslatorTranslationCommonKey.NONE]: 'none',
+    [TranslatorTranslationCommonKey.REFUSED]: '{{action}} needs {{permission}} for {{target}}.',
     [TranslatorTranslationCommonKey.RESTART_TO_APPLY]: 'Restart the app to apply.',
     [TranslatorTranslationCommonKey.YES]: 'Yes',
 };

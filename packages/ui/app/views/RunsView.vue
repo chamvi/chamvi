@@ -22,7 +22,7 @@ import type { RunListFilter } from '../runs/types.ts';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
 import RunsTable from '../components/runs-table/RunsTable.vue';
-import { useAppContext } from '@chamvi/ui-kit';
+import { useAppContext, useTranslate } from '@chamvi/ui-kit';
 import { useRunActivity, useRunCounts, useRunList } from '../runs/composables.ts';
 import {
     ALL_AGENTS,
@@ -34,6 +34,7 @@ import { formatTokens } from '../runs/helpers/index.ts';
 import { filterFromQuery, queryFromFilter } from '../runs/query.ts';
 
 const { client } = useAppContext();
+const translate = useTranslate();
 const route = useRoute();
 const router = useRouter();
 
@@ -118,7 +119,7 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
             </div>
             <div class="ch-card ch-stat ch-stat-fail">
                 <small>Failed · 24 h</small><b>{{ activity.failed }}{{ plus }}</b>
-                <span>{{ failedSummary(activity) }}</span>
+                <span>{{ failedSummary(activity, translate) }}</span>
             </div>
             <div class="ch-card ch-stat">
                 <small>Tokens · 24 h</small><b>{{ formatTokens(activity.tokens) }}{{ plus }}</b>

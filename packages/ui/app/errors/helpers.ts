@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationCommonKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { asApiError } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 
 /**
  * The inline line of an action the API refused. A 403 names the permission
@@ -14,7 +16,7 @@ import { asApiError } from '@chamvi/http-kit';
  * upper bound, so a shown control can still be refused for this resource.
  * Any other error is `<code> · <message>`.
  */
-export function refusalText(error: unknown, action: string, permission: string, target: string): string {
+export function refusalText(error: unknown, action: string, permission: string, target: string, translate: Translate): string {
     const apiError = asApiError(error);
 
     if (apiError.status !== 403) {
@@ -23,5 +25,13 @@ export function refusalText(error: unknown, action: string, permission: string, 
 
     const named = /\bchamvi_[a-z_]+\b/.exec(apiError.message)?.[0] ?? permission;
 
-    return `${action} needs ${named} for ${target}.`;
+    return translate({
+        namespace: TranslatorTranslationNamespace.COMMON,
+        key: TranslatorTranslationCommonKey.REFUSED,
+        data: {
+            action,
+            permission: named,
+            target,
+        },
+    });
 }

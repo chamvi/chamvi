@@ -10,5 +10,10 @@ import type { NamespaceTranslations } from '../../types.ts';
 
 export const TranslatorTranslationFieldEnglish : NamespaceTranslations<`${TranslatorTranslationFieldKey}`> = {
     [TranslatorTranslationFieldKey.ACCOUNT_ID]: 'Account id',
+    [TranslatorTranslationFieldKey.CREATED_FROM]: 'Created from',
+    [TranslatorTranslationFieldKey.CREATED_IN]: 'Created in',
+    [TranslatorTranslationFieldKey.CREATED_UNTIL]: 'Created until',
+    [TranslatorTranslationFieldKey.STATUS]: 'Status',
+    [TranslatorTranslationFieldKey.STATUS_FILTER]: 'Status filter',
     [TranslatorTranslationFieldKey.TYPE]: 'type',
 };

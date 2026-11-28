@@ -6,6 +6,16 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationScheduleKey,
+    TranslatorTranslationStateKey,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { useToast } from '@vuecs/overlays';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -17,7 +27,12 @@ import {
     lastRunOf,
 } from '../agents/helpers/index.ts';
 import type { StartRunResult } from '@chamvi/http-kit';
-import { NavIcon, useAppContext } from '@chamvi/ui-kit';
+import {
+    NavIcon,
+    useAppContext,
+    useTranslate,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 import AgentOverview from '../components/agent-overview/AgentOverview.vue';
 import AgentRuns from '../components/agent-runs/AgentRuns.vue';
 import AgentStatePanel from '../components/agent-state/AgentStatePanel.vue';
@@ -63,11 +78,59 @@ const invoker = computed(() => session.principal.value?.name ?? session.principa
 const stateCount = computed(() => (state.error.value ? undefined :
     `${state.kv.value.length + state.collections.value.length}${state.moreKv.value ? '+' : ''}`));
 const startOpen = ref(false);
-const emptyRunsText = computed(() => `${name.value} has not run${canStart.value ? '. Use Start run to send a first payload.' : ' yet.'}`);
+
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.BACK, data: { name } },
+    { key: TranslatorTranslationAgentKey.NOT_FOUND_TITLE },
+    { key: TranslatorTranslationAgentKey.NOT_FOUND_TEXT, data: { name } },
+    { key: TranslatorTranslationAgentKey.STALE },
+    { key: TranslatorTranslationAgentKey.PRIVATE },
+    { key: TranslatorTranslationAgentKey.FACT_MAX_STEPS },
+    { key: TranslatorTranslationAgentKey.FACT_TIMEOUT },
+    { key: TranslatorTranslationAgentKey.FACT_MAX_TOKENS },
+    { key: TranslatorTranslationAgentKey.FACT_STATE },
+    { key: TranslatorTranslationAgentKey.NO_LIMIT },
+    { key: TranslatorTranslationAgentKey.NO_COLLECTIONS },
+    { key: TranslatorTranslationAgentKey.TOOLS_NOTE },
+    { key: TranslatorTranslationAgentKey.SECTIONS },
+    { key: TranslatorTranslationAgentKey.OVERVIEW },
+]);
+const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [
+    { key: TranslatorTranslationEntityKey.RUN },
+    { key: TranslatorTranslationEntityKey.SCHEDULE },
+]);
+const stateTexts = useTranslationsForNamespace(TranslatorTranslationNamespace.STATE, [{ key: TranslatorTranslationStateKey.TITLE }]);
+const schedulesTexts = useTranslationsForNamespace(TranslatorTranslationNamespace.SCHEDULE, [{ key: TranslatorTranslationScheduleKey.EMPTY_TITLE }]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.START_RUN },
+    { key: TranslatorTranslationActionKey.VIEW_ALL_RUNS },
+]);
+// RUNS_FORBIDDEN takes the agent name as data, not as a slot: a name is lower-case
+// letters, digits and dashes (AGENT_NAME_PATTERN), so it never reads as a placeholder
+const agentNamespace = TranslatorTranslationNamespace.AGENT;
+const text = (namespace: string, key: string, data: Record<string, unknown>) => translate({
+    namespace,
+    key,
+    data,
+});
+const agentText = (key: TranslatorTranslationAgentKey, data: Record<string, unknown>) => text(TranslatorTranslationNamespace.AGENT, key, data);
+const scheduleText = (key: TranslatorTranslationScheduleKey, data: Record<string, unknown>) => text(
+    TranslatorTranslationNamespace.SCHEDULE,
+    key,
+    data,
+);
+
+const emptyRunsText = computed(() => agentText(
+    canStart.value ? TranslatorTranslationAgentKey.EMPTY_RUNS_STARTABLE : TranslatorTranslationAgentKey.EMPTY_RUNS,
+    { name: name.value },
+));
 
 function onStarted(result: StartRunResult): void {
     toast.add({
-        title: result.deduplicated ? `Already started · run ${shortId(result.runId)}` : `Run queued · ${name.value} · ${shortId(result.runId)}`,
+        title: result.deduplicated ?
+            agentText(TranslatorTranslationAgentKey.STARTED_ALREADY, { id: shortId(result.runId) }) :
+            agentText(TranslatorTranslationAgentKey.STARTED, { name: name.value, id: shortId(result.runId) }),
         color: 'success',
     });
 }
@@ -78,14 +141,21 @@ function onStarted(result: StartRunResult): void {
         class="ch-back"
         :to="{ name: RouteName.AGENTS }"
     >
-        <NavIcon name="back" />agents / {{ name }}
+        <NavIcon name="back" />{{ t.back }}
     </RouterLink>
 
     <div
         v-if="error?.status === 403"
         class="ch-card ch-notice"
     >
-        Reading an agent needs <b class="ch-mono">chamvi_run_read</b>.
+        <ITranslateT
+            tag=""
+            :path="`${agentNamespace}.${TranslatorTranslationAgentKey.READ_FORBIDDEN}`"
+        >
+            <template #permission>
+                <b class="ch-mono">chamvi_run_read</b>
+            </template>
+        </ITranslateT>
     </div>
     <div
         v-else-if="detail.notFound.value"
@@ -93,8 +163,8 @@ function onStarted(result: StartRunResult): void {
     >
         <EmptyState
             icon="search"
-            title="No such agent"
-            :text="`This app registers no agent named ${name}.`"
+            :title="t.notFoundTitle"
+            :text="t.notFoundText"
         />
     </div>
     <p
@@ -103,7 +173,7 @@ function onStarted(result: StartRunResult): void {
         data-testid="agent-error"
     >
         <template v-if="agent">
-            Not updating, showing the last data:
+            {{ `${t.stale} ` }}
         </template>{{ error.code }} · {{ error.message }}
     </p>
 
@@ -118,21 +188,21 @@ function onStarted(result: StartRunResult): void {
                         v-if="agent.private"
                         class="ch-tag"
                         data-testid="agent-private"
-                        :title="`Private: reading its runs and state needs chamvi_agent_read for ${agent.name}`"
-                    ><NavIcon name="lock" />private</span>
+                        :title="agentText(TranslatorTranslationAgentKey.PRIVATE_TITLE, { permission: Permission.AGENT_READ, name: agent.name })"
+                    ><NavIcon name="lock" />{{ t.private }}</span>
                     <div class="ch-head-actions">
                         <VCButton
                             v-if="canStart"
                             class="ch-btn ch-btn-primary"
                             @click="startOpen = true"
                         >
-                            <NavIcon name="play" />Start run
+                            <NavIcon name="play" />{{ actions.startRun }}
                         </VCButton>
                         <RouterLink
                             class="ch-btn"
                             :to="{ name: RouteName.RUNS, query: queryFromFilter({ agent: agent.name }) }"
                         >
-                            View all runs
+                            {{ actions.viewAllRuns }}
                         </RouterLink>
                     </div>
                 </div>
@@ -145,23 +215,23 @@ function onStarted(result: StartRunResult): void {
                 </div>
                 <dl class="ch-facts">
                     <div>
-                        <dt>max steps</dt>
+                        <dt>{{ t.factMaxSteps }}</dt>
                         <dd class="ch-tnum">
                             {{ agent.budget.maxSteps ?? '—' }}
                         </dd>
                     </div>
                     <div>
-                        <dt>timeout</dt>
-                        <dd>{{ formatBudgetTime(agent.budget.timeoutMs) }}</dd>
+                        <dt>{{ t.factTimeout }}</dt>
+                        <dd>{{ formatBudgetTime(agent.budget.timeoutMs, translate) }}</dd>
                     </div>
                     <div>
-                        <dt>max tokens</dt>
+                        <dt>{{ t.factMaxTokens }}</dt>
                         <dd :class="agent.budget.maxTokens ? 'ch-tnum' : 'ch-muted'">
-                            {{ agent.budget.maxTokens ? formatTokens(agent.budget.maxTokens) : 'no limit' }}
+                            {{ agent.budget.maxTokens ? formatTokens(agent.budget.maxTokens) : t.noLimit }}
                         </dd>
                     </div>
                     <div>
-                        <dt>state</dt>
+                        <dt>{{ t.factState }}</dt>
                         <dd v-if="agent.state.length">
                             <span
                                 v-for="collection in agent.state"
@@ -173,13 +243,13 @@ function onStarted(result: StartRunResult): void {
                             v-else
                             class="ch-muted"
                         >
-                            no collections
+                            {{ t.noCollections }}
                         </dd>
                     </div>
                 </dl>
             </div>
             <p class="ch-head-note">
-                Tools appear here only when they need approval: an agent can build its tool set per run, so the full list is not known ahead of time.
+                {{ t.toolsNote }}
             </p>
         </section>
 
@@ -187,23 +257,23 @@ function onStarted(result: StartRunResult): void {
             v-model="tab"
             :tabs="TABS"
             prefix="agent"
-            label="Agent sections"
+            :label="t.sections"
         >
             <template #tab="{ tab: id }">
                 <template v-if="id === 'overview'">
-                    Overview
+                    {{ t.overview }}
                 </template>
                 <template v-else-if="id === 'runs'">
-                    Runs <span class="ch-count">{{ detail.totalRuns.value }}</span>
+                    {{ entities.run }} <span class="ch-count">{{ detail.totalRuns.value }}</span>
                 </template>
                 <template v-else-if="id === 'state'">
-                    State <span
+                    {{ stateTexts.title }} <span
                         v-if="stateCount !== undefined"
                         class="ch-count"
                     >{{ stateCount }}</span>
                 </template>
                 <template v-else>
-                    Schedules <span class="ch-count">{{ schedules.length }}</span>
+                    {{ entities.schedule }} <span class="ch-count">{{ schedules.length }}</span>
                 </template>
             </template>
         </TabList>
@@ -218,7 +288,15 @@ function onStarted(result: StartRunResult): void {
                 class="ch-card ch-notice"
                 data-testid="agent-forbidden"
             >
-                Reading this agent's runs needs <b class="ch-mono">chamvi_agent_read</b> for {{ agent.name }}.
+                <ITranslateT
+                    tag=""
+                    :path="`${agentNamespace}.${TranslatorTranslationAgentKey.RUNS_FORBIDDEN}`"
+                    :data="{ name: agent.name }"
+                >
+                    <template #permission>
+                        <b class="ch-mono">{{ Permission.AGENT_READ }}</b>
+                    </template>
+                </ITranslateT>
             </div>
             <template v-if="tab === 'runs'">
                 <AgentRuns
@@ -235,7 +313,7 @@ function onStarted(result: StartRunResult): void {
             <template v-else-if="tab === 'schedules'">
                 <template v-if="schedules.length">
                     <div class="ch-tab-lede">
-                        <p>Cron subscriptions of {{ agent.name }}. Times are in each subscription's time zone.</p>
+                        <p>{{ scheduleText(TranslatorTranslationScheduleKey.AGENT_LEDE, { name: agent.name }) }}</p>
                     </div>
                     <div class="ch-sched-cards">
                         <ScheduleCard
@@ -252,8 +330,8 @@ function onStarted(result: StartRunResult): void {
                 >
                     <EmptyState
                         icon="schedules"
-                        title="No cron subscriptions"
-                        :text="`${agent.name} has no cron.on() subscription, so nothing starts it on a schedule.`"
+                        :title="schedulesTexts.emptyTitle"
+                        :text="scheduleText(TranslatorTranslationScheduleKey.AGENT_EMPTY_TEXT, { name: agent.name })"
                     />
                 </div>
             </template>

@@ -6,7 +6,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationAppKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { IFieldValidation } from '@ilingo/validup-vue';
+import { ITranslateT } from '@ilingo/vue';
 import { useValidup } from '@validup/vue';
 import { Container } from 'validup';
 import {
@@ -20,6 +22,8 @@ import {
     isPagePath,
     safeReturnPath,
     useAppContext,
+    useTranslate,
+    useTranslationsForNamespace,
 } from '@chamvi/ui-kit';
 import { ApiError } from '@chamvi/http-kit';
 import { UI_VERSION } from '../config/constants.ts';
@@ -43,6 +47,27 @@ const busy = ref(false);
 const returnTo = computed(() => safeReturnPath(route.query.redirect, '/', config.uiBase));
 const authupHost = computed(() => (config.auth.authup ? new URL(config.auth.authup.url).host : ''));
 const { host } = globalThis.location;
+
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APP, [
+    { key: TranslatorTranslationAppKey.DASHBOARD },
+    { key: TranslatorTranslationAppKey.SIGN_IN },
+    { key: TranslatorTranslationAppKey.CONTINUE_WITH_AUTHUP },
+    { key: TranslatorTranslationAppKey.AUTHUP_HINT, data: { host: authupHost } },
+    { key: TranslatorTranslationAppKey.OR_PASTE_TOKEN },
+    { key: TranslatorTranslationAppKey.TOKEN_LABEL },
+    { key: TranslatorTranslationAppKey.TOKEN_PLACEHOLDER },
+    { key: TranslatorTranslationAppKey.USE_TOKEN },
+    { key: TranslatorTranslationAppKey.FOOTER, data: { version: UI_VERSION, host } },
+]);
+const appNamespace = TranslatorTranslationNamespace.APP;
+
+/** `Sign-in failed: <message>`. */
+const failure = (e: unknown) => translate({
+    namespace: TranslatorTranslationNamespace.APP,
+    key: TranslatorTranslationAppKey.SIGN_IN_FAILED_REASON,
+    data: { message: e instanceof Error ? e.message : String(e) },
+});
 
 async function useToken(): Promise<void> {
     error.value = undefined;
@@ -70,8 +95,8 @@ async function useToken(): Promise<void> {
         await router.replace(returnTo.value);
     } catch (e) {
         error.value = e instanceof ApiError && e.status === 401 ?
-            'The API refused this token.' :
-            `Sign-in failed: ${e instanceof Error ? e.message : String(e)}`;
+            translate({ namespace: TranslatorTranslationNamespace.APP, key: TranslatorTranslationAppKey.TOKEN_REFUSED }) :
+            failure(e);
     } finally {
         busy.value = false;
     }
@@ -84,7 +109,7 @@ async function useAuthup(): Promise<void> {
     try {
         await session.startAuthup(returnTo.value);
     } catch (e) {
-        error.value = `Sign-in failed: ${e instanceof Error ? e.message : String(e)}`;
+        error.value = failure(e);
         busy.value = false;
     }
 }
@@ -97,10 +122,10 @@ async function useAuthup(): Promise<void> {
                 <BrandLogo />
                 <div>
                     <p class="ch-eyebrow">
-                        Dashboard
+                        {{ t.dashboard }}
                     </p>
                     <h1 class="ch-display">
-                        Sign in
+                        {{ t.signIn }}
                     </h1>
                 </div>
                 <template v-if="config.auth.authup">
@@ -109,20 +134,20 @@ async function useAuthup(): Promise<void> {
                         :loading="busy"
                         @click="useAuthup"
                     >
-                        Continue with authup
+                        {{ t.continueWithAuthup }}
                     </VCButton>
                     <p
                         class="ch-hint"
                         style="text-align: center; margin-top: -8px"
                     >
-                        Redirects to {{ authupHost }} and back (OIDC code flow).
+                        {{ t.authupHint }}
                     </p>
                 </template>
                 <div
                     v-if="config.auth.authup && config.auth.tokens"
                     class="ch-or"
                 >
-                    or paste a token
+                    {{ t.orPasteToken }}
                 </div>
                 <form
                     v-if="config.auth.tokens"
@@ -137,14 +162,14 @@ async function useAuthup(): Promise<void> {
                             :validation="validation"
                         >
                             <template #label>
-                                <label for="login-token">Bearer token</label>
+                                <label for="login-token">{{ t.tokenLabel }}</label>
                             </template>
                             <VCFormInput
                                 id="login-token"
                                 v-model="v.fields.token.$model.value"
                                 class="ch-mono"
                                 type="password"
-                                placeholder="paste a static token"
+                                :placeholder="t.tokenPlaceholder"
                                 autocomplete="off"
                                 name="token"
                             />
@@ -155,10 +180,17 @@ async function useAuthup(): Promise<void> {
                         :class="['ch-btn', 'ch-btn-block', { 'ch-btn-primary': !config.auth.authup }]"
                         :loading="busy"
                     >
-                        Use token
+                        {{ t.useToken }}
                     </VCButton>
                     <p class="ch-hint">
-                        A static token from <span class="ch-mono">staticTokens()</span>. Kept in sessionStorage for this tab only.
+                        <ITranslateT
+                            tag=""
+                            :path="`${appNamespace}.${TranslatorTranslationAppKey.TOKEN_HINT}`"
+                        >
+                            <template #code>
+                                <span class="ch-mono">staticTokens()</span>
+                            </template>
+                        </ITranslateT>
                     </p>
                 </form>
                 <p
@@ -170,7 +202,7 @@ async function useAuthup(): Promise<void> {
                 </p>
             </div>
             <p class="ch-login-foot">
-                chamvi {{ UI_VERSION }} · self-hosted at {{ host }}
+                {{ t.footer }}
             </p>
         </div>
     </div>

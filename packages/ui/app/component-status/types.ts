@@ -8,7 +8,7 @@
 /** A `.ch-chip` tone of the shell's stylesheet. */
 export type ComponentTone = 'running' | 'failed' | 'completed' | 'queued';
 
-/** What the status column shows for a component. */
+/** What the status column shows for a component: `COMPONENT_STATE_LABELS` holds each label's text. */
 export type ComponentState = {
     label: 'running' | 'failing' | 'healthy' | 'idle';
     tone: ComponentTone;
