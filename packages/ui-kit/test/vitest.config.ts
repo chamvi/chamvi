@@ -14,6 +14,7 @@ export default defineConfig({
             { find: /^@chamvi\/store$/, replacement: fileURLToPath(new URL('../../store/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/store-memory$/, replacement: fileURLToPath(new URL('../../store-memory/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/http-kit$/, replacement: fileURLToPath(new URL('../../http-kit/src/index.ts', import.meta.url)) },
+            { find: /^@chamvi\/i18n$/, replacement: fileURLToPath(new URL('../../i18n/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/http$/, replacement: fileURLToPath(new URL('../../http/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit$/, replacement: fileURLToPath(new URL('../src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit-theme$/, replacement: fileURLToPath(new URL('../../ui-kit-theme/src/index.ts', import.meta.url)) },

@@ -17,15 +17,18 @@ import installPagination from '@vuecs/pagination';
 import installPlaceholder from '@vuecs/placeholder';
 import installTable from '@vuecs/table';
 import installTimeago from '@vuecs/timeago';
+import { DEFAULT_LOCALE } from '@chamvi/i18n';
 import uiKitTheme from '@chamvi/ui-kit-theme';
+import { installLocale } from '@vuecs/locale';
 import type { App } from 'vue';
-import { installValidation } from './validation.ts';
+import { installTranslator, syncTranslatorLocaleFromManager } from '../translator/index.ts';
 
 /**
- * vuecs with the kit's theme, its component packages and the form
- * validation messages: what `mountPage` installs before a page mounts, for an
- * app or a test that mounts a page itself. The vuecs theme manager is
- * first-install-wins, so call it before any other vuecs install.
+ * vuecs with the kit's theme, its component packages, the locale and the
+ * catalogs (the chamvi ones and the form validation messages): what
+ * `mountPage` installs before a page mounts, for an app or a test that mounts
+ * a page itself. The vuecs theme manager is first-install-wins, so call it
+ * before any other vuecs install.
  */
 export function installVuecs(app: App): void {
     app.use(vuecs, { themes: [uiKitTheme()], icons: [lucide()] });
@@ -45,5 +48,14 @@ export function installVuecs(app: App): void {
         app.use(plugin);
     }
 
-    installValidation(app);
+    // pinned, not the browser language: no catalog but en exists yet, and an
+    // `auto` source would change vuecs' month names and number formats; no
+    // vc-locale entry (signOut does not clear it), <html lang> left as served
+    installLocale(app, {
+        initial: 'en-US',
+        persist: false,
+        syncLang: false,
+    });
+    installTranslator(app, { locale: DEFAULT_LOCALE });
+    syncTranslatorLocaleFromManager(app);
 }
