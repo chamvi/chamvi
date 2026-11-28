@@ -25,6 +25,14 @@ The domain records, enums, constants, helpers and wire views are in the new brow
 | `import type { Run, RunStatus } from '@chamvi/store'` | `import type { Run, RunStatus } from '@chamvi/core-kit'` (or `@chamvi/app`) |
 | `import type { RunView, Budget } from '@chamvi/http'` / `'@chamvi/core'` | `import type { RunView, Budget } from '@chamvi/core-kit'` (or `@chamvi/app`) |
 
+### Dashboard styles move to `@chamvi/ui-kit-theme`
+
+A `*-ui` page (or any app on `@chamvi/ui-kit`) installs `@chamvi/ui-kit-theme` and imports its stylesheet. `@chamvi/ui-kit` no longer exports `./style.css`.
+
+| Before | After |
+|---|---|
+| `import '@chamvi/ui-kit/style.css'` | `npm install @chamvi/ui-kit-theme`, then `import '@chamvi/ui-kit-theme/index.css'` |
+
 ### Permission checks in the run and state services
 
 `RunService` and `StateService` check the permissions of the HTTP API's run and state routes themselves. A custom `IRunService` adds `getOne`, `getMany`, `getCancelable` and `getAnswerable`; a custom `IStateService` adds `getMany`, `getOne`, `save` and `getDocuments`. Delegate them to the built-in `RunService` and `StateService` (or extend those classes). Routes, statuses and error bodies are unchanged.
