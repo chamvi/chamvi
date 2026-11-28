@@ -10,7 +10,7 @@ import { createApp } from 'vue';
 import type { Component } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { APP_CONTEXT, DEV_CONFIG, installVuecs } from '@chamvi/ui-kit';
-import type { AppContext } from '@chamvi/ui-kit';
+import type { AppContext, UiConfig } from '@chamvi/ui-kit';
 import type { IClient } from '@chamvi/http-kit';
 import { RouteName } from '../../app/router/constants.ts';
 import { sessionOf } from './permissions.ts';
@@ -25,7 +25,8 @@ export const settle = (ms = 10) => new Promise((resolve) => {
 /**
  * Mounts a dashboard view (happy-dom) at `path` with vuecs, a router of
  * stub routes (the view at `pattern`) and an `AppContext` whose session's
- * permission check answered `names`.
+ * permission check answered `names`; `config` and `session` replace parts of
+ * the dev config and that session.
  */
 export async function mountView(view: Component, input: {
     path: string;
@@ -33,6 +34,8 @@ export async function mountView(view: Component, input: {
     name: string;
     client: IClient;
     names: readonly string[];
+    config?: Partial<UiConfig>;
+    session?: Record<string, unknown>;
 }) {
     const routes = [
         { path: '/agents', name: RouteName.AGENTS },
@@ -40,6 +43,7 @@ export async function mountView(view: Component, input: {
         { path: '/runs', name: RouteName.RUNS },
         { path: '/runs/:id', name: RouteName.RUN },
         { path: '/approvals', name: RouteName.APPROVALS },
+        { path: '/login', name: RouteName.LOGIN },
     ]
         .filter((route) => route.name !== input.name)
         .map((route) => ({ ...route, component: STUB }));
@@ -69,9 +73,9 @@ export async function mountView(view: Component, input: {
     const dialogs = provideAlertDialogManager(undefined, host);
 
     host.provide(APP_CONTEXT, {
-        config: DEV_CONFIG,
+        config: { ...DEV_CONFIG, ...input.config },
         client: input.client,
-        session: sessionOf(input.names),
+        session: { ...sessionOf(input.names), ...input.session },
         storage: sessionStorage,
     } as unknown as AppContext);
     host.mount(root);
