@@ -32,7 +32,7 @@ import { fakeClient } from '../../../utils/client.ts';
 import type { FakeClientOverrides } from '../../../utils/client.ts';
 import { ALL } from '../../../utils/permissions.ts';
 import { filterOf, wireRun } from '../../../utils/runs.ts';
-import { renderedText } from '../../../utils/text.ts';
+import { renderedText as rawText, withoutFireTimes } from '../../../utils/text.ts';
 import { mountView, settle } from '../../../utils/view.ts';
 
 /*
@@ -97,6 +97,9 @@ const SCHEDULES: ScheduleWire[] = [
         nextAt: at(20 * HOUR + 30 * 60_000),
     },
 ];
+
+/** The rendered text with the schedules' fire times as `<fire-time>` (they follow the host locale). */
+const renderedText = (root: Element) => withoutFireTimes(rawText(root), SCHEDULES);
 
 const RUNS: RunWire[] = [
     wireRun({
@@ -759,7 +762,7 @@ describe('the rendered text of the agent page', () => {
           cron:nightly
           next
           16:00:00
-          · Sun, Nov 29, 02:00 AM UTC
+          · <fire-time>
           webhook
           push
           hook
@@ -903,7 +906,7 @@ describe('the rendered text of the agent page', () => {
           cron:nightly
           next
           16:00:00
-          · Sun, Nov 29, 02:00 AM UTC
+          · <fire-time>
           webhook
           push
           hook
@@ -1282,7 +1285,7 @@ describe('the rendered text of the agent page', () => {
           daily 02:00 · UTC
           Next fire in
           16:00:00
-          Sun, Nov 29, 02:00 AM UTC
+          <fire-time>
           overlap
           skip
           no recent run
@@ -1404,7 +1407,7 @@ describe('the rendered text of the agent page', () => {
           cron:morning
           next
           20:30:00
-          · Sun, Nov 29, 07:30 AM GMT+1
+          · <fire-time>
           [title=Private: reading its runs and state needs chamvi_agent_read for digest]
           [title=cron:morning]
           [aria-label=Agent sections]

@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { formatFireTime } from '../../app/schedules/helpers.ts';
+
 /** The attributes `renderedText()` lists after the text: what a screen reader or a tooltip shows. */
 const TEXT_ATTRIBUTES = ['aria-label', 'title', 'placeholder', 'alt'];
 
@@ -42,4 +44,12 @@ export function renderedText(root: Element): string {
     }
 
     return lines.join('\n');
+}
+
+/**
+ * `text` with each schedule's fire time (`formatFireTime`, the host's
+ * default locale) as `<fire-time>`, so a pin holds on any host locale.
+ */
+export function withoutFireTimes(text: string, schedules: ReadonlyArray<{ nextAt: string; timezone?: string }>): string {
+    return schedules.reduce((result, schedule) => result.split(formatFireTime(schedule.nextAt, schedule.timezone)).join('<fire-time>'), text);
 }

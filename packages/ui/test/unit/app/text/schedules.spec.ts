@@ -22,7 +22,7 @@ import { RouteName } from '../../../../app/router/constants.ts';
 import SchedulesView from '../../../../app/views/SchedulesView.vue';
 import { fakeClient } from '../../../utils/client.ts';
 import { ALL } from '../../../utils/permissions.ts';
-import { renderedText } from '../../../utils/text.ts';
+import { renderedText as rawText, withoutFireTimes } from '../../../utils/text.ts';
 import { mountView, settle } from '../../../utils/view.ts';
 
 /*
@@ -61,6 +61,9 @@ const SCHEDULES: ScheduleWire[] = [
     schedule('cron:monthly', '0 0 1 * *', 11, { overlap: 'allow' }),
     schedule('cron:berlin', '0 6 * * *', 12, { agent: 'digest', timezone: 'Europe/Berlin' }),
 ];
+
+/** The rendered text with the schedules' fire times as `<fire-time>` (they follow the host locale). */
+const renderedText = (root: Element) => withoutFireTimes(rawText(root), SCHEDULES);
 
 let unmount: (() => void) | undefined;
 
@@ -106,7 +109,7 @@ describe('the rendered text of the schedules view', () => {
           weekdays 08:00 · UTC
           Next fire in
           01:00
-          Sat, Nov 28, 10:01 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -115,7 +118,7 @@ describe('the rendered text of the schedules view', () => {
           daily 07:30 · UTC
           Next fire in
           02:00
-          Sat, Nov 28, 10:02 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -124,7 +127,7 @@ describe('the rendered text of the schedules view', () => {
           weekends 10:00 · UTC
           Next fire in
           03:00
-          Sat, Nov 28, 10:03 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -133,7 +136,7 @@ describe('the rendered text of the schedules view', () => {
           Mondays 09:05 · UTC
           Next fire in
           04:00
-          Sat, Nov 28, 10:04 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -142,7 +145,7 @@ describe('the rendered text of the schedules view', () => {
           Sundays 09:05 · UTC
           Next fire in
           05:00
-          Sat, Nov 28, 10:05 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -151,7 +154,7 @@ describe('the rendered text of the schedules view', () => {
           hourly · UTC
           Next fire in
           06:00
-          Sat, Nov 28, 10:06 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -160,7 +163,7 @@ describe('the rendered text of the schedules view', () => {
           hourly at :15 · UTC
           Next fire in
           07:00
-          Sat, Nov 28, 10:07 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -169,7 +172,7 @@ describe('the rendered text of the schedules view', () => {
           every 15 min · UTC
           Next fire in
           08:00
-          Sat, Nov 28, 10:08 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -178,7 +181,7 @@ describe('the rendered text of the schedules view', () => {
           every minute · UTC
           Next fire in
           09:00
-          Sat, Nov 28, 10:09 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -187,7 +190,7 @@ describe('the rendered text of the schedules view', () => {
           every minute · UTC
           Next fire in
           10:00
-          Sat, Nov 28, 10:10 AM UTC
+          <fire-time>
           overlap
           skip
           deploy
@@ -196,7 +199,7 @@ describe('the rendered text of the schedules view', () => {
           UTC
           Next fire in
           11:00
-          Sat, Nov 28, 10:11 AM UTC
+          <fire-time>
           overlap
           allow
           digest
@@ -205,7 +208,7 @@ describe('the rendered text of the schedules view', () => {
           daily 06:00 · Europe/Berlin
           Next fire in
           12:00
-          Sat, Nov 28, 11:12 AM GMT+1
+          <fire-time>
           overlap
           skip"
         `);
