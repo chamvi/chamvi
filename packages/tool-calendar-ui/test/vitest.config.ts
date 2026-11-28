@@ -19,6 +19,8 @@ export default defineConfig({
             { find: /^@chamvi\/channel-cron$/, replacement: fileURLToPath(new URL('../../channel-cron/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/store-db$/, replacement: fileURLToPath(new URL('../../store-db/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/tool-calendar-ui\/module$/, replacement: fileURLToPath(new URL('../src/module/index.ts', import.meta.url)) },
+            { find: /^@chamvi\/tool-calendar\/module$/, replacement: fileURLToPath(new URL('../../tool-calendar/src/module/index.ts', import.meta.url)) },
+            { find: /^@chamvi\/tool-calendar$/, replacement: fileURLToPath(new URL('../../tool-calendar/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/http-kit$/, replacement: fileURLToPath(new URL('../../http-kit/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit$/, replacement: fileURLToPath(new URL('../../ui-kit/src/index.ts', import.meta.url)) },
             { find: /^@chamvi\/ui-kit-theme$/, replacement: fileURLToPath(new URL('../../ui-kit-theme/src/index.ts', import.meta.url)) },
@@ -27,6 +29,8 @@ export default defineConfig({
         ],
     },
     test: {
+        // the real feature module the page text pins render (test/unit/text.spec.ts)
+        globalSetup: ['test/utils/server.ts'],
         include: ['test/unit/**/*.{test,spec}.{js,ts}'],
         passWithNoTests: false,
         testTimeout: 30_000,

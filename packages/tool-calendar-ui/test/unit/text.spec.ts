@@ -7,47 +7,56 @@
 
 // @vitest-environment happy-dom
 
+import { request as httpRequest } from 'node:http';
 import {
     afterEach,
     describe,
     expect,
+    inject,
     it,
 } from 'vitest';
 import { createApp, shallowRef } from 'vue';
 import type { App } from 'vue';
+import { Client } from '@chamvi/http-kit';
 import { APP_CONTEXT, installVuecs } from '@chamvi/ui-kit';
 import type { AppContext } from '@chamvi/ui-kit';
-import { Client } from '@chamvi/http-kit';
-import type { ConnectionSettingsWire, ConnectionTypeWire } from '@chamvi/http-kit';
 import Page from '../../app/App.vue';
-
-const TYPE: ConnectionTypeWire = {
-    type: 'calendar',
-    label: 'Calendar',
-    multiple: true,
-    creatable: true,
-    testable: true,
-    fields: [{
-        key: 'url',
-        label: 'CalDAV URL',
-        kind: 'string',
-        required: true,
-    }],
-};
-
-const SETTINGS: ConnectionSettingsWire = {
-    type: 'calendar',
-    state: 'configured',
-    settings: { url: 'https://dav.example.com/' },
-    fields: [{ key: 'url', source: { kind: 'store' } }],
-    revision: 1,
-    generation: 'gen-1',
-    restartRequired: false,
-    editable: true,
-    deletable: true,
-};
+import { MODULE_TOKEN } from '../utils/constants.ts';
 
 let mounted: App | undefined;
+/** The page's requests still waiting for an answer. */
+let pending = 0;
+
+/** One request to the app `test/utils/server.ts` started, over node:http (happy-dom's fetch would apply the page's CORS rules). */
+function call(method: string, path: string, body?: string): Promise<Response> {
+    return new Promise((resolve, reject) => {
+        const request = httpRequest({
+            host: '127.0.0.1',
+            port: inject('modulePort'),
+            path,
+            method,
+            headers: {
+                authorization: `Bearer ${MODULE_TOKEN}`,
+                ...(body !== undefined && { 'content-type': 'application/json' }),
+            },
+        }, (response) => {
+            const chunks: Buffer[] = [];
+
+            response.on('data', (chunk: Buffer) => {
+                chunks.push(chunk);
+            });
+            response.on('end', () => {
+                resolve(new Response(Buffer.concat(chunks).toString('utf8'), {
+                    status: response.statusCode,
+                    headers: { 'content-type': String(response.headers['content-type'] ?? 'application/json') },
+                }));
+            });
+        });
+
+        request.once('error', reject);
+        request.end(body);
+    });
+}
 
 afterEach(() => {
     mounted?.unmount();
@@ -87,23 +96,8 @@ function renderedText(root: HTMLElement): string {
     return lines.join('\n');
 }
 
-async function mount(connections: string[]): Promise<HTMLElement> {
+async function mount(): Promise<HTMLElement> {
     const permissions = ['chamvi_connection_read', 'chamvi_connection_write', 'chamvi_connection_create'];
-    const send = async (url: string) => {
-        const body: Record<string, unknown> = {
-            '/ui-pages': { data: [] },
-            '/connection-types': { data: [TYPE] },
-            '/connections': {
-                data: connections.map((name) => ({
-                    name,
-                    type: TYPE.type,
-                    status: 'disconnected',
-                })),
-            },
-        };
-
-        return new Response(JSON.stringify(body[url] ?? SETTINGS));
-    };
     const root = document.createElement('div');
 
     document.body.append(root);
@@ -118,10 +112,27 @@ async function mount(connections: string[]): Promise<HTMLElement> {
             uiBase: '/ui',
             auth: { tokens: true },
         },
-        // a custom transport hands every request to the spec's router
-        client: new Client({ baseURL: '', transport: { dispatch: (request) => send(request.url) } }),
+        // every request of the page goes to the real app
+        client: new Client({
+            baseURL: '',
+            transport: {
+                dispatch: async (request) => {
+                    pending++;
+
+                    try {
+                        return await call(
+                            request.method ?? 'GET',
+                            request.url,
+                            typeof request.body === 'string' ? request.body : undefined,
+                        );
+                    } finally {
+                        pending--;
+                    }
+                },
+            },
+        }),
         session: {
-            principal: shallowRef({ id: 'a', kind: 'token' }),
+            principal: shallowRef({ id: 'ops', kind: 'token' }),
             permissions: shallowRef(new Set(permissions)),
             allowed: (name: string) => permissions.includes(name),
         },
@@ -129,16 +140,20 @@ async function mount(connections: string[]): Promise<HTMLElement> {
     app.mount(root);
     mounted = app;
 
-    await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-    });
+    // the page's requests go over a real socket: wait until none is open for a while, then for the render
+    for (let quiet = 0; quiet < 5;) {
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+        quiet = pending === 0 ? quiet + 1 : 0;
+    }
 
     return root;
 }
 
-describe('the Calendar page text', () => {
+describe('the Calendar page text, over the real module', () => {
     it('shows the empty list', async () => {
-        expect(renderedText(await mount([]))).toMatchInlineSnapshot(`
+        expect(renderedText(await mount())).toMatchInlineSnapshot(`
           "chamvi
           Operate
           Agents
@@ -146,8 +161,8 @@ describe('the Calendar page text', () => {
           Approvals
           Schedules
           localhost:3000
-          A
-          a
+          OP
+          ops
           token · 3 permissions
           Accounts
           No accounts yet.
@@ -163,8 +178,15 @@ describe('the Calendar page text', () => {
         `);
     });
 
-    it('shows an account', async () => {
-        expect(renderedText(await mount(['calendar-work']))).toMatchInlineSnapshot(`
+    it('shows an account added in the dashboard', async () => {
+        const created = await call('POST', '/connection-types/calendar/connections', JSON.stringify({
+            account: 'work',
+            settings: { url: 'https://dav.example.com/', user: 'bob@example.com' },
+            secrets: { password: 'a-password' },
+        }));
+
+        expect(created.status).toBe(201);
+        expect(renderedText(await mount())).toMatchInlineSnapshot(`
           "chamvi
           Operate
           Agents
@@ -173,15 +195,24 @@ describe('the Calendar page text', () => {
           Schedules
           Connections
           localhost:3000
-          A
-          a
+          OP
+          ops
           token · 3 permissions
           Accounts
-          calendar-work
+          work
           + Add account
           Calendar account: work
+          Saved. Restart the app to apply.
           CalDAV URL
           *
+          Address
+          User
+          Default the address.
+          Password
+          *
+          Set
+          Replace
+          Clear
           Save
           Test
           Delete
@@ -192,8 +223,8 @@ describe('the Calendar page text', () => {
           [aria-label=Sign out]
           [title=Sign out]
           [aria-label=Accounts]
-          [aria-label=disconnected]
-          [title=disconnected]
+          [aria-label=configured]
+          [title=configured]
           [title=Tests the saved values]"
         `);
     });

@@ -7,47 +7,56 @@
 
 // @vitest-environment happy-dom
 
+import { request as httpRequest } from 'node:http';
 import {
     afterEach,
     describe,
     expect,
+    inject,
     it,
 } from 'vitest';
 import { createApp, shallowRef } from 'vue';
 import type { App } from 'vue';
+import { Client } from '@chamvi/http-kit';
 import { APP_CONTEXT, installVuecs } from '@chamvi/ui-kit';
 import type { AppContext } from '@chamvi/ui-kit';
-import { Client } from '@chamvi/http-kit';
-import type { ConnectionSettingsWire, ConnectionTypeWire } from '@chamvi/http-kit';
 import Page from '../../app/App.vue';
-
-const TYPE: ConnectionTypeWire = {
-    type: 'github',
-    label: 'GitHub',
-    multiple: false,
-    creatable: false,
-    testable: true,
-    fields: [{
-        key: 'appId',
-        label: 'App ID',
-        kind: 'string',
-        required: true,
-    }],
-};
-
-const SETTINGS: ConnectionSettingsWire = {
-    type: 'github',
-    state: 'configured',
-    settings: { appId: '1' },
-    fields: [{ key: 'appId', source: { kind: 'store' } }],
-    revision: 1,
-    generation: 'gen-1',
-    restartRequired: false,
-    editable: true,
-    deletable: false,
-};
+import { MODULE_TOKEN } from '../utils/constants.ts';
 
 let mounted: App | undefined;
+/** The page's requests still waiting for an answer. */
+let pending = 0;
+
+/** One request to the app `test/utils/server.ts` started, over node:http (happy-dom's fetch would apply the page's CORS rules). */
+function call(method: string, path: string, body?: string): Promise<Response> {
+    return new Promise((resolve, reject) => {
+        const request = httpRequest({
+            host: '127.0.0.1',
+            port: inject('modulePort'),
+            path,
+            method,
+            headers: {
+                authorization: `Bearer ${MODULE_TOKEN}`,
+                ...(body !== undefined && { 'content-type': 'application/json' }),
+            },
+        }, (response) => {
+            const chunks: Buffer[] = [];
+
+            response.on('data', (chunk: Buffer) => {
+                chunks.push(chunk);
+            });
+            response.on('end', () => {
+                resolve(new Response(Buffer.concat(chunks).toString('utf8'), {
+                    status: response.statusCode,
+                    headers: { 'content-type': String(response.headers['content-type'] ?? 'application/json') },
+                }));
+            });
+        });
+
+        request.once('error', reject);
+        request.end(body);
+    });
+}
 
 afterEach(() => {
     mounted?.unmount();
@@ -87,23 +96,8 @@ function renderedText(root: HTMLElement): string {
     return lines.join('\n');
 }
 
-async function mount(connections: string[]): Promise<HTMLElement> {
+async function mount(): Promise<HTMLElement> {
     const permissions = ['chamvi_connection_read', 'chamvi_connection_write', 'chamvi_connection_create'];
-    const send = async (url: string) => {
-        const body: Record<string, unknown> = {
-            '/ui-pages': { data: [] },
-            '/connection-types': { data: [TYPE] },
-            '/connections': {
-                data: connections.map((name) => ({
-                    name,
-                    type: TYPE.type,
-                    status: 'disconnected',
-                })),
-            },
-        };
-
-        return new Response(JSON.stringify(body[url] ?? SETTINGS));
-    };
     const root = document.createElement('div');
 
     document.body.append(root);
@@ -118,10 +112,27 @@ async function mount(connections: string[]): Promise<HTMLElement> {
             uiBase: '/ui',
             auth: { tokens: true },
         },
-        // a custom transport hands every request to the spec's router
-        client: new Client({ baseURL: '', transport: { dispatch: (request) => send(request.url) } }),
+        // every request of the page goes to the real app
+        client: new Client({
+            baseURL: '',
+            transport: {
+                dispatch: async (request) => {
+                    pending++;
+
+                    try {
+                        return await call(
+                            request.method ?? 'GET',
+                            request.url,
+                            typeof request.body === 'string' ? request.body : undefined,
+                        );
+                    } finally {
+                        pending--;
+                    }
+                },
+            },
+        }),
         session: {
-            principal: shallowRef({ id: 'a', kind: 'token' }),
+            principal: shallowRef({ id: 'ops', kind: 'token' }),
             permissions: shallowRef(new Set(permissions)),
             allowed: (name: string) => permissions.includes(name),
         },
@@ -129,16 +140,20 @@ async function mount(connections: string[]): Promise<HTMLElement> {
     app.mount(root);
     mounted = app;
 
-    await new Promise((resolve) => {
-        setTimeout(resolve, 10);
-    });
+    // the page's requests go over a real socket: wait until none is open for a while, then for the render
+    for (let quiet = 0; quiet < 5;) {
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+        quiet = pending === 0 ? quiet + 1 : 0;
+    }
 
     return root;
 }
 
-describe('the GitHub page text', () => {
-    it('shows the configured connection', async () => {
-        expect(renderedText(await mount(['github']))).toMatchInlineSnapshot(`
+describe('the GitHub page text, over the real module', () => {
+    it('shows the connection the module declares', async () => {
+        expect(renderedText(await mount())).toMatchInlineSnapshot(`
           "chamvi
           Operate
           Agents
@@ -147,14 +162,31 @@ describe('the GitHub page text', () => {
           Schedules
           Connections
           localhost:3000
-          A
-          a
+          OP
+          ops
           token · 3 permissions
           Accounts
           github
+          not configured
           GitHub: github
+          Not configured yet.
           App ID
           *
+          The value is required
+          Private key
+          *
+          The downloaded PEM, pasted as is.
+          The value is required
+          Webhook secret
+          *
+          Comma-separated during a rotation.
+          The value is required
+          Installation ID
+          For runs not started by a delivery.
+          App slug
+          Skips GET /app for the bot login.
+          API URL
+          Default https://api.github.com.
           Save
           Test
           [aria-label=Main]
@@ -164,8 +196,10 @@ describe('the GitHub page text', () => {
           [aria-label=Sign out]
           [title=Sign out]
           [aria-label=Accounts]
-          [aria-label=disconnected]
-          [title=disconnected]
+          [title=Not configured yet.]
+          [aria-label=not configured]
+          [title=not configured]
+          [placeholder=...]
           [title=Tests the saved values]"
         `);
     });
