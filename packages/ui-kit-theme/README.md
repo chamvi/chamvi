@@ -39,7 +39,7 @@ The stylesheet ships raw under `assets/css/`, for the consumer's Tailwind to com
 import '@chamvi/ui-kit-theme/index.css';
 ```
 
-Its first statement fixes the cascade layer order: `theme, vuecs, chamvi, base, components, utilities`. The `--ch-*` tokens live in `@layer chamvi`, so an app overrides them from `@layer base` or unlayered CSS.
+Its first statement fixes the cascade layer order: `theme, vuecs, chamvi, base, components, utilities`. The `--ch-*` tokens live in `@layer chamvi`, so an app overrides them from `@layer base` or unlayered CSS. Import the kit stylesheet before any other `tailwindcss` import: an earlier Tailwind import fixes `base` ahead of `chamvi`, and a `:root` override in `@layer base` then loses to the kit's token.
 
 ## License
 
