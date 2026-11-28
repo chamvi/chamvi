@@ -33,7 +33,26 @@ import { Ilingo, MemoryStore } from 'ilingo';
 const ilingo = new Ilingo({ store: new MemoryStore({ data: CATALOGS }), locale: DEFAULT_LOCALE });
 ```
 
-`CATALOGS` holds one namespace per `TranslatorTranslationNamespace` member, each keyed by its `TranslatorTranslation<Name>Key` enum. `LOCALES` lists the authored locales (English only), and `matchLocale()` narrows a BCP-47 tag (`en-US`) onto one of them.
+`@chamvi/ui-kit` installs these catalogs for the dashboard and its pages (`installTranslator()`), with the locale pinned to `en`.
+
+## Catalogs
+
+| Namespace (`TranslatorTranslationNamespace`) | Key enum | Holds |
+|---|---|---|
+| `chamviEntity` (`ENTITY`) | `TranslatorTranslationEntityKey` | Entity nouns as plural nodes (`Agent` / `Agents`) |
+| `chamviField` (`FIELD`) | `TranslatorTranslationFieldKey` | Field labels |
+| `chamviAction` (`ACTION`) | `TranslatorTranslationActionKey` | Button and link labels |
+| `chamviCommon` (`COMMON`) | `TranslatorTranslationCommonKey` | Phrases shared across areas |
+| `chamviApp` (`APP`) | `TranslatorTranslationAppKey` | The shell: navigation, the principal, the color mode |
+| `chamviConnection` (`CONNECTION`) | `TranslatorTranslationConnectionKey` | The connection pages and their statuses |
+
+Each locale authors one file per namespace, `src/catalogs/<locale>/<namespace>.ts`, exporting `TranslatorTranslation<Name><Language>` (`TranslatorTranslationConnectionEnglish`). Its type, `NamespaceTranslations<key union>`, makes a missing or an extra key a compile error. A value is a string or an ilingo plural node (`definePlural({ one, other })`). In a message, `{{name}}` is interpolated data and `{name}` a slot an `<ITranslateT>` fills with markup.
+
+`LOCALES` lists the authored locales (English only), and `matchLocale()` narrows a BCP-47 tag (`en-US`) onto one of them, or gives `undefined`.
+
+## Parity
+
+`test/unit/parity.spec.ts` walks the assembled `CATALOGS` and checks that every authored locale has exactly the namespaces of the enum and, per namespace, exactly the keys of its key enum, each with a non-empty value. A new key goes into its enum and into every locale's file in the same change.
 
 ## License
 
