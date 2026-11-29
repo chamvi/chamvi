@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ChamviError } from '@chamvi/errors';
+import { ChamviError, isChamviError } from '@chamvi/errors';
 import type { ToolContext } from '@chamvi/core';
 import type { GithubOctokit, IGithubApp } from '../../app/types.ts';
 import { GITHUB_REQUEST_ERROR_CODE } from '../constants.ts';
@@ -27,7 +27,7 @@ export function statusOf(error: unknown): number | undefined {
  * chamvi errors (FatalToolError, ValidationError) pass through.
  */
 export function toolError(error: unknown): Error {
-    if (error instanceof ChamviError) {
+    if (isChamviError(error)) {
         return error;
     }
 

@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { ChamviError } from '@chamvi/errors';
+import { isChamviError } from '@chamvi/errors';
 import { SandboxError, systemClock } from '@chamvi/core';
 import {
     DEFAULT_SANDBOX_IMAGE,
@@ -331,7 +331,7 @@ export function createDockerSandbox(options: DockerSandboxOptions = {}): ISandbo
             } catch (error) {
                 await workspace.dispose().catch(() => undefined);
 
-                if (error instanceof ChamviError) {
+                if (isChamviError(error)) {
                     throw error;
                 }
 

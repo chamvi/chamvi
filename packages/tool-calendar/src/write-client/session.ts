@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ChamviError, ValidationError } from '@chamvi/errors';
+import { ValidationError, isChamviError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { DAVClient } from 'tsdav';
 import type { DAVCalendar } from 'tsdav';
@@ -251,7 +251,7 @@ export class CalendarWriteSessions {
                 throw outer.reason;
             }
 
-            if (error instanceof ChamviError) {
+            if (isChamviError(error)) {
                 throw error;
             }
 

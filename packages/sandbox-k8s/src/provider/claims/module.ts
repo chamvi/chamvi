@@ -6,7 +6,7 @@
  */
 
 import type { V1PersistentVolumeClaim, V1Pod } from '@kubernetes/client-node';
-import { ChamviError } from '@chamvi/errors';
+import { isChamviError } from '@chamvi/errors';
 import { SandboxError } from '@chamvi/core';
 import {
     WORKSPACE_LABEL,
@@ -80,7 +80,7 @@ export class KubernetesClaims {
                 await ctx.client.delete(name).catch(() => undefined);
             }
 
-            if (error instanceof ChamviError) {
+            if (isChamviError(error)) {
                 throw error;
             }
 

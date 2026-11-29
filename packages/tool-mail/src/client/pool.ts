@@ -6,7 +6,7 @@
  */
 
 import type { ClockTimer, IClock } from '@chamvi/core';
-import { ChamviError } from '@chamvi/errors';
+import { isChamviError } from '@chamvi/errors';
 import type { ImapFlow, ListResponse } from 'imapflow';
 import type { MailAccountNormalized } from '../options/types.ts';
 import { requestError } from './asserts.ts';
@@ -110,7 +110,7 @@ export class MailConnectionPool {
                 throw error;
             }
 
-            if (error instanceof ChamviError) {
+            if (isChamviError(error)) {
                 throw error;
             }
 

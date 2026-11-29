@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ChamviError, ErrorCode } from '@chamvi/errors';
+import { ChamviError, ErrorCode, isChamviError } from '@chamvi/errors';
 import type { ClockTimer, ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
 import { isStorageError } from '../../app/helpers/errors.ts';
 import { TEST_MESSAGE_MAX_LENGTH, TEST_TIMEOUT_MS } from '../constants.ts';
@@ -42,7 +42,7 @@ export async function runTest(
 
 /** Every failure's message is shown to an operator: only ours (no storage error), with the saved secrets removed. */
 export function testFailureMessage(error: unknown, secrets: readonly string[]): string {
-    if (!(error instanceof ChamviError) || isStorageError(error)) {
+    if (!isChamviError(error) || isStorageError(error)) {
         return 'The connection test failed.';
     }
 

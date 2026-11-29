@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ChamviError } from '@chamvi/errors';
+import { isChamviError } from '@chamvi/errors';
 import { SandboxError } from '@chamvi/core';
 import {
     CACHE_DIR,
@@ -64,7 +64,7 @@ export async function openCache(root: IWorkspace, user: string, signal?: AbortSi
             throw abortedCreate(error);
         }
 
-        if (error instanceof ChamviError) {
+        if (isChamviError(error)) {
             throw error;
         }
 
