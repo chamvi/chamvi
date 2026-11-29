@@ -5,8 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { ChamviError } from '@chamvi/errors';
 import {
-    ChamviError,
+    isChamviError,
     isEntityConflictError,
     isEntityDeadlockError,
     isEntityInvalidError,
@@ -97,7 +98,7 @@ async function readStoredConnection(
 
             if (!isUnreadableConnectionError(error)) {
                 // our messages name variables, key ids and connections; a driver's may quote anything
-                const reason = error instanceof ChamviError && !isStorageError(error) ? error.message : 'the read failed';
+                const reason = isChamviError(error) && !isStorageError(error) ? error.message : 'the read failed';
 
                 throw new InvalidAgentDefinitionError(`The connection "${name}" cannot be read: ${reason}`);
             }
@@ -108,7 +109,7 @@ async function readStoredConnection(
 
     const first = await attempt();
 
-    if (!(first instanceof ChamviError)) {
+    if (!isChamviError(first)) {
         return first && {
             values: first.values,
             revision: first.revision,
@@ -127,7 +128,7 @@ async function readStoredConnection(
     // revision no newer than the one that failed, so a later repair still shows as a pending restart
     const failure = await attempt();
 
-    if (!(failure instanceof ChamviError)) {
+    if (!isChamviError(failure)) {
         return failure && {
             values: failure.values,
             revision: failure.revision,

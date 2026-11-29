@@ -7,7 +7,7 @@
 
 import { createHash, randomUUID } from 'node:crypto';
 import { isObject } from 'smob';
-import { ChamviError, ValidationError } from '@chamvi/errors';
+import { ChamviError, ValidationError, isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError, effectMarker } from '@chamvi/core';
 import type { ChannelMessage, ChannelSendOptions } from '@chamvi/core';
 import type { TriggerEnvelope } from '@chamvi/core-kit';
@@ -25,7 +25,7 @@ import {
 import type { ResolvedGithubChannelOptions } from './types.ts';
 
 function requestError(error: unknown): ChamviError {
-    if (error instanceof ChamviError) {
+    if (isChamviError(error)) {
         return error;
     }
 
@@ -296,7 +296,7 @@ export function createCommentSender(options: ResolvedGithubChannelOptions) {
                 throw busyError;
             }
 
-            if (error instanceof ChamviError) {
+            if (isChamviError(error)) {
                 throw error;
             }
 

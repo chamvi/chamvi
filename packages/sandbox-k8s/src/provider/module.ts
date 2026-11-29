@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { V1PersistentVolumeClaim, V1Pod } from '@kubernetes/client-node';
-import { ChamviError, ValidationError } from '@chamvi/errors';
+import { ValidationError, isChamviError } from '@chamvi/errors';
 import { SandboxError } from '@chamvi/core';
 import {
     DEPLOYMENT_LABEL,
@@ -150,7 +150,7 @@ export function createKubernetesSandbox(options: KubernetesSandboxOptions): ISan
                 // deleting a pod or claim that was never created is a 404, which is fine
                 await workspace.dispose().catch(() => undefined);
 
-                if (error instanceof ChamviError) {
+                if (isChamviError(error)) {
                     throw error;
                 }
 

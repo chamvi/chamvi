@@ -6,7 +6,7 @@
  */
 
 import type { IClock } from '@chamvi/core';
-import { ChamviError, ValidationError } from '@chamvi/errors';
+import { ValidationError, isChamviError } from '@chamvi/errors';
 import { requestError } from '../client/asserts.ts';
 import { MAIL_STALE_ID_MESSAGE, MAIL_THREAD_MAX_REFERENCES } from '../client/constants.ts';
 import { isAllowedFolder } from '../client/folders.ts';
@@ -80,7 +80,7 @@ class MailWriteClient implements IMailWriteClient {
         try {
             copy = await composeMail(account, request, new Date(this.timing.clock.now()));
         } catch (error) {
-            if (error instanceof ChamviError) {
+            if (isChamviError(error)) {
                 throw error;
             }
 

@@ -7,7 +7,7 @@
 
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ChamviError } from '@chamvi/errors';
+import { ChamviError, isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isDiagnostic } from 'skills';
 import { SKILL_PREPARATION_FAILED_ERROR_CODE, SKILL_PREPARATION_LOCKED_ERROR_CODE } from './constants.ts';
@@ -68,7 +68,7 @@ export function locked(guard: string): never {
  * since its answer hides the cause, as is every unknown SDK code.
  */
 export function toPreparationError(error: unknown): never {
-    if (error instanceof ChamviError && error.code === SKILL_PREPARATION_LOCKED_ERROR_CODE) {
+    if (isChamviError(error) && error.code === SKILL_PREPARATION_LOCKED_ERROR_CODE) {
         throw error;
     }
 

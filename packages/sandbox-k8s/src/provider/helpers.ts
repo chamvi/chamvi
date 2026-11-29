@@ -13,7 +13,7 @@ import type {
     V1Volume,
     V1VolumeMount,
 } from '@kubernetes/client-node';
-import { ChamviError } from '@chamvi/errors';
+import { isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError, SandboxError } from '@chamvi/core';
 import {
     CACHE_DIR,
@@ -413,7 +413,7 @@ export async function guard<T>(action: string, run: () => Promise<T>): Promise<T
     try {
         return await run();
     } catch (error) {
-        if (error instanceof ChamviError) {
+        if (isChamviError(error)) {
             throw error;
         }
 

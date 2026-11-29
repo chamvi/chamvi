@@ -28,6 +28,15 @@ jobs:
               run: npm run lint
             - name: Build
               run: npm run build
+            - name: Check that only @chamvi/errors bundles ChamviError
+              # a bundled copy splits the error classes, so instanceof fails across packages
+              run: |
+                  copies=$(grep -rl --include='*.mjs' --exclude-dir=app '@chamvi/errors/ChamviError' packages/*/dist apps/*/dist | grep -v '^packages/errors/dist/' || true)
+                  if [ -n "$copies" ]; then
+                      echo "These bundles carry their own copy of @chamvi/errors:"
+                      echo "$copies"
+                      exit 1
+                  fi
             - name: Test
               run: npm run test
 
