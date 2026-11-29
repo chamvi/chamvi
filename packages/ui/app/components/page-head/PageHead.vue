@@ -6,14 +6,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationAppKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import { useTranslationsForNamespace } from '@chamvi/ui-kit';
+
 defineProps<{ title: string; lede?: string }>();
+
+const app = useTranslationsForNamespace(TranslatorTranslationNamespace.APP, [{ key: TranslatorTranslationAppKey.CRUMB_OPERATE }]);
 </script>
 
 <template>
     <header class="ch-page-head">
         <div class="ch-page-head-main">
             <div class="ch-crumbs">
-                operate <i>/</i> {{ title.toLowerCase() }}
+                {{ app.crumbOperate }} <i>/</i> {{ title.toLowerCase() }}
             </div>
             <h1 class="ch-display">
                 {{ title }}

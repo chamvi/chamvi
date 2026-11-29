@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationComponentKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import type { ComponentWire } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 import type { ComponentState } from './types.ts';
 
 const timeOf = (iso: string | undefined): number | undefined => {
@@ -59,11 +61,16 @@ export function absoluteTime(iso: string): string {
 }
 
 /** `4 jobs · 3 channels`. */
-export function componentSummary(components: readonly ComponentWire[]): string {
+export function componentSummary(components: readonly ComponentWire[], translate: Translate): string {
     const jobs = components.filter((component) => component.kind === 'job').length;
     const channels = components.length - jobs;
+    const count = (key: TranslatorTranslationComponentKey, value: number) => translate({
+        namespace: TranslatorTranslationNamespace.COMPONENT,
+        key,
+        count: value,
+    });
 
-    return `${jobs} ${jobs === 1 ? 'job' : 'jobs'} · ${channels} ${channels === 1 ? 'channel' : 'channels'}`;
+    return `${count(TranslatorTranslationComponentKey.JOBS, jobs)} · ${count(TranslatorTranslationComponentKey.CHANNELS, channels)}`;
 }
 
 /** The first channel after a job opens the channels with a stronger line. */

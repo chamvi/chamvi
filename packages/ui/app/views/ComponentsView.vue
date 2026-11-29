@@ -7,12 +7,19 @@
  */
 
 import { Permission } from '@chamvi/access';
-import { useAppContext } from '@chamvi/ui-kit';
+import {
+    TranslatorTranslationComponentKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
+import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import type { ComponentWire } from '@chamvi/http-kit';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
 import { useComponents } from '../component-status/composables.ts';
-import { COMPONENT_TIME_COLUMNS } from '../component-status/constants.ts';
+import { COMPONENT_STATE_LABELS, COMPONENT_TIME_COLUMNS } from '../component-status/constants.ts';
 import {
     absoluteTime,
     componentState,
@@ -20,6 +27,7 @@ import {
     startsChannels,
 } from '../component-status/helpers.ts';
 import type { ComponentTimeKey } from '../component-status/types.ts';
+import { computed } from 'vue';
 
 const { client } = useAppContext();
 const {
@@ -28,6 +36,19 @@ const {
     loaded,
 } = useComponents(client);
 
+const translate = useTranslate();
+// the page title reads the plural, the first column's head the singular (a batch lists a key once)
+const title = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.COMPONENT }]);
+const column = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.COMPONENT, count: 1 }]);
+const fields = useTranslationsForNamespace(TranslatorTranslationNamespace.FIELD, [{ key: TranslatorTranslationFieldKey.STATUS }]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.COMPONENT, [
+    { key: TranslatorTranslationComponentKey.LEDE },
+    { key: TranslatorTranslationComponentKey.EMPTY_TITLE },
+    { key: TranslatorTranslationComponentKey.EMPTY_TEXT },
+]);
+const componentNamespace = TranslatorTranslationNamespace.COMPONENT;
+const columns = computed(() => COMPONENT_TIME_COLUMNS.map((column) => ({ key: column.key, label: translate(column.label) })));
+
 // the red mark goes on the last error only while it is why the component reads failing
 const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'lastErrorAt' &&
     componentState(component).tone === 'failed';
@@ -35,14 +56,14 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
 
 <template>
     <PageHead
-        title="Components"
-        lede="The background jobs and channels of the app replica that answered, and when each last worked. Times are local to this browser."
+        :title="title.component"
+        :lede="t.lede"
     >
         <span
             v-if="loaded && !error"
             class="ch-live"
             data-testid="components-count"
-        >{{ componentSummary(components) }}</span>
+        >{{ componentSummary(components, translate) }}</span>
     </PageHead>
 
     <div
@@ -50,7 +71,14 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
         class="ch-card ch-notice"
         data-testid="components-forbidden"
     >
-        Listing components needs <b class="ch-mono">{{ Permission.COMPONENT_READ }}</b>.
+        <ITranslateT
+            tag=""
+            :path="`${componentNamespace}.${TranslatorTranslationComponentKey.FORBIDDEN}`"
+        >
+            <template #permission>
+                <b class="ch-mono">{{ Permission.COMPONENT_READ }}</b>
+            </template>
+        </ITranslateT>
     </div>
     <div
         v-else-if="error"
@@ -65,8 +93,8 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
     >
         <EmptyState
             icon="components"
-            title="No components"
-            text="This app runs no background job and holds no channel with a start, so there is nothing to watch."
+            :title="t.emptyTitle"
+            :text="t.emptyText"
         />
     </div>
     <div
@@ -80,13 +108,13 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
             >
                 <thead>
                     <tr>
-                        <th>Component</th>
-                        <th>Status</th>
+                        <th>{{ column.component }}</th>
+                        <th>{{ fields.status }}</th>
                         <th
-                            v-for="column in COMPONENT_TIME_COLUMNS"
-                            :key="column.key"
+                            v-for="time in columns"
+                            :key="time.key"
                         >
-                            {{ column.label }}
+                            {{ time.label }}
                         </th>
                     </tr>
                 </thead>
@@ -103,23 +131,23 @@ const failMark = (component: ComponentWire, key: ComponentTimeKey) => key === 'l
                             {{ ' ' }}
                             <span :class="['ch-kind', { 'ch-kind-channel': component.kind === 'channel' }]">{{ component.kind }}</span>
                         </td>
-                        <td data-label="Status">
+                        <td :data-label="fields.status">
                             <span
                                 :class="['ch-chip', `ch-chip-${componentState(component).tone}`]"
                                 data-testid="component-status"
-                            >{{ componentState(component).label }}</span>
+                            >{{ translate(COMPONENT_STATE_LABELS[componentState(component).label]) }}</span>
                         </td>
                         <td
-                            v-for="column in COMPONENT_TIME_COLUMNS"
-                            :key="column.key"
-                            :data-label="column.label"
-                            :data-time="column.key"
+                            v-for="time in columns"
+                            :key="time.key"
+                            :data-label="time.label"
+                            :data-time="time.key"
                         >
                             <span
-                                v-if="component[column.key]"
-                                :class="['ch-when', { 'ch-when-fail': failMark(component, column.key) }]"
-                                :title="absoluteTime(component[column.key]!)"
-                            ><VCTimeago :datetime="component[column.key]!" /></span>
+                                v-if="component[time.key]"
+                                :class="['ch-when', { 'ch-when-fail': failMark(component, time.key) }]"
+                                :title="absoluteTime(component[time.key]!)"
+                            ><VCTimeago :datetime="component[time.key]!" /></span>
                             <span
                                 v-else
                                 class="ch-muted"

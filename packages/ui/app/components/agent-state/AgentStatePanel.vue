@@ -6,6 +6,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationStateKey,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed, ref, watch } from 'vue';
 import type { DocEntry, KvEntry } from '@chamvi/http-kit';
 import type { useAgentState } from '../../state/composables.ts';
@@ -13,7 +20,7 @@ import { DOC_PAGE_SIZE } from '../../state/constants.ts';
 import { docColumns, inlineJson } from '../../state/helpers.ts';
 import EmptyState from '../empty-state/EmptyState.vue';
 import JsonBlock from '../json-block/JsonBlock.vue';
-import { NavIcon } from '@chamvi/ui-kit';
+import { NavIcon, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { panelId, tabId } from '../tab-list/helpers.ts';
 import TabList from '../tab-list/TabList.vue';
 
@@ -44,6 +51,29 @@ watch(collection, (name) => {
 const docs = computed<DocEntry[]>(() => (collection.value ? props.state.docs.value[collection.value] ?? [] : []));
 const docKeys = computed(() => docColumns(docs.value));
 
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.STATE, [
+    { key: TranslatorTranslationStateKey.LEDE, data: { name: computed(() => props.agent) } },
+    { key: TranslatorTranslationStateKey.READ_ONLY },
+    { key: TranslatorTranslationStateKey.KINDS },
+    { key: TranslatorTranslationStateKey.KEY_VALUE },
+    { key: TranslatorTranslationStateKey.COLLECTIONS },
+    { key: TranslatorTranslationStateKey.KEYS_EMPTY_TITLE },
+    { key: TranslatorTranslationStateKey.KEY },
+    { key: TranslatorTranslationStateKey.VALUE },
+    { key: TranslatorTranslationStateKey.VALUE_JSON },
+    { key: TranslatorTranslationStateKey.COLLECTIONS_EMPTY_TITLE },
+    { key: TranslatorTranslationStateKey.DOCS_FIRST, data: { count: DOC_PAGE_SIZE } },
+    { key: TranslatorTranslationStateKey.DOCS_EMPTY_TITLE },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.LOAD_MORE }]);
+const stateNamespace = TranslatorTranslationNamespace.STATE;
+const stateText = (key: TranslatorTranslationStateKey, data: Record<string, unknown>) => translate({
+    namespace: TranslatorTranslationNamespace.STATE,
+    key,
+    data,
+});
+
 function cell(doc: DocEntry, key: string): string {
     if (key === 'id') {
         return doc.id;
@@ -61,31 +91,39 @@ function toggle(which: 'kv' | 'doc', key: string): void {
 
 <template>
     <div class="ch-tab-lede">
-        <p>What {{ agent }} remembers between runs. Read-only for now.</p>
-        <span class="ch-ro"><NavIcon name="lock" />read-only</span>
+        <p>{{ t.lede }}</p>
+        <span class="ch-ro"><NavIcon name="lock" />{{ t.readOnly }}</span>
     </div>
 
     <div
         v-if="state.error.value?.status === 403"
         class="ch-card ch-notice"
     >
-        Reading agent state needs <b class="ch-mono">chamvi_state_read</b><template v-if="isPrivate">
-            and, for this private agent, <b class="ch-mono">chamvi_agent_read</b>
-        </template>.
+        <ITranslateT
+            tag=""
+            :path="`${stateNamespace}.${isPrivate ? TranslatorTranslationStateKey.FORBIDDEN_PRIVATE : TranslatorTranslationStateKey.FORBIDDEN}`"
+        >
+            <template #permission>
+                <b class="ch-mono">{{ Permission.STATE_READ }}</b>
+            </template>
+            <template #agentPermission>
+                <b class="ch-mono">{{ Permission.AGENT_READ }}</b>
+            </template>
+        </ITranslateT>
     </div>
     <template v-else>
         <TabList
             v-model="tab"
             :tabs="STATE_TABS"
             prefix="state"
-            label="State kinds"
+            :label="t.kinds"
         >
             <template #tab="{ tab: id }">
                 <template v-if="id === 'kv'">
-                    Key-value <span class="ch-count">{{ state.kv.value.length }}{{ state.moreKv.value ? '+' : '' }}</span>
+                    {{ t.keyValue }} <span class="ch-count">{{ state.kv.value.length }}{{ state.moreKv.value ? '+' : '' }}</span>
                 </template>
                 <template v-else>
-                    Collections <span class="ch-count">{{ state.collections.value.length }}</span>
+                    {{ t.collections }} <span class="ch-count">{{ state.collections.value.length }}</span>
                 </template>
             </template>
         </TabList>
@@ -102,8 +140,8 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                 >
                     <EmptyState
                         icon="lock"
-                        title="No keys yet"
-                        :text="`${agent} has not written anything with state.set(). Keys appear here after its first run that does.`"
+                        :title="t.keysEmptyTitle"
+                        :text="stateText(TranslatorTranslationStateKey.KEYS_EMPTY_TEXT, { name: agent })"
                     />
                 </div>
                 <div
@@ -118,9 +156,9 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                             <thead>
                                 <tr>
                                     <th style="width: 220px">
-                                        Key
+                                        {{ t.key }}
                                     </th>
-                                    <th>Value (JSON)</th>
+                                    <th>{{ t.valueJson }}</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -136,14 +174,14 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                                         @keydown.enter.prevent="toggle('kv', entry.key)"
                                     >
                                         <td
-                                            data-label="Key"
+                                            :data-label="t.key"
                                             class="ch-mono"
                                             style="font-size: 13px; white-space: nowrap"
                                         >
                                             <span class="ch-caret-x" />{{ entry.key }}
                                         </td>
                                         <td
-                                            data-label="Value"
+                                            :data-label="t.value"
                                             class="full"
                                         >
                                             <span class="ch-json-inline">{{ inlineJson(entry.value) }}</span>
@@ -165,12 +203,12 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                         v-if="state.moreKv.value"
                         class="ch-pager"
                     >
-                        <span>{{ state.kv.value.length }} shown</span>
+                        <span>{{ stateText(TranslatorTranslationStateKey.SHOWN, { count: state.kv.value.length }) }}</span>
                         <VCButton
                             class="ch-btn ch-btn-sm"
                             @click="state.loadMoreKv()"
                         >
-                            Load more
+                            {{ actions.loadMore }}
                         </VCButton>
                     </div>
                 </div>
@@ -182,8 +220,8 @@ function toggle(which: 'kv' | 'doc', key: string): void {
             >
                 <EmptyState
                     icon="lock"
-                    title="No collections"
-                    :text="`${agent} declares no state collections in defineModelAgent({ state }).`"
+                    :title="t.collectionsEmptyTitle"
+                    :text="stateText(TranslatorTranslationStateKey.COLLECTIONS_EMPTY_TEXT, { name: agent })"
                 />
             </div>
             <div
@@ -192,7 +230,7 @@ function toggle(which: 'kv' | 'doc', key: string): void {
             >
                 <div class="ch-card">
                     <div class="ch-list-head ch-field-label">
-                        Collections
+                        {{ t.collections }}
                     </div>
                     <ul class="ch-list">
                         <li
@@ -218,7 +256,7 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                         class="ch-hint"
                         style="margin-bottom: 10px"
                     >
-                        Showing the first {{ DOC_PAGE_SIZE }} documents.
+                        {{ t.docsFirst }}
                     </p>
                     <div class="ch-card ch-table-card">
                         <div class="ch-table-wrap">
@@ -274,8 +312,8 @@ function toggle(which: 'kv' | 'doc', key: string): void {
                                         >
                                             <EmptyState
                                                 icon="search"
-                                                title="No documents"
-                                                :text="`${collection} holds no documents yet.`"
+                                                :title="t.docsEmptyTitle"
+                                                :text="stateText(TranslatorTranslationStateKey.DOCS_EMPTY_TEXT, { name: collection })"
                                             />
                                         </td>
                                     </tr>

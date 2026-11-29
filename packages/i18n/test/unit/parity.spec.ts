@@ -11,12 +11,16 @@ import {
     CATALOGS,
     DEFAULT_LOCALE,
     TranslatorTranslationActionKey,
+    TranslatorTranslationAgentKey,
     TranslatorTranslationAppKey,
     TranslatorTranslationCommonKey,
+    TranslatorTranslationComponentKey,
     TranslatorTranslationConnectionKey,
     TranslatorTranslationEntityKey,
     TranslatorTranslationFieldKey,
     TranslatorTranslationNamespace,
+    TranslatorTranslationScheduleKey,
+    TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
 
 /**
@@ -30,6 +34,10 @@ const EXPECTED_KEYS: Record<`${TranslatorTranslationNamespace}`, string[]> = {
     [TranslatorTranslationNamespace.COMMON]: Object.values(TranslatorTranslationCommonKey),
     [TranslatorTranslationNamespace.APP]: Object.values(TranslatorTranslationAppKey),
     [TranslatorTranslationNamespace.CONNECTION]: Object.values(TranslatorTranslationConnectionKey),
+    [TranslatorTranslationNamespace.AGENT]: Object.values(TranslatorTranslationAgentKey),
+    [TranslatorTranslationNamespace.SCHEDULE]: Object.values(TranslatorTranslationScheduleKey),
+    [TranslatorTranslationNamespace.STATE]: Object.values(TranslatorTranslationStateKey),
+    [TranslatorTranslationNamespace.COMPONENT]: Object.values(TranslatorTranslationComponentKey),
 };
 
 /**

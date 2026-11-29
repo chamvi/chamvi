@@ -6,13 +6,20 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed, ref } from 'vue';
 import { useAgentRollups } from '../agents/composables.ts';
 import { channelChips, hiddenRunsNotice, matchesName } from '../agents/helpers/index.ts';
 import AgentCard from '../components/agent-card/AgentCard.vue';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
-import { useAppContext } from '@chamvi/ui-kit';
+import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 
 const { client, session } = useAppContext();
 const {
@@ -24,28 +31,51 @@ const {
     loaded,
 } = useAgentRollups(client);
 
+const translate = useTranslate();
 const query = ref('');
 const shown = computed(() => agents.value.filter((agent) => matchesName(agent, query.value)));
 // a private agent's card says why its runs are missing
-const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [agent.name, hiddenRunsNotice(agent, session.allowed)])));
+const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [agent.name, hiddenRunsNotice(agent, session.allowed, translate)])));
+
+const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.AGENT }]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.LEDE },
+    { key: TranslatorTranslationAgentKey.COUNT, count: computed(() => agents.value.length) },
+    { key: TranslatorTranslationAgentKey.ISSUES, count: computed(() => issues.value.length) },
+    { key: TranslatorTranslationAgentKey.FILTER_LABEL },
+    { key: TranslatorTranslationAgentKey.FILTER_PLACEHOLDER },
+    { key: TranslatorTranslationAgentKey.NO_MATCH_TITLE },
+    { key: TranslatorTranslationAgentKey.NO_MATCH_TEXT, data: { query: computed(() => query.value.trim()) } },
+    { key: TranslatorTranslationAgentKey.EMPTY_TITLE },
+    { key: TranslatorTranslationAgentKey.EMPTY_TEXT },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.CLEAR_FILTER }]);
+const agentNamespace = TranslatorTranslationNamespace.AGENT;
 </script>
 
 <template>
     <PageHead
-        title="Agents"
-        lede="Every agent this app runs, with what starts it and what it did in the last 24 h. Open one for its runs, state and schedules."
+        :title="entities.agent"
+        :lede="t.lede"
     >
         <span
             v-if="loaded && !error"
             class="ch-live"
-        >{{ agents.length }} {{ agents.length === 1 ? 'agent' : 'agents' }}</span>
+        >{{ t.count }}</span>
     </PageHead>
 
     <div
         v-if="error?.status === 403"
         class="ch-card ch-notice"
     >
-        Listing agents needs <b class="ch-mono">chamvi_run_read</b>. An approval link from a notification still works.
+        <ITranslateT
+            tag=""
+            :path="`${agentNamespace}.${TranslatorTranslationAgentKey.LIST_FORBIDDEN}`"
+        >
+            <template #permission>
+                <b class="ch-mono">chamvi_run_read</b>
+            </template>
+        </ITranslateT>
     </div>
     <template v-else>
         <p
@@ -61,7 +91,7 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
             role="status"
             data-testid="agent-issues"
         >
-            <p>{{ issues.length }} {{ issues.length === 1 ? 'agent' : 'agents' }} failed to load</p>
+            <p>{{ t.issues }}</p>
             <p
                 v-for="issue in issues"
                 :key="issue.agent"
@@ -75,14 +105,14 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
                 style="width: 260px; max-width: 100%"
             >
                 <template #label>
-                    <label for="agent-filter">Filter by name</label>
+                    <label for="agent-filter">{{ t.filterLabel }}</label>
                 </template>
                 <VCFormInput
                     id="agent-filter"
                     v-model="query"
                     class="ch-mono"
                     type="search"
-                    placeholder="e.g. triage"
+                    :placeholder="t.filterPlaceholder"
                     autocomplete="off"
                     name="agent-filter"
                 />
@@ -108,9 +138,9 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
             <EmptyState
                 variant="noResults"
                 icon="search"
-                title="No agent matches"
-                :text="`No agent name contains “${query.trim()}”. Agent names are lower-case, like release-notes.`"
-                action-label="Clear filter"
+                :title="t.noMatchTitle"
+                :text="t.noMatchText"
+                :action-label="actions.clearFilter"
                 @action="query = ''"
             />
         </div>
@@ -120,8 +150,8 @@ const hidden = computed(() => Object.fromEntries(agents.value.map((agent) => [ag
         >
             <EmptyState
                 icon="agents"
-                title="No agents"
-                text="This app registers no agent. Pass them to the Engine with defineModelAgent()."
+                :title="t.emptyTitle"
+                :text="t.emptyText"
             />
         </div>
     </template>

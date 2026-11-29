@@ -6,22 +6,41 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationAgentKey, TranslatorTranslationCommonKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { computed } from 'vue';
 import { activityLabel } from '../../agents/helpers/index.ts';
 import type { Activity } from '../../agents/types.ts';
 
 const props = defineProps<{ activity: Activity }>();
 
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.ACTIVITY },
+    { key: TranslatorTranslationAgentKey.ACTIVITY_NONE },
+    { key: TranslatorTranslationAgentKey.ACTIVITY_SATURATED },
+    { key: TranslatorTranslationAgentKey.AXIS_START },
+    { key: TranslatorTranslationAgentKey.AXIS_HALF },
+    { key: TranslatorTranslationAgentKey.AXIS_NOW },
+]);
+
 const count = computed(() => `${props.activity.count}${props.activity.saturated ? '+' : ''}`);
-const hint = computed(() => (props.activity.saturated ? 'Counted from the newest runs read; there may be more.' : undefined));
-const label = computed(() => activityLabel(props.activity));
+const hint = computed(() => (props.activity.saturated ? t.activitySaturated : undefined));
+const label = computed(() => activityLabel(props.activity, translate));
+const runs = computed(() => (props.activity.count ?
+    translate({
+        namespace: TranslatorTranslationNamespace.AGENT,
+        key: TranslatorTranslationAgentKey.ACTIVITY_RUNS,
+        data: { count: count.value },
+    }) :
+    translate({ namespace: TranslatorTranslationNamespace.COMMON, key: TranslatorTranslationCommonKey.NONE })));
 </script>
 
 <template>
     <div class="ch-activity">
         <div class="ch-act-top">
-            <span>Activity · 24 h</span>
-            <span :title="hint">{{ activity.count ? `${count} runs` : 'none' }}</span>
+            <span>{{ t.activity }}</span>
+            <span :title="hint">{{ runs }}</span>
         </div>
         <div
             class="ch-strip"
@@ -38,13 +57,13 @@ const label = computed(() => activityLabel(props.activity));
             <span
                 v-if="activity.marks.length === 0"
                 class="ch-strip-none"
-            ><span>no runs yet</span></span>
+            ><span>{{ t.activityNone }}</span></span>
         </div>
         <div
             class="ch-act-axis"
             aria-hidden="true"
         >
-            <span>−24 h</span><span>−12 h</span><span>now</span>
+            <span>{{ t.axisStart }}</span><span>{{ t.axisHalf }}</span><span>{{ t.axisNow }}</span>
         </div>
     </div>
 </template>

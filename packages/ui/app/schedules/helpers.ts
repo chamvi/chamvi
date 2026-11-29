@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationNamespace, TranslatorTranslationScheduleKey } from '@chamvi/i18n';
 import type { ScheduleWire } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 
 export type ScheduleGroup = { agent: string; schedules: ScheduleWire[] };
 
@@ -35,7 +37,15 @@ export function formatFireTime(iso: string, timezone?: string): string {
     }).format(new Date(iso));
 }
 
-const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+const WEEKDAYS = [
+    TranslatorTranslationScheduleKey.CRON_SUNDAYS,
+    TranslatorTranslationScheduleKey.CRON_MONDAYS,
+    TranslatorTranslationScheduleKey.CRON_TUESDAYS,
+    TranslatorTranslationScheduleKey.CRON_WEDNESDAYS,
+    TranslatorTranslationScheduleKey.CRON_THURSDAYS,
+    TranslatorTranslationScheduleKey.CRON_FRIDAYS,
+    TranslatorTranslationScheduleKey.CRON_SATURDAYS,
+];
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
@@ -49,17 +59,17 @@ function fieldNumber(field: string, max: number): number | undefined {
     return value <= max ? value : undefined;
 }
 
-function dayPart(dow: string): string | undefined {
+function dayPart(dow: string): TranslatorTranslationScheduleKey | undefined {
     if (dow === '*') {
-        return 'daily';
+        return TranslatorTranslationScheduleKey.CRON_DAILY;
     }
 
     if (dow === '1-5' || dow === 'MON-FRI' || dow === 'mon-fri') {
-        return 'weekdays';
+        return TranslatorTranslationScheduleKey.CRON_WEEKDAYS;
     }
 
     if (dow === '0,6' || dow === '6,0' || dow === 'SAT,SUN' || dow === 'sat,sun') {
-        return 'weekends';
+        return TranslatorTranslationScheduleKey.CRON_WEEKENDS;
     }
 
     const day = fieldNumber(dow, 7);
@@ -72,7 +82,12 @@ function dayPart(dow: string): string | undefined {
  * `weekdays 08:00`, `*\/15 * * * *` -> `every 15 min`, `0 * * * *` ->
  * `hourly`), else `undefined` (the expression alone is shown).
  */
-export function describeCron(expression: string): string | undefined {
+export function describeCron(expression: string, translate: Translate): string | undefined {
+    const text = (key: TranslatorTranslationScheduleKey, data?: Record<string, unknown>) => translate({
+        namespace: TranslatorTranslationNamespace.SCHEDULE,
+        key,
+        ...(data ? { data } : {}),
+    });
     const fields = expression.trim().split(/\s+/);
 
     if (fields.length !== 5) {
@@ -88,11 +103,13 @@ export function describeCron(expression: string): string | undefined {
     const step = /^\*\/(\d{1,2})$/.exec(minute);
 
     if (step && hour === '*' && dow === '*') {
-        return Number(step[1]) === 1 ? 'every minute' : `every ${Number(step[1])} min`;
+        return Number(step[1]) === 1 ?
+            text(TranslatorTranslationScheduleKey.CRON_EVERY_MINUTE) :
+            text(TranslatorTranslationScheduleKey.CRON_EVERY_MINUTES, { count: Number(step[1]) });
     }
 
     if (minute === '*' && hour === '*' && dow === '*') {
-        return 'every minute';
+        return text(TranslatorTranslationScheduleKey.CRON_EVERY_MINUTE);
     }
 
     const m = fieldNumber(minute, 59);
@@ -106,7 +123,9 @@ export function describeCron(expression: string): string | undefined {
             return undefined;
         }
 
-        return m === 0 ? 'hourly' : `hourly at :${pad(m)}`;
+        return m === 0 ?
+            text(TranslatorTranslationScheduleKey.CRON_HOURLY) :
+            text(TranslatorTranslationScheduleKey.CRON_HOURLY_AT, { minute: pad(m) });
     }
 
     const h = fieldNumber(hour, 23);
@@ -116,5 +135,9 @@ export function describeCron(expression: string): string | undefined {
         return undefined;
     }
 
-    return `${days} ${pad(h)}:${pad(m)}`;
+    return text(TranslatorTranslationScheduleKey.CRON_DAYS_AT, {
+        days: text(days),
+        hour: pad(h),
+        minute: pad(m),
+    });
 }

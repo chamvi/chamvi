@@ -30,6 +30,7 @@ import type { AgentWire, ScheduleWire } from '@chamvi/http-kit';
 import { withoutIteratorHelpers } from '../../../utils/iterator.ts';
 import { ALL, allowedOf } from '../../../utils/permissions.ts';
 import { wireRun } from '../../../utils/runs.ts';
+import { translate } from '../../../utils/translate.ts';
 
 const NOW = Date.parse('2026-10-21T12:00:00.000Z');
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
@@ -156,8 +157,8 @@ describe('summarizeActivity', () => {
         expect(activity.failed).toBe(1);
         expect(activity.lastFailed?.id).toBe('019a5555-1234-7abc-8123-456789abcdef');
         expect(activity.tokens).toBe(1200);
-        expect(failedSummary(activity)).toBe('89abcdef · BudgetExceeded');
-        expect(failedSummary(summarizeActivity([], NOW, 100))).toBe('no failures');
+        expect(failedSummary(activity, translate)).toBe('89abcdef · BudgetExceeded');
+        expect(failedSummary(summarizeActivity([], NOW, 100), translate)).toBe('no failures');
         expect(activity.marks.map((m) => [m.id, m.status])).toEqual([['a', 'running'], ['019a5555-1234-7abc-8123-456789abcdef', 'failed']]);
         expect(activity.marks[1]!.left).toBeCloseTo(50, 5);
         expect(activity.marks[0]!.left).toBeLessThanOrEqual(99.4);
@@ -212,8 +213,8 @@ describe('activityLabel', () => {
             wireRun({ status: 'completed', createdAt: ago(3) }),
         ], NOW, 100);
 
-        expect(withoutIteratorHelpers(() => activityLabel(activity))).toBe('3 runs in the last 24 h: 2 completed, 1 failed');
-        expect(activityLabel(summarizeActivity([], NOW, 100))).toBe('No runs in the last 24 h');
+        expect(withoutIteratorHelpers(() => activityLabel(activity, translate))).toBe('3 runs in the last 24 h: 2 completed, 1 failed');
+        expect(activityLabel(summarizeActivity([], NOW, 100), translate)).toBe('No runs in the last 24 h');
     });
 });
 
@@ -221,11 +222,11 @@ describe('agent helpers', () => {
     it('hiddenRunsNotice names the read permission only for a private agent the session is not allowed to read', () => {
         const alfred = agent({ name: 'alfred', private: true });
 
-        expect(hiddenRunsNotice(alfred, allowedOf(Permission.RUN_READ))).toBe('Runs hidden: reading them needs chamvi_agent_read for alfred');
-        expect(hiddenRunsNotice(alfred, allowedOf(Permission.RUN_READ, Permission.AGENT_READ))).toBeUndefined();
-        expect(hiddenRunsNotice(alfred, allowedOf(...ALL))).toBeUndefined();
-        expect(hiddenRunsNotice(alfred, allowedOf())).toBe('Runs hidden: reading them needs chamvi_agent_read for alfred');
-        expect(hiddenRunsNotice(agent({ name: 'bob', private: false }), allowedOf(Permission.RUN_READ))).toBeUndefined();
+        expect(hiddenRunsNotice(alfred, allowedOf(Permission.RUN_READ), translate)).toBe('Runs hidden: reading them needs chamvi_agent_read for alfred');
+        expect(hiddenRunsNotice(alfred, allowedOf(Permission.RUN_READ, Permission.AGENT_READ), translate)).toBeUndefined();
+        expect(hiddenRunsNotice(alfred, allowedOf(...ALL), translate)).toBeUndefined();
+        expect(hiddenRunsNotice(alfred, allowedOf(), translate)).toBe('Runs hidden: reading them needs chamvi_agent_read for alfred');
+        expect(hiddenRunsNotice(agent({ name: 'bob', private: false }), allowedOf(Permission.RUN_READ), translate)).toBeUndefined();
     });
 
     it('canStartAgent needs chamvi_agent_run and an http subscription', () => {
@@ -282,11 +283,11 @@ describe('agent helpers', () => {
     });
 
     it('formatBudgetTime reads a timeout', () => {
-        expect(formatBudgetTime(900_000)).toBe('15 min');
-        expect(formatBudgetTime(45_000)).toBe('45 s');
-        expect(formatBudgetTime(7_200_000)).toBe('2 h');
-        expect(formatBudgetTime(5_400_000)).toBe('90 min');
-        expect(formatBudgetTime(undefined)).toBe('none');
+        expect(formatBudgetTime(900_000, translate)).toBe('15 min');
+        expect(formatBudgetTime(45_000, translate)).toBe('45 s');
+        expect(formatBudgetTime(7_200_000, translate)).toBe('2 h');
+        expect(formatBudgetTime(5_400_000, translate)).toBe('90 min');
+        expect(formatBudgetTime(undefined, translate)).toBe('none');
     });
 
     it('parsePayload reads JSON and explains a mistake', () => {

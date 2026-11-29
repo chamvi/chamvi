@@ -7,12 +7,18 @@
  */
 
 import type { RunStatusLiteral } from '@chamvi/core-kit';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
 import type { DateRangeValue } from '@vuecs/forms';
 import { computed, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AgentWire } from '@chamvi/http-kit';
 import type { RunListFilter } from '../../runs/types.ts';
-import { useAppContext } from '@chamvi/ui-kit';
+import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { useRunList } from '../../runs/composables.ts';
 import { RUN_DATE_PRESETS, RUN_STATUSES } from '../../runs/constants.ts';
 import { filterFromQuery, queryFromFilter } from '../../runs/query.ts';
@@ -57,6 +63,25 @@ function toggleStatus(status: RunStatusLiteral): void {
     update({ status: current.includes(status) ? current.filter((s) => s !== status) : [...current, status] });
 }
 
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.RUNS_NO_MATCH_TITLE },
+    { key: TranslatorTranslationAgentKey.RUNS_EMPTY },
+]);
+const fields = useTranslationsForNamespace(TranslatorTranslationNamespace.FIELD, [
+    { key: TranslatorTranslationFieldKey.STATUS },
+    { key: TranslatorTranslationFieldKey.STATUS_FILTER },
+    { key: TranslatorTranslationFieldKey.CREATED_FROM },
+    { key: TranslatorTranslationFieldKey.CREATED_UNTIL },
+    { key: TranslatorTranslationFieldKey.CREATED_IN },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.CLEAR_FILTERS }]);
+const agentText = (key: TranslatorTranslationAgentKey) => translate({
+    namespace: TranslatorTranslationNamespace.AGENT,
+    key,
+    data: { name: props.agent.name },
+});
+
 const filtered = computed(() => !!filter.value.status?.length || !!filter.value.from || !!filter.value.to);
 </script>
 
@@ -66,12 +91,12 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
             class="ch-field"
             style="min-width: 0; flex: 1"
         >
-            <span class="ch-field-label">Status</span>
+            <span class="ch-field-label">{{ fields.status }}</span>
             <div>
                 <div
                     class="ch-seg"
                     role="group"
-                    aria-label="Status filter"
+                    :aria-label="fields.statusFilter"
                 >
                     <button
                         v-for="status in RUN_STATUSES"
@@ -90,9 +115,9 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
             <VCFormDateRange
                 v-model="range"
                 :presets="RUN_DATE_PRESETS"
-                from-label="Created from"
-                to-label="Created until"
-                presets-label="Created in"
+                :from-label="fields.createdFrom"
+                :to-label="fields.createdUntil"
+                :presets-label="fields.createdIn"
                 :theme-class="{ label: 'ch-field-label' }"
             />
         </div>
@@ -109,16 +134,16 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
                 v-if="filtered"
                 variant="noResults"
                 icon="search"
-                title="No runs match these filters"
-                :text="`Nothing of ${agent.name} matches these filters. Widen them.`"
-                action-label="Clear filters"
+                :title="t.runsNoMatchTitle"
+                :text="agentText(TranslatorTranslationAgentKey.RUNS_NO_MATCH_TEXT)"
+                :action-label="actions.clearFilters"
                 @action="update({ status: undefined, from: undefined, to: undefined })"
             />
             <EmptyState
                 v-else
                 icon="play"
-                title="No runs yet"
-                :text="`${agent.name} has not run. Start a run from the header, or wait for one of its triggers.`"
+                :title="t.runsEmpty"
+                :text="agentText(TranslatorTranslationAgentKey.RUNS_EMPTY_TEXT)"
             />
         </template>
     </RunsTable>
