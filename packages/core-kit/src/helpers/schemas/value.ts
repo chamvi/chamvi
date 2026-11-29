@@ -5,10 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { IssueCode } from '@ebec/core';
 import { z } from 'zod';
 import { AGENT_NAME_MAX_LENGTH } from '../../domains/agent/constants.ts';
 import { isAgentName } from '../../domains/agent/helpers.ts';
-import { reportInvalid } from './report.ts';
+import { reportCode, reportInvalid } from './report.ts';
 
 /** A string of `min` to `max` characters without U+0000 (which Postgres text columns refuse). */
 export function stringSchema({ min = 0, max }: { min?: number; max: number }) {
@@ -58,14 +59,7 @@ export function integerSchema({ min, max }: { min: number; max: number }) {
 export function definedSchema() {
     return z.unknown().check((ctx) => {
         if (ctx.value === undefined) {
-            // an `invalid_type` on an undefined value is the one zod issue `@validup/zod` maps to `required`;
-            // no `expected`, which it would pass through to the issue
-            // Upstream: tada5hi/validup#525 (a typed invalid_type stands in for a custom issue carrying code `required`)
-            ctx.issues.push({
-                code: 'invalid_type',
-                input: ctx.value,
-                message: 'is required',
-            } as z.core.$ZodRawIssue);
+            reportCode(ctx, IssueCode.REQUIRED, 'is required');
         }
     });
 }
