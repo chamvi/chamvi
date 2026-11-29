@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-// Upstream: pending (batch translations and a @vuecs/locale bridge for @ilingo/vue)
+// Upstream: tada5hi/ilingo#1082 (local copy until @ilingo/vue ships batch translations and a @vuecs/locale bridge)
 
 import { useTranslation } from '@ilingo/vue';
 import type { Ref } from 'vue';
