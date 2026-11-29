@@ -14,6 +14,7 @@ import {
     shallowRef,
     watch,
 } from 'vue';
+import { CONNECTION_FORM_ACCOUNT_KEY, parseConnectionNumberDraft } from '@chamvi/core-kit';
 import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { asApiError } from '@chamvi/http-kit';
 import type {
@@ -30,7 +31,7 @@ import type {
     UseConnectionFormOptions,
 } from './types.ts';
 import { useTranslate } from '../../../core/translator/translate.ts';
-import { ACCOUNT_KEY, buildConnectionContainer, parseNumberDraft } from './validators.ts';
+import { buildConnectionContainer } from './validators.ts';
 
 /** The code of a refused save made from a view another save, a reset or a delete and create replaced. */
 const CONNECTION_CHANGED = 'connection_changed';
@@ -50,7 +51,7 @@ function toDraft(value: unknown): string {
 function toSetting(field: ConnectionFormField, draft: string): unknown {
     switch (field.kind) {
         case 'number':
-            return parseNumberDraft(draft) ?? draft.trim();
+            return parseConnectionNumberDraft(draft) ?? draft.trim();
         case 'boolean':
             return draft === '' ? '' : draft === 'true';
         case 'list': {
@@ -165,14 +166,14 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
 
     /** Every control from the stored settings, secrets empty; the account id while adding stays. */
     function seedValues(): void {
-        const account = values[ACCOUNT_KEY] ?? '';
+        const account = values[CONNECTION_FORM_ACCOUNT_KEY] ?? '';
 
         for (const key of Object.keys(values)) {
             delete values[key];
         }
 
         if (adding) {
-            values[ACCOUNT_KEY] = account;
+            values[CONNECTION_FORM_ACCOUNT_KEY] = account;
         }
 
         for (const field of fields.value) {
@@ -235,7 +236,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
             return;
         }
 
-        const known = new Set([...(adding ? [ACCOUNT_KEY] : []), ...fields.value.map((field) => field.key)]);
+        const known = new Set([...(adding ? [CONNECTION_FORM_ACCOUNT_KEY] : []), ...fields.value.map((field) => field.key)]);
         const issues = flattenIssueItems(error.issues ?? [])
             .filter((issue) => known.has(String(issue.path?.at(-1) ?? '')))
             // the server says what is wrong in the message (every issue is value_invalid): a code the
@@ -322,7 +323,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
 
                 if (name === undefined) {
                     const created = await client.connection.create(options.type, {
-                        account: values[ACCOUNT_KEY] ?? '',
+                        account: values[CONNECTION_FORM_ACCOUNT_KEY] ?? '',
                         settings: buildSettings(),
                         ...(Object.keys(set).length > 0 && { secrets: set }),
                     });

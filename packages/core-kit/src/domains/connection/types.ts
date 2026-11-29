@@ -214,3 +214,8 @@ export type ConnectionCreateBody = {
     settings: Record<string, unknown>;
     secrets?: ConnectionSecretValues;
 };
+
+/** What a connection form checks of one field's draft: its kind (and options), and whether it must hold a value. */
+export type ConnectionFormFieldRule = Pick<ConnectionTypeFieldView, 'key' | 'kind' | 'options'> & {
+    required: boolean;
+};

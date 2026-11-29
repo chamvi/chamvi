@@ -29,6 +29,7 @@ describe('public api', () => {
             'AuthorizationValidator',
             'BASE64_PATTERN',
             'CONNECTION_ACCOUNT_ID_MAX_LENGTH',
+            'CONNECTION_FORM_ACCOUNT_KEY',
             'CONNECTION_GENERATION_MAX_LENGTH',
             'CONVERSATION_ITEM_STORED_ORDER',
             'ConnectionValidator',
@@ -44,10 +45,12 @@ describe('public api', () => {
             'TRIGGER_KEY_MAX_LENGTH',
             'ValidatorGroup',
             'boundReceived',
+            'buildConnectionFormValidator',
             'isAgentName',
             'isArtifactMediaType',
             'normalizeEnvelope',
             'normalizeWaitPoint',
+            'parseConnectionNumberDraft',
         ]);
     });
 

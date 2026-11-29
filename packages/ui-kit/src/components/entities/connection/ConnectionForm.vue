@@ -22,6 +22,7 @@ import {
     VCFormSelect,
     VCFormTextarea,
 } from '@vuecs/forms';
+import { CONNECTION_FORM_ACCOUNT_KEY } from '@chamvi/core-kit';
 import type { FormOption } from '@vuecs/forms';
 import {
     computed,
@@ -34,7 +35,7 @@ import { useTranslate, useTranslationsForNamespace } from '../../../core/transla
 import { useConnectionForm } from './form.ts';
 import { connectionProblem } from './helpers.ts';
 import type { ConnectionCreated, ConnectionDeleted, ConnectionFormField } from './types.ts';
-import { ACCOUNT_KEY, isRequiredField } from './validators.ts';
+import { isRequiredField } from './validators.ts';
 
 // mounted once per connection name (the caller keys it by the name)
 const props = defineProps<{
@@ -281,7 +282,7 @@ watch(confirmation, async (open, previous) => {
             <IFieldValidation
                 v-if="adding"
                 v-slot="{ value: validation }"
-                :field="fieldOf(ACCOUNT_KEY)"
+                :field="fieldOf(CONNECTION_FORM_ACCOUNT_KEY)"
             >
                 <VCFormGroup
                     data-field="account"
@@ -293,7 +294,7 @@ watch(confirmation, async (open, previous) => {
                     </template>
                     <VCFormInput
                         id="connection-account"
-                        v-model="fieldOf(ACCOUNT_KEY).$model.value"
+                        v-model="fieldOf(CONNECTION_FORM_ACCOUNT_KEY).$model.value"
                         class="ch-mono"
                         autocomplete="off"
                         aria-required="true"
