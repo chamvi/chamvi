@@ -7,6 +7,16 @@
  */
 
 import type { RunStatusLiteral } from '@chamvi/core-kit';
+import {
+    TranslatorTranslationActionKey,
+    TranslatorTranslationAgentKey,
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationRunKey,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import type { DateRangeValue } from '@vuecs/forms';
 import {
     computed,
@@ -22,15 +32,14 @@ import type { RunListFilter } from '../runs/types.ts';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
 import RunsTable from '../components/runs-table/RunsTable.vue';
-import { useAppContext, useTranslate } from '@chamvi/ui-kit';
+import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { useRunActivity, useRunCounts, useRunList } from '../runs/composables.ts';
 import {
     ALL_AGENTS,
-    RUN_DATE_PRESETS,
     RUN_LIST_POLL_MS,
     RUN_STATUSES,
 } from '../runs/constants.ts';
-import { formatTokens } from '../runs/helpers/index.ts';
+import { formatTokens, runDatePresets } from '../runs/helpers/index.ts';
 import { filterFromQuery, queryFromFilter } from '../runs/query.ts';
 
 const { client } = useAppContext();
@@ -59,8 +68,43 @@ const inbox = inject(INBOX, undefined);
 const oldest = computed(() => (inbox ? oldestWaiting(inbox.runs.value) : undefined));
 const plus = computed(() => (activity.value.saturated ? '+' : ''));
 
+const seconds = RUN_LIST_POLL_MS / 1000;
+const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.RUN }]);
+const entity = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.AGENT, count: 1 }]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
+    { key: TranslatorTranslationRunKey.LEDE, data: { seconds } },
+    { key: TranslatorTranslationRunKey.RIGHT_NOW },
+    { key: TranslatorTranslationRunKey.FOR_AN_APPROVAL },
+    { key: TranslatorTranslationRunKey.NO_RUNS },
+    { key: TranslatorTranslationRunKey.ALL_AGENTS },
+    { key: TranslatorTranslationRunKey.LIST_NO_MATCH_TEXT },
+    { key: TranslatorTranslationRunKey.LIST_EMPTY_TEXT },
+]);
+const agentTexts = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
+    { key: TranslatorTranslationAgentKey.RUNNING },
+    { key: TranslatorTranslationAgentKey.WAITING },
+    { key: TranslatorTranslationAgentKey.FAILED },
+    { key: TranslatorTranslationAgentKey.TOKENS },
+    { key: TranslatorTranslationAgentKey.RUNS_NO_MATCH_TITLE },
+    { key: TranslatorTranslationAgentKey.RUNS_EMPTY },
+]);
+const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON, [
+    { key: TranslatorTranslationCommonKey.POLLING, data: { seconds } },
+]);
+const fields = useTranslationsForNamespace(TranslatorTranslationNamespace.FIELD, [
+    { key: TranslatorTranslationFieldKey.STATUS },
+    { key: TranslatorTranslationFieldKey.STATUS_FILTER },
+    { key: TranslatorTranslationFieldKey.CREATED_FROM },
+    { key: TranslatorTranslationFieldKey.CREATED_UNTIL },
+    { key: TranslatorTranslationFieldKey.CREATED_IN },
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.CLEAR_FILTERS }]);
+const runNamespace = TranslatorTranslationNamespace.RUN;
+const agentNamespace = TranslatorTranslationNamespace.AGENT;
+const presets = computed(() => runDatePresets(translate));
+
 const agentOptions = computed(() => [
-    { value: ALL_AGENTS, label: 'all agents' },
+    { value: ALL_AGENTS, label: t.allAgents },
     ...agents.value.map((agent) => ({ value: agent.name, label: agent.name })),
 ]);
 
@@ -95,60 +139,74 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
 
 <template>
     <PageHead
-        title="Runs"
-        :lede="`Every run of every agent, newest first. Refreshes every ${RUN_LIST_POLL_MS / 1000} s.`"
+        :title="entities.run"
+        :lede="t.lede"
     >
-        <span :class="['ch-live', { off: !!error }]">polling · {{ RUN_LIST_POLL_MS / 1000 }} s</span>
+        <span :class="['ch-live', { off: !!error }]">{{ common.polling }}</span>
     </PageHead>
 
     <div
         v-if="error?.status === 403"
         class="ch-card ch-notice"
     >
-        Listing runs needs <b class="ch-mono">chamvi_run_read</b>. Ask for it, or open a run or an approval by its link.
+        <ITranslateT
+            tag=""
+            :path="`${runNamespace}.${TranslatorTranslationRunKey.LIST_FORBIDDEN}`"
+        >
+            <template #permission>
+                <b class="ch-mono">chamvi_run_read</b>
+            </template>
+        </ITranslateT>
     </div>
     <template v-else>
         <div class="ch-stats">
             <div class="ch-card ch-stat ch-stat-run">
-                <small>Running</small><b>{{ counts.running ?? '—' }}</b><span>right now</span>
+                <small>{{ agentTexts.running }}</small><b>{{ counts.running ?? '—' }}</b><span>{{ t.rightNow }}</span>
             </div>
             <div class="ch-card ch-stat ch-stat-wait">
-                <small>Waiting</small><b>{{ counts.waiting ?? '—' }}</b>
-                <span v-if="oldest">oldest asked <VCTimeago :datetime="oldest.updatedAt" /></span>
-                <span v-else>for an approval</span>
+                <small>{{ agentTexts.waiting }}</small><b>{{ counts.waiting ?? '—' }}</b>
+                <span v-if="oldest"><ITranslateT
+                    tag=""
+                    :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+                >
+                    <template #time>
+                        <VCTimeago :datetime="oldest.updatedAt" />
+                    </template>
+                </ITranslateT></span>
+                <span v-else>{{ t.forAnApproval }}</span>
             </div>
             <div class="ch-card ch-stat ch-stat-fail">
-                <small>Failed · 24 h</small><b>{{ activity.failed }}{{ plus }}</b>
+                <small>{{ agentTexts.failed }}</small><b>{{ activity.failed }}{{ plus }}</b>
                 <span>{{ failedSummary(activity, translate) }}</span>
             </div>
             <div class="ch-card ch-stat">
-                <small>Tokens · 24 h</small><b>{{ formatTokens(activity.tokens) }}{{ plus }}</b>
-                <span>{{ tokenShares(activity.runs) || 'no runs' }}</span>
+                <small>{{ agentTexts.tokens }}</small><b>{{ formatTokens(activity.tokens) }}{{ plus }}</b>
+                <span>{{ tokenShares(activity.runs) || t.noRuns }}</span>
             </div>
         </div>
 
         <div class="ch-toolbar">
             <VCFormGroup label-tag="span">
                 <template #label>
-                    <label for="runs-agent">Agent</label>
+                    <label for="runs-agent">{{ entity.agent }}</label>
                 </template>
                 <VCFormSelect
                     id="runs-agent"
                     v-model="agent"
                     :options="agentOptions"
-                    placeholder="all agents"
+                    :placeholder="t.allAgents"
                 />
             </VCFormGroup>
             <div
                 class="ch-field"
                 style="min-width: 0; flex: 1"
             >
-                <span class="ch-field-label">Status</span>
+                <span class="ch-field-label">{{ fields.status }}</span>
                 <div>
                     <div
                         class="ch-seg"
                         role="group"
-                        aria-label="Status filter"
+                        :aria-label="fields.statusFilter"
                     >
                         <button
                             v-for="status in RUN_STATUSES"
@@ -166,10 +224,10 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
             <div class="ch-field ch-date-range">
                 <VCFormDateRange
                     v-model="range"
-                    :presets="RUN_DATE_PRESETS"
-                    from-label="Created from"
-                    to-label="Created until"
-                    presets-label="Created in"
+                    :presets="presets"
+                    :from-label="fields.createdFrom"
+                    :to-label="fields.createdUntil"
+                    :presets-label="fields.createdIn"
                     :theme-class="{ label: 'ch-field-label' }"
                 />
             </div>
@@ -193,16 +251,16 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
                     v-if="filtered"
                     variant="noResults"
                     icon="search"
-                    title="No runs match these filters"
-                    text="Widen the status or date filter, or pick all agents."
-                    action-label="Clear filters"
+                    :title="agentTexts.runsNoMatchTitle"
+                    :text="t.listNoMatchText"
+                    :action-label="actions.clearFilters"
                     @action="update({ agent: undefined, status: undefined, from: undefined, to: undefined })"
                 />
                 <EmptyState
                     v-else
                     icon="play"
-                    title="No runs yet"
-                    text="Runs appear here once a trigger starts one."
+                    :title="agentTexts.runsEmpty"
+                    :text="t.listEmptyText"
                 />
             </template>
         </RunsTable>

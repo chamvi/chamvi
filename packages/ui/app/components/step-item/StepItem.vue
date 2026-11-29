@@ -6,7 +6,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
+import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import type { StepWire } from '@chamvi/http-kit';
 import JsonBlock from '../json-block/JsonBlock.vue';
 import {
@@ -24,6 +27,65 @@ const props = defineProps<{ step: StepWire }>();
 const llm = computed(() => llmOutput(props.step));
 const wait = computed(() => waitOutput(props.step));
 const selected = computed(() => (props.step.kind === 'wait' ? selectedLabels(props.step) : []));
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
+    { key: TranslatorTranslationRunKey.TOOL_ERROR },
+    { key: TranslatorTranslationRunKey.TAG_APPROVED },
+    { key: TranslatorTranslationRunKey.TAG_DENIED },
+    { key: TranslatorTranslationRunKey.LABEL_FINISH_REASON },
+    { key: TranslatorTranslationRunKey.LABEL_TEXT },
+    { key: TranslatorTranslationRunKey.LABEL_TOOL_CALLS },
+    { key: TranslatorTranslationRunKey.LABEL_INPUT },
+    { key: TranslatorTranslationRunKey.LABEL_DECISION },
+    { key: TranslatorTranslationRunKey.LABEL_OUTPUT },
+]);
+const approval = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
+    { key: TranslatorTranslationApprovalKey.APPROVED },
+    { key: TranslatorTranslationApprovalKey.DENIED },
+]);
+const runNamespace = TranslatorTranslationNamespace.RUN;
+const approvalNamespace = TranslatorTranslationNamespace.APPROVAL;
+/** The decision line's sentence per variant (by whom, why); `undefined` for the bare word. */
+const tagKey = computed(() => (wait.value.approved ? TranslatorTranslationRunKey.TAG_APPROVED_BY : TranslatorTranslationRunKey.TAG_DENIED_BY));
+const decisionKey = computed(() => {
+    const by = approverName(wait.value) !== undefined;
+    const reason = !!wait.value.reason;
+
+    if (!by && !reason) {
+        return undefined;
+    }
+
+    const { approved } = wait.value;
+
+    if (by && reason) {
+        return approved ? TranslatorTranslationApprovalKey.APPROVED_BY_REASON : TranslatorTranslationApprovalKey.DENIED_BY_REASON;
+    }
+
+    if (by) {
+        return approved ? TranslatorTranslationApprovalKey.APPROVED_BY : TranslatorTranslationApprovalKey.DENIED_BY;
+    }
+
+    return approved ? TranslatorTranslationApprovalKey.APPROVED_REASON : TranslatorTranslationApprovalKey.DENIED_REASON;
+});
+// the approver's name and kind, and the reason, are the run's data: slot content or plain interpolation,
+// never data in a slot template (a kind is a free string)
+const byText = (name: string) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key: TranslatorTranslationRunKey.BY,
+    data: { name },
+});
+const reasonText = (reason: string) => translate({
+    namespace: TranslatorTranslationNamespace.APPROVAL,
+    key: TranslatorTranslationApprovalKey.REASON,
+    data: { reason },
+});
+const selectedText = computed(() => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key: TranslatorTranslationRunKey.SELECTED,
+    data: { labels: selected.value.join(', ') },
+}));
+const title = computed(() => stepTitle(props.step, translate));
+const meta = computed(() => stepMeta(props.step, translate));
 const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-step-err': props.step.error !== undefined }]);
 </script>
 
@@ -38,45 +100,78 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
             <VCCollapseTrigger class="ch-step-sum">
                 <span class="ch-step-idx">#{{ step.index }}</span>
                 <span :class="['ch-kind', `ch-kind-${step.kind}`]">{{ step.kind }}</span>
-                <span :class="['ch-title', { 'ch-mono': step.kind !== 'llm' }]">{{ stepTitle(step) }}</span>
+                <span :class="['ch-title', { 'ch-mono': step.kind !== 'llm' }]">{{ title }}</span>
                 <span
                     v-if="step.error !== undefined"
                     class="ch-tag ch-tag-error"
-                >tool error</span>
+                >{{ t.toolError }}</span>
                 <span
                     v-if="step.kind === 'wait'"
                     :class="['ch-tag', wait.approved ? 'ch-tag-effect' : 'ch-tag-error']"
                     data-testid="decision"
-                >{{ wait.approved ? 'approved' : 'denied' }}<template v-if="approverName(wait)"> by {{ approverName(wait) }}</template></span>
-                <span class="ch-meta">{{ stepMeta(step) }}</span>
+                >
+                    <ITranslateT
+                        v-if="approverName(wait)"
+                        tag=""
+                        :path="`${runNamespace}.${tagKey}`"
+                    >
+                        <template #by>
+                            {{ byText(approverName(wait)!) }}
+                        </template>
+                    </ITranslateT>
+                    <template v-else>
+                        {{ wait.approved ? t.tagApproved : t.tagDenied }}
+                    </template>
+                </span>
+                <span class="ch-meta">{{ meta }}</span>
             </VCCollapseTrigger>
             <VCCollapseContent class="ch-step-body">
                 <template v-if="step.kind === 'llm'">
-                    <span class="ch-field-label">Finish reason</span>
+                    <span class="ch-field-label">{{ t.labelFinishReason }}</span>
                     <div class="ch-step-text ch-mono">
                         {{ llm.finishReason ?? '—' }}
                     </div>
                     <template v-if="llm.text">
-                        <span class="ch-field-label">Text</span>
+                        <span class="ch-field-label">{{ t.labelText }}</span>
                         <div class="ch-step-text">
                             {{ llm.text }}
                         </div>
                     </template>
                     <template v-if="llm.toolCalls?.length">
-                        <span class="ch-field-label">Tool calls</span>
+                        <span class="ch-field-label">{{ t.labelToolCalls }}</span>
                         <JsonBlock :value="llm.toolCalls" />
                     </template>
                 </template>
                 <template v-else>
-                    <span class="ch-field-label">Input</span>
+                    <span class="ch-field-label">{{ t.labelInput }}</span>
                     <JsonBlock :value="step.input" />
                     <template v-if="step.kind === 'wait'">
-                        <span class="ch-field-label">Decision</span>
+                        <span class="ch-field-label">{{ t.labelDecision }}</span>
                         <div class="ch-step-text">
-                            {{ wait.approved ? 'Approved' : 'Denied' }}<template v-if="approverName(wait)">
-                                by <b>{{ approverName(wait) }}</b> ({{ wait.approver?.kind }})
-                            </template><template v-if="wait.reason">
-                                : “{{ wait.reason }}”
+                            <ITranslateT
+                                v-if="decisionKey"
+                                tag=""
+                                :path="`${approvalNamespace}.${decisionKey}`"
+                            >
+                                <template #by>
+                                    <ITranslateT
+                                        tag=""
+                                        :path="`${runNamespace}.${TranslatorTranslationRunKey.DECISION_APPROVER}`"
+                                    >
+                                        <template #name>
+                                            <b>{{ approverName(wait) }}</b>
+                                        </template>
+                                        <template #kind>
+                                            {{ wait.approver?.kind }}
+                                        </template>
+                                    </ITranslateT>
+                                </template>
+                                <template #reason>
+                                    {{ reasonText(wait.reason ?? '') }}
+                                </template>
+                            </ITranslateT>
+                            <template v-else>
+                                {{ wait.approved ? approval.approved : approval.denied }}
                             </template>
                         </div>
                         <div
@@ -84,11 +179,11 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
                             class="ch-step-text"
                             data-testid="selected"
                         >
-                            Selected: {{ selected.join(', ') }}
+                            {{ selectedText }}
                         </div>
                     </template>
                     <template v-else-if="step.error === undefined">
-                        <span class="ch-field-label">Output</span>
+                        <span class="ch-field-label">{{ t.labelOutput }}</span>
                         <JsonBlock :value="step.output" />
                     </template>
                 </template>

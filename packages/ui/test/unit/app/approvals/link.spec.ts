@@ -39,6 +39,7 @@ import { allowedOf } from '../../../utils/permissions.ts';
 import { wireRun } from '../../../utils/runs.ts';
 import { MemoryStorage } from '../../../utils/storage.ts';
 import { flush } from '../../../utils/timers.ts';
+import { translate } from '../../../utils/translate.ts';
 
 const NOW = Date.parse('2026-10-21T12:00:00.000Z');
 
@@ -196,20 +197,20 @@ describe('linkNotice', () => {
     const link = { runId: 'r1', approvalId: 'a1' };
 
     it('says nothing while loading, pending or answered', () => {
-        expect(linkNotice({ kind: 'loading' }, link)).toBeUndefined();
-        expect(linkNotice({ kind: 'pending', run: waitingRun() }, link)).toBeUndefined();
-        expect(linkNotice({ kind: 'answered', run: waitingRun() }, link)).toBeUndefined();
+        expect(linkNotice({ kind: 'loading' }, link, translate)).toBeUndefined();
+        expect(linkNotice({ kind: 'pending', run: waitingRun() }, link, translate)).toBeUndefined();
+        expect(linkNotice({ kind: 'answered', run: waitingRun() }, link, translate)).toBeUndefined();
     });
 
     it('is a 403 naming the grant when the principal may not answer', () => {
-        const notice = linkNotice({ kind: 'forbidden', run: waitingRun() }, link);
+        const notice = linkNotice({ kind: 'forbidden', run: waitingRun() }, link, translate);
 
         expect(notice).toMatchObject({ status: 403, runId: 'r1' });
         expect(notice?.text).toContain('chamvi_agent_approve for deploy');
     });
 
     it('is a 403 when the run is not readable', () => {
-        const notice = linkNotice({ kind: 'unreadable' }, link);
+        const notice = linkNotice({ kind: 'unreadable' }, link, translate);
 
         expect(notice).toMatchObject({ status: 403 });
         expect(notice?.runId).toBeUndefined();
@@ -221,7 +222,7 @@ describe('linkNotice', () => {
             kind: 'moved-on',
             reason: 'not-waiting',
             run: wireRun({ id: 'r1', status: 'completed' }),
-        }, link);
+        }, link, translate);
 
         expect(done).toMatchObject({ runId: 'r1' });
         expect(done?.status).toBeUndefined();
@@ -230,17 +231,17 @@ describe('linkNotice', () => {
             kind: 'moved-on',
             reason: 'other-approval',
             run: waitingRun('a2'),
-        }, link)?.text).toContain('another approval');
+        }, link, translate)?.text).toContain('another approval');
         expect(linkNotice({
             kind: 'moved-on',
             reason: 'expired',
             run: waitingRun(),
-        }, link)?.text).toContain('expired');
+        }, link, translate)?.text).toContain('expired');
     });
 
     it('names a run that is not found', () => {
-        expect(linkNotice({ kind: 'not-found' }, link)?.text).toContain('r1');
-        expect(linkNotice({ kind: 'failed', message: 'boom' }, link)?.text).toContain('boom');
+        expect(linkNotice({ kind: 'not-found' }, link, translate)?.text).toContain('r1');
+        expect(linkNotice({ kind: 'failed', message: 'boom' }, link, translate)?.text).toContain('boom');
     });
 });
 

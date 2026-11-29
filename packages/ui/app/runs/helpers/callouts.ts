@@ -8,6 +8,8 @@
 
 import type { RunWire } from '@chamvi/http-kit';
 import { Permission } from '@chamvi/access';
+import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import type { Translate } from '@chamvi/ui-kit';
 import { CANCELABLE_STATUSES, PARENT_LABELS } from '../constants.ts';
 
 /** Cancel shows for a run that can still stop while the session is allowed `chamvi_run_cancel`. */
@@ -21,7 +23,7 @@ export function canCancel(run: RunWire, allowed: (name: string) => boolean): boo
  * (`remote`, no local page), labelled `from <peer>/<agent>` with the origin
  * name when the peer sent one.
  */
-export function parentOf(run: RunWire): {
+export function parentOf(run: RunWire, translate: Translate): {
     runId: string;
     label: string;
     remote?: true
@@ -33,18 +35,26 @@ export function parentOf(run: RunWire): {
     }
 
     if (parent.kind === 'peer') {
-        const origin = parent.origin !== undefined ? ` (${parent.origin})` : '';
+        const label = translate({
+            namespace: TranslatorTranslationNamespace.RUN,
+            key: parent.origin !== undefined ? TranslatorTranslationRunKey.PARENT_PEER_ORIGIN : TranslatorTranslationRunKey.PARENT_PEER,
+            data: {
+                peer: parent.peer,
+                agent: parent.agent,
+                origin: parent.origin,
+            },
+        });
 
         return {
             runId: parent.runId,
-            label: `from ${parent.peer}/${parent.agent}${origin}`,
+            label,
             remote: true,
         };
     }
 
     const label = Object.hasOwn(PARENT_LABELS, parent.kind) ? PARENT_LABELS[parent.kind] : undefined;
 
-    return label ? { runId: parent.runId, label } : undefined;
+    return label ? { runId: parent.runId, label: translate(label) } : undefined;
 }
 
 /** The tokens of every run below this one (`subtreeUsage`, input plus output); undefined without any. */
@@ -52,15 +62,19 @@ export function subtreeTotal(run: RunWire): number | undefined {
     return run.subtreeUsage ? run.subtreeUsage.inputTokens + run.subtreeUsage.outputTokens : undefined;
 }
 
-/** The run page's line for a dispatch wait (distinct runs); undefined for any other run. */
-export function dispatchCallout(run: RunWire): string | undefined {
+/** The run page's sentence for a dispatch wait (distinct runs); undefined for any other run. */
+export function dispatchCallout(run: RunWire, translate: Translate): string | undefined {
     if (run.status !== 'waiting' || run.waiting?.kind !== 'dispatch') {
         return undefined;
     }
 
     const count = new Set(run.waiting.runIds).size;
 
-    return `Waits for ${count} dispatched ${count === 1 ? 'run' : 'runs'}`;
+    return translate({
+        namespace: TranslatorTranslationNamespace.RUN,
+        key: TranslatorTranslationRunKey.DISPATCH_WAIT,
+        count,
+    });
 }
 
 /** The dispatch role a child run was started through, else its subscription id. */

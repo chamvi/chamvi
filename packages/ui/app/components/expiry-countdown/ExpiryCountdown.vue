@@ -7,9 +7,12 @@
  */
 
 import { computed } from 'vue';
+import { useTranslate } from '@chamvi/ui-kit';
 import { formatCountdown } from './helpers.ts';
 
 const props = defineProps<{ until: string; soonMs?: number }>();
+const translate = useTranslate();
+const label = (ms: number) => formatCountdown(ms, translate);
 const remaining = computed(() => Math.max(0, Date.parse(props.until) - Date.now()));
 </script>
 
@@ -20,7 +23,7 @@ const remaining = computed(() => Math.max(0, Date.parse(props.until) - Date.now(
         as="b"
     >
         <template #default="{ totalMilliseconds }">
-            <span :class="['ch-countdown', { soon: totalMilliseconds < (soonMs ?? 3 * 3600 * 1000) }]">{{ formatCountdown(totalMilliseconds) }}</span>
+            <span :class="['ch-countdown', { soon: totalMilliseconds < (soonMs ?? 3 * 3600 * 1000) }]">{{ label(totalMilliseconds) }}</span>
         </template>
     </VCCountdown>
 </template>

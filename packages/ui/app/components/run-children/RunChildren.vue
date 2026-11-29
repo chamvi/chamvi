@@ -6,22 +6,46 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationRunKey,
+} from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunPage, RunWire } from '@chamvi/http-kit';
-import { StatusChip } from '@chamvi/ui-kit';
+import { StatusChip, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { RouteName } from '../../router/constants.ts';
 import { childRole, shortId } from '../../runs/helpers/index.ts';
 
 const props = defineProps<{ page: RunPage | undefined; forbidden: boolean }>();
 
 const rows = computed(() => props.page?.data ?? []);
-const CHILD_COLUMNS = [
-    { key: 'id', label: 'Run' },
-    { key: 'agent', label: 'Agent' },
-    { key: 'role', label: 'Role' },
-    { key: 'status', label: 'Status' },
-];
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [{ key: TranslatorTranslationRunKey.CHILDREN }]);
+const runNamespace = TranslatorTranslationNamespace.RUN;
+const columns = computed(() => [
+    {
+        key: 'id',
+        label: translate({
+            namespace: TranslatorTranslationNamespace.ENTITY,
+            key: TranslatorTranslationEntityKey.RUN,
+            count: 1,
+        }),
+    },
+    {
+        key: 'agent',
+        label: translate({
+            namespace: TranslatorTranslationNamespace.ENTITY,
+            key: TranslatorTranslationEntityKey.AGENT,
+            count: 1,
+        }),
+    },
+    { key: 'role', label: translate({ namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.COLUMN_ROLE }) },
+    { key: 'status', label: translate({ namespace: TranslatorTranslationNamespace.FIELD, key: TranslatorTranslationFieldKey.STATUS }) },
+]);
 const childRow = (value: unknown) => value as RunWire;
 </script>
 
@@ -29,7 +53,7 @@ const childRow = (value: unknown) => value as RunWire;
     <template v-if="forbidden || rows.length > 0">
         <div class="ch-section-head">
             <h2 class="ch-display">
-                Dispatched runs
+                {{ t.children }}
             </h2>
             <span v-if="page">{{ page.meta.total }}</span>
         </div>
@@ -39,7 +63,14 @@ const childRow = (value: unknown) => value as RunWire;
             style="margin-bottom: 26px"
             data-testid="children-forbidden"
         >
-            Listing dispatched runs needs <b class="ch-mono">chamvi_run_read</b>.
+            <ITranslateT
+                tag=""
+                :path="`${runNamespace}.${TranslatorTranslationRunKey.CHILDREN_FORBIDDEN}`"
+            >
+                <template #permission>
+                    <b class="ch-mono">chamvi_run_read</b>
+                </template>
+            </ITranslateT>
         </div>
         <div
             v-else
@@ -49,7 +80,7 @@ const childRow = (value: unknown) => value as RunWire;
             <div class="ch-table-wrap">
                 <VCTable
                     class="ch-t ch-stack"
-                    :columns="CHILD_COLUMNS"
+                    :columns="columns"
                     :data="rows"
                     data-testid="children"
                 >

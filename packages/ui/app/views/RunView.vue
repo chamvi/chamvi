@@ -6,6 +6,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationActionKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { useAlertDialog, useToast } from '@vuecs/overlays';
 import {
     computed,
@@ -21,6 +23,7 @@ import {
     StatusChip,
     useAppContext,
     useTranslate,
+    useTranslationsForNamespace,
 } from '@chamvi/ui-kit';
 import JsonBlock from '../components/json-block/JsonBlock.vue';
 import RunCallouts from '../components/run-callouts/RunCallouts.vue';
@@ -32,9 +35,11 @@ import UntrustedChip from '../components/untrusted-chip/UntrustedChip.vue';
 import UsageMeter from '../components/usage-meter/UsageMeter.vue';
 import { RouteName } from '../router/constants.ts';
 import { useRunChildren, useRunDetail } from '../runs/composables.ts';
+import { RUN_VIEW_TEXTS } from '../runs/constants.ts';
 import {
     canCancel,
     formatDuration,
+    formatInOut,
     formatTokens,
     landedModelSteps,
     parentOf,
@@ -69,7 +74,19 @@ const run = computed(() => state.value?.run);
 const { page: childPage, forbidden: childrenForbidden } = useRunChildren(client, runId, run);
 const subtree = computed(() => (run.value ? subtreeTotal(run.value) : undefined));
 const budget = computed(() => agents.value.find((agent) => agent.name === run.value?.agent)?.budget);
-const parent = computed(() => (run.value ? parentOf(run.value) : undefined));
+const parent = computed(() => (run.value ? parentOf(run.value, translate) : undefined));
+
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
+    { key: TranslatorTranslationRunKey.BACK, data: { id: computed(() => shortId(runId.value)) } },
+    ...RUN_VIEW_TEXTS.map((key) => ({ key })),
+]);
+const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [{ key: TranslatorTranslationActionKey.CANCEL_RUN }]);
+const runNamespace = TranslatorTranslationNamespace.RUN;
+const runText = (key: TranslatorTranslationRunKey, data?: Record<string, unknown>) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key,
+    ...(data ? { data } : {}),
+});
 const cancellable = computed(() => (run.value ? canCancel(run.value, session.allowed) : false));
 /** A cancel the API refused (a 403 names the permission), shown under the head. */
 const cancelError = ref<string>();
@@ -91,9 +108,11 @@ const liveSteps = computed(() => {
         .sort((a, b) => a.step - b.step);
 });
 const stepsCount = computed(() => {
-    const done = `${state.value?.steps.length ?? 0} done`;
+    const count = state.value?.steps.length ?? 0;
 
-    return liveSteps.value.length > 0 ? `${done} · ${liveSteps.value.length} streaming` : done;
+    return liveSteps.value.length > 0 ?
+        runText(TranslatorTranslationRunKey.STEPS_DONE_STREAMING, { count, streaming: liveSteps.value.length }) :
+        runText(TranslatorTranslationRunKey.STEPS_DONE, { count });
 });
 const nextIndex = computed(() => (state.value?.steps.at(-1)?.index ?? -1) + 1);
 
@@ -120,10 +139,10 @@ const timeValue = computed(() => {
 
 async function onCancel(): Promise<void> {
     const ok = await confirm({
-        title: 'Cancel this run?',
-        description: 'The run stops after the current step. Its checkpoints stay; an effect already applied is not undone.',
-        confirmLabel: 'Cancel run',
-        cancelLabel: 'Keep running',
+        title: runText(TranslatorTranslationRunKey.CANCEL_QUESTION),
+        description: runText(TranslatorTranslationRunKey.CANCEL_DESCRIPTION),
+        confirmLabel: actions.cancelRun,
+        cancelLabel: translate({ namespace: TranslatorTranslationNamespace.ACTION, key: TranslatorTranslationActionKey.KEEP_RUNNING }),
         tone: 'primary',
     });
 
@@ -134,15 +153,15 @@ async function onCancel(): Promise<void> {
     cancelError.value = undefined;
 
     const id = runId.value;
-    const agent = run.value?.agent ?? 'its agent';
+    const agent = run.value?.agent ?? runText(TranslatorTranslationRunKey.ITS_AGENT);
 
     try {
         await cancel();
-        toast.add({ title: `Cancel requested · run ${shortId(id)}` });
+        toast.add({ title: runText(TranslatorTranslationRunKey.CANCEL_REQUESTED, { id: shortId(id) }) });
     } catch (e) {
         // the view may show another run by now: its refusal belongs to the run it was asked for
         if (runId.value === id) {
-            cancelError.value = refusalText(e, 'Cancelling this run', Permission.RUN_CANCEL, agent, translate);
+            cancelError.value = refusalText(e, runText(TranslatorTranslationRunKey.CANCEL_ACTION), Permission.RUN_CANCEL, agent, translate);
         }
     }
 }
@@ -153,20 +172,37 @@ async function onCancel(): Promise<void> {
         class="ch-back"
         :to="{ name: RouteName.RUNS }"
     >
-        <NavIcon name="back" />runs / {{ shortId(runId) }}
+        <NavIcon name="back" />{{ t.back }}
     </RouterLink>
 
     <div
         v-if="error && !state"
         class="ch-card ch-notice"
     >
-        <template v-if="error.status === 404">
-            Run <b class="ch-mono">{{ runId }}</b> does not exist.
-        </template>
-        <template v-else-if="error.status === 403">
-            Reading this run needs <b class="ch-mono">chamvi_run_read</b> or <b class="ch-mono">chamvi_agent_run</b> for its agent;
-            a private agent's run needs <b class="ch-mono">chamvi_agent_read</b> for its agent.
-        </template>
+        <ITranslateT
+            v-if="error.status === 404"
+            tag=""
+            :path="`${runNamespace}.${TranslatorTranslationRunKey.NOT_FOUND}`"
+        >
+            <template #id>
+                <b class="ch-mono">{{ runId }}</b>
+            </template>
+        </ITranslateT>
+        <ITranslateT
+            v-else-if="error.status === 403"
+            tag=""
+            :path="`${runNamespace}.${TranslatorTranslationRunKey.READ_FORBIDDEN}`"
+        >
+            <template #runRead>
+                <b class="ch-mono">chamvi_run_read</b>
+            </template>
+            <template #agentRun>
+                <b class="ch-mono">chamvi_agent_run</b>
+            </template>
+            <template #agentRead>
+                <b class="ch-mono">chamvi_agent_read</b>
+            </template>
+        </ITranslateT>
         <template v-else>
             {{ error.code }} · {{ error.message }}
         </template>
@@ -177,7 +213,14 @@ async function onCancel(): Promise<void> {
             <div class="ch-run-head-top">
                 <div class="ch-run-title">
                     <h1 class="ch-display">
-                        Run <span class="ch-mono">{{ shortId(run.id) }}</span>
+                        <ITranslateT
+                            tag=""
+                            :path="`${runNamespace}.${TranslatorTranslationRunKey.TITLE}`"
+                        >
+                            <template #id>
+                                <span class="ch-mono">{{ shortId(run.id) }}</span>
+                            </template>
+                        </ITranslateT>
                     </h1>
                     <StatusChip :status="run.status" />
                     <UntrustedChip :taint="run.taint" />
@@ -186,7 +229,7 @@ async function onCancel(): Promise<void> {
                         class="ch-btn ch-btn-danger"
                         @click="onCancel"
                     >
-                        Cancel run
+                        {{ actions.cancelRun }}
                     </VCButton>
                 </div>
                 <p
@@ -199,7 +242,7 @@ async function onCancel(): Promise<void> {
                 </p>
                 <dl class="ch-facts">
                     <div>
-                        <dt>agent</dt>
+                        <dt>{{ t.factAgent }}</dt>
                         <dd data-testid="run-agent">
                             <RouterLink
                                 :to="{ name: RouteName.AGENT, params: { name: run.agent } }"
@@ -210,7 +253,7 @@ async function onCancel(): Promise<void> {
                         </dd>
                     </div>
                     <div>
-                        <dt>trigger</dt>
+                        <dt>{{ t.trigger }}</dt>
                         <dd class="ch-mono">
                             {{ run.trigger.trigger }}
                         </dd>
@@ -228,41 +271,41 @@ async function onCancel(): Promise<void> {
                         </dd>
                     </div>
                     <div v-if="subtree !== undefined">
-                        <dt>subtree</dt>
+                        <dt>{{ t.factSubtree }}</dt>
                         <dd
                             class="ch-tnum"
                             data-testid="subtree-total"
                         >
-                            {{ formatTokens(subtree) }} tok
+                            {{ runText(TranslatorTranslationRunKey.TOKENS_SHORT, { tokens: formatTokens(subtree) }) }}
                         </dd>
                     </div>
                     <div v-if="run.concurrencyKey">
-                        <dt>key</dt>
+                        <dt>{{ t.factKey }}</dt>
                         <dd class="ch-mono">
                             {{ run.concurrencyKey }}
                         </dd>
                     </div>
                     <div v-if="run.trigger.invoker">
-                        <dt>invoker</dt>
+                        <dt>{{ t.factInvoker }}</dt>
                         <dd>
                             {{ run.trigger.invoker.name ?? run.trigger.invoker.id }}
                             <span class="ch-muted ch-mono">({{ run.trigger.invoker.kind }})</span>
                         </dd>
                     </div>
                     <div>
-                        <dt>started</dt>
+                        <dt>{{ t.factStarted }}</dt>
                         <dd class="ch-tnum">
                             {{ startedAt }}
                         </dd>
                     </div>
                     <div v-if="run.finishedAt">
-                        <dt>finished</dt>
+                        <dt>{{ t.factFinished }}</dt>
                         <dd><VCTimeago :datetime="run.finishedAt" /></dd>
                     </div>
                     <div>
-                        <dt>live</dt>
+                        <dt>{{ t.factLive }}</dt>
                         <dd data-testid="live">
-                            {{ live ? 'SSE' : 'off' }}
+                            {{ live ? t.liveOn : t.liveOff }}
                         </dd>
                     </div>
                 </dl>
@@ -275,17 +318,17 @@ async function onCancel(): Promise<void> {
             </div>
             <div class="ch-meters">
                 <UsageMeter
-                    label="Steps"
+                    :label="t.steps"
                     :value="budget ? `${llmSteps} / ${budget.maxSteps}` : String(llmSteps)"
                     :ratio="budget ? llmSteps / budget.maxSteps : 0"
                 />
                 <UsageMeter
-                    label="Tokens"
-                    :value="`${formatTokens(run.usage.inputTokens)} in · ${formatTokens(run.usage.outputTokens)} out`"
+                    :label="t.tokens"
+                    :value="formatInOut(run.usage, translate)"
                     :ratio="budget?.maxTokens ? tokens / budget.maxTokens : 0"
                 />
                 <UsageMeter
-                    label="Time"
+                    :label="t.time"
                     :value="timeValue"
                     :ratio="elapsed !== undefined && budget?.timeoutMs ? elapsed / budget.timeoutMs : 0"
                 />
@@ -301,7 +344,7 @@ async function onCancel(): Promise<void> {
 
         <div class="ch-section-head">
             <h2 class="ch-display">
-                Steps
+                {{ t.steps }}
             </h2>
             <span data-testid="steps-count">{{ stepsCount }}</span>
         </div>
@@ -313,10 +356,17 @@ async function onCancel(): Promise<void> {
                 <span class="ch-step-mark" />
                 <VCCollapse class="ch-card ch-step-card">
                     <VCCollapseTrigger class="ch-step-sum">
-                        <span class="ch-step-idx">in</span>
-                        <span class="ch-kind ch-kind-trigger">trigger</span>
-                        <span class="ch-title">Envelope (first user message)</span>
-                        <span class="ch-meta">received <VCTimeago :datetime="run.trigger.receivedAt" /></span>
+                        <span class="ch-step-idx">{{ t.stepIn }}</span>
+                        <span class="ch-kind ch-kind-trigger">{{ t.trigger }}</span>
+                        <span class="ch-title">{{ t.envelope }}</span>
+                        <span class="ch-meta"><ITranslateT
+                            tag=""
+                            :path="`${runNamespace}.${TranslatorTranslationRunKey.RECEIVED}`"
+                        >
+                            <template #time>
+                                <VCTimeago :datetime="run.trigger.receivedAt" />
+                            </template>
+                        </ITranslateT></span>
                     </VCCollapseTrigger>
                     <VCCollapseContent class="ch-step-body">
                         <JsonBlock :value="envelope" />
@@ -339,8 +389,8 @@ async function onCancel(): Promise<void> {
                     <div class="ch-step-sum static">
                         <span class="ch-step-idx">#{{ nextIndex + i }}</span>
                         <span class="ch-kind ch-kind-llm">llm</span>
-                        <span class="ch-title">Model turn</span>
-                        <span class="ch-streaming-tag">streaming</span>
+                        <span class="ch-title">{{ t.modelTurn }}</span>
+                        <span class="ch-streaming-tag">{{ t.streaming }}</span>
                         <span class="ch-meta">run.delta · {{ entry.reasoning ? 'reasoning, text' : 'text' }}</span>
                     </div>
                     <div class="ch-stream">
@@ -357,7 +407,7 @@ async function onCancel(): Promise<void> {
         <template v-if="run.status === 'completed' && run.output !== undefined">
             <div class="ch-section-head spaced">
                 <h2 class="ch-display">
-                    Output
+                    {{ t.labelOutput }}
                 </h2>
             </div>
             <JsonBlock

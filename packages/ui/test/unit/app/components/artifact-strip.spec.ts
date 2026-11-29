@@ -8,11 +8,16 @@
 import { describe, expect, it } from 'vitest';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
+import { installTranslator } from '@chamvi/ui-kit';
 import type { ArtifactTile } from '../../../../app/artifacts/types.ts';
 import ArtifactStrip from '../../../../app/components/artifact-strip/ArtifactStrip.vue';
 
 function render(tiles: ArtifactTile[]): Promise<string> {
-    return renderToString(createSSRApp(ArtifactStrip, { tiles }));
+    const app = createSSRApp(ArtifactStrip, { tiles });
+
+    installTranslator(app);
+
+    return renderToString(app);
 }
 
 function tagsOf(html: string, testid: string): string[] {

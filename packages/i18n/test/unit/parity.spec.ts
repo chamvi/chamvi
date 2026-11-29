@@ -13,12 +13,14 @@ import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
     TranslatorTranslationAppKey,
+    TranslatorTranslationApprovalKey,
     TranslatorTranslationCommonKey,
     TranslatorTranslationComponentKey,
     TranslatorTranslationConnectionKey,
     TranslatorTranslationEntityKey,
     TranslatorTranslationFieldKey,
     TranslatorTranslationNamespace,
+    TranslatorTranslationRunKey,
     TranslatorTranslationScheduleKey,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
@@ -38,6 +40,8 @@ const EXPECTED_KEYS: Record<`${TranslatorTranslationNamespace}`, string[]> = {
     [TranslatorTranslationNamespace.SCHEDULE]: Object.values(TranslatorTranslationScheduleKey),
     [TranslatorTranslationNamespace.STATE]: Object.values(TranslatorTranslationStateKey),
     [TranslatorTranslationNamespace.COMPONENT]: Object.values(TranslatorTranslationComponentKey),
+    [TranslatorTranslationNamespace.RUN]: Object.values(TranslatorTranslationRunKey),
+    [TranslatorTranslationNamespace.APPROVAL]: Object.values(TranslatorTranslationApprovalKey),
 };
 
 /**

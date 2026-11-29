@@ -6,6 +6,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { Permission } from '@chamvi/access';
+import {
+    TranslatorTranslationConnectionKey,
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+} from '@chamvi/i18n';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import {
@@ -15,6 +23,7 @@ import {
     useAppContext,
     useConnections,
     useTranslate,
+    useTranslationsForNamespace,
 } from '@chamvi/ui-kit';
 import PageHead from '../components/page-head/PageHead.vue';
 import { RouteName } from '../router/constants.ts';
@@ -26,17 +35,28 @@ const {
     error,
     loaded,
 } = useConnections(client.connection);
+
+const title = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.CONNECTION }]);
+const column = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.CONNECTION, count: 1 }]);
+const fields = useTranslationsForNamespace(TranslatorTranslationNamespace.FIELD, [{ key: TranslatorTranslationFieldKey.STATUS }]);
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
+    { key: TranslatorTranslationConnectionKey.LIST_LEDE },
+    { key: TranslatorTranslationConnectionKey.LIST_COUNT, count: computed(() => connections.value.length) },
+    { key: TranslatorTranslationConnectionKey.LIST_EMPTY_TITLE },
+    { key: TranslatorTranslationConnectionKey.LIST_EMPTY_TEXT, data: { read: Permission.CONNECTION_READ, write: Permission.CONNECTION_WRITE } },
+    { key: TranslatorTranslationConnectionKey.COLUMN_TYPE },
+]);
 </script>
 
 <template>
     <PageHead
-        title="Connections"
-        lede="The accounts this app's channels hold, their status and pairing."
+        :title="title.connection"
+        :lede="t.listLede"
     >
         <span
             v-if="loaded && !error"
             class="ch-live"
-        >{{ connections.length }} {{ connections.length === 1 ? 'connection' : 'connections' }}</span>
+        >{{ t.listCount }}</span>
     </PageHead>
 
     <div
@@ -51,8 +71,8 @@ const {
     >
         <EmptyState
             icon="connections"
-            title="No connections"
-            text="No module of this app exposes a connection you may read (chamvi_connection_read or chamvi_connection_write)."
+            :title="t.listEmptyTitle"
+            :text="t.listEmptyText"
         />
     </div>
     <div
@@ -66,9 +86,9 @@ const {
             >
                 <thead>
                     <tr>
-                        <th>Connection</th>
-                        <th>Type</th>
-                        <th>Status</th>
+                        <th>{{ column.connection }}</th>
+                        <th>{{ t.columnType }}</th>
+                        <th>{{ fields.status }}</th>
                         <th />
                     </tr>
                 </thead>

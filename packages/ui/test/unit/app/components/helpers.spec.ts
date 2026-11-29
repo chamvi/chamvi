@@ -16,6 +16,7 @@ import {
     waitOutput,
 } from '../../../../app/components/step-item/helpers.ts';
 import { wireStep } from '../../../utils/runs.ts';
+import { translate } from '../../../utils/translate.ts';
 
 describe('tokenizeJson', () => {
     it('marks keys, strings and literals and keeps every character', () => {
@@ -36,15 +37,15 @@ describe('tokenizeJson', () => {
 
 describe('step labels', () => {
     it('titles each kind', () => {
-        expect(stepTitle(wireStep(0, 'tool', { name: 'deploy' }))).toBe('deploy');
-        expect(stepTitle(wireStep(1, 'wait', { name: 'deploy' }))).toBe('approval · deploy');
-        expect(stepTitle(wireStep(2, 'llm', { output: { text: 'x', toolCalls: [{ toolName: 'deploy', input: {} }] } }))).toBe('calls deploy');
-        expect(stepTitle(wireStep(3, 'llm', { output: { text: 'done' } }))).toBe('done');
+        expect(stepTitle(wireStep(0, 'tool', { name: 'deploy' }), translate)).toBe('deploy');
+        expect(stepTitle(wireStep(1, 'wait', { name: 'deploy' }), translate)).toBe('approval · deploy');
+        expect(stepTitle(wireStep(2, 'llm', { output: { text: 'x', toolCalls: [{ toolName: 'deploy', input: {} }] } }), translate)).toBe('calls deploy');
+        expect(stepTitle(wireStep(3, 'llm', { output: { text: 'done' } }), translate)).toBe('done');
     });
 
     it('shows duration, tokens and errors', () => {
-        expect(stepMeta(wireStep(0, 'llm', { output: { usage: { inputTokens: 1200, outputTokens: 80 } } }))).toBe('1.0 s · 1.3k tok');
-        expect(stepMeta(wireStep(0, 'tool', { finishedAt: '2026-10-21T10:00:00.340Z', error: { code: 'x', message: 'y' } }))).toBe('340 ms · error');
+        expect(stepMeta(wireStep(0, 'llm', { output: { usage: { inputTokens: 1200, outputTokens: 80 } } }), translate)).toBe('1.0 s · 1.3k tok');
+        expect(stepMeta(wireStep(0, 'tool', { finishedAt: '2026-10-21T10:00:00.340Z', error: { code: 'x', message: 'y' } }), translate)).toBe('340 ms · error');
         expect(errorText({ code: 'github_request', message: 'GitHub 502' })).toBe('github_request · GitHub 502');
         expect(errorText('plain')).toBe('plain');
     });

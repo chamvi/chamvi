@@ -5,8 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationAgentKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import { isObject } from 'smob';
 import type { StepWire } from '@chamvi/http-kit';
+import type { Translate } from '@chamvi/ui-kit';
 import { formatTokens } from '../../runs/helpers/index.ts';
 
 export type LlmOutput = {
@@ -47,36 +49,52 @@ export function errorText(error: unknown): string {
     return String(error);
 }
 
-export function stepTitle(step: StepWire): string {
+const runText = (translate: Translate, key: TranslatorTranslationRunKey, data?: Record<string, unknown>) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key,
+    ...(data ? { data } : {}),
+});
+
+export function stepTitle(step: StepWire, translate: Translate): string {
+    const tool = () => step.name ?? runText(translate, TranslatorTranslationRunKey.STEP_TOOL);
+
     if (step.kind === 'wait') {
-        return `approval · ${step.name ?? 'tool'}`;
+        return runText(translate, TranslatorTranslationRunKey.STEP_APPROVAL, { name: tool() });
     }
 
     if (step.kind === 'tool') {
-        return step.name ?? 'tool';
+        return tool();
     }
 
     const output = llmOutput(step);
     const calls = output.toolCalls?.map((call) => call.toolName) ?? [];
 
     if (calls.length > 0) {
-        return `calls ${calls.join(', ')}`;
+        return runText(translate, TranslatorTranslationRunKey.STEP_CALLS, { tools: calls.join(', ') });
     }
 
-    return output.text ? output.text.slice(0, 80) : (step.name ?? 'model step');
+    return output.text ? output.text.slice(0, 80) : (step.name ?? runText(translate, TranslatorTranslationRunKey.STEP_MODEL));
 }
 
-export function stepMeta(step: StepWire): string {
+export function stepMeta(step: StepWire, translate: Translate): string {
     const ms = Date.parse(step.finishedAt) - Date.parse(step.startedAt);
-    const parts = [ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.max(0, ms)} ms`];
+    const parts = [ms >= 1000 ?
+        translate({
+            namespace: TranslatorTranslationNamespace.AGENT,
+            key: TranslatorTranslationAgentKey.BUDGET_SECONDS,
+            data: { value: (ms / 1000).toFixed(1) },
+        }) :
+        runText(translate, TranslatorTranslationRunKey.STEP_MILLISECONDS, { value: Math.max(0, ms) })];
     const usage = step.kind === 'llm' ? llmOutput(step).usage : undefined;
 
     if (usage) {
-        parts.push(`${formatTokens((usage.inputTokens ?? 0) + (usage.outputTokens ?? 0))} tok`);
+        const tokens = formatTokens((usage.inputTokens ?? 0) + (usage.outputTokens ?? 0));
+
+        parts.push(runText(translate, TranslatorTranslationRunKey.TOKENS_SHORT, { tokens }));
     }
 
     if (step.error !== undefined) {
-        parts.push('error');
+        parts.push(runText(translate, TranslatorTranslationRunKey.STEP_ERROR));
     }
 
     return parts.join(' · ');

@@ -6,10 +6,17 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { Permission } from '@chamvi/access';
-import { ConnectionPanel, NavIcon, useAppContext } from '@chamvi/ui-kit';
+import {
+    ConnectionPanel,
+    NavIcon,
+    useAppContext,
+    useTranslationsForNamespace,
+} from '@chamvi/ui-kit';
 import { RouteName } from '../router/constants.ts';
 
 const { client, session } = useAppContext();
@@ -18,6 +25,8 @@ const route = useRoute();
 const name = computed(() => String(route.params.name));
 // widgets, the live stream and reset: an upper bound, a refused reset shows its 403 inline
 const write = computed(() => session.allowed(Permission.CONNECTION_WRITE));
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [{ key: TranslatorTranslationConnectionKey.BACK, data: { name } }]);
+const connectionNamespace = TranslatorTranslationNamespace.CONNECTION;
 </script>
 
 <template>
@@ -25,7 +34,7 @@ const write = computed(() => session.allowed(Permission.CONNECTION_WRITE));
         class="ch-back"
         :to="{ name: RouteName.CONNECTIONS }"
     >
-        <NavIcon name="back" />connections / {{ name }}
+        <NavIcon name="back" />{{ t.back }}
     </RouterLink>
 
     <ConnectionPanel
@@ -41,8 +50,14 @@ const write = computed(() => session.allowed(Permission.CONNECTION_WRITE));
                 class="ch-card ch-notice"
                 data-testid="connection-pairing"
             >
-                This connection waits to be paired. Its QR shows on its page in the sidebar.
-                No page there? Add the dashboard module of its type's <b class="ch-mono">-ui</b> package to the app.
+                <ITranslateT
+                    tag=""
+                    :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.PAIRING_NOTICE}`"
+                >
+                    <template #suffix>
+                        <b class="ch-mono">-ui</b>
+                    </template>
+                </ITranslateT>
             </div>
         </template>
     </ConnectionPanel>

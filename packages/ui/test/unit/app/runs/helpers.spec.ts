@@ -27,6 +27,7 @@ import type { RunDetailState } from '../../../../app/runs/types.ts';
 import { approvalWaitOf } from '../../../../app/approvals/helpers/index.ts';
 import { ALL, allowedOf } from '../../../utils/permissions.ts';
 import { wireRun, wireStep } from '../../../utils/runs.ts';
+import { translate } from '../../../utils/translate.ts';
 
 function state(steps = [wireStep(0), wireStep(1, 'tool')]): RunDetailState {
     return {
@@ -165,7 +166,7 @@ describe('parentOf', () => {
             },
         });
 
-        expect(parentOf(run)).toEqual({ runId: 'p1', label: 'dispatched from' });
+        expect(parentOf(run, translate)).toEqual({ runId: 'p1', label: 'dispatched from' });
     });
 
     it('names a peer parent <peer>/<agent> with its origin, unlinked', () => {
@@ -182,22 +183,22 @@ describe('parentOf', () => {
 
         expect(parentOf(wireRun({
             trigger: {
-                ...base.trigger, 
-                channel: 'agent', 
-                parent: { ...parent, origin: 'Ann' }, 
-            }, 
-        }))).toEqual({
+                ...base.trigger,
+                channel: 'agent',
+                parent: { ...parent, origin: 'Ann' },
+            },
+        }), translate)).toEqual({
             runId: 'remote-p1',
             label: 'from dev/maintainer (Ann)',
             remote: true,
         });
         expect(parentOf(wireRun({
             trigger: {
-                ...base.trigger, 
-                channel: 'agent', 
-                parent, 
-            }, 
-        }))).toEqual({
+                ...base.trigger,
+                channel: 'agent',
+                parent,
+            },
+        }), translate)).toEqual({
             runId: 'remote-p1',
             label: 'from dev/maintainer',
             remote: true,
@@ -205,14 +206,14 @@ describe('parentOf', () => {
     });
 
     it('is undefined without a parent', () => {
-        expect(parentOf(wireRun())).toBeUndefined();
+        expect(parentOf(wireRun(), translate)).toBeUndefined();
     });
 
     it('is undefined for a kind it does not know', () => {
         const base = wireRun();
         const run = wireRun({ trigger: { ...base.trigger, parent: { kind: 'other', runId: 'p1' } as never } });
 
-        expect(parentOf(run)).toBeUndefined();
+        expect(parentOf(run, translate)).toBeUndefined();
     });
 });
 
@@ -237,12 +238,12 @@ describe('dispatchCallout', () => {
             expiresAt: '2026-10-22T10:00:00.000Z',
         };
 
-        expect(dispatchCallout(wireRun({ status: 'waiting', waiting }))).toBe('Waits for 2 dispatched runs');
-        expect(dispatchCallout(wireRun({ status: 'waiting', waiting: { ...waiting, runIds: ['c1'] } }))).toBe('Waits for 1 dispatched run');
+        expect(dispatchCallout(wireRun({ status: 'waiting', waiting }), translate)).toBe('Waits for 2 dispatched runs.');
+        expect(dispatchCallout(wireRun({ status: 'waiting', waiting: { ...waiting, runIds: ['c1'] } }), translate)).toBe('Waits for 1 dispatched run.');
     });
 
     it('is undefined for an approval wait or a run that does not wait', () => {
-        expect(dispatchCallout(wireRun())).toBeUndefined();
+        expect(dispatchCallout(wireRun(), translate)).toBeUndefined();
         expect(dispatchCallout(wireRun({
             status: 'waiting',
             waiting: {
@@ -254,7 +255,7 @@ describe('dispatchCallout', () => {
                 title: 'Deploy?',
                 expiresAt: '2026-10-22T10:00:00.000Z',
             } as never,
-        }))).toBeUndefined();
+        }), translate)).toBeUndefined();
     });
 });
 

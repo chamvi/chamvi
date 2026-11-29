@@ -6,8 +6,8 @@
  */
 
 import type { RunStatusLiteral } from '@chamvi/core-kit';
-import { createDateRangePresets, toDateInput } from '@vuecs/forms';
-import type { DateRangePreset } from '@vuecs/forms';
+import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import type { TranslateInput } from '@chamvi/ui-kit';
 
 export const RUN_LIST_POLL_MS = 5000;
 
@@ -25,18 +25,40 @@ export const CANCELABLE_STATUSES: readonly RunStatusLiteral[] = ['queued', 'runn
 /** The agent filter's "all agents" option (a select option may not be empty). */
 export const ALL_AGENTS = '*';
 
+const DISPATCHED_FROM: TranslateInput = { namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.DISPATCHED_FROM };
+
 /** How the run page names a run's parent, by `trigger.parent.kind`. */
-export const PARENT_LABELS: Readonly<Record<string, string>> = { dispatch: 'dispatched from' };
+export const PARENT_LABELS: Readonly<Record<string, TranslateInput>> = { dispatch: DISPATCHED_FROM };
+
+/** The run page's static texts (`RUN` keys): the facts, the meters, the timeline. */
+export const RUN_VIEW_TEXTS = [
+    TranslatorTranslationRunKey.FACT_AGENT,
+    TranslatorTranslationRunKey.TRIGGER,
+    TranslatorTranslationRunKey.FACT_SUBTREE,
+    TranslatorTranslationRunKey.FACT_KEY,
+    TranslatorTranslationRunKey.FACT_INVOKER,
+    TranslatorTranslationRunKey.FACT_STARTED,
+    TranslatorTranslationRunKey.FACT_FINISHED,
+    TranslatorTranslationRunKey.FACT_LIVE,
+    TranslatorTranslationRunKey.LIVE_ON,
+    TranslatorTranslationRunKey.LIVE_OFF,
+    TranslatorTranslationRunKey.STEPS,
+    TranslatorTranslationRunKey.TOKENS,
+    TranslatorTranslationRunKey.TIME,
+    TranslatorTranslationRunKey.STEP_IN,
+    TranslatorTranslationRunKey.ENVELOPE,
+    TranslatorTranslationRunKey.MODEL_TURN,
+    TranslatorTranslationRunKey.STREAMING,
+    TranslatorTranslationRunKey.LABEL_OUTPUT,
+] as const;
 
 /** The most dispatched runs the run page lists (one page, newest first). */
 export const RUN_CHILDREN_LIMIT = 100;
 
-/** The day range shortcuts of the run lists: today, then vuecs' last 7 days, this month and this year. */
-export const RUN_DATE_PRESETS: DateRangePreset[] = [
-    {
-        key: 'today',
-        label: 'Today',
-        resolve: (now) => ({ from: toDateInput(now), to: toDateInput(now) }),
-    },
-    ...createDateRangePresets(),
-];
+/** The labels of the run lists' day range shortcuts (`runDatePresets`), by preset key. */
+export const RUN_DATE_PRESET_LABELS = {
+    today: { namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.PRESET_TODAY },
+    last7Days: { namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.PRESET_LAST_7_DAYS },
+    thisMonth: { namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.PRESET_THIS_MONTH },
+    thisYear: { namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.PRESET_THIS_YEAR },
+} as const satisfies Record<string, TranslateInput>;

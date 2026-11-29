@@ -6,13 +6,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import {
+    TranslatorTranslationEntityKey,
+    TranslatorTranslationFieldKey,
+    TranslatorTranslationNamespace,
+    TranslatorTranslationRunKey,
+} from '@chamvi/i18n';
 import { computed } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import type { AgentWire, RunPage, RunWire } from '@chamvi/http-kit';
 import { RouteName } from '../../router/constants.ts';
 import { RUN_LIST_PAGE_SIZE } from '../../runs/constants.ts';
-import { formatTokens, shortId } from '../../runs/helpers/index.ts';
-import { NavIcon, StatusChip } from '@chamvi/ui-kit';
+import { formatInOut, formatTokens, shortId } from '../../runs/helpers/index.ts';
+import { NavIcon, StatusChip, useTranslate } from '@chamvi/ui-kit';
 
 const props = defineProps<{
     page?: RunPage;
@@ -27,13 +33,28 @@ const emit = defineEmits<{ page: [offset: number] }>();
 defineSlots<{ empty?: () => unknown }>();
 
 const router = useRouter();
+const translate = useTranslate();
+const runText = (key: TranslatorTranslationRunKey, data?: Record<string, unknown>) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key,
+    ...(data ? { data } : {}),
+});
 
 const columns = computed(() => [
-    { key: 'id', label: 'Run' },
-    props.scoped ? { key: 'trigger', label: 'Trigger' } : { key: 'agent', label: 'Agent · trigger' },
-    { key: 'status', label: 'Status' },
-    { key: 'usage', label: 'Usage' },
-    { key: 'createdAt', label: 'Started' },
+    {
+        key: 'id',
+        label: translate({
+            namespace: TranslatorTranslationNamespace.ENTITY,
+            key: TranslatorTranslationEntityKey.RUN,
+            count: 1,
+        }),
+    },
+    props.scoped ?
+        { key: 'trigger', label: runText(TranslatorTranslationRunKey.COLUMN_TRIGGER) } :
+        { key: 'agent', label: runText(TranslatorTranslationRunKey.COLUMN_AGENT_TRIGGER) },
+    { key: 'status', label: translate({ namespace: TranslatorTranslationNamespace.FIELD, key: TranslatorTranslationFieldKey.STATUS }) },
+    { key: 'usage', label: runText(TranslatorTranslationRunKey.COLUMN_USAGE) },
+    { key: 'createdAt', label: runText(TranslatorTranslationRunKey.COLUMN_STARTED) },
     { key: 'go', label: '' },
 ]);
 
@@ -45,9 +66,6 @@ function tokens(run: RunWire): number {
     return run.usage.inputTokens + run.usage.outputTokens;
 }
 
-function inOut(run: RunWire): string {
-    return `${formatTokens(run.usage.inputTokens)} in · ${formatTokens(run.usage.outputTokens)} out`;
-}
 
 function ratio(run: RunWire): number {
     const max = maxTokensOf(run);
@@ -56,9 +74,11 @@ function ratio(run: RunWire): number {
 }
 
 function by(run: RunWire): string {
-    const invoker = run.trigger.invoker ? `by ${run.trigger.invoker.name ?? run.trigger.invoker.id} · ` : '';
+    const { invoker, channel } = run.trigger;
 
-    return `${invoker}via ${run.trigger.channel}`;
+    return invoker ?
+        runText(TranslatorTranslationRunKey.BY_VIA, { name: invoker.name ?? invoker.id, channel }) :
+        runText(TranslatorTranslationRunKey.VIA, { channel });
 }
 
 function open(run: RunWire): void {
@@ -69,10 +89,14 @@ const range = computed(() => {
     const meta = props.page?.meta;
 
     if (!meta || meta.total === 0) {
-        return '0 runs';
+        return runText(TranslatorTranslationRunKey.RANGE_NONE);
     }
 
-    return `${meta.offset + 1}–${Math.min(meta.offset + meta.limit, meta.total)} of ${meta.total}`;
+    return runText(TranslatorTranslationRunKey.RANGE, {
+        from: meta.offset + 1,
+        to: Math.min(meta.offset + meta.limit, meta.total),
+        total: meta.total,
+    });
 });
 
 const row = (value: unknown) => value as RunWire;
@@ -142,8 +166,8 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
                 <template #cell-usage="{ row: value }">
                     <div class="ch-usage">
                         <div class="ch-usage-top">
-                            <span class="ch-muted">{{ inOut(row(value)) }}</span>
-                            <span>{{ formatTokens(tokens(row(value))) }} tok</span>
+                            <span class="ch-muted">{{ formatInOut(row(value).usage, translate) }}</span>
+                            <span>{{ runText(TranslatorTranslationRunKey.TOKENS_SHORT, { tokens: formatTokens(tokens(row(value))) }) }}</span>
                         </div>
                         <div :class="['ch-bar', `ch-u-${row(value).status}`]">
                             <i :style="{ width: `${ratio(row(value))}%` }" />

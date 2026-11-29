@@ -6,6 +6,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
+import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import type { ArtifactTile } from '../../artifacts/types.ts';
 
 defineProps<{ tiles: ArtifactTile[] }>();
@@ -16,6 +18,18 @@ const emit = defineEmits<{
     /** A non-inline artifact was clicked: save it as a file. */
     download: [id: string];
 }>();
+
+const translate = useTranslate();
+const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
+    { key: TranslatorTranslationRunKey.ARTIFACT_DOWNLOAD },
+    { key: TranslatorTranslationRunKey.ARTIFACT_MISSING },
+    { key: TranslatorTranslationRunKey.ARTIFACT_LOADING },
+]);
+const downloadLabel = (name: string) => translate({
+    namespace: TranslatorTranslationNamespace.RUN,
+    key: TranslatorTranslationRunKey.ARTIFACT_DOWNLOAD_LABEL,
+    data: { name },
+});
 </script>
 
 <template>
@@ -51,16 +65,16 @@ const emit = defineEmits<{
                 class="ch-artifact-thumb ch-artifact-file"
                 data-testid="artifact-download"
                 :title="tile.mediaType"
-                :aria-label="`Download ${tile.name}`"
+                :aria-label="downloadLabel(tile.name)"
                 @click="emit('download', tile.id)"
             >
-                Download
+                {{ t.artifactDownload }}
             </button>
             <div
                 v-else
                 class="ch-artifact-thumb ch-artifact-placeholder"
             >
-                {{ tile.status === 'missing' ? 'Not available' : 'Loading' }}
+                {{ tile.status === 'missing' ? t.artifactMissing : t.artifactLoading }}
             </div>
             <figcaption class="ch-artifact-name ch-mono">
                 {{ tile.name }}

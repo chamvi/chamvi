@@ -6,6 +6,6 @@
  */
 
 export * from './catalogs/index.ts';
-export * from './constants.ts';
+export * from './constants/index.ts';
 export * from './locales.ts';
 export * from './types.ts';

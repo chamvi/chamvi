@@ -44,6 +44,8 @@ export async function mountView(view: Component, input: {
         { path: '/runs/:id', name: RouteName.RUN },
         { path: '/approvals', name: RouteName.APPROVALS },
         { path: '/login', name: RouteName.LOGIN },
+        { path: '/connections', name: RouteName.CONNECTIONS },
+        { path: '/connections/:name', name: RouteName.CONNECTION },
     ]
         .filter((route) => route.name !== input.name)
         .map((route) => ({ ...route, component: STUB }));
