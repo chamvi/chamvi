@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-// Upstream: pending (an exported resolveSync in @ilingo/vue)
+// Upstream: tada5hi/ilingo#1082 (local copy until @ilingo/vue ships a sync translate helper)
 
 import { injectIlingo, injectLocale } from '@ilingo/vue';
 import { isSyncUnavailableError } from 'ilingo';
