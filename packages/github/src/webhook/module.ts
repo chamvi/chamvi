@@ -11,18 +11,14 @@ import type {
     ChannelRequest,
     ChannelSubscription,
 } from '@chamvi/core';
-import { readRequestBody } from '@chamvi/http';
+import { isJsonMediaType, readRequestBody } from '@chamvi/http';
 import { NotFoundError, UnauthorizedError, UnsupportedMediaTypeError } from '@chamvi/errors';
 import { isSameLogin } from '../app/helpers/index.ts';
 import type { IGithubApp } from '../app/types.ts';
 import type { ResolvedGithubChannelOptions } from '../channel/types.ts';
 import { acceptsSelfSent, eventAddress, matchesGithubSubscription } from '../subscription/helpers.ts';
 import type { GithubEvent } from '../subscription/types.ts';
-import {
-    isJsonMediaType,
-    readHeaders,
-    toGithubEvent,
-} from './helpers.ts';
+import { readHeaders, toGithubEvent } from './helpers.ts';
 import type { GithubWebhookResult } from './types.ts';
 
 /** The answer to a delivery some agent could not be dispatched for (shaped like the http app's errors). */
