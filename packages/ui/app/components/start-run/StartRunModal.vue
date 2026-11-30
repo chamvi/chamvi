@@ -6,13 +6,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
 import { IFieldValidation } from '@ilingo/validup-vue';
-import { ITranslateT } from '@ilingo/vue';
 import { useValidup } from '@validup/vue';
 import { Container } from 'validup';
 import {
@@ -22,7 +22,6 @@ import {
     watch,
 } from 'vue';
 import { Permission } from '@chamvi/access';
-import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { createStartKeys } from '../../agents/helpers/index.ts';
 import { refusalText } from '../../errors/helpers.ts';
 import { isPayload } from '../../forms/validators.ts';
@@ -49,7 +48,7 @@ const error = ref<string>();
 const busy = ref(false);
 const keys = createStartKeys();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.START_TITLE, data: { name: computed(() => props.agent) } },
     { key: TranslatorTranslationAgentKey.START_AS, data: { invoker: computed(() => props.invoker) } },

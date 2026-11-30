@@ -6,8 +6,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
-import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import type { ArtifactTile } from '../../artifacts/types.ts';
 
 defineProps<{ tiles: ArtifactTile[] }>();
@@ -19,7 +19,7 @@ const emit = defineEmits<{
     download: [id: string];
 }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.ARTIFACT_DOWNLOAD },
     { key: TranslatorTranslationRunKey.ARTIFACT_MISSING },

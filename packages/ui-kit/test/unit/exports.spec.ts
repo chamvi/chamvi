@@ -39,7 +39,6 @@ describe('public api', () => {
             'createPoller',
             'createSession',
             'createSessionCookies',
-            'createTranslate',
             'default',
             'documentVisibility',
             'install',
@@ -51,13 +50,9 @@ describe('public api', () => {
             'readConfig',
             'safeReturnPath',
             'statusBadge',
-            'syncTranslatorLocaleFromManager',
             'useAppContext',
             'useConnection',
             'useConnections',
-            'useTranslate',
-            'useTranslations',
-            'useTranslationsForNamespace',
             'useUiPages',
         ]);
     });

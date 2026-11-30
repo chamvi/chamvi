@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationAgentKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import { isObject } from 'smob';
 import type { StepWire } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 import { formatTokens } from '../../runs/helpers/index.ts';
 
 export type LlmOutput = {
@@ -49,13 +49,13 @@ export function errorText(error: unknown): string {
     return String(error);
 }
 
-const runText = (translate: Translate, key: TranslatorTranslationRunKey, data?: Record<string, unknown>) => translate({
+const runText = (translate: TranslateSyncFn, key: TranslatorTranslationRunKey, data?: Record<string, unknown>) => translate({
     namespace: TranslatorTranslationNamespace.RUN,
     key,
     ...(data ? { data } : {}),
 });
 
-export function stepTitle(step: StepWire, translate: Translate): string {
+export function stepTitle(step: StepWire, translate: TranslateSyncFn): string {
     const tool = () => step.name ?? runText(translate, TranslatorTranslationRunKey.STEP_TOOL);
 
     if (step.kind === 'wait') {
@@ -76,7 +76,7 @@ export function stepTitle(step: StepWire, translate: Translate): string {
     return output.text ? output.text.slice(0, 80) : (step.name ?? runText(translate, TranslatorTranslationRunKey.STEP_MODEL));
 }
 
-export function stepMeta(step: StepWire, translate: Translate): string {
+export function stepMeta(step: StepWire, translate: TranslateSyncFn): string {
     const ms = Date.parse(step.finishedAt) - Date.parse(step.startedAt);
     const parts = [ms >= 1000 ?
         translate({

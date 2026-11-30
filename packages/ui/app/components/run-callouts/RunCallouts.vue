@@ -6,24 +6,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { TranslatorTranslationActionKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunWire } from '@chamvi/http-kit';
-import {
-    NavIcon,
-    StatusChip,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, StatusChip } from '@chamvi/ui-kit';
 import { approvalLinkQuery, approvalWaitOf } from '../../approvals/helpers/index.ts';
 import { RouteName } from '../../router/constants.ts';
 import { dispatchCallout, remoteCallout, waitToolName } from '../../runs/helpers/index.ts';
 
 const props = defineProps<{ run: RunWire }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.WAITS_FOR_APPROVAL },
     { key: TranslatorTranslationRunKey.REMOTE_ANSWER },

@@ -6,15 +6,15 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { TranslatorTranslationNamespace, TranslatorTranslationScheduleKey } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunWire, ScheduleWire } from '@chamvi/http-kit';
 import { RouteName } from '../../router/constants.ts';
 import { describeCron, formatFireTime } from '../../schedules/helpers.ts';
 import ExpiryCountdown from '../expiry-countdown/ExpiryCountdown.vue';
-import { StatusChip, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { StatusChip } from '@chamvi/ui-kit';
 
 const props = defineProps<{
     schedule: ScheduleWire;
@@ -22,7 +22,7 @@ const props = defineProps<{
     last?: RunWire | null;
 }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.SCHEDULE, [
     { key: TranslatorTranslationScheduleKey.SERVER_TIME_ZONE },
     { key: TranslatorTranslationScheduleKey.NEXT_FIRE },

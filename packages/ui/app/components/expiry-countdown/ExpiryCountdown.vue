@@ -6,12 +6,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync } from '@ilingo/vue';
 import { computed } from 'vue';
-import { useTranslate } from '@chamvi/ui-kit';
 import { formatCountdown } from './helpers.ts';
 
 const props = defineProps<{ until: string; soonMs?: number }>();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const label = (ms: number) => formatCountdown(ms, translate);
 const remaining = computed(() => Math.max(0, Date.parse(props.until) - Date.now()));
 </script>

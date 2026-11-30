@@ -6,22 +6,16 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { AgentWire } from '@chamvi/http-kit';
-import {
-    NavIcon,
-    StatusChip,
-    useAppContext,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
 import type { useAgentDetail } from '../../agents/composables.ts';
 import { failedSummary, oldestWaiting } from '../../agents/helpers/index.ts';
 import type { ChannelChip as Chip } from '../../agents/types.ts';
@@ -48,7 +42,7 @@ const activity = computed(() => props.detail.activity.value);
 const schedules = computed(() => props.detail.schedules.value);
 const oldest = computed(() => oldestWaiting(props.detail.waitingRuns.value));
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.RUNS },
     { key: TranslatorTranslationAgentKey.NOTHING_STARTED },

@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationActionKey,
@@ -15,7 +16,6 @@ import {
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
 import { IFieldValidation } from '@ilingo/validup-vue';
-import { ITranslateT } from '@ilingo/vue';
 import {
     VCFormGroup,
     VCFormInput,
@@ -31,7 +31,6 @@ import {
     watch,
 } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
-import { useTranslate, useTranslationsForNamespace } from '../../../core/translator/index.ts';
 import { useConnectionForm } from './form.ts';
 import { connectionProblem } from './helpers.ts';
 import type { ConnectionCreated, ConnectionDeleted, ConnectionFormField } from './types.ts';
@@ -47,7 +46,7 @@ const props = defineProps<{
 const emit = defineEmits<{ created: [result: ConnectionCreated]; deleted: [result: ConnectionDeleted] }>();
 
 const { client, session } = useAppContext();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const connectionNamespace = TranslatorTranslationNamespace.CONNECTION;
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.SAVED },

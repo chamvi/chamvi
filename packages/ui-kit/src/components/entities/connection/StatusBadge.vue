@@ -6,9 +6,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync } from '@ilingo/vue';
 import type { ConnectionState, ConnectionStatus } from '@chamvi/core-kit';
 import { computed } from 'vue';
-import { useTranslate } from '../../../core/translator/index.ts';
 import { connectionBadge } from './helpers.ts';
 
 const props = defineProps<{
@@ -18,7 +18,7 @@ const props = defineProps<{
     /** `false`: nothing runs in this process, so `status` says nothing. */
     live?: boolean;
 }>();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const badge = computed(() => connectionBadge(props, translate));
 </script>
 

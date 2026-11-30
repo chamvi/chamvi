@@ -6,15 +6,15 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import { TranslatorTranslationAgentKey, TranslatorTranslationCommonKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
-import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { computed } from 'vue';
 import { activityLabel } from '../../agents/helpers/index.ts';
 import type { Activity } from '../../agents/types.ts';
 
 const props = defineProps<{ activity: Activity }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.ACTIVITY },
     { key: TranslatorTranslationAgentKey.ACTIVITY_NONE },

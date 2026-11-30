@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationConnectionKey,
@@ -16,20 +17,18 @@ import {
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import EmptyState from '../components/empty-state/EmptyState.vue';
-import {
-    NavIcon,
-    StatusBadge,
-    connectionProblem,
-    useAppContext,
-    useConnections,
-    useTranslate,
-    useTranslationsForNamespace,
+import { 
+    NavIcon, 
+    StatusBadge, 
+    connectionProblem, 
+    useAppContext, 
+    useConnections, 
 } from '@chamvi/ui-kit';
 import PageHead from '../components/page-head/PageHead.vue';
 import { RouteName } from '../router/constants.ts';
 
 const { client } = useAppContext();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const {
     connections,
     error,

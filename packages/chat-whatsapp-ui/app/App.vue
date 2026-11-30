@@ -6,15 +6,15 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslationsForNamespace } from '@ilingo/vue';
 import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { computed, shallowRef } from 'vue';
-import {
-    AccountsColumn,
-    AppShell,
-    ConnectionPanel,
-    useAppContext,
-    useTranslationsForNamespace,
-    useUiPages,
+import { 
+    AccountsColumn, 
+    AppShell, 
+    ConnectionPanel, 
+    useAppContext, 
+    useUiPages, 
 } from '@chamvi/ui-kit';
 import { CONNECTION_WRITE, WHATSAPP_TYPE } from './constants.ts';
 import QrWidget from './QrWidget.vue';

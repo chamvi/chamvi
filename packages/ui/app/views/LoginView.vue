@@ -6,9 +6,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { TranslatorTranslationAppKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { IFieldValidation } from '@ilingo/validup-vue';
-import { ITranslateT } from '@ilingo/vue';
 import { useValidup } from '@validup/vue';
 import { Container } from 'validup';
 import {
@@ -17,13 +17,11 @@ import {
     ref,
 } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import {
-    BrandLogo,
-    isPagePath,
-    safeReturnPath,
-    useAppContext,
-    useTranslate,
-    useTranslationsForNamespace,
+import { 
+    BrandLogo, 
+    isPagePath, 
+    safeReturnPath, 
+    useAppContext, 
 } from '@chamvi/ui-kit';
 import { ApiError } from '@chamvi/http-kit';
 import { UI_VERSION } from '../config/constants.ts';
@@ -48,7 +46,7 @@ const returnTo = computed(() => safeReturnPath(route.query.redirect, '/', config
 const authupHost = computed(() => (config.auth.authup ? new URL(config.auth.authup.url).host : ''));
 const { host } = globalThis.location;
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APP, [
     { key: TranslatorTranslationAppKey.DASHBOARD },
     { key: TranslatorTranslationAppKey.SIGN_IN },

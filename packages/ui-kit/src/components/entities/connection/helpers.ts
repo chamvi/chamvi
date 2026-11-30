@@ -5,14 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import type { ConnectionStatus } from '@chamvi/core-kit';
 import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { STATUS_BADGES } from './constants.ts';
 import type { ConnectionWire } from '@chamvi/http-kit';
-import type { Translate } from '../../../core/translator/types.ts';
 import type { ConnectionBadge } from './types.ts';
 
-function connectionText(translate: Translate, key: TranslatorTranslationConnectionKey, data?: Record<string, unknown>): string {
+function connectionText(translate: TranslateSyncFn, key: TranslatorTranslationConnectionKey, data?: Record<string, unknown>): string {
     return translate({
         namespace: TranslatorTranslationNamespace.CONNECTION,
         key,
@@ -20,7 +20,7 @@ function connectionText(translate: Translate, key: TranslatorTranslationConnecti
     });
 }
 
-export function statusBadge(status: ConnectionStatus, translate: Translate): ConnectionBadge {
+export function statusBadge(status: ConnectionStatus, translate: TranslateSyncFn): ConnectionBadge {
     if (!Object.hasOwn(STATUS_BADGES, status)) {
         // a status the kit does not know is wire data: shown as it came
         return { label: String(status), tone: 'queued' };
@@ -36,7 +36,7 @@ export function statusBadge(status: ConnectionStatus, translate: Translate): Con
  * connection with nothing running in this process (no failure: mail and
  * calendar never hold one) as `configured`, else its live status.
  */
-export function connectionBadge(connection: Pick<ConnectionWire, 'status' | 'state' | 'live'>, translate: Translate): ConnectionBadge {
+export function connectionBadge(connection: Pick<ConnectionWire, 'status' | 'state' | 'live'>, translate: TranslateSyncFn): ConnectionBadge {
     if (connection.state === 'not_configured') {
         return { label: connectionText(translate, TranslatorTranslationConnectionKey.STATE_NOT_CONFIGURED), tone: 'cancelled' };
     }
@@ -57,7 +57,7 @@ export function connectionBadge(connection: Pick<ConnectionWire, 'status' | 'sta
 }
 
 /** What keeps a connection from working, in words, when its configuration does; `undefined` when nothing does. */
-export function connectionProblem(connection: Pick<ConnectionWire, 'state' | 'missing' | 'reason'>, translate: Translate): string | undefined {
+export function connectionProblem(connection: Pick<ConnectionWire, 'state' | 'missing' | 'reason'>, translate: TranslateSyncFn): string | undefined {
     if (connection.state === 'not_configured') {
         return connectionText(translate, TranslatorTranslationConnectionKey.PROBLEM_NOT_CONFIGURED);
     }

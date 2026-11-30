@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import { useColorMode } from '@vuecs/design';
 import { Permission } from '@chamvi/access';
 import {
@@ -17,7 +18,6 @@ import {
 import { computed } from 'vue';
 import type { MeWire } from '@chamvi/http-kit';
 import { useAppContext } from '../../core/context/module.ts';
-import { useTranslate, useTranslationsForNamespace } from '../../core/translator/index.ts';
 import BrandLogo from './BrandLogo.vue';
 import { useUiPages } from '../../composables/index.ts';
 import NavIcon from './NavIcon.vue';
@@ -44,7 +44,7 @@ const {
 const { host } = globalThis.location;
 const colorMode = useColorMode();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [
     { key: TranslatorTranslationEntityKey.AGENT },
     { key: TranslatorTranslationEntityKey.RUN },

@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import type { RunStatusLiteral } from '@chamvi/core-kit';
 import {
     TranslatorTranslationActionKey,
@@ -16,7 +17,6 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import type { DateRangeValue } from '@vuecs/forms';
 import {
     computed,
@@ -32,7 +32,7 @@ import type { RunListFilter } from '../runs/types.ts';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
 import RunsTable from '../components/runs-table/RunsTable.vue';
-import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { useAppContext } from '@chamvi/ui-kit';
 import { useRunActivity, useRunCounts, useRunList } from '../runs/composables.ts';
 import {
     ALL_AGENTS,
@@ -43,7 +43,7 @@ import { formatTokens, runDatePresets } from '../runs/helpers/index.ts';
 import { filterFromQuery, queryFromFilter } from '../runs/query.ts';
 
 const { client } = useAppContext();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const route = useRoute();
 const router = useRouter();
 

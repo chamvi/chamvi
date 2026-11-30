@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationActionKey,
@@ -15,7 +16,6 @@ import {
     TranslatorTranslationScheduleKey,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { useToast } from '@vuecs/overlays';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -27,12 +27,7 @@ import {
     lastRunOf,
 } from '../agents/helpers/index.ts';
 import type { StartRunResult } from '@chamvi/http-kit';
-import {
-    NavIcon,
-    useAppContext,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, useAppContext } from '@chamvi/ui-kit';
 import AgentOverview from '../components/agent-overview/AgentOverview.vue';
 import AgentRuns from '../components/agent-runs/AgentRuns.vue';
 import AgentStatePanel from '../components/agent-state/AgentStatePanel.vue';
@@ -79,7 +74,7 @@ const stateCount = computed(() => (state.error.value ? undefined :
     `${state.kv.value.length + state.collections.value.length}${state.moreKv.value ? '+' : ''}`));
 const startOpen = ref(false);
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.BACK, data: { name } },
     { key: TranslatorTranslationAgentKey.NOT_FOUND_TITLE },

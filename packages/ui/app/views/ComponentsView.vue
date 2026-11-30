@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationComponentKey,
@@ -13,8 +14,7 @@ import {
     TranslatorTranslationFieldKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
-import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { useAppContext } from '@chamvi/ui-kit';
 import type { ComponentWire } from '@chamvi/http-kit';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
@@ -36,7 +36,7 @@ const {
     loaded,
 } = useComponents(client);
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 // the page title reads the plural, the first column's head the singular (a batch lists a key once)
 const title = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.COMPONENT }]);
 const column = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.COMPONENT, count: 1 }]);

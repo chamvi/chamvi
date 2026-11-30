@@ -6,10 +6,10 @@
  */
 
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import type { ApiError, RunWire } from '@chamvi/http-kit';
 import { Permission } from '@chamvi/access';
 import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
-import type { Translate } from '@chamvi/ui-kit';
 import { shortId } from '../../runs/helpers/index.ts';
 import type {
     ApprovalLink,
@@ -154,7 +154,7 @@ export function linkedApprovalState(input: {
 }
 
 /** The notice for a linked approval this page cannot answer; `undefined` while loading, pending or answered. */
-export function linkNotice(state: LinkedApprovalState, link: ApprovalLink, translate: Translate): LinkNotice | undefined {
+export function linkNotice(state: LinkedApprovalState, link: ApprovalLink, translate: TranslateSyncFn): LinkNotice | undefined {
     const text = (key: TranslatorTranslationApprovalKey, data: Record<string, unknown> = {}) => translate({
         namespace: TranslatorTranslationNamespace.APPROVAL,
         key,

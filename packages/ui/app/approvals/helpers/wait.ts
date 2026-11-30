@@ -6,9 +6,9 @@
  */
 
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import type { RunWire } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 import type { ApprovalWaitWire, DecidedApproval, NotifiedLine } from '../types.ts';
 
 /** The run's approval wait point; `undefined` without one or for a dispatch wait. */
@@ -39,7 +39,7 @@ export function pendingApprovals(
  * out through once sent, `inbox only` for a request that names no channel,
  * else "not sent (retrying)" (the engine re-sends on every poll).
  */
-export function notifiedLine(run: RunWire, translate: Translate): NotifiedLine {
+export function notifiedLine(run: RunWire, translate: TranslateSyncFn): NotifiedLine {
     const waiting = approvalWaitOf(run);
 
     if (!waiting?.channel) {

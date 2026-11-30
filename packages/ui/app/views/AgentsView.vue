@@ -6,20 +6,20 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
     TranslatorTranslationEntityKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed, ref } from 'vue';
 import { useAgentRollups } from '../agents/composables.ts';
 import { channelChips, hiddenRunsNotice, matchesName } from '../agents/helpers/index.ts';
 import AgentCard from '../components/agent-card/AgentCard.vue';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
-import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { useAppContext } from '@chamvi/ui-kit';
 
 const { client, session } = useAppContext();
 const {
@@ -31,7 +31,7 @@ const {
     loaded,
 } = useAgentRollups(client);
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const query = ref('');
 const shown = computed(() => agents.value.filter((agent) => matchesName(agent, query.value)));
 // a private agent's card says why its runs are missing

@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationCommonKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { asApiError } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 
 /**
  * The inline line of an action the API refused. A 403 names the permission
@@ -16,7 +16,7 @@ import type { Translate } from '@chamvi/ui-kit';
  * upper bound, so a shown control can still be refused for this resource.
  * Any other error is `<code> · <message>`.
  */
-export function refusalText(error: unknown, action: string, permission: string, target: string, translate: Translate): string {
+export function refusalText(error: unknown, action: string, permission: string, target: string, translate: TranslateSyncFn): string {
     const apiError = asApiError(error);
 
     if (apiError.status !== 403) {

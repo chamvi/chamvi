@@ -6,10 +6,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
-import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 import type { StepWire } from '@chamvi/http-kit';
 import JsonBlock from '../json-block/JsonBlock.vue';
 import {
@@ -27,7 +26,7 @@ const props = defineProps<{ step: StepWire }>();
 const llm = computed(() => llmOutput(props.step));
 const wait = computed(() => waitOutput(props.step));
 const selected = computed(() => (props.step.kind === 'wait' ? selectedLabels(props.step) : []));
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.TOOL_ERROR },
     { key: TranslatorTranslationRunKey.TAG_APPROVED },

@@ -6,15 +6,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationConnectionKey,
     TranslatorTranslationFieldKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { nextTick, ref, watch } from 'vue';
-import { useTranslate, useTranslationsForNamespace } from '../../../core/translator/index.ts';
 import { useConnection } from './composables.ts';
 import { connectionProblem } from './helpers.ts';
 import StatusBadge from './StatusBadge.vue';
@@ -39,7 +38,7 @@ const {
     resetError,
 } = state;
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.RESET_HELD },
     { key: TranslatorTranslationConnectionKey.RESET_HINT },

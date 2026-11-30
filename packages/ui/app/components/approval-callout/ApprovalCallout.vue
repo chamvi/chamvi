@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationActionKey,
@@ -13,7 +14,6 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import {
     VCFormCheckbox,
     VCFormCheckboxGroup,
@@ -39,13 +39,7 @@ import {
 import { useArtifactTiles } from '../../artifacts/composables.ts';
 import { approvalArtifactIds } from '../../artifacts/helpers.ts';
 import type { ArtifactTile } from '../../artifacts/types.ts';
-import {
-    NavIcon,
-    StatusChip,
-    useAppContext,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
 import { RouteName } from '../../router/constants.ts';
 import { shortId } from '../../runs/helpers/index.ts';
 import ArtifactStrip from '../artifact-strip/ArtifactStrip.vue';
@@ -130,7 +124,7 @@ function send(approved: boolean): void {
     emit('answer', approved, reason.value, approved ? [...chosen.value] : []);
 }
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
     { key: TranslatorTranslationApprovalKey.EXPIRES_IN },
     { key: TranslatorTranslationApprovalKey.THEN_DENIED },

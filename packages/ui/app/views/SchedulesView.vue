@@ -6,17 +6,17 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationEntityKey,
     TranslatorTranslationNamespace,
     TranslatorTranslationScheduleKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
 import ScheduleCard from '../components/schedule-card/ScheduleCard.vue';
-import { useAppContext, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { useAppContext } from '@chamvi/ui-kit';
 import { useSchedules } from '../schedules/composables.ts';
 import { groupByAgent } from '../schedules/helpers.ts';
 

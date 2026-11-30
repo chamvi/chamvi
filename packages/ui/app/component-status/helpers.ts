@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationComponentKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import type { ComponentWire } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 import type { ComponentState } from './types.ts';
 
 const timeOf = (iso: string | undefined): number | undefined => {
@@ -61,7 +61,7 @@ export function absoluteTime(iso: string): string {
 }
 
 /** `4 jobs · 3 channels`. */
-export function componentSummary(components: readonly ComponentWire[], translate: Translate): string {
+export function componentSummary(components: readonly ComponentWire[], translate: TranslateSyncFn): string {
     const jobs = components.filter((component) => component.kind === 'job').length;
     const channels = components.length - jobs;
     const count = (key: TranslatorTranslationComponentKey, value: number) => translate({
