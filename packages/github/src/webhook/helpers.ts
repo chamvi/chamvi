@@ -88,6 +88,7 @@ export function toGithubEvent(body: Uint8Array, name: string, delivery: string):
     return event;
 }
 
+// Upstream: routup/routup#1022 (local copy until routup exports matchMediaType)
 /** True for `application/json` and `application/<x>+json`, parameters ignored. */
 export function isJsonMediaType(header: string | null): boolean {
     const type = (header ?? '').split(';')[0]!.trim().toLowerCase();

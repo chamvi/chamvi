@@ -71,6 +71,7 @@ function closeAfterResponse(event: IAppEvent): void {
     event.response.headers.set('connection', 'close');
 }
 
+// Upstream: routup/routup#1021 (assert before reading once routup tells a bodiless request by its framing)
 /**
  * Reads at most `limit` bytes. With `mediaTypes`, the first non-empty chunk
  * checks the Content-Type against them (assertRequestMediaType); without,
