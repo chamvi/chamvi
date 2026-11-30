@@ -63,6 +63,7 @@ describe('public api', () => {
     it.each([
         'assertGranted',
         'authorizeRequest',
+        'isJsonMediaType',
         'toInvoker',
         'usePrincipal',
     ])('exports the request helper %s', (name) => {

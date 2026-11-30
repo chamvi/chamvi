@@ -6,18 +6,17 @@
  */
 
 import { BadRequestError, RequestEntityTooLargeError, UnsupportedMediaTypeError } from '@chamvi/errors';
+import { matchMediaType } from 'routup';
 import type { IAppEvent } from 'routup';
 import type { ReadRequestBodyOptions } from '../types.ts';
 
-/** `application/json` or a `+json` media type (parameters ignored). */
+/** `application/json` or an `application/*+json` media type, parameters ignored; false for a malformed header. */
 export function isJsonMediaType(contentType: string | null): boolean {
     if (!contentType) {
         return false;
     }
 
-    const type = (contentType.split(';')[0] ?? '').trim().toLowerCase();
-
-    return type === 'application/json' || /^[a-z0-9.+-]+\/[a-z0-9.+-]+\+json$/.test(type);
+    return matchMediaType(contentType, 'application/json') || matchMediaType(contentType, 'application/*+json');
 }
 
 function bodyTooLarge(limit: number): RequestEntityTooLargeError {
