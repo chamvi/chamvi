@@ -244,6 +244,24 @@ describe('extra routes', () => {
         expect(await response.json()).toMatchObject({ status: 415, code: 'unsupported_media_type' });
     });
 
+    it('answers 400 for a malformed content-type', async () => {
+        const reading = route({
+            handler: async (request) => {
+                await request.readBody();
+
+                return { status: 202 };
+            },
+        });
+        const { app } = createTestApp({ routes: [reading] });
+        const response = await send(app, '/extra', {
+            body: '{"a":1}',
+            contentType: 'application/json garbage',
+        });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ status: 400, code: 'bad_request' });
+    });
+
     it('answers 413 above bodyLimit', async () => {
         const reading = route({
             handler: async (request) => {

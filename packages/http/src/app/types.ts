@@ -178,8 +178,9 @@ export type HttpRouteRequest = {
     authorize(permission?: string, attributes?: Record<string, unknown>): Promise<Principal>;
     /**
      * The raw body, at most `bodyLimit` bytes: 413 above it (content-length
-     * refused unread, else drained like readJsonBody), 415 for a non-JSON
-     * media type with a non-empty body; an empty body is a 0-length array.
+     * refused unread, else drained like readJsonBody); with a non-empty body,
+     * 415 for a missing or non-JSON media type and 400 for a malformed one;
+     * an empty body is a 0-length array.
      * Memoized: every call answers the same bytes (or the same error).
      */
     readBody(): Promise<Uint8Array>;

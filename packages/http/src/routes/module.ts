@@ -17,7 +17,8 @@ import type {
     HttpRouteResult,
 } from '../app/types.ts';
 import { authorize } from '../auth/helpers/index.ts';
-import { assertContentLength, isJsonMediaType, readBodyBytes } from '../request/helpers/index.ts';
+import { JSON_MEDIA_TYPES } from '../request/constants.ts';
+import { assertContentLength, readBodyBytes } from '../request/helpers/index.ts';
 import { toBody } from '../runs/helpers/index.ts';
 import { routeSubpath } from './helpers.ts';
 
@@ -43,7 +44,7 @@ function toRouteRequest(event: IAppEvent, ctx: HttpContext, route: HttpRoute): H
             body ??= (async () => {
                 assertContentLength(event, ctx.bodyLimit);
 
-                return readBodyBytes(event, ctx.bodyLimit, isJsonMediaType(request.headers.get('content-type')));
+                return readBodyBytes(event, ctx.bodyLimit, JSON_MEDIA_TYPES);
             })();
 
             return body;

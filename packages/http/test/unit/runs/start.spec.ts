@@ -59,6 +59,34 @@ describe('POST /agents/:name/runs', () => {
         expect((await store.runService.findOne(runId))?.trigger.payload).toBeUndefined();
     });
 
+    it('accepts an empty body stream without a content-type', async () => {
+        const { app } = createRunTestApp();
+        const response = await app.fetch(new Request('http://test/agents/echo/runs', {
+            method: 'POST',
+            headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+            // a string body would add `content-type: text/plain`; a server request always has a stream
+            body: new ReadableStream({
+                start(controller) {
+                    controller.close();
+                },
+            }),
+            duplex: 'half',
+        } as RequestInit));
+
+        expect(response.status).toBe(202);
+    });
+
+    it('accepts an application/json body', async () => {
+        const { app } = createRunTestApp();
+        const response = await call(app, 'POST', '/agents/echo/runs', {
+            token: ADMIN_TOKEN,
+            body: {},
+            headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+
+        expect(response.status).toBe(202);
+    });
+
     it('dedupes by idempotencyKey in the body', async () => {
         const { app } = createRunTestApp();
         const first = await (await call(app, 'POST', '/agents/echo/runs', { token: ADMIN_TOKEN, body: { idempotencyKey: 'k1' } })).json();

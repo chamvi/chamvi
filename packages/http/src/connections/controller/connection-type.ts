@@ -7,6 +7,7 @@
 
 import {
     DBody,
+    DConsumes,
     DContext,
     DController,
     DGet,
@@ -40,6 +41,7 @@ export class ConnectionTypeController {
 
     /** Adds an account of the type. */
     @DPost('/:type/connections', [ForceLoggedInMiddleware, RequiredJsonBodyMiddleware])
+    @DConsumes('application/json', 'application/*+json')
     @DStatus(201)
     async create(
         @DPath('type') type: string,

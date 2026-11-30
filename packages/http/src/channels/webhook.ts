@@ -18,14 +18,13 @@ import { DEFAULT_BODY_LIMIT } from '../app/constants.ts';
 import { isGranted, resolvePrincipal } from '../auth/helpers/index.ts';
 import {
     assertDerivedKey,
-    isJsonMediaType,
     readIdempotencyHeader,
     readRequestBody,
     validatePayload,
 } from '../request/helpers/index.ts';
 import { createWebhookSubscription } from '../subscriptions/webhook.ts';
 import { WEBHOOK_CHANNEL_NAME } from './constants.ts';
-import { markWebhookChannel, parseWebhookSubpath } from './helpers.ts';
+import { isJsonMediaType, markWebhookChannel, parseWebhookSubpath } from './helpers.ts';
 import type { WebhookChannel, WebhookChannelOptions } from './types.ts';
 
 function assertOptions(options: WebhookChannelOptions): void {

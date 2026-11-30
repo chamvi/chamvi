@@ -206,6 +206,38 @@ describe('POST /runs/:id/approve', () => {
         await engine.drain();
     });
 
+    it('refuses a malformed content-type with 400', async () => {
+        const {
+            app, 
+            runId, 
+            waiting, 
+        } = await pausedGate();
+        const response = await call(app, 'POST', `/runs/${runId}/approve`, {
+            token: ADMIN_TOKEN,
+            body: { approvalId: waiting.approvalId, approved: true },
+            headers: { 'content-type': 'application/json garbage' },
+        });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ code: 'bad_request', message: 'The Content-Type header is malformed.' });
+    });
+
+    it('refuses another media type with 415', async () => {
+        const {
+            app, 
+            runId, 
+            waiting, 
+        } = await pausedGate();
+        const response = await call(app, 'POST', `/runs/${runId}/approve`, {
+            token: ADMIN_TOKEN,
+            body: { approvalId: waiting.approvalId, approved: true },
+            headers: { 'content-type': 'text/plain' },
+        });
+
+        expect(response.status).toBe(415);
+        expect(await response.json()).toMatchObject({ code: 'unsupported_media_type' });
+    });
+
     it('401 without credentials', async () => {
         const {
             app,
