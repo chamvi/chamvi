@@ -71,6 +71,12 @@ export type HttpAppOptions = {
     basePath?: string;
     /** Which proxies `getRequestIP` trusts (and so the rate-limit key). Default: none. */
     trustProxy?: TrustProxyInput;
+    /**
+     * Adds an `auth` metric (the authenticator chain) to the `Server-Timing`
+     * response header. Default: false, as timings tell a client how long
+     * authentication took.
+     */
+    serverTiming?: boolean;
     /** Fails `/readyz` once shutting down; the app ends its streams on shutdown. */
     shutdown?: IShutdown;
     /** Bytes a request body may have. Default: 1 MiB. */
@@ -255,6 +261,8 @@ export type HttpContext = {
     /** Agents that failed to load, as `GET /agents` lists them. */
     agentIssues: () => AgentIssue[];
     authenticators: Authenticator[];
+    /** Time the authenticator chain in `Server-Timing` (`auth`). */
+    serverTiming: boolean;
     basePath: string;
     bodyLimit: number;
     streamPollMs: number;

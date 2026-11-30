@@ -9,6 +9,7 @@ import { isPermissionAuthorization, isPermissionBinding } from '@chamvi/access';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import type { Invoker } from '@chamvi/core-kit';
 import { UnauthorizedError } from '@chamvi/errors';
+import { withResponseServerTiming } from 'routup';
 import type { IAppEvent } from 'routup';
 import { isObject } from 'smob';
 import { useHttpContext } from '../../app/helpers/index.ts';
@@ -122,12 +123,17 @@ export async function resolvePrincipal(request: Request, authenticators: readonl
     throw rejection ?? new UnauthorizedError({ message: 'Authentication required.' });
 }
 
-/** Runs the authenticator chain once per request; the first principal wins. */
+/**
+ * Runs the authenticator chain once per request; the first principal wins.
+ * With `serverTiming`, the one run is timed as the `auth` metric.
+ */
 export function authenticate(event: IAppEvent, ctx: HttpContext): Promise<Principal> {
     let pending = event.store[PRINCIPAL] as Promise<Principal> | undefined;
 
     if (!pending) {
-        pending = resolvePrincipal(event.request, ctx.authenticators);
+        pending = ctx.serverTiming ?
+            withResponseServerTiming(event, 'auth', () => resolvePrincipal(event.request, ctx.authenticators)) :
+            resolvePrincipal(event.request, ctx.authenticators);
         event.store[PRINCIPAL] = pending;
     }
 

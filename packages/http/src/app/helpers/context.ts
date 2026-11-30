@@ -180,6 +180,7 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         agents: createLiveAgents(options.engine, options.agents),
         agentIssues: readAgentIssues(options),
         authenticators,
+        serverTiming: options.serverTiming ?? false,
         basePath: normalizeBasePath(options.basePath),
         bodyLimit: options.bodyLimit ?? DEFAULT_BODY_LIMIT,
         streamPollMs: options.stream?.pollMs ?? DEFAULT_STREAM_POLL_MS,

@@ -327,6 +327,7 @@ process.once('SIGTERM', () => {
 | `auth` | `Authenticator \| Authenticator[]` | required | The authenticator chain |
 | `basePath` | `string` | none | Prefix of every route, e.g. `/api` |
 | `trustProxy` | routup trust-proxy input | none | Which proxies the client address (and the rate-limit key) trusts |
+| `serverTiming` | `boolean` | `false` | Adds an `auth` metric (the authenticator chain, once per request, also on a 401) to the `Server-Timing` header; off by default, as it tells a client how long authentication took |
 | `shutdown` | `IShutdown` | none | Fails `/readyz` and ends streams on shutdown |
 | `bodyLimit` | `number` | `1_048_576` | Bytes a REST or MCP request body may have |
 | `stream.pollMs` | `number` | `2_000` | Repository poll of SSE streams |
