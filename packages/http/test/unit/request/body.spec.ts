@@ -95,6 +95,15 @@ describe('readJsonBody', () => {
         expect(response.status).toBe(415);
     });
 
+    it.each([
+        'text/x+json',
+        'application/+json',
+    ])('rejects the non-JSON media type %s with 415', async (type) => {
+        const response = await post(echoApp(), '{"a":1}', { 'content-type': type });
+
+        expect(response.status).toBe(415);
+    });
+
     it('refuses another media type at the first chunk and drains at most the limit after it', async () => {
         let pulled = 0;
         // an endless body: only the bounded drain stops reading it

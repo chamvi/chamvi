@@ -350,7 +350,7 @@ The six storage errors (`EntityNotFoundError`, ...) move from `@chamvi/store` to
 JSON request bodies are checked with routup's media-type check. Clients that send `application/json` are unaffected.
 
 - A non-empty body with a malformed Content-Type (not `type/subtype`, e.g. `application/json garbage`) now answers `400 bad_request` instead of 415.
-- Only `application/json` and `application/<x>+json` pass. A `+json` type outside `application/` (e.g. `text/vnd.x+json`) now answers 415. The webhook channel still takes any `<type>/<x>+json`.
+- Only `application/json` and `application/<x>+json` pass. A `+json` type outside `application/` (e.g. `text/vnd.x+json`) now answers 415. The webhook channel and GitHub deliveries take the same types; a malformed Content-Type there answers 415.
 - `POST /agents/:name/runs` with an empty chunked body (`transfer-encoding: chunked`) and no or a non-JSON Content-Type now answers 415. An empty body without framing or with `content-length: 0` still starts the run.
 - A routup `AppError` with a 4xx status (thrown by routup or a plugin without a code of its own) now renders with that status and the matching code (`unsupported_media_type`, ...) and is not reported to `onError`. A 5xx one still answers `500 internal_error`.
 

@@ -13,18 +13,6 @@ import type { WebhookTarget } from './types.ts';
 
 const WEBHOOK_CHANNELS = new WeakSet<object>();
 
-// Upstream: routup/routup#1022 (local copy until routup exports matchMediaType)
-/** `application/json` or a `+json` media type (parameters ignored). */
-export function isJsonMediaType(contentType: string | null): boolean {
-    if (!contentType) {
-        return false;
-    }
-
-    const type = (contentType.split(';')[0] ?? '').trim().toLowerCase();
-
-    return type === 'application/json' || /^[a-z0-9.+-]+\/[a-z0-9.+-]+\+json$/.test(type);
-}
-
 /** Records `channel` as made by webhookChannel(), so `GET /agents` can list hook URLs. */
 export function markWebhookChannel(channel: object): void {
     WEBHOOK_CHANNELS.add(channel);

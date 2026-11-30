@@ -6,10 +6,19 @@
  */
 
 import { BadRequestError, RequestEntityTooLargeError, UnsupportedMediaTypeError } from '@chamvi/errors';
-import { assertRequestContentType, isError } from 'routup';
+import { assertRequestContentType, isError, matchMediaType } from 'routup';
 import type { IAppEvent } from 'routup';
 import { JSON_MEDIA_TYPES } from '../constants.ts';
 import type { ReadRequestBodyOptions } from '../types.ts';
+
+/** `application/json` or an `application/*+json` media type, parameters ignored; false for a malformed header. */
+export function isJsonMediaType(contentType: string | null): boolean {
+    if (!contentType) {
+        return false;
+    }
+
+    return JSON_MEDIA_TYPES.some((pattern) => matchMediaType(contentType, pattern));
+}
 
 function bodyTooLarge(limit: number): RequestEntityTooLargeError {
     return new RequestEntityTooLargeError({ message: `The request body exceeds ${limit} bytes.` });
@@ -71,7 +80,6 @@ function closeAfterResponse(event: IAppEvent): void {
     event.response.headers.set('connection', 'close');
 }
 
-// Upstream: routup/routup#1021 (assert before reading once routup tells a bodiless request by its framing)
 /**
  * Reads at most `limit` bytes. With `mediaTypes`, the first non-empty chunk
  * checks the Content-Type against them (assertRequestMediaType); without,

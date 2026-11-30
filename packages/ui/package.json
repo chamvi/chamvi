@@ -111,7 +111,7 @@
         "happy-dom": "^21.0.4",
         "ilingo": "^6.2.3",
         "pinia": "^4.1.0",
-        "routup": "^6.5.0",
+        "routup": "^6.7.0",
         "smob": "^1.6.2",
         "socket.io-client": "^4.8.4",
         "validup": "^2.0.2",

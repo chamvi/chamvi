@@ -79,7 +79,7 @@
         "hubwire": "^0.2.3",
         "locter": "^4.3.0",
         "orkos": "^1.1.1",
-        "routup": "^6.5.0",
+        "routup": "^6.7.0",
         "smob": "^1.6.2"
     },
     "devDependencies": {
