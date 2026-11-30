@@ -49,6 +49,6 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "ilingo": "^6.2.2"
+        "ilingo": "^6.2.3"
     }
 }

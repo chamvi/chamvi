@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationApprovalKey,
     TranslatorTranslationCommonKey,
@@ -13,7 +14,6 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { useToast } from '@vuecs/overlays';
 import { computed, inject, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
@@ -30,13 +30,7 @@ import {
     readApprovalLink,
 } from '../approvals/helpers/index.ts';
 import type { AnswerResult, DecidedApproval } from '../approvals/types.ts';
-import {
-    NavIcon,
-    StatusChip,
-    useAppContext,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
 import ApprovalCallout from '../components/approval-callout/ApprovalCallout.vue';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
@@ -45,7 +39,7 @@ import { shortId, waitToolName } from '../runs/helpers/index.ts';
 
 const { client, session } = useAppContext();
 const toast = useToast();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const approvalText = (key: TranslatorTranslationApprovalKey, data: Record<string, unknown> = {}) => translate({
     namespace: TranslatorTranslationNamespace.APPROVAL,
     key,

@@ -6,8 +6,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslationsForNamespace } from '@ilingo/vue';
 import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
-import { useTranslationsForNamespace } from '@chamvi/ui-kit';
 import { computed } from 'vue';
 import { qrDataUrl } from './helpers.ts';
 

@@ -5,13 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { createDateRangePresets, toDateInput } from '@vuecs/forms';
 import type { DateRangePreset } from '@vuecs/forms';
-import type { Translate } from '@chamvi/ui-kit';
 import { RUN_DATE_PRESET_LABELS } from '../constants.ts';
 
 /** The day range shortcuts of the run lists: today, then vuecs' last 7 days, this month and this year. */
-export function runDatePresets(translate: Translate): DateRangePreset[] {
+export function runDatePresets(translate: TranslateSyncFn): DateRangePreset[] {
     return [
         {
             key: 'today',

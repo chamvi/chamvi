@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync } from '@ilingo/vue';
 import {
     TranslatorTranslationEntityKey,
     TranslatorTranslationFieldKey,
@@ -18,7 +19,7 @@ import type { AgentWire, RunPage, RunWire } from '@chamvi/http-kit';
 import { RouteName } from '../../router/constants.ts';
 import { RUN_LIST_PAGE_SIZE } from '../../runs/constants.ts';
 import { formatInOut, formatTokens, shortId } from '../../runs/helpers/index.ts';
-import { NavIcon, StatusChip, useTranslate } from '@chamvi/ui-kit';
+import { NavIcon, StatusChip } from '@chamvi/ui-kit';
 
 const props = defineProps<{
     page?: RunPage;
@@ -33,7 +34,7 @@ const emit = defineEmits<{ page: [offset: number] }>();
 defineSlots<{ empty?: () => unknown }>();
 
 const router = useRouter();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const runText = (key: TranslatorTranslationRunKey, data?: Record<string, unknown>) => translate({
     namespace: TranslatorTranslationNamespace.RUN,
     key,

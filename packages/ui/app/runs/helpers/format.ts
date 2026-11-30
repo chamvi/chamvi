@@ -6,9 +6,9 @@
  */
 
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import type { RunWire } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 
 export function formatTokens(count: number): string {
     if (count >= 1_000_000) {
@@ -23,7 +23,7 @@ export function formatTokens(count: number): string {
 }
 
 /** `1.2k in · 340 out`: a run's input and output tokens. */
-export function formatInOut(usage: RunWire['usage'], translate: Translate): string {
+export function formatInOut(usage: RunWire['usage'], translate: TranslateSyncFn): string {
     return translate({
         namespace: TranslatorTranslationNamespace.RUN,
         key: TranslatorTranslationRunKey.IN_OUT,

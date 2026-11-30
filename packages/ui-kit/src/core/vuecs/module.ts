@@ -17,11 +17,12 @@ import installPagination from '@vuecs/pagination';
 import installPlaceholder from '@vuecs/placeholder';
 import installTable from '@vuecs/table';
 import installTimeago from '@vuecs/timeago';
-import { DEFAULT_LOCALE } from '@chamvi/i18n';
+import { DEFAULT_LOCALE, matchLocale } from '@chamvi/i18n';
 import uiKitTheme from '@chamvi/ui-kit-theme';
+import { syncLocale } from '@ilingo/vuecs';
 import { installLocale } from '@vuecs/locale';
 import type { App } from 'vue';
-import { installTranslator, syncTranslatorLocaleFromManager } from '../translator/index.ts';
+import { installTranslator } from '../translator/index.ts';
 
 /**
  * vuecs with the kit's theme, its component packages, the locale and the
@@ -57,5 +58,6 @@ export function installVuecs(app: App): void {
         syncLang: false,
     });
     installTranslator(app, { locale: DEFAULT_LOCALE });
-    syncTranslatorLocaleFromManager(app);
+    // the catalogs follow the vuecs locale, narrowed onto a language with a catalog
+    syncLocale(app, { match: matchLocale });
 }

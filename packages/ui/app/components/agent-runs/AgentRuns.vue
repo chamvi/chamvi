@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import type { RunStatusLiteral } from '@chamvi/core-kit';
 import {
     TranslatorTranslationActionKey,
@@ -18,7 +19,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { AgentWire } from '@chamvi/http-kit';
 import type { RunListFilter } from '../../runs/types.ts';
-import { useAppContext, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { useAppContext } from '@chamvi/ui-kit';
 import { useRunList } from '../../runs/composables.ts';
 import { RUN_STATUSES } from '../../runs/constants.ts';
 import { runDatePresets } from '../../runs/helpers/index.ts';
@@ -64,7 +65,7 @@ function toggleStatus(status: RunStatusLiteral): void {
     update({ status: current.includes(status) ? current.filter((s) => s !== status) : [...current, status] });
 }
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const presets = computed(() => runDatePresets(translate));
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.RUNS_NO_MATCH_TITLE },

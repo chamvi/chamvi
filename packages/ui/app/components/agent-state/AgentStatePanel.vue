@@ -6,13 +6,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationNamespace,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed, ref, watch } from 'vue';
 import type { DocEntry, KvEntry } from '@chamvi/http-kit';
 import type { useAgentState } from '../../state/composables.ts';
@@ -20,7 +20,7 @@ import { DOC_PAGE_SIZE } from '../../state/constants.ts';
 import { docColumns, inlineJson } from '../../state/helpers.ts';
 import EmptyState from '../empty-state/EmptyState.vue';
 import JsonBlock from '../json-block/JsonBlock.vue';
-import { NavIcon, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { NavIcon } from '@chamvi/ui-kit';
 import { panelId, tabId } from '../tab-list/helpers.ts';
 import TabList from '../tab-list/TabList.vue';
 
@@ -51,7 +51,7 @@ watch(collection, (name) => {
 const docs = computed<DocEntry[]>(() => (collection.value ? props.state.docs.value[collection.value] ?? [] : []));
 const docKeys = computed(() => docColumns(docs.value));
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.STATE, [
     { key: TranslatorTranslationStateKey.LEDE, data: { name: computed(() => props.agent) } },
     { key: TranslatorTranslationStateKey.READ_ONLY },

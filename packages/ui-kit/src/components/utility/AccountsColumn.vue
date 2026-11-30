@@ -6,13 +6,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import {
     TranslatorTranslationConnectionKey,
     TranslatorTranslationEntityKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
 import { computed } from 'vue';
-import { useTranslate, useTranslationsForNamespace } from '../../core/translator/index.ts';
 import { connectionBadge, connectionProblem } from '../entities/connection/helpers.ts';
 import type { ConnectionTypeWire, ConnectionWire } from '@chamvi/http-kit';
 
@@ -27,7 +27,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ select: [name: string]; add: [] }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [
     { key: TranslatorTranslationEntityKey.ACCOUNT },
 ]);

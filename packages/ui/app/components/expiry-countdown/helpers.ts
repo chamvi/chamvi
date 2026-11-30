@@ -5,11 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
-import type { Translate } from '@chamvi/ui-kit';
 
 /** `1d 02:03:04`, `02:03:04` or `03:04`. */
-export function formatCountdown(ms: number, translate: Translate): string {
+export function formatCountdown(ms: number, translate: TranslateSyncFn): string {
     const total = Math.max(0, Math.floor(ms / 1000));
     const days = Math.floor(total / 86_400);
     const hours = Math.floor((total % 86_400) / 3600);

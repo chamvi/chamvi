@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationAgentKey,
@@ -13,7 +14,6 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { ACTIVITY_LIMIT } from '../../agents/constants.ts';
 import { formatBudgetTime } from '../../agents/helpers/index.ts';
@@ -24,12 +24,7 @@ import { remoteLabel, shortId } from '../../runs/helpers/index.ts';
 import ActivityStrip from '../activity-strip/ActivityStrip.vue';
 import ChannelChip from '../channel-chip/ChannelChip.vue';
 import ExpiryCountdown from '../expiry-countdown/ExpiryCountdown.vue';
-import {
-    NavIcon,
-    StatusChip,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, StatusChip } from '@chamvi/ui-kit';
 
 const props = defineProps<{
     agent: AgentWire;
@@ -39,7 +34,7 @@ const props = defineProps<{
     hidden?: string;
 }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.PRIVATE },
     { key: TranslatorTranslationAgentKey.RUNNING },

@@ -6,6 +6,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationCommonKey,
@@ -14,7 +15,6 @@ import {
 } from '@chamvi/i18n';
 import { computed, shallowRef, watch } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
-import { useTranslate, useTranslationsForNamespace } from '../../../core/translator/index.ts';
 import AccountsColumn from '../../utility/AccountsColumn.vue';
 import AppShell from '../../utility/AppShell.vue';
 import { useUiPages } from '../../../composables/index.ts';
@@ -30,7 +30,7 @@ const props = defineProps<{
 }>();
 
 const { session } = useAppContext();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.DELETED },
     { key: TranslatorTranslationConnectionKey.CREATED_UNREADABLE },

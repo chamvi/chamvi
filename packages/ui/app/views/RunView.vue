@@ -6,8 +6,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import { TranslatorTranslationActionKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { useAlertDialog, useToast } from '@vuecs/overlays';
 import {
     computed,
@@ -18,13 +18,7 @@ import {
 import { RouterLink, useRoute } from 'vue-router';
 import { useAgents } from '../agents/composables.ts';
 import { Permission } from '@chamvi/access';
-import {
-    NavIcon,
-    StatusChip,
-    useAppContext,
-    useTranslate,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
 import JsonBlock from '../components/json-block/JsonBlock.vue';
 import RunCallouts from '../components/run-callouts/RunCallouts.vue';
 import RunChildren from '../components/run-children/RunChildren.vue';
@@ -49,7 +43,7 @@ import {
 } from '../runs/helpers/index.ts';
 
 const { client, session } = useAppContext();
-const translate = useTranslate();
+const translate = useTranslateSync();
 const route = useRoute();
 const confirm = useAlertDialog();
 const toast = useToast();

@@ -6,24 +6,24 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
 import {
     TranslatorTranslationEntityKey,
     TranslatorTranslationFieldKey,
     TranslatorTranslationNamespace,
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunPage, RunWire } from '@chamvi/http-kit';
-import { StatusChip, useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
+import { StatusChip } from '@chamvi/ui-kit';
 import { RouteName } from '../../router/constants.ts';
 import { childRole, shortId } from '../../runs/helpers/index.ts';
 
 const props = defineProps<{ page: RunPage | undefined; forbidden: boolean }>();
 
 const rows = computed(() => props.page?.data ?? []);
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [{ key: TranslatorTranslationRunKey.CHILDREN }]);
 const runNamespace = TranslatorTranslationNamespace.RUN;
 const columns = computed(() => [

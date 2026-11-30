@@ -6,13 +6,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync, useTranslationsForNamespace } from '@ilingo/vue';
 import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import type { RunWire } from '@chamvi/http-kit';
-import { useTranslate, useTranslationsForNamespace } from '@chamvi/ui-kit';
 
 defineProps<{ taint?: RunWire['taint'] }>();
 
-const translate = useTranslate();
+const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [{ key: TranslatorTranslationRunKey.UNTRUSTED }]);
 const runText = (key: TranslatorTranslationRunKey, taint: NonNullable<RunWire['taint']>) => translate({
     namespace: TranslatorTranslationNamespace.RUN,

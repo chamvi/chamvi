@@ -6,17 +6,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { ITranslateT, useTranslationsForNamespace  } from '@ilingo/vue';
 import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
-import { ITranslateT } from '@ilingo/vue';
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { Permission } from '@chamvi/access';
-import {
-    ConnectionPanel,
-    NavIcon,
-    useAppContext,
-    useTranslationsForNamespace,
-} from '@chamvi/ui-kit';
+import { ConnectionPanel, NavIcon, useAppContext } from '@chamvi/ui-kit';
 import { RouteName } from '../router/constants.ts';
 
 const { client, session } = useAppContext();

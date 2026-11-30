@@ -6,6 +6,7 @@
  */
 
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationAgentKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import type {
     AgentWire,
@@ -13,7 +14,6 @@ import type {
     RunWire,
     ScheduleWire,
 } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 import { shortId } from '../../runs/helpers/index.ts';
 import { ACTIVITY_WINDOW_MS } from '../constants.ts';
 import type { Activity, AgentRollup } from '../types.ts';
@@ -94,7 +94,7 @@ export function buildRollups(
 }
 
 /** The activity strip's accessible name: "12 runs in the last 24 h: 10 completed, 2 failed". */
-export function activityLabel(activity: Activity, translate: Translate): string {
+export function activityLabel(activity: Activity, translate: TranslateSyncFn): string {
     if (activity.count === 0) {
         return translate({ namespace: TranslatorTranslationNamespace.AGENT, key: TranslatorTranslationAgentKey.ACTIVITY_LABEL_NONE });
     }
@@ -136,7 +136,7 @@ export function tokenShares(runs: readonly RunWire[]): string {
 }
 
 /** The failed tile's line: the newest failed run and its error code. */
-export function failedSummary(activity: Activity, translate: Translate): string {
+export function failedSummary(activity: Activity, translate: TranslateSyncFn): string {
     const run = activity.lastFailed;
 
     if (!run) {

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTranslateSync } from '@ilingo/vue';
 import { flattenIssueItems } from '@ebec/core';
 import { useValidup } from '@validup/vue';
 import {
@@ -30,7 +31,6 @@ import type {
     ConnectionFormValues,
     UseConnectionFormOptions,
 } from './types.ts';
-import { useTranslate } from '../../../core/translator/translate.ts';
 import { buildConnectionContainer } from './validators.ts';
 
 /** The code of a refused save made from a view another save, a reset or a delete and create replaced. */
@@ -90,7 +90,7 @@ function toField(field: ConnectionTypeWire['fields'][number], view: ConnectionSe
  */
 export function useConnectionForm(client: Pick<IClient, 'connection' | 'connectionType'>, options: UseConnectionFormOptions) {
     const { name } = options;
-    const translate = useTranslate();
+    const translate = useTranslateSync();
     const definition = shallowRef<ConnectionTypeWire>();
     const view = shallowRef<ConnectionSettingsWire>();
     const loadError = shallowRef<ApiError>();

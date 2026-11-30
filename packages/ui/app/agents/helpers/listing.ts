@@ -6,6 +6,7 @@
  */
 
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { Permission } from '@chamvi/access';
 import {
     TranslatorTranslationAgentKey,
@@ -13,14 +14,13 @@ import {
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
 import type { AgentWire, RunWire, ScheduleWire } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 
 /**
  * Why the agent's runs are hidden: a private agent while the session is not
  * allowed `chamvi_agent_read`, whose runs the server leaves out of every
  * listing (its rollup would read as zero); else `undefined`.
  */
-export function hiddenRunsNotice(agent: AgentWire, allowed: (name: string) => boolean, translate: Translate): string | undefined {
+export function hiddenRunsNotice(agent: AgentWire, allowed: (name: string) => boolean, translate: TranslateSyncFn): string | undefined {
     if (!agent.private || allowed(Permission.AGENT_READ)) {
         return undefined;
     }
@@ -53,7 +53,7 @@ export function oldestWaiting(runs: readonly RunWire[]): RunWire | undefined {
 }
 
 /** A budget timeout as "15 min", "45 s" or "2 h". */
-export function formatBudgetTime(ms: number | undefined, translate: Translate): string {
+export function formatBudgetTime(ms: number | undefined, translate: TranslateSyncFn): string {
     if (ms === undefined) {
         return translate({ namespace: TranslatorTranslationNamespace.COMMON, key: TranslatorTranslationCommonKey.NONE });
     }

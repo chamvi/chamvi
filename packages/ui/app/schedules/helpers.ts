@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationNamespace, TranslatorTranslationScheduleKey } from '@chamvi/i18n';
 import type { ScheduleWire } from '@chamvi/http-kit';
-import type { Translate } from '@chamvi/ui-kit';
 
 export type ScheduleGroup = { agent: string; schedules: ScheduleWire[] };
 
@@ -82,7 +82,7 @@ function dayPart(dow: string): TranslatorTranslationScheduleKey | undefined {
  * `weekdays 08:00`, `*\/15 * * * *` -> `every 15 min`, `0 * * * *` ->
  * `hourly`), else `undefined` (the expression alone is shown).
  */
-export function describeCron(expression: string, translate: Translate): string | undefined {
+export function describeCron(expression: string, translate: TranslateSyncFn): string | undefined {
     const text = (key: TranslatorTranslationScheduleKey, data?: Record<string, unknown>) => translate({
         namespace: TranslatorTranslationNamespace.SCHEDULE,
         key,

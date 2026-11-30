@@ -6,10 +6,10 @@
  */
 
 
+import type { TranslateSyncFn } from '@ilingo/vue';
 import type { RunWire } from '@chamvi/http-kit';
 import { Permission } from '@chamvi/access';
 import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
-import type { Translate } from '@chamvi/ui-kit';
 import { CANCELABLE_STATUSES, PARENT_LABELS } from '../constants.ts';
 
 /** Cancel shows for a run that can still stop while the session is allowed `chamvi_run_cancel`. */
@@ -23,7 +23,7 @@ export function canCancel(run: RunWire, allowed: (name: string) => boolean): boo
  * (`remote`, no local page), labelled `from <peer>/<agent>` with the origin
  * name when the peer sent one.
  */
-export function parentOf(run: RunWire, translate: Translate): {
+export function parentOf(run: RunWire, translate: TranslateSyncFn): {
     runId: string;
     label: string;
     remote?: true
@@ -63,7 +63,7 @@ export function subtreeTotal(run: RunWire): number | undefined {
 }
 
 /** The run page's sentence for a dispatch wait (distinct runs); undefined for any other run. */
-export function dispatchCallout(run: RunWire, translate: Translate): string | undefined {
+export function dispatchCallout(run: RunWire, translate: TranslateSyncFn): string | undefined {
     if (run.status !== 'waiting' || run.waiting?.kind !== 'dispatch') {
         return undefined;
     }
