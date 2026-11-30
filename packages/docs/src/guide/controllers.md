@@ -27,7 +27,7 @@ The decorators come from `@routup/decorators`; the request helpers come from `@c
 | `assertGranted(principal, clock, permission, attributes?)` | The check without the event, for a service |
 | `toInvoker(principal)` | The principal as a run's [invoker](/guide/http#invoker), e.g. for `engine.dispatch()` |
 | `ForceLoggedInMiddleware` | A method middleware (`@DGet('/x', [ForceLoggedInMiddleware])`): 401 without a principal |
-| `JsonBodyMiddleware`, `RequiredJsonBodyMiddleware` | Resolve the principal (401), then read a JSON body for `@DBody()` within the app's `bodyLimit`: 413 above it, 415 for another media type; the required one also answers 400 without a body. `@DBody()` needs one of them on the method, otherwise the body is `{}` |
+| `JsonBodyMiddleware`, `RequiredJsonBodyMiddleware` | Resolve the principal (401), then read a JSON body for `@DBody()` within the app's `bodyLimit`: 413 above it, 415 for a missing or another media type (`application/json` and `application/*+json` pass), 400 for a malformed Content-Type; the required one also answers 400 without a body. `@DBody()` needs one of them on the method, otherwise the body is `{}` |
 
 **Authentication is opt-in per method.** A method is unauthenticated unless it uses `ForceLoggedInMiddleware`, a body middleware, or its service authorizes. `GET /notes/count` above answers anyone.
 

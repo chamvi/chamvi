@@ -92,6 +92,7 @@ A module builds the service on the database module's data source and contributes
 - Matching is case-sensitive on every driver. A filter value that is no uuid on a uuid column matches nothing. A filter value on a date column (an ISO string in any offset, or a `Date`) is compared as the instant it names; one that names no instant is refused with `EntityQueryError` (`400 entity_query_invalid` on a route).
 - String sorts follow the driver: memory and SQLite order by code point, PostgreSQL by the database's collation, so a database created with `en_US.UTF-8` orders `b` before `C`, where SQLite orders `C` first.
 - A field, filter or sort of a related entity (`author.name`) is not supported, and `fields=` cannot be combined with `include=`.
+- The array operators (`size`, `elemMatch`, e.g. `filter=size(tags,'2')`) target only the JSON array columns the schema lists in `arrays`, each among its `filters`; only array properties of the entity type-check there, and an array operator on any other field is refused.
 
 ## Migrations
 
