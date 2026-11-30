@@ -17,6 +17,7 @@ type Note = {
     parentId: string;
     parent?: { id: string };
     secret: string;
+    tags: string[];
 };
 
 const MARKER = 'marker7f3a';
@@ -79,6 +80,28 @@ describe('defineSchema', () => {
 
     it('takes a nested relation listed with its parent', () => {
         expect(defineSchema({ relations: ['parent', 'parent.parent'] }).relations).toEqual(['parent', 'parent.parent']);
+    });
+
+    it('refuses arrays naming a field outside its filters', () => {
+        expect(() => defineSchema({ filters: ['a'], arrays: ['b'] } as never)).toThrow(InvalidAgentDefinitionError);
+    });
+
+    it.each(['size', 'elemMatch', 'all'])('refuses the array operator %s on a field outside its arrays', (operator) => {
+        expect(() => defineSchema({ filters: ['tags'], operators: { tags: [operator] } } as never)).toThrow(InvalidAgentDefinitionError);
+    });
+
+    it('declares no array column by default, read-only', () => {
+        const empty = defineSchema();
+        const tagged = defineSchema<Note>({
+            filters: ['tags'], 
+            operators: { tags: ['size'] }, 
+            arrays: ['tags'], 
+        });
+
+        expect(empty.arrays).toEqual([]);
+        expect(Object.isFrozen(empty.arrays)).toBe(true);
+        expect(tagged.arrays).toEqual(['tags']);
+        expect(Object.isFrozen(tagged.arrays)).toBe(true);
     });
 
     it('allows nothing by default: no filter, no sort, no relation, no field selection', () => {
@@ -227,6 +250,34 @@ describe('decodeQuery', () => {
                 },
             ],
         });
+    });
+
+    it('an array operator on a declared array column decodes', () => {
+        const tagged = defineSchema<Note>({
+            filters: ['tags'], 
+            operators: { tags: ['size'] }, 
+            arrays: ['tags'], 
+        });
+
+        expect(decode('filter=size(tags,\'2\')', tagged).filters.value).toEqual([{
+            field: 'tags',
+            operator: 'size',
+            value: 2,
+        }]);
+    });
+
+    it('an array operator on a filter field outside the arrays is refused', () => {
+        const tagged = defineSchema<Note>({
+            filters: ['tags', 'title'],
+            operators: { tags: ['size'], title: ['eq'] },
+            arrays: ['tags'],
+        });
+
+        // refused by rapiq's declared array columns, before the operator check
+        const error = refusal(() => decode('filter=size(title,\'2\')', tagged));
+
+        expect(error.message).toContain('title');
+        expect(error.issues).toMatchObject([{ code: 'keyNotAllowed' }]);
     });
 
     it('an operator inside a nested filter is checked too', () => {

@@ -20,6 +20,7 @@ import {
 } from '@rapiq/core';
 import type { ICondition, IQuery, ObjectLiteral } from '@rapiq/core';
 import {
+    LIST_ARRAY_OPERATORS,
     LIST_DEFAULT_KEY,
     LIST_DEFAULT_LIMIT,
     LIST_DEFAULT_OPERATORS,
@@ -92,6 +93,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
     const maxLimit = options.maxLimit ?? LIST_MAX_LIMIT;
     const defaultLimit = options.defaultLimit ?? Math.min(LIST_DEFAULT_LIMIT, maxLimit);
     const key: string[] = [...options.key ?? LIST_DEFAULT_KEY];
+    const arrays: string[] = [...options.arrays ?? []];
 
     assertLimit('maxLimit', maxLimit);
     assertLimit('defaultLimit', defaultLimit);
@@ -114,6 +116,18 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
         if (unknown.length > 0) {
             throw new InvalidAgentDefinitionError(`A list schema names unknown operators for "${field}": ${unknown.join(', ')}.`);
         }
+
+        const array = (list ?? []).filter((operator) => LIST_ARRAY_OPERATORS.includes(operator));
+
+        if (array.length > 0 && !arrays.includes(field)) {
+            throw new InvalidAgentDefinitionError(`A list schema names array operators for "${field}", which is not among its arrays: ${array.join(', ')}.`);
+        }
+    }
+
+    for (const field of arrays) {
+        if (!filters.includes(field)) {
+            throw new InvalidAgentDefinitionError(`A list schema names the array column "${field}", which is not among its filters.`);
+        }
     }
 
     for (const field of filters) {
@@ -124,7 +138,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
     const sorts: string[] = [...options.sorts ?? []];
     const relations: string[] = [...options.relations ?? []];
 
-    assertTopLevel(fields, filters, sorts, key, Object.keys(options.sort ?? {}));
+    assertTopLevel(fields, filters, arrays, sorts, key, Object.keys(options.sort ?? {}));
     assertRelationParents(relations);
 
     const name = options.name ?? entityName(options.entity);
@@ -135,6 +149,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
         fields: Object.freeze(fields),
         filters: Object.freeze(filters),
         operators: Object.freeze(operators),
+        arrays: Object.freeze(arrays),
         nested: options.nested ?? false,
         sorts: Object.freeze(sorts),
         sort: Object.freeze({ ...options.sort } as Record<string, ListSortDirection>),
@@ -145,7 +160,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
         // empty allow-lists are explicit: rapiq takes an undeclared one as "anything"
         schema: defineRapiqSchema<T>({
             fields: { allowed: fields as never },
-            filters: { allowed: filters as never },
+            filters: { allowed: filters as never, arrays: arrays as never },
             sorts: { allowed: sorts as never },
             relations: { allowed: relations as never },
             throwOnFailure: true,

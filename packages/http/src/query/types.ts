@@ -47,6 +47,12 @@ export type ListSchemaOptions<T extends ObjectLiteral = ObjectLiteral> = {
      */
     operators?: Partial<Record<ListSchemaKey<T>, ListFilterOperator[]>>;
     /**
+     * The JSON array columns the array operators (`size`, `elemMatch`)
+     * may target, each among `filters`; default none: an array operator
+     * is refused on every field.
+     */
+    arrays?: ListSchemaKey<T>[];
+    /**
      * Compound filters (`or`, `not`, a nested `and`) are taken; default
      * false: the filters are leaves joined with `and`.
      */
@@ -77,6 +83,8 @@ export type ListSchema = Readonly<{
     filters: readonly string[];
     /** Per filter field, the operators it takes. */
     operators: Readonly<Record<string, readonly ListFilterOperator[]>>;
+    /** The JSON array columns an array operator may target. */
+    arrays: readonly string[];
     nested: boolean;
     sorts: readonly string[];
     sort: Readonly<Record<string, ListSortDirection>>;
