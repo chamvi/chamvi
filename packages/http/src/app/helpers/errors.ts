@@ -143,9 +143,9 @@ function toAppErrorBody(error: IHTTPError): ErrorBody | undefined {
     const code = APP_ERROR_CODES.find((candidate) => httpStatusFromCode(candidate) === error.status);
 
     return code ? {
-        status: error.status, 
-        code, 
-        message: error.message, 
+        status: error.status,
+        code,
+        message: error.message,
     } : undefined;
 }
 

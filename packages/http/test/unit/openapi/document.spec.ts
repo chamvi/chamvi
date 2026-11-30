@@ -474,6 +474,19 @@ describe.skipIf(!document)('the generated openapi document', () => {
         expect(header?.required).toBe(false);
     });
 
+    it('declares application/json and application/*+json as the request media types of the JSON actions', () => {
+        for (const [path, method] of [
+            ['/agents/{name}/runs', 'post'],
+            ['/runs/{id}/approve', 'post'],
+            ['/connections/{name}/config', 'put'],
+            ['/connection-types/{type}/connections', 'post'],
+        ] as const) {
+            const content = (doc.paths[path]?.[method] as Operation).requestBody?.content;
+
+            expect(Object.keys(content ?? {}), `${method} ${path}`).toEqual(['application/json', 'application/*+json']);
+        }
+    });
+
     it('marks the check body optional: without one every chamvi permission is asked', () => {
         const operation = doc.paths['/authorization/check']?.post as Operation;
 

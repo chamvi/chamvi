@@ -13,6 +13,7 @@ import {
 } from 'vitest';
 import { Permission } from '@chamvi/access';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import type { App } from 'routup';
 import { z } from 'zod';
 import { defineModelAgent } from '@chamvi/core';
 import { http, staticTokens } from '@chamvi/http';
@@ -27,6 +28,20 @@ import {
     tokenFor,
 } from '../../utils/app.ts';
 import { textModel } from '../../utils/model.ts';
+
+/** A start whose body is an empty stream, framed by `headers` alone. */
+function startWithEmptyStream(app: App, headers: Record<string, string>): Promise<Response> {
+    return app.fetch(new Request('http://test/agents/echo/runs', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${ADMIN_TOKEN}`, ...headers },
+        body: new ReadableStream({
+            start(controller) {
+                controller.close();
+            },
+        }),
+        duplex: 'half',
+    } as RequestInit));
+}
 
 describe('POST /agents/:name/runs', () => {
     it('dispatches through the http channel', async () => {
@@ -61,19 +76,27 @@ describe('POST /agents/:name/runs', () => {
 
     it('accepts an empty body stream without a content-type', async () => {
         const { app } = createRunTestApp();
-        const response = await app.fetch(new Request('http://test/agents/echo/runs', {
-            method: 'POST',
-            headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
-            // a string body would add `content-type: text/plain`; a server request always has a stream
-            body: new ReadableStream({
-                start(controller) {
-                    controller.close();
-                },
-            }),
-            duplex: 'half',
-        } as RequestInit));
+        // a stream, not a string body: undici adds `content-type: text/plain` to a string
+        const response = await startWithEmptyStream(app, {});
 
         expect(response.status).toBe(202);
+    });
+
+    it('accepts an empty body framed by content-length: 0, of any media type', async () => {
+        const { app } = createRunTestApp();
+
+        expect((await startWithEmptyStream(app, { 'content-length': '0' })).status).toBe(202);
+        expect((await startWithEmptyStream(app, { 'content-length': '0', 'content-type': 'text/plain' })).status).toBe(202);
+    });
+
+    it('refuses an empty chunked body without a JSON media type with 415', async () => {
+        const { app } = createRunTestApp();
+        const missing = await startWithEmptyStream(app, { 'transfer-encoding': 'chunked' });
+        const text = await startWithEmptyStream(app, { 'transfer-encoding': 'chunked', 'content-type': 'text/plain' });
+
+        expect(missing.status).toBe(415);
+        expect(await missing.json()).toMatchObject({ code: 'unsupported_media_type' });
+        expect(text.status).toBe(415);
     });
 
     it('accepts an application/json body', async () => {

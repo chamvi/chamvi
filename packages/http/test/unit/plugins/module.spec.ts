@@ -180,16 +180,16 @@ describe('cors', () => {
     describe('origin variation', () => {
         const cases = [
             {
-                name: 'an allow-list', 
-                cors: { origin: ['https://a.example'] }, 
-                allowed: 'https://a.example', 
-                rejected: 'https://b.example', 
+                name: 'an allow-list',
+                cors: { origin: ['https://a.example'] },
+                allowed: 'https://a.example',
+                rejected: 'https://b.example',
             },
             {
-                name: 'origin true', 
-                cors: { origin: true }, 
-                allowed: 'https://a.example', 
-                rejected: undefined, 
+                name: 'origin true',
+                cors: { origin: true },
+                allowed: 'https://a.example',
+                rejected: undefined,
             },
         ];
 

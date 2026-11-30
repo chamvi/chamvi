@@ -86,17 +86,20 @@ describe('defineSchema', () => {
         expect(() => defineSchema({ filters: ['a'], arrays: ['b'] } as never)).toThrow(InvalidAgentDefinitionError);
     });
 
-    it.each(['size', 'elemMatch', 'all'])('refuses the array operator %s on a field outside its arrays', (operator) => {
+    it.each(['size', 'elemMatch'])('refuses the array operator %s on a field outside its arrays', (operator) => {
         expect(() => defineSchema({ filters: ['tags'], operators: { tags: [operator] } } as never)).toThrow(InvalidAgentDefinitionError);
     });
 
     it('declares no array column by default, read-only', () => {
         const empty = defineSchema();
         const tagged = defineSchema<Note>({
-            filters: ['tags'], 
-            operators: { tags: ['size'] }, 
-            arrays: ['tags'], 
+            filters: ['tags'],
+            operators: { tags: ['size'] },
+            arrays: ['tags'],
         });
+
+        // @ts-expect-error a scalar column is no array column
+        defineSchema<Note>({ filters: ['title'], arrays: ['title'] });
 
         expect(empty.arrays).toEqual([]);
         expect(Object.isFrozen(empty.arrays)).toBe(true);
@@ -254,9 +257,9 @@ describe('decodeQuery', () => {
 
     it('an array operator on a declared array column decodes', () => {
         const tagged = defineSchema<Note>({
-            filters: ['tags'], 
-            operators: { tags: ['size'] }, 
-            arrays: ['tags'], 
+            filters: ['tags'],
+            operators: { tags: ['size'] },
+            arrays: ['tags'],
         });
 
         expect(decode('filter=size(tags,\'2\')', tagged).filters.value).toEqual([{

@@ -510,6 +510,25 @@ describe('connection configuration', () => {
             expect(write.status).toBe(200);
         });
 
+        it('refuses a non-JSON or malformed media type on a save', async () => {
+            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const text = await call(app, 'PUT', '/connections/mail-work/config', {
+                token: ADMIN_TOKEN,
+                body: saveBody(),
+                headers: { 'content-type': 'text/plain' },
+            });
+            const malformed = await call(app, 'PUT', '/connections/mail-work/config', {
+                token: ADMIN_TOKEN,
+                body: saveBody(),
+                headers: { 'content-type': 'application/json garbage' },
+            });
+
+            expect(text.status).toBe(415);
+            expect(await json(text)).toMatchObject({ code: 'unsupported_media_type' });
+            expect(malformed.status).toBe(400);
+            expect(await json(malformed)).toMatchObject({ code: 'bad_request', message: 'The Content-Type header is malformed.' });
+        });
+
         it('creates the row of a declared connection on the first save, with the provider type', async () => {
             const { app, connections } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
 

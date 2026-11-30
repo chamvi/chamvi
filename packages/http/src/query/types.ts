@@ -6,6 +6,7 @@
  */
 
 import type {
+    ArrayKeys,
     FilterFieldOperator,
     IFilter,
     ISort,
@@ -49,9 +50,9 @@ export type ListSchemaOptions<T extends ObjectLiteral = ObjectLiteral> = {
     /**
      * The JSON array columns the array operators (`size`, `elemMatch`)
      * may target, each among `filters`; default none: an array operator
-     * is refused on every field.
+     * is refused on every field. Only array properties of `T` type-check.
      */
-    arrays?: ListSchemaKey<T>[];
+    arrays?: ArrayKeys<T>[];
     /**
      * Compound filters (`or`, `not`, a nested `and`) are taken; default
      * false: the filters are leaves joined with `and`.

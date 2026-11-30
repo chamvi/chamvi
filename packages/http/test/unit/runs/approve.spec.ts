@@ -208,9 +208,9 @@ describe('POST /runs/:id/approve', () => {
 
     it('refuses a malformed content-type with 400', async () => {
         const {
-            app, 
-            runId, 
-            waiting, 
+            app,
+            runId,
+            waiting,
         } = await pausedGate();
         const response = await call(app, 'POST', `/runs/${runId}/approve`, {
             token: ADMIN_TOKEN,
@@ -224,9 +224,9 @@ describe('POST /runs/:id/approve', () => {
 
     it('refuses another media type with 415', async () => {
         const {
-            app, 
-            runId, 
-            waiting, 
+            app,
+            runId,
+            waiting,
         } = await pausedGate();
         const response = await call(app, 'POST', `/runs/${runId}/approve`, {
             token: ADMIN_TOKEN,
