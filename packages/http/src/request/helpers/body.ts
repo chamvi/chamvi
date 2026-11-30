@@ -6,8 +6,9 @@
  */
 
 import { BadRequestError, RequestEntityTooLargeError, UnsupportedMediaTypeError } from '@chamvi/errors';
-import { matchMediaType } from 'routup';
+import { assertRequestContentType, isError, matchMediaType } from 'routup';
 import type { IAppEvent } from 'routup';
+import { JSON_MEDIA_TYPES } from '../constants.ts';
 import type { ReadRequestBodyOptions } from '../types.ts';
 
 /** `application/json` or an `application/*+json` media type, parameters ignored; false for a malformed header. */
@@ -16,15 +17,30 @@ export function isJsonMediaType(contentType: string | null): boolean {
         return false;
     }
 
-    return matchMediaType(contentType, 'application/json') || matchMediaType(contentType, 'application/*+json');
+    return JSON_MEDIA_TYPES.some((pattern) => matchMediaType(contentType, pattern));
 }
 
 function bodyTooLarge(limit: number): RequestEntityTooLargeError {
     return new RequestEntityTooLargeError({ message: `The request body exceeds ${limit} bytes.` });
 }
 
-function bodyNotJson(): UnsupportedMediaTypeError {
-    return new UnsupportedMediaTypeError({ message: 'The request body must be application/json.' });
+/**
+ * The request's Content-Type must be one of `mediaTypes` (routup's check,
+ * `application/*+json` matches every `application/<x>+json`): 400 for a
+ * malformed header, 415 for a missing or another one, as chamvi errors.
+ */
+export function assertRequestMediaType(event: IAppEvent, mediaTypes: readonly string[]): void {
+    try {
+        assertRequestContentType(event, [...mediaTypes]);
+    } catch (error) {
+        if (isError(error)) {
+            throw error.status === 400 ?
+                new BadRequestError({ message: error.message }) :
+                new UnsupportedMediaTypeError({ message: error.message });
+        }
+
+        throw error;
+    }
 }
 
 /**
@@ -65,11 +81,12 @@ function closeAfterResponse(event: IAppEvent): void {
 }
 
 /**
- * Reads at most `limit` bytes; `json: false` throws 415 at the first
- * non-empty chunk. A refused body is drained (at most `limit` more bytes),
+ * Reads at most `limit` bytes. With `mediaTypes`, the first non-empty chunk
+ * checks the Content-Type against them (assertRequestMediaType); without,
+ * any type is read. A refused body is drained (at most `limit` more bytes),
  * else the connection closes after the answer.
  */
-export async function readBodyBytes(event: IAppEvent, limit: number, json: boolean): Promise<Uint8Array<ArrayBuffer>> {
+export async function readBodyBytes(event: IAppEvent, limit: number, mediaTypes?: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
     const { body } = event.request;
 
     if (!body) {
@@ -87,14 +104,24 @@ export async function readBodyBytes(event: IAppEvent, limit: number, json: boole
             break;
         }
 
+        const first = size === 0;
+
         size += value.byteLength;
 
-        if ((size > 0 && !json) || size > limit) {
+        try {
+            if (first && size > 0 && mediaTypes) {
+                assertRequestMediaType(event, mediaTypes);
+            }
+
+            if (size > limit) {
+                throw bodyTooLarge(limit);
+            }
+        } catch (error) {
             if (!await drainRefusedBody(reader, limit)) {
                 closeAfterResponse(event);
             }
 
-            throw json ? bodyTooLarge(limit) : bodyNotJson();
+            throw error;
         }
 
         chunks.push(value);
@@ -179,15 +206,14 @@ export function assertContentLength(event: IAppEvent, limit: number): void {
 
 /**
  * Reads a JSON body of at most `limit` bytes: `undefined` when empty, 413
- * when too large, 415 for another media type, 400 when unparsable. The body
- * middleware calls it after authentication.
+ * when too large, 415 for a missing or another media type, 400 for a
+ * malformed Content-Type or an unparsable body. The body middleware calls it
+ * after authentication.
  */
 export async function readJsonBody(event: IAppEvent, limit: number): Promise<unknown> {
-    const { request } = event;
-
     assertContentLength(event, limit);
 
-    const bytes = await readBodyBytes(event, limit, isJsonMediaType(request.headers.get('content-type')));
+    const bytes = await readBodyBytes(event, limit, JSON_MEDIA_TYPES);
 
     if (bytes.byteLength === 0) {
         return undefined;

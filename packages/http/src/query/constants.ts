@@ -18,6 +18,9 @@ export const LIST_MAX_LIMIT = MAX_PAGE_LIMIT;
 /** The operators a filter field takes when its schema names none for it: equality, lists and comparisons. */
 export const LIST_DEFAULT_OPERATORS: readonly ListFilterOperator[] = ['eq', 'ne', 'in', 'nin', 'lt', 'lte', 'gt', 'gte'];
 
+/** The operators that target a JSON array column: a field takes them only when its schema lists it in `arrays`. */
+export const LIST_ARRAY_OPERATORS: readonly ListFilterOperator[] = ['size', 'elemMatch'];
+
 /** Every operator rapiq decodes for a filter field. */
 export const LIST_OPERATORS: readonly ListFilterOperator[] = Object.values(FilterFieldOperator);
 

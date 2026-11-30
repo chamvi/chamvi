@@ -8,6 +8,7 @@
 import type { ApproveBody, Artifact } from '@chamvi/core-kit';
 import {
     DBody,
+    DConsumes,
     DContext,
     DController,
     DGet,
@@ -51,6 +52,7 @@ export class RunController {
 
     /** Starts a run through the agent's http subscription. */
     @DPost('/agents/:name/runs', [ForceLoggedInMiddleware, JsonBodyMiddleware])
+    @DConsumes('application/json', 'application/*+json')
     @DStatus(202)
     async start(
         @DPath('name') name: string,
@@ -163,6 +165,7 @@ export class RunController {
 
     /** Answers the run's approval wait point. */
     @DPost('/runs/:id/approve', [ForceLoggedInMiddleware, RequiredJsonBodyMiddleware])
+    @DConsumes('application/json', 'application/*+json')
     @DStatus(202)
     async approve(
         @DPath('id') id: string,

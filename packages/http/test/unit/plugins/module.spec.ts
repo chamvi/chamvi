@@ -177,6 +177,44 @@ describe('cors', () => {
         expect(unauthorized.headers.get('www-authenticate')).toBe('Bearer');
     });
 
+    describe('origin variation', () => {
+        const cases = [
+            {
+                name: 'an allow-list',
+                cors: { origin: ['https://a.example'] },
+                allowed: 'https://a.example',
+                rejected: 'https://b.example',
+            },
+            {
+                name: 'origin true',
+                cors: { origin: true },
+                allowed: 'https://a.example',
+                rejected: undefined,
+            },
+        ];
+
+        for (const item of cases) {
+            it(`varies on origin with ${item.name}`, async () => {
+                const { app } = createTestApp({ cors: item.cors });
+                const allowed = await send(app, '/agents', { token: ADMIN_TOKEN, headers: { origin: item.allowed } });
+
+                expect(allowed.headers.get('access-control-allow-origin')).toBe(item.allowed);
+                expect(allowed.headers.get('vary')?.toLowerCase()).toContain('origin');
+
+                if (item.rejected) {
+                    const rejected = await send(app, '/agents', { token: ADMIN_TOKEN, headers: { origin: item.rejected } });
+
+                    expect(rejected.headers.get('access-control-allow-origin')).toBeNull();
+                    expect(rejected.headers.get('vary')?.toLowerCase()).toContain('origin');
+                }
+
+                const without = await send(app, '/agents', { token: ADMIN_TOKEN });
+
+                expect(without.headers.get('vary')?.toLowerCase()).toContain('origin');
+            });
+        }
+    });
+
     it('never rate limits a preflight', async () => {
         const { app } = createTestApp({ cors: { origin: 'https://ui.test' }, rateLimit: { max: 1 } });
 

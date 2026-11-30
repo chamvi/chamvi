@@ -98,8 +98,7 @@ describe('readJsonBody', () => {
     it.each([
         'text/x+json',
         'application/+json',
-        'application/json garbage',
-    ])('rejects the non-JSON or malformed media type %s with 415', async (type) => {
+    ])('rejects the non-JSON media type %s with 415', async (type) => {
         const response = await post(echoApp(), '{"a":1}', { 'content-type': type });
 
         expect(response.status).toBe(415);
@@ -127,6 +126,42 @@ describe('readJsonBody', () => {
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ body: '<none>' });
+    });
+
+    it('rejects a malformed content-type with 400', async () => {
+        const response = await post(echoApp(), '{"a":1}', { 'content-type': 'application/json garbage' });
+
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({ code: 'bad_request', message: 'The Content-Type header is malformed.' });
+    });
+
+    it('rejects a missing content-type with a non-empty body with 415', async () => {
+        const response = await post(echoApp(), new Blob(['{"a":1}']));
+
+        expect(response.status).toBe(415);
+        expect(await response.json()).toMatchObject({ code: 'unsupported_media_type', message: 'The Content-Type header is missing.' });
+    });
+
+    it('accepts application/json with parameters and an application/<x>+json type', async () => {
+        const charset = await post(echoApp(), '{"a":1}', { 'content-type': 'application/json; charset=utf-8' });
+        const patch = await post(echoApp(), '{"a":1}', { 'content-type': 'application/merge-patch+json' });
+
+        expect(charset.status).toBe(200);
+        expect(patch.status).toBe(200);
+        expect(await patch.json()).toEqual({ body: { a: 1 } });
+    });
+
+    it('rejects a +json type outside application/ with 415', async () => {
+        const response = await post(echoApp(), '{"a":1}', { 'content-type': 'text/vnd.x+json' });
+
+        expect(response.status).toBe(415);
+    });
+
+    it('drains a body refused for a malformed content-type, keeping the connection', async () => {
+        const response = await post(echoApp(), streamOf([10]), { 'content-type': 'application/json garbage' });
+
+        expect(response.status).toBe(400);
+        expect(response.headers.get('connection')).toBeNull();
     });
 
     it('rejects invalid JSON with 400', async () => {

@@ -84,7 +84,7 @@ export function registerMcpRoutes(app: App, ctx: HttpContext, services: McpServi
             new Request(event.request.url, {
                 method: 'POST',
                 headers: withoutTransferEncoding(event.request.headers),
-                body: await readBodyBytes(event, ctx.bodyLimit, true),
+                body: await readBodyBytes(event, ctx.bodyLimit),
                 signal: event.request.signal,
             }) :
             event.request;

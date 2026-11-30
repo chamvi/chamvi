@@ -71,6 +71,12 @@ export type HttpAppOptions = {
     basePath?: string;
     /** Which proxies `getRequestIP` trusts (and so the rate-limit key). Default: none. */
     trustProxy?: TrustProxyInput;
+    /**
+     * Adds an `auth` metric (the authenticator chain) to the `Server-Timing`
+     * response header. Default: false, as timings tell a client how long
+     * authentication took.
+     */
+    serverTiming?: boolean;
     /** Fails `/readyz` once shutting down; the app ends its streams on shutdown. */
     shutdown?: IShutdown;
     /** Bytes a request body may have. Default: 1 MiB. */
@@ -178,8 +184,9 @@ export type HttpRouteRequest = {
     authorize(permission?: string, attributes?: Record<string, unknown>): Promise<Principal>;
     /**
      * The raw body, at most `bodyLimit` bytes: 413 above it (content-length
-     * refused unread, else drained like readJsonBody), 415 for a non-JSON
-     * media type with a non-empty body; an empty body is a 0-length array.
+     * refused unread, else drained like readJsonBody); with a non-empty body,
+     * 415 for a missing or non-JSON media type and 400 for a malformed one;
+     * an empty body is a 0-length array.
      * Memoized: every call answers the same bytes (or the same error).
      */
     readBody(): Promise<Uint8Array>;
@@ -254,6 +261,8 @@ export type HttpContext = {
     /** Agents that failed to load, as `GET /agents` lists them. */
     agentIssues: () => AgentIssue[];
     authenticators: Authenticator[];
+    /** Time the authenticator chain in `Server-Timing` (`auth`). */
+    serverTiming: boolean;
     basePath: string;
     bodyLimit: number;
     streamPollMs: number;

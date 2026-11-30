@@ -18,6 +18,7 @@ import { AppError, defineErrorHandler } from 'routup';
 import type { Handler, IAppEvent } from 'routup';
 import { isValidupError } from 'validup';
 import {
+    APP_ERROR_CODES,
     DATABASE_UNAVAILABLE_CODE,
     DATABASE_UNAVAILABLE_STATUS,
     RETRY_AFTER_SECONDS,
@@ -134,6 +135,20 @@ function toStorageErrorBody(cause: unknown): ErrorBody | undefined {
     };
 }
 
+/**
+ * A bare routup AppError with a 4xx status (routup's own refusal) as the
+ * built-in of that status; a 5xx or another status stays internal.
+ */
+function toAppErrorBody(error: IHTTPError): ErrorBody | undefined {
+    const code = APP_ERROR_CODES.find((candidate) => httpStatusFromCode(candidate) === error.status);
+
+    return code ? {
+        status: error.status,
+        code,
+        message: error.message,
+    } : undefined;
+}
+
 function toErrorBody(cause: unknown): ErrorBody | undefined {
     const storage = toStorageErrorBody(cause);
 
@@ -155,7 +170,11 @@ function toErrorBody(cause: unknown): ErrorBody | undefined {
         }, cause.issues);
     }
 
-    if (isHTTPError(cause) && !isBareAppError(cause)) {
+    if (isHTTPError(cause) && isBareAppError(cause)) {
+        return toAppErrorBody(cause);
+    }
+
+    if (isHTTPError(cause)) {
         return withIssues({
             status: cause.status,
             code: cause.code.toLowerCase(),

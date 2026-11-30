@@ -10,7 +10,7 @@ import {
     RequestEntityTooLargeError,
     UnauthorizedError,
 } from '@ebec/http';
-import { App, defineCoreHandler } from 'routup';
+import { App, AppError, defineCoreHandler } from 'routup';
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '@chamvi/errors';
 import {
@@ -158,6 +158,33 @@ describe('error handler', () => {
 
         expect(tooLarge.status).toBe(413);
         expect(await bodyOf(tooLarge)).toMatchObject({ code: 'request_entity_too_large' });
+    });
+
+    it('maps a bare routup AppError with a 4xx status to that built-in, unreported', async () => {
+        const errors: unknown[] = [];
+        const response = await call(appThrowing(new AppError({ status: 415, message: 'Unsupported Content-Type.' }), (e) => {
+            errors.push(e);
+        }), 'GET', '/boom');
+
+        expect(response.status).toBe(415);
+        expect(await bodyOf(response)).toEqual({
+            status: 415,
+            code: 'unsupported_media_type',
+            message: 'Unsupported Content-Type.',
+        });
+        expect(errors).toEqual([]);
+    });
+
+    it('keeps a bare routup AppError with a 5xx status internal and reports it', async () => {
+        const errors: unknown[] = [];
+        const error = new AppError({ status: 502, message: 'upstream detail' });
+        const response = await call(appThrowing(error, (e) => {
+            errors.push(e);
+        }), 'GET', '/boom');
+
+        expect(response.status).toBe(500);
+        expect(await bodyOf(response)).toMatchObject({ code: 'internal_error', message: 'Internal Server Error' });
+        expect(errors).toEqual([error]);
     });
 
     it('never sends the cause', async () => {

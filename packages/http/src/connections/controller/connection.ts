@@ -7,6 +7,7 @@
 
 import {
     DBody,
+    DConsumes,
     DContext,
     DController,
     DDelete,
@@ -107,6 +108,7 @@ export class ConnectionController {
 
     /** Saves settings and secrets. */
     @DPut('/:name/config', [ForceLoggedInMiddleware, RequiredJsonBodyMiddleware])
+    @DConsumes('application/json', 'application/*+json')
     async update(
         @DPath('name') name: string,
         @DBody() data: ConnectionSaveBody,

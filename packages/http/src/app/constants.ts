@@ -76,6 +76,22 @@ export const DATABASE_UNAVAILABLE_CODE = 'database_unavailable';
 export const DATABASE_UNAVAILABLE_STATUS = 503;
 
 /**
+ * The codes a bare routup AppError with a 4xx status answers with (routup's
+ * own refusals, e.g. assertRequestContentType): the built-in whose status
+ * matches, by ERROR_CODE_TO_STATUS. Any other status stays internal.
+ */
+export const APP_ERROR_CODES: readonly ErrorCode[] = [
+    ErrorCode.BAD_REQUEST,
+    ErrorCode.UNAUTHORIZED,
+    ErrorCode.FORBIDDEN,
+    ErrorCode.NOT_FOUND,
+    ErrorCode.CONFLICT,
+    ErrorCode.REQUEST_ENTITY_TOO_LARGE,
+    ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+    ErrorCode.TOO_MANY_REQUESTS,
+];
+
+/**
  * The storage errors (`@chamvi/errors`' `Entity*Error`s, and the
  * database's unavailability) by code: each answers with this fixed
  * message, never the error's own, which names the entity, an operation
