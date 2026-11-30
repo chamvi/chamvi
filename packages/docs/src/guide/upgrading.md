@@ -341,6 +341,10 @@ The six storage errors (`EntityNotFoundError`, ...) move from `@chamvi/store` to
 | `client.connection.stream(name, signal)` | `client.connection.stream(name, { signal })` |
 | `RunStreamInit` | `RunStreamQuery` (`{ lastEventId? }`); the signal moves to the trailing `APIRequestOptions` |
 
+### List schema array operators
+
+`defineSchema()` now throws `InvalidAgentDefinitionError` for a field whose `operators` name `size` or `elemMatch` unless the field is listed in the new `arrays` option (JSON array columns, each among `filters`). Add such fields to `arrays`; `decodeQuery()` refuses an array operator on any other field with 400.
+
 ### Request media types
 
 JSON request bodies are checked with routup's media-type check. Clients that send `application/json` are unaffected.
