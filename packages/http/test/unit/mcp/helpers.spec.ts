@@ -5,11 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { 
-    describe, 
-    expect, 
-    it, 
-    vi, 
+import {
+    describe,
+    expect,
+    it,
+    vi,
 } from 'vitest';
 import { z } from 'zod';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -427,10 +427,10 @@ describe('runTool', () => {
 describe('toSdkLogger', () => {
     it('forwards warnings and debug lines to the logger, formatted like console', () => {
         const logger = {
-            error: vi.fn(), 
-            warn: vi.fn(), 
-            info: vi.fn(), 
-            debug: vi.fn(), 
+            error: vi.fn(),
+            warn: vi.fn(),
+            info: vi.fn(),
+            debug: vi.fn(),
         };
         const sdk = toSdkLogger(logger);
 

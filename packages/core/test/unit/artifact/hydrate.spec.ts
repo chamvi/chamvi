@@ -70,9 +70,9 @@ describe('hydrateMessages', () => {
 
         expect(first).toBe(user);
         expect(output.value[0]).toEqual({
-            type: 'file', 
-            mediaType: 'image/png', 
-            data: { type: 'data', data: PNG }, 
+            type: 'file',
+            mediaType: 'image/png',
+            data: { type: 'data', data: PNG },
         });
     });
 

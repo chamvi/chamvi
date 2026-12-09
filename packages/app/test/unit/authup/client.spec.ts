@@ -92,10 +92,10 @@ describe('authupModule client credentials', () => {
         const realm = '0b2c6a3e-5f4d-4c1b-9a8e-7d6f5e4c3b2a';
         const requests = await login((url) => ({
             env: {
-                AUTHUP_URL: url, 
-                AUTHUP_SERVER_CLIENT_SECRET: 'secret', 
-                AUTHUP_REALM: realm, 
-            }, 
+                AUTHUP_URL: url,
+                AUTHUP_SERVER_CLIENT_SECRET: 'secret',
+                AUTHUP_REALM: realm,
+            },
         }));
 
         expect(requests[0]).toMatchObject({ client_id: 'chamvi-server', realm_id: realm });
