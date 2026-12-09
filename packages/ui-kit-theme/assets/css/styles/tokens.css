@@ -56,8 +56,6 @@
         --ch-shadow-c2: rgba(18, 20, 25, 0.14);
         --ch-highlight: rgba(255, 255, 255, 0.7);
         --ch-scrim: rgba(8, 9, 11, 0.45);
-
-        color-scheme: light;
     }
 
     .dark {
@@ -98,8 +96,6 @@
         --ch-shadow-c2: rgba(0, 0, 0, 0.55);
         --ch-highlight: rgba(255, 255, 255, 0.045);
         --ch-scrim: rgba(0, 0, 0, 0.6);
-
-        color-scheme: dark;
     }
 
     :root {
