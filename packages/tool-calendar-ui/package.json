@@ -53,9 +53,9 @@
         "@chamvi/ui-kit": "^0.12.0",
         "@chamvi/ui-kit-theme": "^0.12.0",
         "happy-dom": "^21.0.4",
-        "vite": "^8.3.8",
-        "vue": "^3.5.46",
-        "vue-tsc": "^3.3.14"
+        "vite": "^8.4.2",
+        "vue": "^3.5.47",
+        "vue-tsc": "^3.4.1"
     },
     "peerDependencies": {
         "@chamvi/app": "^0.12.0"
