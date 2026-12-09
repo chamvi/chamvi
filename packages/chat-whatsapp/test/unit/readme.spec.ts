@@ -21,6 +21,7 @@ import { createRecordingAuth } from '../utils/auth.ts';
 import {
     ALICE,
     MALLORY,
+    WA_VERSION,
     createFakeSockets,
     createMemoryState,
     settle,
@@ -96,6 +97,7 @@ describe('README example', () => {
                 pairings.push(pairing);
             },
             socketFactory: sockets.factory,
+            lookupVersion: async () => WA_VERSION,
             clock,
         });
 

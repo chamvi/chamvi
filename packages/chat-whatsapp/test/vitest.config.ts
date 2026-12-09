@@ -25,6 +25,7 @@ export default defineConfig({
     },
     test: {
         globalSetup: ['test/global-setup.ts'],
+        setupFiles: ['test/setup.ts'],
         include: ['test/unit/**/*.{test,spec}.{js,ts}'],
         passWithNoTests: false,
         coverage: {

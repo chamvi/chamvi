@@ -221,7 +221,9 @@ export class WhatsAppSession extends WhatsAppGenerations {
             }
         }
 
-        // an abort or close since the lease arrived builds no socket (the close releases the lease)
+        const version = await this.socketVersion(generation);
+
+        // an abort or close since the lease arrived (or during the lookup) builds no socket (the close releases the lease)
         if (generation.closed || generation.signal.aborted) {
             if (first) {
                 throw generation.signal.aborted ? generation.signal.reason : new InvalidRunStateError('The WhatsApp connection closed while it connected.');
@@ -231,7 +233,7 @@ export class WhatsAppSession extends WhatsAppGenerations {
         }
 
         try {
-            this.createSocket(generation);
+            this.createSocket(generation, version);
         } catch (error) {
             if (first) {
                 throw error;
@@ -274,8 +276,9 @@ export class WhatsAppSession extends WhatsAppGenerations {
             retries: 0,
             failedAcquires: 0,
             heldReported: false,
+            versionReported: false,
             clearPending: false,
-            // libsignal logs session keys to the console while a connection runs
+            // libsignal 6 logged session keys to the console while a connection ran; the guard stays
             releaseConsole: guardConsole(),
         };
 

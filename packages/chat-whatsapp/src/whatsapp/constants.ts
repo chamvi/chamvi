@@ -28,6 +28,12 @@ export const WHATSAPP_RECONNECT = Object.freeze({
  */
 export const WHATSAPP_SHUTDOWN_TIMEOUT_MS = 30_000;
 
+/**
+ * The bound of one WhatsApp Web version lookup before a socket; past it the
+ * socket uses Baileys' built-in version.
+ */
+export const WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS = 5000;
+
 /** Auth persistence failed or did not finish in time (the lease stays fenced). */
 export const WHATSAPP_AUTH_ERROR_CODE = 'whatsapp_auth';
 

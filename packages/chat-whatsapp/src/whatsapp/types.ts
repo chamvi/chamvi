@@ -12,6 +12,7 @@ import type {
     SocketConfig,
     UserFacingSocketConfig,
     WAMessage,
+    WAVersion,
 } from 'baileys';
 import type { ClockTimer, ConversationRef, IClock } from '@chamvi/core';
 import type { Invoker } from '@chamvi/core-kit';
@@ -169,6 +170,13 @@ export type WhatsAppMediaFetch = (url: string, init: { headers: Record<string, s
 /** Makes a socket; default Baileys' makeWASocket. */
 export type WhatsAppSocketFactory = (config: UserFacingSocketConfig) => WhatsAppSocket;
 
+/**
+ * Looks up the WhatsApp Web version a socket announces; undefined uses
+ * Baileys' built-in version. Gets an abort signal for the deadline and the
+ * connection's close; should stop its request on it.
+ */
+export type WhatsAppVersionLookup = (signal: AbortSignal) => Promise<WAVersion | undefined>;
+
 export type WhatsAppChatOptions = {
     /** The operator's non-secret alias of the WhatsApp account (the conversation account). */
     account: string;
@@ -217,6 +225,15 @@ export type WhatsAppChatOptions = {
     socketOptions?: Omit<Partial<SocketConfig>, 'auth' | 'logger'>;
     /** Makes the socket; default Baileys' makeWASocket (tests pass a fake). */
     socketFactory?: WhatsAppSocketFactory;
+    /**
+     * Looks up the WhatsApp Web version before every socket (each connect and
+     * reconnect), bounded by `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` and the
+     * connection's close; a failure, a timeout or no version falls back to
+     * Baileys' built-in version (reported once until a lookup succeeds). Not
+     * called when `socketOptions.version` is set. Default Baileys'
+     * fetchLatestWaWebVersion (web.whatsapp.com; tests pass a fake).
+     */
+    lookupVersion?: WhatsAppVersionLookup;
     /** Downloads a voice note's bytes; default chamvi's bounded fetch and decrypt (tests pass a fake). */
     downloadMedia?: WhatsAppMediaDownload;
 };
@@ -266,12 +283,22 @@ export type WhatsAppConnectionOptions = {
     auth: IWhatsAppAuthProvider;
     socketFactory: WhatsAppSocketFactory;
     socketOptions?: WhatsAppChatOptions['socketOptions'];
+    /** undefined: no lookup, Baileys' built-in version */
+    lookupVersion?: WhatsAppVersionLookup;
     onPairing: (pairing: WhatsAppPairing) => void;
     onStatus?: (status: WhatsAppConnectionStatus) => void;
     onError: (error: unknown) => void;
     clock?: IClock;
     /** a batch of messages of the current socket */
     onMessages: (socket: WhatsAppSocket, upsert: BaileysEventMap['messages.upsert']) => void;
+};
+
+/** The outcome of one bounded version lookup (internal). */
+export type WhatsAppVersionOutcome = {
+    /** the looked-up version; undefined: Baileys' built-in one */
+    version?: WAVersion;
+    /** the lookup threw, named no usable version or missed the deadline (not an abort) */
+    failed: boolean;
 };
 
 /** One connected session: a lease, its sockets one after the other, then a close (internal). */
@@ -357,6 +384,8 @@ export type WhatsAppConnectionRun = {
     failedAcquires: number;
     /** the held-elsewhere notice went out since the last acquired lease */
     heldReported: boolean;
+    /** a failed version lookup was reported since the last one that succeeded */
+    versionReported: boolean;
     /** a reset asked for a cleared session: the next acquire asks the provider for it, before any socket */
     clearPending: boolean;
     resetting?: Promise<void>;
