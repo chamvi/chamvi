@@ -6,7 +6,7 @@
  */
 
 import { DisconnectReason } from 'baileys';
-import type { BaileysEventMap } from 'baileys';
+import type { BaileysEventMap, WAVersion } from 'baileys';
 import { InvalidRunStateError } from '@chamvi/core';
 import {
     SILENT_LOGGER,
@@ -15,12 +15,14 @@ import {
     WHATSAPP_LOGGED_OUT_ERROR_CODE,
     WHATSAPP_RECONNECT,
     WHATSAPP_SHUTDOWN_TIMEOUT_MS,
+    WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS,
 } from './constants.ts';
 import {
     admit,
     backoff,
     failure,
     guardKeys,
+    lookupWhatsAppVersion,
     noop,
     statusCodeOf,
     within,
@@ -137,10 +139,44 @@ export class WhatsAppGenerations {
         this.scheduleReconnect(generation);
     }
 
-    protected createSocket(generation: WhatsAppGeneration) {
+    /**
+     * The version of the generation's next socket: none to pass when the
+     * caller set `socketOptions.version` or there is no lookup, else the
+     * bounded lookup's (undefined: Baileys' built-in version). Resolves at
+     * once when the generation aborts.
+     */
+    protected async socketVersion(generation: WhatsAppGeneration): Promise<WAVersion | undefined> {
+        const { lookupVersion, socketOptions } = this.options;
+
+        if (!lookupVersion || socketOptions?.version !== undefined) {
+            return undefined;
+        }
+
+        const { run } = generation;
+        const outcome = await lookupWhatsAppVersion(lookupVersion, run.clock, WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS, generation.signal);
+
+        if (outcome.version) {
+            run.versionReported = false;
+
+            return outcome.version;
+        }
+
+        if (outcome.failed && !run.versionReported && this.isCurrent(generation)) {
+            run.versionReported = true;
+            this.report(failure(
+                WHATSAPP_CONNECTION_ERROR_CODE,
+                `Looking up the WhatsApp Web version failed or took over ${WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS}ms; the socket uses Baileys' built-in version.`,
+            ));
+        }
+
+        return undefined;
+    }
+
+    protected createSocket(generation: WhatsAppGeneration, version?: WAVersion) {
         const lease = generation.lease!;
         const socket = this.options.socketFactory({
             ...this.options.socketOptions,
+            ...(version ? { version } : {}),
             auth: {
                 creds: lease.auth.creds,
                 keys: guardKeys(generation, lease.auth.keys),
@@ -219,16 +255,27 @@ export class WhatsAppGenerations {
             }
 
             this.setStatus(generation, 'connecting');
-
-            try {
-                this.createSocket(generation);
-            } catch (error) {
-                this.report(failure(WHATSAPP_CONNECTION_ERROR_CODE, 'Creating the WhatsApp socket failed.', error));
-                this.setStatus(generation, 'disconnected');
-                this.scheduleReconnect(generation);
-            }
+            void this.reconnect(generation);
         }, delay);
         generation.timer.unref?.();
+    }
+
+    /** A reconnect's socket, after its own version lookup: a later version cutoff heals on the next attempt. */
+    protected async reconnect(generation: WhatsAppGeneration) {
+        const version = await this.socketVersion(generation);
+
+        // a close, reset or lost lease during the lookup builds no socket
+        if (!this.isCurrent(generation)) {
+            return;
+        }
+
+        try {
+            this.createSocket(generation, version);
+        } catch (error) {
+            this.report(failure(WHATSAPP_CONNECTION_ERROR_CODE, 'Creating the WhatsApp socket failed.', error));
+            this.setStatus(generation, 'disconnected');
+            this.scheduleReconnect(generation);
+        }
     }
 
     protected closeGeneration(generation: WhatsAppGeneration): Promise<void> {

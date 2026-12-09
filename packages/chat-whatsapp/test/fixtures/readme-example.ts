@@ -37,7 +37,7 @@ import {
 export function createWhatsAppEngine(
     model: LanguageModel,
     // auth: your secure session store; state: a Chat SDK state adapter
-    options: Pick<WhatsAppChatOptions, 'auth' | 'state' | 'onPairing' | 'socketFactory' | 'clock'>,
+    options: Pick<WhatsAppChatOptions, 'auth' | 'state' | 'onPairing' | 'socketFactory' | 'lookupVersion' | 'clock'>,
 ): IEngine {
     const { WHATSAPP_SENDERS, APP_URL } = process.env;
 

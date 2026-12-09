@@ -79,7 +79,7 @@ import {
 export function createWhatsAppEngine(
     model: LanguageModel,
     // auth: your secure session store; state: a Chat SDK state adapter
-    options: Pick<WhatsAppChatOptions, 'auth' | 'state' | 'onPairing' | 'socketFactory' | 'clock'>,
+    options: Pick<WhatsAppChatOptions, 'auth' | 'state' | 'onPairing' | 'socketFactory' | 'lookupVersion' | 'clock'>,
 ): IEngine {
     const { WHATSAPP_SENDERS, APP_URL } = process.env;
 
@@ -187,6 +187,7 @@ WhatsApp Web through Baileys is an **unofficial protocol**: WhatsApp may change 
 - **Session store.** `createStoreWhatsAppAuth()` (and `whatsappModule()`) store creds and signal keys AES-256-GCM sealed under `ENCRYPTION_KEYS`, every batch atomic and fenced by the lease `connection:<name>` (TTL 60 s, renewed every 20 s): after a kill -9 the next start shows `held-elsewhere` and connects once the lease expired. Losing the key means a reset and pairing again (the reset recreates the connection under a fresh data key). A provider of your own (`acquire(signal, { reset? })` -> `{ auth, saveCreds, flush, release, lost? }`) must persist creds and signal keys atomically and serialized, take the location exclusively (a second holder refused with `ConnectionHeldError`) and, on `reset`, empty the session once it holds the location. chamvi guards every auth call with the lease's generation, flushes before releasing and releases the lease on every close: a failed flush is reported, and writes that outlive `WHATSAPP_SHUTDOWN_TIMEOUT_MS` (30 s) are reported and released once they settle. Ending the socket has its own bound of the same length, so a dead link never leaves the lease held.
 - **One connector.** Run one deployment per account, `Recreate`/stop-then-start, never two replicas.
 - **Pairing** is by QR only (`onPairing`, or the dashboard's Connections page with `whatsappModule()`); no phone-number code.
+- **Web version**: before every socket (each connect and reconnect) the current WhatsApp Web version is looked up at web.whatsapp.com (`lookupVersion`, default Baileys' `fetchLatestWaWebVersion`), bounded by `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and the stop; a failure falls back to Baileys' built-in version and is reported once until a lookup succeeds. So a version WhatsApp stops accepting (a close with 405) heals on the next reconnect. `socketOptions.version` is used as is, with no lookup.
 - **Reconnect**: an unexpected close reconnects with backoff (`WHATSAPP_RECONNECT`: 2 s growing to 30 s, 12 attempts). A logout (401) or a replacing session (440) does not: reset (`setup.reset()`, or Reset session on the dashboard) and pair again.
 - **Stop** ends the socket, refuses later auth writes and flushes. Baileys may retry a decrypt whose key commit the stop refused (for about 30 s, to nothing); chamvi does not guarantee that such a message is processed after the restart.
 - **Logging**: while a connection runs, Baileys' own logger is silent (it would carry pairing material), which also hides its decrypt and LID warnings, and `libsignal`'s direct console calls (session objects with private keys) are dropped; every other console call passes through. Treat the logs of 0.8.0 deployments as sensitive: that release let `libsignal`'s session logs through.
@@ -225,8 +226,8 @@ With a provider of your own, `chatModule({ channel: setup.channel })` of `@chamv
 | `createWhatsAppChat(options)` | `{ chat, ingress, channel, status(), reset(), conversation() }` |
 | `createStoreWhatsAppAuth({ vault, connection, owner?, leaseTtlMs? })` | The store-backed `IWhatsAppAuthProvider`; `WHATSAPP_CONNECTION_TYPE` `'whatsapp'` |
 | `whatsappModule(options)` (`/module`) | `WhatsAppModule { channel, handle, on(), to(), conversation(), status(), reset() }`, `WhatsAppModuleOptions` |
-| Types `WhatsAppChatOptions`, `WhatsAppChatSetup`, `StoreWhatsAppAuthOptions`, `WhatsAppPolicy`, `WhatsAppIdentity`, `IWhatsAppAuthProvider`, `WhatsAppAuthLease`, `WhatsAppPairing`, `WhatsAppConnectionStatus`, `WhatsAppSocket`, `WhatsAppSocketFactory`, `WhatsAppMediaDownload`, `WhatsAppMediaDownloadOptions` | |
-| `WHATSAPP_ADAPTER_NAME` `'whatsapp'`, `WHATSAPP_RECONNECT`, `WHATSAPP_SHUTDOWN_TIMEOUT_MS` 30 000 | |
+| Types `WhatsAppChatOptions`, `WhatsAppChatSetup`, `StoreWhatsAppAuthOptions`, `WhatsAppPolicy`, `WhatsAppIdentity`, `IWhatsAppAuthProvider`, `WhatsAppAuthLease`, `WhatsAppPairing`, `WhatsAppConnectionStatus`, `WhatsAppSocket`, `WhatsAppSocketFactory`, `WhatsAppVersionLookup`, `WhatsAppMediaDownload`, `WhatsAppMediaDownloadOptions` | |
+| `WHATSAPP_ADAPTER_NAME` `'whatsapp'`, `WHATSAPP_RECONNECT`, `WHATSAPP_SHUTDOWN_TIMEOUT_MS` 30 000, `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` 5000 | |
 | Error codes `whatsapp_auth`, `whatsapp_connection`, `whatsapp_logged_out` (`WHATSAPP_*_ERROR_CODE`) | |
 
 The full option reference is the [WhatsApp guide](https://chamvi.dev/deployment/whatsapp).

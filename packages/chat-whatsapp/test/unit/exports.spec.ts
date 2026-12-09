@@ -19,6 +19,7 @@ describe('public api', () => {
             'WHATSAPP_LOGGED_OUT_ERROR_CODE',
             'WHATSAPP_RECONNECT',
             'WHATSAPP_SHUTDOWN_TIMEOUT_MS',
+            'WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS',
             'createStoreWhatsAppAuth',
             'createWhatsAppChat',
         ]);

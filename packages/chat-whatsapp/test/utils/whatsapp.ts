@@ -15,6 +15,7 @@ import type {
     Contact,
     UserFacingSocketConfig,
     WAMessage,
+    WAVersion,
 } from 'baileys';
 import { defineModelAgent } from '@chamvi/core';
 import type {
@@ -43,6 +44,8 @@ export const BOT_LID = '900000000000@lid';
 export const ALICE = '491701111111@s.whatsapp.net';
 export const MALLORY = '491702222222@s.whatsapp.net';
 export const GROUP = '120363000000000001@g.us';
+/** The WhatsApp Web version the fixture's fake lookup names (no request goes out). */
+export const WA_VERSION: WAVersion = [2, 3000, 1000000001];
 
 type Listener = (arg: never) => void;
 
@@ -307,6 +310,7 @@ export function createWhatsAppFixture(input: WhatsAppFixtureInput = {}): WhatsAp
             errors.push(error);
         },
         socketFactory: sockets.factory,
+        lookupVersion: async () => WA_VERSION,
         ...input.patch,
     });
     const { channel } = setup;
@@ -352,6 +356,18 @@ export async function settle(rounds = 10): Promise<void> {
         await new Promise((resolve) => {
             setImmediate(resolve);
         });
+    }
+}
+
+/**
+ * Moves the clock forward in steps of `step` ms, letting queued promise work
+ * run after each: a timer one fired callback sets (a version lookup's
+ * deadline) fires only once the work before it had its turn.
+ */
+export async function elapse(clock: ControllableClock, ms: number, step = 1000): Promise<void> {
+    for (let left = ms; left > 0; left -= step) {
+        clock.advance(Math.min(step, left));
+        await settle();
     }
 }
 

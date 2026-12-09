@@ -49,6 +49,7 @@ ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
 
 | Event | What happens |
 |---|---|
+| WhatsApp Web version | Before every socket (each connect and reconnect) the current version is looked up at web.whatsapp.com (`lookupVersion`), bounded by `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and the stop. A failure, a timeout or no version uses Baileys' built-in one, reported once (`whatsapp_connection`) until a lookup succeeds; when WhatsApp rejects an outdated version (a close with status 405), the next reconnect announces the current one. `socketOptions.version` turns the lookup off |
 | Unexpected close (network, server restart) | Reconnects with backoff on the clock: 2 s growing by 1.8 to 30 s, ±25 %, 12 attempts in a row, then `whatsapp_connection` and it stays disconnected until the channel restarts |
 | Logout (401: the device was removed on the phone) | Status `logged-out`, `whatsapp_logged_out`, no reconnect. Reset the session (dashboard or `reset()`) and pair again; the lease stays held meanwhile |
 | Session held at start (another process, or a crashed one within its lease TTL) | Status `held-elsewhere`; the start does not fail: it retries with the reconnect backoff, without a cap, until the lease is free or the channel stops (reported once per hold, `whatsapp_auth`) |
@@ -71,6 +72,7 @@ function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSetup; //
 const WHATSAPP_ADAPTER_NAME: 'whatsapp';
 const WHATSAPP_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12 };
 const WHATSAPP_SHUTDOWN_TIMEOUT_MS: 30_000;
+const WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS: 5000;
 // error codes: 'whatsapp_auth', 'whatsapp_connection', 'whatsapp_logged_out' (WHATSAPP_*_ERROR_CODE)
 ```
 
@@ -92,8 +94,9 @@ const WHATSAPP_SHUTDOWN_TIMEOUT_MS: 30_000;
 | `clock` | The connector's clock (backoff, shutdown bound); default the engine's |
 | `onError` | Failures nobody awaits; default `console.error` |
 | `logger`, `userName` | The Chat SDK logger (default level `warn`) and bot user name (default `chamvi`) |
-| `socketOptions` | Further Baileys `SocketConfig` fields (`version`, `browser`, ...); `auth` and `logger` are chamvi's |
+| `socketOptions` | Further Baileys `SocketConfig` fields (`version`, `browser`, ...); `auth` and `logger` are chamvi's. A `version` here is used as is and turns the version lookup off |
 | `socketFactory` | Default Baileys' `makeWASocket`; tests pass a fake |
+| `lookupVersion(signal)` | Resolves the WhatsApp Web version (`[2, 3000, <revision>]`) before every socket, or `undefined` for Baileys' built-in one; the signal aborts at `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and on stop or reset. Default Baileys' `fetchLatestWaWebVersion` (web.whatsapp.com); tests pass a fake |
 
 Throws `InvalidAgentDefinitionError` for a missing or malformed option. The factory acquires nothing and builds no socket; neither does `chamvi start --check`.
 

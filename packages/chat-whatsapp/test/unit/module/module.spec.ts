@@ -28,6 +28,7 @@ import type { WhatsAppModuleOptions } from '@chamvi/chat-whatsapp/module';
 import { ControllableClock, textModel } from '@chamvi/test-kit';
 import {
     ALICE,
+    WA_VERSION,
     createFakeSockets,
     createMemoryState,
     settle,
@@ -69,6 +70,7 @@ function world(input: {
         state: createMemoryState(),
         approvalUrl: (ref) => `https://chamvi.example/ui/approvals?run=${ref.runId}`,
         socketFactory: sockets.factory,
+        lookupVersion: async () => WA_VERSION,
         leaseTtlMs: 3000,
         ...input.patch,
     });

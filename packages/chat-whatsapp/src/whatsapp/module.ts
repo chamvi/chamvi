@@ -14,6 +14,7 @@ import { isObject } from 'smob';
 import { CHAT_VOICE_MAX_BYTES, chatChannel, createChatIngressAdapter } from '@chamvi/chat';
 import type { ChatIncoming, ChatPlatformPost } from '@chamvi/chat';
 import { createWhatsAppAdapter, encodeWhatsAppThread } from './adapter.ts';
+import { fetchWhatsAppWebVersion } from './helpers/index.ts';
 import { MESSAGE_ID_PREFIX, WHATSAPP_ADAPTER_NAME } from './constants.ts';
 import {
     isAllowed,
@@ -50,7 +51,7 @@ function assertOptions(options: WhatsAppChatOptions): void {
         }
     }
 
-    for (const key of ['onError', 'onStatus', 'socketFactory', 'downloadMedia'] as const) {
+    for (const key of ['onError', 'onStatus', 'socketFactory', 'lookupVersion', 'downloadMedia'] as const) {
         if (options[key] !== undefined && typeof options[key] !== 'function') {
             throw invalid(`${key} must be a function.`);
         }
@@ -95,6 +96,7 @@ export function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSe
         auth: options.auth,
         socketFactory: options.socketFactory ?? makeWASocket,
         ...(options.socketOptions ? { socketOptions: options.socketOptions } : {}),
+        lookupVersion: options.lookupVersion ?? fetchWhatsAppWebVersion,
         onPairing: options.onPairing,
         ...(options.onStatus ? { onStatus: options.onStatus } : {}),
         onError,

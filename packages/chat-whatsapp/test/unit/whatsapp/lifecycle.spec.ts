@@ -24,7 +24,12 @@ import {
 import { ControllableClock } from '@chamvi/test-kit';
 import { createWhatsAppConnection } from '../../../src/whatsapp/connection.ts';
 import { createRecordingAuth } from '../../utils/auth.ts';
-import { createFakeSockets, createWhatsAppFixture, settle } from '../../utils/whatsapp.ts';
+import {
+    createFakeSockets,
+    createWhatsAppFixture,
+    elapse,
+    settle,
+} from '../../utils/whatsapp.ts';
 import type { WhatsAppFixture } from '../../utils/whatsapp.ts';
 
 const engines: IEngine[] = [];
@@ -443,15 +448,14 @@ describe('WhatsApp connection lifecycle', () => {
 
         for (let attempt = 1; attempt < WHATSAPP_RECONNECT.maxAttempts; attempt++) {
             sockets.last().close(DisconnectReason.connectionLost);
-            clock.advance(upperDelay(attempt));
-            await settle();
+            // in steps: each reconnect's version lookup settles before its deadline could fire
+            await elapse(clock, upperDelay(attempt));
         }
 
         expect(sockets.sockets).toHaveLength(2 + WHATSAPP_RECONNECT.maxAttempts);
 
         sockets.last().close(DisconnectReason.connectionLost);
-        clock.advance(10 * WHATSAPP_RECONNECT.maxMs);
-        await settle();
+        await elapse(clock, 10 * WHATSAPP_RECONNECT.maxMs);
 
         expect(sockets.sockets).toHaveLength(2 + WHATSAPP_RECONNECT.maxAttempts);
         expect(setup.status()).toBe('disconnected');

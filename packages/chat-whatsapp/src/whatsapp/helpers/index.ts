@@ -10,3 +10,4 @@ export * from './content.ts';
 export * from './errors.ts';
 export * from './generation.ts';
 export * from './media.ts';
+export * from './version.ts';
