@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { describe, expect, it } from 'vitest';
+import { 
+    describe, 
+    expect, 
+    it, 
+    vi, 
+} from 'vitest';
 import { z } from 'zod';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { PeerStartBusyError } from '@chamvi/core';
@@ -27,6 +32,7 @@ import {
     runTool,
     toJsonSchema,
     toRunToolResult,
+    toSdkLogger,
 } from '../../../src/mcp/helpers/index.ts';
 import { createTestEngine } from '@chamvi/test-kit';
 import type { HttpContext } from '../../../src/app/types.ts';
@@ -415,5 +421,24 @@ describe('runTool', () => {
 
         expect(result).toEqual({ isError: true, content: [{ type: 'text', text: 'Internal Server Error' }] });
         expect(reported).toEqual([error]);
+    });
+});
+
+describe('toSdkLogger', () => {
+    it('forwards warnings and debug lines to the logger, formatted like console', () => {
+        const logger = {
+            error: vi.fn(), 
+            warn: vi.fn(), 
+            info: vi.fn(), 
+            debug: vi.fn(), 
+        };
+        const sdk = toSdkLogger(logger);
+
+        sdk.warn?.('tool %s is odd', 'x', { n: 1 });
+        sdk.debug?.('detail');
+
+        expect(logger.warn).toHaveBeenCalledWith('tool x is odd { n: 1 }', { source: 'mcp' });
+        expect(logger.debug).toHaveBeenCalledWith('detail', { source: 'mcp' });
+        expect(logger.error).not.toHaveBeenCalled();
     });
 });

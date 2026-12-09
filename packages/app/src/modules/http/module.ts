@@ -177,6 +177,7 @@ export class HttpModule implements IModule {
             components: () => components,
             ...(container.has(AppToken.AGENT_ISSUES) && { agentIssues: container.resolve(AppToken.AGENT_ISSUES) }),
             onError: (error) => logger.error('http error', error),
+            logger,
         });
 
         // after the engine's step (registered in its onReady, which runs first)

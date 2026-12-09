@@ -15,6 +15,7 @@ import type {
     IConnectionService,
     IConnectionTypeProvider,
     IEngine,
+    ILogger,
 } from '@chamvi/core';
 import type { Options as CorsPluginOptions } from '@routup/cors';
 import type { Options as PrometheusPluginOptions } from '@routup/prometheus';
@@ -115,6 +116,8 @@ export type HttpAppOptions = {
     readyTimeoutMs?: number;
     /** Receives 5xx causes and background failures. Default: `console.error`. */
     onError?: (error: unknown) => void;
+    /** Receives the diagnostics of the MCP SDK (warnings, debug lines). Default: `console`. */
+    logger?: ILogger;
     /** Extra routes other packages contribute (e.g. the dashboard), served under `basePath`. */
     routes?: HttpRoute[];
     /**
@@ -293,4 +296,6 @@ export type HttpContext = {
     /** The background jobs of `GET /components`, read per request. */
     components: () => readonly HttpComponent[];
     onError: (error: unknown) => void;
+    /** The `logger` option; absent, the MCP SDK writes to `console`. */
+    logger?: ILogger;
 };

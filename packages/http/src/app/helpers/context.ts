@@ -202,6 +202,7 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         components: options.components ?? (() => []),
         // eslint-disable-next-line no-console
         onError: options.onError ?? ((error) => console.error('[chamvi]', error)),
+        ...(options.logger && { logger: options.logger }),
     };
 }
 

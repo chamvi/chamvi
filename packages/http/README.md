@@ -339,6 +339,7 @@ process.once('SIGTERM', () => {
 | `metrics` | `false \| Partial<PrometheusOptions>` | `/metrics` | `@routup/prometheus` options |
 | `readyTimeoutMs` | `number` | `2_000` | How long `/readyz` waits for the store |
 | `onError` | `(error) => void` | `console.error` | 5xx causes and background failures |
+| `logger` | `ILogger` | `console` | Receives the MCP SDK's diagnostics (warnings, debug lines) |
 | `channels` | `IChannel[]` | none | Channels served at `POST /channels/<name>` and below (see [Channels](#channels)); each needs an `in` and must be the object the engine holds under its name |
 | `controllers` | `object[]` | none | Instances of `@routup/decorators` controller classes (see [Controllers](#controllers)) |
 | `components` | `() => readonly HttpComponent[]` | none | Background jobs `GET /components` lists, read per request (`{ name, status() }`, `status()` answering epoch-ms times) |
