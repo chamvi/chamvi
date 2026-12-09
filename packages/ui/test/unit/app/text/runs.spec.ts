@@ -328,6 +328,7 @@ describe('the rendered text of the runs list', () => {
           [aria-label=Created in]
           [title=30 minutes ago]
           [title=about 2 hours ago]
+          [aria-label=Run pages]
           [aria-label=Page 1]
           [aria-label=Page 2]
           [aria-label=Page 3]

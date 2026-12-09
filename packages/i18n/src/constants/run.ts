@@ -56,6 +56,7 @@ export enum TranslatorTranslationRunKey {
     MODEL_TURN = 'modelTurn',
     NOT_FOUND = 'notFound',
     NO_RUNS = 'noRuns',
+    PAGES = 'pages',
     PARENT_PEER = 'parentPeer',
     PARENT_PEER_ORIGIN = 'parentPeerOrigin',
     PRESET_LAST_7_DAYS = 'presetLast7Days',

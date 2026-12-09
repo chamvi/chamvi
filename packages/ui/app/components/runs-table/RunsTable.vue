@@ -111,6 +111,8 @@ const PAGER_CLASSES = {
     ellipsis: 'vc-pagination-ellipsis',
 };
 const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
+/* a landmark of its own: a <nav> named by the label, its pages spans (an <li> needs a list) */
+const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
 </script>
 
 <template>
@@ -193,6 +195,9 @@ const PAGER_VARIANT = { variant: 'plain', size: 'plain' };
             <span class="ch-tnum">{{ range }}</span>
             <VCPagination
                 v-if="page.meta.total > RUN_LIST_PAGE_SIZE"
+                as="nav"
+                item-as="span"
+                :label="pagerLabel"
                 :total="page.meta.total"
                 :limit="page.meta.limit"
                 :offset="page.meta.offset"
