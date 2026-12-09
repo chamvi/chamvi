@@ -5,9 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { MigrationExecutor } from 'typeorm';
 import type { DataSource } from 'typeorm';
-import { withDatabaseLock } from 'typeorm-extension';
+import { runDatabaseMigrations } from 'typeorm-extension';
 import { pendingMigrations } from '../schema/module.ts';
 import { assertLockName, toConfigurationError, toUnavailable } from './helpers.ts';
 import type { MigrateDatabaseOptions } from './types.ts';
@@ -34,19 +33,9 @@ async function migrate(dataSource: DataSource, options: MigrateDatabaseOptions):
     }
 
     try {
-        const queryRunner = dataSource.createQueryRunner();
+        const executed = await runDatabaseMigrations(dataSource, { lock: options.lockName, transaction: 'each' });
 
-        try {
-            return await withDatabaseLock(queryRunner, options.lockName, async () => {
-                const executor = new MigrationExecutor(dataSource, queryRunner);
-
-                executor.transaction = 'each';
-
-                return (await executor.executePendingMigrations()).map((migration) => migration.name);
-            });
-        } finally {
-            await queryRunner.release();
-        }
+        return executed.map((migration) => migration.name);
     } catch (error) {
         // outside a migration's own code a TypeORM error without a driver is a mistake in the migration classes
         throw (current === undefined ? toConfigurationError(error) : undefined) ?? toUnavailable('migrate', error, current);

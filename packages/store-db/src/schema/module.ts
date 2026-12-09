@@ -7,7 +7,7 @@
 
 import { MigrationExecutor } from 'typeorm';
 import type { DataSource } from 'typeorm';
-import { withDatabaseLock } from 'typeorm-extension';
+import { runDatabaseMigrations, withDatabaseLock } from 'typeorm-extension';
 import { MIGRATION_LOCK_NAME } from './constants.ts';
 import { assertStoreNotLegacy } from './legacy.ts';
 
@@ -21,26 +21,15 @@ import { assertStoreNotLegacy } from './legacy.ts';
  * the lock: a call that waited for another one reports only its own.
  */
 export async function migrateStore(dataSource: DataSource): Promise<string[]> {
-    const queryRunner = dataSource.createQueryRunner();
+    return withDatabaseLock(dataSource, MIGRATION_LOCK_NAME, async (queryRunner) => {
+        // Temporary: remove in the chamvi version after the uuid baseline.
+        await assertStoreNotLegacy(dataSource, queryRunner);
 
-    try {
-        return await withDatabaseLock(
-            queryRunner,
-            MIGRATION_LOCK_NAME,
-            async () => {
-                // Temporary: remove in the chamvi version after the uuid baseline.
-                await assertStoreNotLegacy(dataSource, queryRunner);
+        // the lock is held: a given query runner takes none
+        const executed = await runDatabaseMigrations(dataSource, { queryRunner, transaction: 'each' });
 
-                const executor = new MigrationExecutor(dataSource, queryRunner);
-
-                executor.transaction = 'each';
-
-                return (await executor.executePendingMigrations()).map((migration) => migration.name);
-            },
-        );
-    } finally {
-        await queryRunner.release();
-    }
+        return executed.map((migration) => migration.name);
+    });
 }
 
 /**
