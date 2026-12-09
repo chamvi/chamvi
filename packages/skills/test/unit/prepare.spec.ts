@@ -340,7 +340,11 @@ describe('prepareSkills', () => {
         const [skill] = await skills.prepareSkills({ ...options, revision });
 
         expect(await fs.readFile(join(skill!.path, 'SKILL.md'), 'utf8')).toContain('PRIVATE BODY');
-        expect(warn).not.toHaveBeenCalled();
+        // upstream initializes submodules over network protocols only: the
+        // local file:// one warns once and the clone continues
+        expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
+            expect.stringContaining('failed to initialize Git submodules'),
+        ]);
     });
 
     it('installs the exact name when another skill would match it only fuzzily', async () => {
