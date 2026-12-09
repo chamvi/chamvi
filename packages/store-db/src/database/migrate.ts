@@ -6,7 +6,7 @@
  */
 
 import type { DataSource } from 'typeorm';
-import { runDatabaseMigrations } from 'typeorm-extension';
+import { runDatabaseMigrations, withDatabaseLock } from 'typeorm-extension';
 import { pendingMigrations } from '../schema/module.ts';
 import { assertLockName, toConfigurationError, toUnavailable } from './helpers.ts';
 import type { MigrateDatabaseOptions } from './types.ts';
@@ -33,7 +33,12 @@ async function migrate(dataSource: DataSource, options: MigrateDatabaseOptions):
     }
 
     try {
-        const executed = await runDatabaseMigrations(dataSource, { lock: options.lockName, transaction: 'each' });
+        // a strict lock: a driver without one (SQLite) is refused before any migration runs
+        const executed = await withDatabaseLock(
+            dataSource,
+            options.lockName,
+            (queryRunner) => runDatabaseMigrations(dataSource, { queryRunner, transaction: 'each' }),
+        );
 
         return executed.map((migration) => migration.name);
     } catch (error) {
@@ -55,8 +60,8 @@ async function migrate(dataSource: DataSource, options: MigrateDatabaseOptions):
  * `migrate`, the driver's code and the failing migration's class name
  * only); the lock is released either way. Resolves with the names of the
  * migrations this call ran (decided under the lock). An empty lock name
- * is refused before anything runs. The lock is PostgreSQL's advisory
- * lock: on a driver without one the migrations run unlocked.
+ * is refused before anything runs, and so is a driver without an advisory
+ * lock (SQLite).
  */
 export async function migrateDatabase(dataSource: DataSource, options: MigrateDatabaseOptions): Promise<string[]> {
     assertLockName(options?.lockName);

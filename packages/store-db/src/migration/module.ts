@@ -197,7 +197,12 @@ async function revert(context: Context): Promise<number> {
         try {
             assertLockName(context.target.lockName);
 
-            const reverted = (await undoDatabaseMigration(dataSource, { lock: context.target.lockName, transaction: 'each' }))?.name;
+            // a strict lock, as migrateDatabase takes it
+            const reverted = (await withDatabaseLock(
+                dataSource,
+                context.target.lockName,
+                (queryRunner) => undoDatabaseMigration(dataSource, { queryRunner, transaction: 'each' }),
+            ))?.name;
 
             write(reverted ? `reverted ${reverted}` : `The database "${context.target.name}" has no migration to revert.`);
 

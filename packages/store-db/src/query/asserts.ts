@@ -11,7 +11,7 @@ import { ErrorCode, isBaseError } from '@rapiq/core';
  * Whether a rapiq adapter error is the client's to fix: a malformed value
  * (e.g. on a related uuid column), an operator the SQL adapter cannot
  * render, or a filter feature it cannot render (`filters:size`,
- * `filters:mod`). A refusal of how the query builder was set up
+ * `filters:mod`, `regexp`). A refusal of how the query builder was set up
  * (`groups:builder`, `aggregates:fan-out`, `key-value:*`, a key resolver,
  * which carries an issue too) is a server fault and stays one.
  */
@@ -30,7 +30,7 @@ export function isClientQueryError(error: unknown): boolean {
 
     const { feature } = error;
 
+    // the regex operator on a backend without one is tagged `regexp`
     return typeof feature === 'string' &&
-        feature.startsWith('filters:') &&
-        !feature.startsWith('filters:key-resolver');
+        (feature === 'regexp' || (feature.startsWith('filters:') && !feature.startsWith('filters:key-resolver')));
 }

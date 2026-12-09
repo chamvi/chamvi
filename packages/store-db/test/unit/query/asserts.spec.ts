@@ -14,6 +14,7 @@ describe('isClientQueryError', () => {
         ['a malformed value', AdapterError.keyValueInvalid('run.id')],
         ['an operator the adapter cannot render', AdapterError.operatorUnsupported('regex', 'title')],
         ['a filter feature the adapter cannot render', AdapterError.featureUnsupported('filters:size')],
+        ['a regex on a backend without one', AdapterError.featureUnsupported('regexp')],
     ])('takes %s for the client\'s', (_, error) => {
         expect(isClientQueryError(error)).toBe(true);
     });
