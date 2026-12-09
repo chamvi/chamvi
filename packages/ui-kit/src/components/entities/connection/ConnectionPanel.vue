@@ -123,14 +123,11 @@ watch(confirming, async (open) => {
                         :live="connection.live"
                     />
                 </div>
-                <dl class="ch-facts">
-                    <div>
-                        <dt>{{ fields.type }}</dt>
-                        <dd class="ch-mono">
-                            {{ connection.type }}
-                        </dd>
-                    </div>
-                </dl>
+                <VCDescriptionList :items="[{ key: 'type', label: fields.type, value: connection.type }]">
+                    <template #value-type="{ value }">
+                        <span class="ch-fact-mono">{{ value }}</span>
+                    </template>
+                </VCDescriptionList>
             </div>
         </section>
 

@@ -22,6 +22,7 @@ import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
 import JsonBlock from '../components/json-block/JsonBlock.vue';
 import RunCallouts from '../components/run-callouts/RunCallouts.vue';
 import RunChildren from '../components/run-children/RunChildren.vue';
+import RunFacts from '../components/run-facts/RunFacts.vue';
 import StepItem from '../components/step-item/StepItem.vue';
 import { errorText } from '../components/step-item/helpers.ts';
 import { refusalText } from '../errors/helpers.ts';
@@ -34,12 +35,9 @@ import {
     canCancel,
     formatDuration,
     formatInOut,
-    formatTokens,
     landedModelSteps,
-    parentOf,
     runDuration,
     shortId,
-    subtreeTotal,
 } from '../runs/helpers/index.ts';
 
 const { client, session } = useAppContext();
@@ -66,9 +64,7 @@ onScopeDispose(() => clearInterval(clock));
 
 const run = computed(() => state.value?.run);
 const { page: childPage, forbidden: childrenForbidden } = useRunChildren(client, runId, run);
-const subtree = computed(() => (run.value ? subtreeTotal(run.value) : undefined));
 const budget = computed(() => agents.value.find((agent) => agent.name === run.value?.agent)?.budget);
-const parent = computed(() => (run.value ? parentOf(run.value, translate) : undefined));
 
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.BACK, data: { id: computed(() => shortId(runId.value)) } },
@@ -112,7 +108,6 @@ const nextIndex = computed(() => (state.value?.steps.at(-1)?.index ?? -1) + 1);
 
 const tokens = computed(() => (run.value ? run.value.usage.inputTokens + run.value.usage.outputTokens : 0));
 const llmSteps = computed(() => (state.value ? landedModelSteps(state.value.steps) : 0));
-const startedAt = computed(() => (run.value ? new Date(run.value.startedAt ?? run.value.createdAt).toLocaleTimeString() : ''));
 const elapsed = computed(() => (run.value ? runDuration(run.value, now.value) : undefined));
 /** The envelope as the model reads it: channel, subscription, address and payload. */
 const envelope = computed(() => (run.value ? {
@@ -234,75 +229,10 @@ async function onCancel(): Promise<void> {
                 >
                     {{ cancelError }}
                 </p>
-                <dl class="ch-facts">
-                    <div>
-                        <dt>{{ t.factAgent }}</dt>
-                        <dd data-testid="run-agent">
-                            <RouterLink
-                                :to="{ name: RouteName.AGENT, params: { name: run.agent } }"
-                                data-testid="agent-link"
-                            >
-                                {{ run.agent }}
-                            </RouterLink>
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>{{ t.trigger }}</dt>
-                        <dd class="ch-mono">
-                            {{ run.trigger.trigger }}
-                        </dd>
-                    </div>
-                    <div v-if="parent">
-                        <dt>{{ parent.label }}</dt>
-                        <dd class="ch-mono">
-                            <span v-if="parent.remote">{{ parent.runId }}</span>
-                            <RouterLink
-                                v-else
-                                :to="{ name: RouteName.RUN, params: { id: parent.runId } }"
-                            >
-                                {{ parent.runId }}
-                            </RouterLink>
-                        </dd>
-                    </div>
-                    <div v-if="subtree !== undefined">
-                        <dt>{{ t.factSubtree }}</dt>
-                        <dd
-                            class="ch-tnum"
-                            data-testid="subtree-total"
-                        >
-                            {{ runText(TranslatorTranslationRunKey.TOKENS_SHORT, { tokens: formatTokens(subtree) }) }}
-                        </dd>
-                    </div>
-                    <div v-if="run.concurrencyKey">
-                        <dt>{{ t.factKey }}</dt>
-                        <dd class="ch-mono">
-                            {{ run.concurrencyKey }}
-                        </dd>
-                    </div>
-                    <div v-if="run.trigger.invoker">
-                        <dt>{{ t.factInvoker }}</dt>
-                        <dd>
-                            {{ run.trigger.invoker.name ?? run.trigger.invoker.id }}
-                            <span class="ch-muted ch-mono">({{ run.trigger.invoker.kind }})</span>
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>{{ t.factStarted }}</dt>
-                        <dd class="ch-tnum">
-                            {{ startedAt }}
-                        </dd>
-                    </div>
-                    <div v-if="run.finishedAt">
-                        <dt>{{ t.factFinished }}</dt>
-                        <dd><VCTimeago :datetime="run.finishedAt" /></dd>
-                    </div>
-                    <div>
-                        <dt>{{ t.factLive }}</dt>
-                        <dd data-testid="live">
-                            {{ live ? t.liveOn : t.liveOff }}
-                        </dd>
-                    </div>
-                </dl>
+                <RunFacts
+                    :run="run"
+                    :live="live"
+                />
             </div>
             <div
                 v-if="run.error"

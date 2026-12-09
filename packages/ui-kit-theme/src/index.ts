@@ -121,6 +121,15 @@ export default function uiKitTheme(): Theme {
                     timestamp: '',
                 },
             },
+            // a VCDescriptionList is the facts row of a page head (`.ch-facts`, pages.css)
+            descriptionList: {
+                classes: {
+                    root: 'ch-facts',
+                    item: 'ch-fact',
+                    term: 'ch-fact-term',
+                    description: 'ch-fact-value',
+                },
+            },
             // in the dashboard's dialogs `.ch-modal h2` sets the size
             modal: { classes: { title: heading(['modal', 'classes', 'title']) } },
             alertDialog: {

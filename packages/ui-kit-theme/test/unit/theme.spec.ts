@@ -9,7 +9,11 @@
 
 import installButton, { VCButton } from '@vuecs/button';
 import vuecs from '@vuecs/core';
-import installElements, { VCEmptyState, VCStatCard } from '@vuecs/elements';
+import installElements, {
+    VCDescriptionList,
+    VCEmptyState,
+    VCStatCard,
+} from '@vuecs/elements';
 import installForms, {
     VCFormGroup,
     VCFormInput,
@@ -150,6 +154,21 @@ describe('uiKitTheme', () => {
             div  vc-stat-card-value ch-stat-value
             div  vc-stat-card-subtitle ch-stat-sub
               span  vc-stat-card-subtitle-text"
+        `);
+    });
+
+    it('renders a description list as the facts row', async () => {
+        expect(await render(() => h(VCDescriptionList, {
+            items: [{
+                key: 'agent', 
+                label: 'Agent', 
+                value: 'deploy', 
+            }], 
+        }))).toMatchInlineSnapshot(`
+          "dl  vc-description-list ch-facts
+            div  vc-description-list-item ch-fact
+              dt  vc-description-list-term ch-fact-term
+              dd  vc-description-list-description ch-fact-value"
         `);
     });
 

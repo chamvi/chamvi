@@ -30,18 +30,9 @@ const DISPATCHED_FROM: TranslateInput = { namespace: TranslatorTranslationNamesp
 /** How the run page names a run's parent, by `trigger.parent.kind`. */
 export const PARENT_LABELS: Readonly<Record<string, TranslateInput>> = { dispatch: DISPATCHED_FROM };
 
-/** The run page's static texts (`RUN` keys): the facts, the meters, the timeline. */
+/** The run page's static texts (`RUN` keys): the meters, the timeline. */
 export const RUN_VIEW_TEXTS = [
-    TranslatorTranslationRunKey.FACT_AGENT,
     TranslatorTranslationRunKey.TRIGGER,
-    TranslatorTranslationRunKey.FACT_SUBTREE,
-    TranslatorTranslationRunKey.FACT_KEY,
-    TranslatorTranslationRunKey.FACT_INVOKER,
-    TranslatorTranslationRunKey.FACT_STARTED,
-    TranslatorTranslationRunKey.FACT_FINISHED,
-    TranslatorTranslationRunKey.FACT_LIVE,
-    TranslatorTranslationRunKey.LIVE_ON,
-    TranslatorTranslationRunKey.LIVE_OFF,
     TranslatorTranslationRunKey.STEPS,
     TranslatorTranslationRunKey.TOKENS,
     TranslatorTranslationRunKey.TIME,
