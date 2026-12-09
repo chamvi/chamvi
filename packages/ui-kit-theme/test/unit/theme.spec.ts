@@ -9,7 +9,7 @@
 
 import installButton, { VCButton } from '@vuecs/button';
 import vuecs from '@vuecs/core';
-import installElements, { VCEmptyState } from '@vuecs/elements';
+import installElements, { VCEmptyState, VCStatCard } from '@vuecs/elements';
 import installForms, {
     VCFormGroup,
     VCFormInput,
@@ -135,6 +135,21 @@ describe('uiKitTheme', () => {
             h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
             p  vc-empty-state-description mx-auto max-w-prose text-sm text-fg-muted
             button  vc-empty-state-action ch-btn ch-btn-sm"
+        `);
+    });
+
+    it('renders a stat card as the dashboard tile', async () => {
+        expect(await render(() => h(VCStatCard, {
+            class: 'ch-stat-run',
+            label: 'Running',
+            value: 3,
+            subtitle: 'right now',
+        }))).toMatchInlineSnapshot(`
+          "div  ch-stat-run vc-stat-card ch-card ch-stat
+            div  vc-stat-card-label ch-stat-label
+            div  vc-stat-card-value ch-stat-value
+            div  vc-stat-card-subtitle ch-stat-sub
+              span  vc-stat-card-subtitle-text"
         `);
     });
 

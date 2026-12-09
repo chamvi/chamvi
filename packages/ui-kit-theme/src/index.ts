@@ -109,6 +109,18 @@ export default function uiKitTheme(): Theme {
                 },
                 variants: { variant: { empty: { action: 'ch-btn-primary' }, noResults: { action: '' } } },
             },
+            // a VCStatCard is the dashboard's stat tile (`.ch-stat`, pages.css); a colour
+            // class on the root (`ch-stat-run`) tints its label mark
+            statCard: {
+                classes: {
+                    root: 'ch-card ch-stat',
+                    label: 'ch-stat-label',
+                    value: 'ch-stat-value',
+                    subtitle: 'ch-stat-sub',
+                    subtitleText: '',
+                    timestamp: '',
+                },
+            },
             // in the dashboard's dialogs `.ch-modal h2` sets the size
             modal: { classes: { title: heading(['modal', 'classes', 'title']) } },
             alertDialog: {

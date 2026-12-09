@@ -160,29 +160,43 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
     </div>
     <template v-else>
         <div class="ch-stats">
-            <div class="ch-card ch-stat ch-stat-run">
-                <small>{{ agentTexts.running }}</small><b>{{ counts.running ?? '—' }}</b><span>{{ t.rightNow }}</span>
-            </div>
-            <div class="ch-card ch-stat ch-stat-wait">
-                <small>{{ agentTexts.waiting }}</small><b>{{ counts.waiting ?? '—' }}</b>
-                <span v-if="oldest"><ITranslateT
-                    tag=""
-                    :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+            <VCStatCard
+                class="ch-stat-run"
+                :label="agentTexts.running"
+                :value="counts.running"
+                :subtitle="t.rightNow"
+            />
+            <VCStatCard
+                class="ch-stat-wait"
+                :label="agentTexts.waiting"
+                :value="counts.waiting"
+                :subtitle="oldest ? undefined : t.forAnApproval"
+            >
+                <template
+                    v-if="oldest"
+                    #subtitle
                 >
-                    <template #time>
-                        <VCTimeago :datetime="oldest.updatedAt" />
-                    </template>
-                </ITranslateT></span>
-                <span v-else>{{ t.forAnApproval }}</span>
-            </div>
-            <div class="ch-card ch-stat ch-stat-fail">
-                <small>{{ agentTexts.failed }}</small><b>{{ activity.failed }}{{ plus }}</b>
-                <span>{{ failedSummary(activity, translate) }}</span>
-            </div>
-            <div class="ch-card ch-stat">
-                <small>{{ agentTexts.tokens }}</small><b>{{ formatTokens(activity.tokens) }}{{ plus }}</b>
-                <span>{{ tokenShares(activity.runs) || t.noRuns }}</span>
-            </div>
+                    <ITranslateT
+                        tag=""
+                        :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+                    >
+                        <template #time>
+                            <VCTimeago :datetime="oldest.updatedAt" />
+                        </template>
+                    </ITranslateT>
+                </template>
+            </VCStatCard>
+            <VCStatCard
+                class="ch-stat-fail"
+                :label="agentTexts.failed"
+                :value="`${activity.failed}${plus}`"
+                :subtitle="failedSummary(activity, translate)"
+            />
+            <VCStatCard
+                :label="agentTexts.tokens"
+                :value="`${formatTokens(activity.tokens)}${plus}`"
+                :subtitle="tokenShares(activity.runs) || t.noRuns"
+            />
         </div>
 
         <div class="ch-toolbar">

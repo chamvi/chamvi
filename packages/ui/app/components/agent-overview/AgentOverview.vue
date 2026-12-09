@@ -111,34 +111,46 @@ function scheduleOf(chip: Chip) {
         v-if="!detail.forbidden.value"
         class="ch-stats"
     >
-        <div class="ch-card ch-stat ch-stat-run">
-            <small>{{ t.runs }}</small>
-            <b data-testid="runs-24h">{{ activity.count }}{{ activity.saturated ? '+' : '' }}</b>
-            <span>{{ runningLine }}</span>
-        </div>
-        <div class="ch-card ch-stat ch-stat-fail">
-            <small>{{ t.failed }}</small>
-            <b>{{ activity.failed }}</b>
-            <span>{{ failedSummary(activity, translate) }}</span>
-        </div>
-        <div class="ch-card ch-stat ch-stat-wait">
-            <small>{{ t.waiting }}</small>
-            <b>{{ detail.waitingTotal.value }}</b>
-            <span v-if="oldest"><ITranslateT
-                tag=""
-                :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+        <VCStatCard
+            class="ch-stat-run"
+            :label="t.runs"
+            :subtitle="runningLine"
+        >
+            <template #value>
+                <span data-testid="runs-24h">{{ activity.count }}{{ activity.saturated ? '+' : '' }}</span>
+            </template>
+        </VCStatCard>
+        <VCStatCard
+            class="ch-stat-fail"
+            :label="t.failed"
+            :value="activity.failed"
+            :subtitle="failedSummary(activity, translate)"
+        />
+        <VCStatCard
+            class="ch-stat-wait"
+            :label="t.waiting"
+            :value="detail.waitingTotal.value"
+            :subtitle="oldest ? undefined : t.noApprovalsOpen"
+        >
+            <template
+                v-if="oldest"
+                #subtitle
             >
-                <template #time>
-                    <VCTimeago :datetime="oldest.updatedAt" />
-                </template>
-            </ITranslateT></span>
-            <span v-else>{{ t.noApprovalsOpen }}</span>
-        </div>
-        <div class="ch-card ch-stat">
-            <small>{{ t.tokens }}</small>
-            <b>{{ formatTokens(activity.tokens) }}{{ activity.saturated ? '+' : '' }}</b>
-            <span>{{ tokenCap }}</span>
-        </div>
+                <ITranslateT
+                    tag=""
+                    :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+                >
+                    <template #time>
+                        <VCTimeago :datetime="oldest.updatedAt" />
+                    </template>
+                </ITranslateT>
+            </template>
+        </VCStatCard>
+        <VCStatCard
+            :label="t.tokens"
+            :value="`${formatTokens(activity.tokens)}${activity.saturated ? '+' : ''}`"
+            :subtitle="tokenCap"
+        />
     </div>
     <div class="ch-ov">
         <div class="ch-ov-col">

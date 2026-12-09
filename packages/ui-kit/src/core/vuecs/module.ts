@@ -23,6 +23,7 @@ import { syncLocale } from '@ilingo/vuecs';
 import { installLocale } from '@vuecs/locale';
 import type { App } from 'vue';
 import { installTranslator } from '../translator/index.ts';
+import { EMPTY_VALUE } from './constants.ts';
 
 /**
  * vuecs with the kit's theme, its component packages, the locale and the
@@ -32,7 +33,15 @@ import { installTranslator } from '../translator/index.ts';
  * before any other vuecs install.
  */
 export function installVuecs(app: App): void {
-    app.use(vuecs, { themes: [uiKitTheme()], icons: [lucide()] });
+    app.use(vuecs, {
+        themes: [uiKitTheme()],
+        icons: [lucide()],
+        // an absent figure or fact shows the dashboard's em dash, not vuecs' en dash
+        defaults: {
+            statCard: { placeholder: EMPTY_VALUE },
+            descriptionList: { placeholder: EMPTY_VALUE },
+        },
+    });
 
     for (const plugin of [
         installIcon,
