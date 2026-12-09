@@ -5,39 +5,23 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { getDocumentProxy } from 'unpdf';
+import { extractText } from 'unpdf';
 import { MAIL_PDF_MAX_PAGES } from '../text/constants.ts';
+
+/** The page numbers unpdf reads: the first `MAIL_PDF_MAX_PAGES` (numbers past the last page are skipped). */
+const PAGES = Array.from({ length: MAIL_PDF_MAX_PAGES }, (_, index) => index + 1);
 
 /**
  * The text of the first `MAIL_PDF_MAX_PAGES` pages, one entry per page joined by a line break.
- * unpdf's `extractText` reads every page at once, so the pages are read one by one here; the document gets a
- * copy of the bytes (pdf.js transfers, and so detaches, its input).
+ * The document gets a copy of the bytes (pdf.js transfers, and so detaches, its input). `signal` is
+ * checked before and after the extraction, not between pages.
  */
 export async function extractPdfText(data: Uint8Array, signal?: AbortSignal): Promise<string> {
-    const pdf = await getDocumentProxy(data.slice());
+    signal?.throwIfAborted();
 
-    try {
-        const pages: string[] = [];
-        const count = Math.min(MAIL_PDF_MAX_PAGES, pdf.numPages);
+    const { text } = await extractText(data.slice(), { pages: PAGES });
 
-        for (let number = 1; number <= count; number++) {
-            signal?.throwIfAborted();
+    signal?.throwIfAborted();
 
-            const page = await pdf.getPage(number);
-            const content = await page.getTextContent();
-            const parts: string[] = [];
-
-            for (const item of content.items) {
-                if ('str' in item) {
-                    parts.push(item.str + (item.hasEOL ? '\n' : ''));
-                }
-            }
-
-            pages.push(parts.join(''));
-        }
-
-        return pages.join('\n');
-    } finally {
-        await pdf.loadingTask.destroy();
-    }
+    return text.join('\n');
 }
