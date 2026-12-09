@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.13.0](https://github.com/chamvi/chamvi/compare/v0.12.0...v0.13.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** bump all dependencies and adopt their features ([#344](https://github.com/chamvi/chamvi/issues/344))
+* **http-kit:** encode path segments and end every method with request options ([#327](https://github.com/chamvi/chamvi/issues/327))
+* add @chamvi/core-kit ([#321](https://github.com/chamvi/chamvi/issues/321))
+* add @chamvi/errors ([#319](https://github.com/chamvi/chamvi/issues/319))
+
+### Features
+
+* add @chamvi/core-kit ([#321](https://github.com/chamvi/chamvi/issues/321)) ([f1df1cd](https://github.com/chamvi/chamvi/commit/f1df1cdac762082478aea30182cbbf9002e18da5))
+* add @chamvi/errors ([#319](https://github.com/chamvi/chamvi/issues/319)) ([4eef92f](https://github.com/chamvi/chamvi/commit/4eef92f2501207a86e605431e19f55337dfcaac5))
+* **http-kit:** encode path segments and end every method with request options ([#327](https://github.com/chamvi/chamvi/issues/327)) ([9e2dfec](https://github.com/chamvi/chamvi/commit/9e2dfeca1adf734ce19334de6627af84ad4c93e9))
+
+
+### Bug Fixes
+
+* adopt vuecs components and hapic's origin-bound bearer hook ([#345](https://github.com/chamvi/chamvi/issues/345)) ([f2b8ff2](https://github.com/chamvi/chamvi/commit/f2b8ff20802d9706b5751faaa1d7e61cd26659c2))
+* **deps:** bump all dependencies and adopt their features ([#344](https://github.com/chamvi/chamvi/issues/344)) ([227532c](https://github.com/chamvi/chamvi/commit/227532cec38447fe7d04f278032f782f4119c57b))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/core-kit bumped from ^0.12.0 to ^0.13.0
+  * peerDependencies
+    * @chamvi/core-kit bumped from ^0.12.0 to ^0.13.0
+
 ## [0.12.0](https://github.com/chamvi/chamvi/compare/v0.11.0...v0.12.0) (2026-11-25)
 
 
