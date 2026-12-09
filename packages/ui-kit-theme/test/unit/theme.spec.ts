@@ -120,7 +120,7 @@ describe('uiKitTheme', () => {
         }))).toMatchInlineSnapshot(`
           "div  vc-empty-state p-8 text-center
             h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
-            p  vc-empty-state-description max-w-prose text-sm text-fg-muted
+            p  vc-empty-state-description mx-auto max-w-prose text-sm text-fg-muted
             button  vc-empty-state-action ch-btn ch-btn-sm ch-btn-primary"
         `);
     });
@@ -133,14 +133,14 @@ describe('uiKitTheme', () => {
         }))).toMatchInlineSnapshot(`
           "div  vc-empty-state p-8 text-center
             h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
-            p  vc-empty-state-description max-w-prose text-sm text-fg-muted
+            p  vc-empty-state-description mx-auto max-w-prose text-sm text-fg-muted
             button  vc-empty-state-action ch-btn ch-btn-sm"
         `);
     });
 
     it('renders a button', async () => {
         expect(await render(() => h(VCButton, { class: 'btn btn-primary' }, () => 'Save'))).toMatchInlineSnapshot(`
-          "button  vc-button inline-flex items-center justify-center gap-2 rounded-md font-medium shadow-sm transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 px-3 py-1.5 text-sm bg-primary-600 text-on-primary hover:bg-primary-700 focus:ring-primary-500 btn btn-primary btn btn-primary
+          "button  vc-button inline-flex items-center justify-center gap-2 rounded-md font-medium shadow-sm transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 px-3 py-1.5 text-sm bg-primary-600 text-on-primary hover:bg-primary-700 focus:ring-primary-500 btn btn-primary
             span  vc-button-label"
         `);
     });
@@ -175,9 +175,13 @@ describe('uiKitTheme', () => {
               "action": "bg-primary-600 hover:bg-primary-700",
             },
             "formDateRange": {
+              "field": "",
+              "fields": "",
               "label": "text-sm font-medium text-fg",
               "preset": "inline-flex cursor-pointer items-center rounded-md px-2.5 py-1 transition-colors hover:bg-bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
               "presetActive": "bg-primary-600! text-on-primary! hover:bg-primary-700!",
+              "presets": "flex flex-wrap gap-1.5",
+              "root": "",
             },
             "formSelectItem": "relative flex cursor-pointer select-none items-center gap-2 rounded-sm py-1.5 pl-7 outline-none data-[highlighted]:bg-bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             "formSelectItemIndicator": "absolute inline-flex items-center justify-center text-primary-600",
