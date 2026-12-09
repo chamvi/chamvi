@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import {
     afterEach,
     beforeEach,
@@ -16,42 +18,18 @@ import {
 } from 'vitest';
 import type { MockInstance } from 'vitest';
 import { guardConsole } from '../../../src/whatsapp/console.ts';
+import { logSessionChanges } from '../../fixtures/libsignal/session.ts';
 
 const METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 
 type Method = typeof METHODS[number];
 
-type SessionEntry = {
-    indexInfo: {
-        baseKey: Buffer; 
-        baseKeyType: number; 
-        closed: number 
-    };
-    currentRatchet: { rootKey: string; ephemeralKeyPair: { privKey: string } };
-};
-
-type SessionRecordInstance = {
-    setSession(session: SessionEntry): void;
-    openSession(session: SessionEntry): void;
-    closeSession(session: SessionEntry): void;
-};
-
-// libsignal as baileys loads it: resolved from the baileys package, not a copy of its code
-const baileysRequire = createRequire(createRequire(import.meta.url).resolve('baileys'));
-const { SessionRecord } = baileysRequire('libsignal') as { SessionRecord: new () => SessionRecordInstance };
-
+// the session keys libsignal 6 logged; the fixture logs them from a `libsignal` frame
 const ROOT_KEY = 'SENTINEL-ROOT-KEY';
 const PRIVATE_KEY = 'SENTINEL-PRIVATE-KEY';
 
-function fakeSession(): SessionEntry {
-    return {
-        indexInfo: {
-            baseKey: Buffer.from('base-key'), 
-            baseKeyType: 2, 
-            closed: -1, 
-        },
-        currentRatchet: { rootKey: ROOT_KEY, ephemeralKeyPair: { privKey: PRIVATE_KEY } },
-    };
+function fakeSession() {
+    return { currentRatchet: { rootKey: ROOT_KEY, ephemeralKeyPair: { privKey: PRIVATE_KEY } } };
 }
 
 describe('guardConsole', () => {
@@ -82,17 +60,10 @@ describe('guardConsole', () => {
         vi.restoreAllMocks();
     });
 
-    it('drops the session logs of the real libsignal code while installed', () => {
+    it('drops the console calls of a libsignal frame while installed', () => {
         install();
 
-        const record = new SessionRecord();
-        const session = fakeSession();
-
-        record.setSession(session);
-        record.closeSession(session);
-        record.closeSession(session);
-        record.openSession(session);
-        record.openSession(session);
+        logSessionChanges(fakeSession());
 
         for (const method of METHODS) {
             expect(spies[method]).not.toHaveBeenCalled();
@@ -107,12 +78,7 @@ describe('guardConsole', () => {
         try {
             install();
 
-            const record = new SessionRecord();
-            const session = fakeSession();
-
-            record.setSession(session);
-            record.closeSession(session);
-            record.openSession(session);
+            logSessionChanges(fakeSession());
             console.info('application line');
 
             expect(spies.info).toHaveBeenCalledTimes(1);
@@ -124,12 +90,10 @@ describe('guardConsole', () => {
         }
     });
 
-    it('lets the libsignal session logs through without the guard (the leak it closes)', () => {
-        const record = new SessionRecord();
+    it('lets the calls of a libsignal frame through without the guard (the leak it closes)', () => {
         const session = fakeSession();
 
-        record.setSession(session);
-        record.closeSession(session);
+        logSessionChanges(session);
 
         expect(spies.info).toHaveBeenCalledWith('Closing session:', session);
     });
@@ -170,11 +134,7 @@ describe('guardConsole', () => {
         // a second release of the same install changes nothing
         first();
 
-        const record = new SessionRecord();
-        const session = fakeSession();
-
-        record.setSession(session);
-        record.closeSession(session);
+        logSessionChanges(fakeSession());
 
         expect(spies.info).not.toHaveBeenCalled();
         expect(console.info).not.toBe(originals.info);
@@ -182,5 +142,18 @@ describe('guardConsole', () => {
         second();
 
         expect(console.info).toBe(originals.info);
+    });
+
+    it('native: the libsignal Baileys loads has no console call (7.x; 6.x logged session keys)', () => {
+        // libsignal as baileys loads it: resolved from the baileys package, not a copy of its code
+        const baileysRequire = createRequire(createRequire(import.meta.url).resolve('baileys'));
+        const root = dirname(baileysRequire.resolve('libsignal'));
+        const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.js'));
+
+        expect(files.length).toBeGreaterThan(0);
+
+        for (const file of files) {
+            expect(readFileSync(join(root, file), 'utf8')).not.toMatch(/\bconsole\./);
+        }
     });
 });

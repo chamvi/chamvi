@@ -1,12 +1,12 @@
 # WhatsApp
 
-[`@chamvi/chat-whatsapp`](#createwhatsappchat) connects an agent to a WhatsApp account through WhatsApp Web, using [Baileys](https://www.npmjs.com/package/baileys) `7.0.0-rc14`. The account appears as a linked device; messages from allowed senders start runs, and tools reply in the same chat.
+[`@chamvi/chat-whatsapp`](#createwhatsappchat) connects an agent to a WhatsApp account through WhatsApp Web, using [Baileys](https://www.npmjs.com/package/baileys) `7.2.0`. The account appears as a linked device; messages from allowed senders start runs, and tools reply in the same chat.
 
 ```bash
-npm install @chamvi/chat-whatsapp @chamvi/chat @chamvi/core @chamvi/http chat baileys@7.0.0-rc14 --save
+npm install @chamvi/chat-whatsapp @chamvi/chat @chamvi/core @chamvi/http chat baileys@7.2.0 --save
 ```
 
-`@chamvi/chat`, `@chamvi/core`, `chat` and `baileys` are peer dependencies; `baileys` is pinned to exactly `7.0.0-rc14`, the version the adapter's identity rules were verified against. The package uses only `@chamvi/chat`'s public API: its channel is a [`chatChannel()`](/reference/chat#chatchannel) with the WhatsApp hooks passed as [`platform`](/reference/chat#platform-packages), so subscriptions, replies, approvals, memory and trust work as described there.
+`@chamvi/chat`, `@chamvi/core`, `chat` and `baileys` are peer dependencies; `baileys` is pinned to exactly `7.2.0`, the version the adapter's identity rules were verified against. The package uses only `@chamvi/chat`'s public API: its channel is a [`chatChannel()`](/reference/chat#chatchannel) with the WhatsApp hooks passed as [`platform`](/reference/chat#platform-packages), so subscriptions, replies, approvals, memory and trust work as described there.
 
 ::: danger Unofficial protocol
 WhatsApp Web through Baileys is not an official WhatsApp API. WhatsApp can change the protocol, and it can restrict or ban an account that automates it. Use an account you can afford to lose, keep the volume personal, and keep a way back (your previous setup) until the connector has run for a while.

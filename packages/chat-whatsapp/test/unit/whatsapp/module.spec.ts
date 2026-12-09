@@ -40,9 +40,9 @@ describe('@chamvi/chat-whatsapp', () => {
         };
         const installed = (createRequire(import.meta.url)('baileys/package.json') as { version: string }).version;
 
-        expect(manifest.peerDependencies.baileys).toBe('7.0.0-rc14');
-        expect(manifest.devDependencies.baileys).toBe('7.0.0-rc14');
-        expect(installed).toBe('7.0.0-rc14');
+        expect(manifest.peerDependencies.baileys).toBe('7.2.0');
+        expect(manifest.devDependencies.baileys).toBe('7.2.0');
+        expect(installed).toBe('7.2.0');
     });
 
     it('keeps @chamvi/chat\'s main entry free of WhatsApp', () => {
