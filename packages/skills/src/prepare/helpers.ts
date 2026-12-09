@@ -9,7 +9,7 @@ import { dirname, isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ChamviError, isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
-import { isDiagnostic } from 'skills';
+import { diagnostics } from 'skills';
 import { SKILL_PREPARATION_FAILED_ERROR_CODE, SKILL_PREPARATION_LOCKED_ERROR_CODE } from './constants.ts';
 import type { PrepareSkillsOptions } from './types.ts';
 
@@ -76,26 +76,27 @@ export function toPreparationError(error: unknown): never {
         invalid();
     }
 
-    if (isDiagnostic(
-        error,
-        'SKILLS_GIT_AUTH_FAILED',
-        'SKILLS_GIT_SAML_SSO_BLOCKED',
-        'SKILLS_UNSUPPORTED_GIT_TRANSPORT',
-        'SKILLS_INVALID_OPTION_VALUE',
-        'SKILLS_LOCAL_PATH_NOT_FOUND',
-        'SKILLS_NO_VALID_SKILLS',
-        'SKILLS_NO_MATCHING_SKILLS',
-        'SKILLS_AMBIGUOUS_SKILL_SELECTOR',
-        'SKILLS_DUPLICATE_SKILL_NAME',
-        'SKILLS_SKILL_CONTAINS_SYMLINKS',
-        'SKILLS_UNSAFE_SUBPATH',
-        'SKILLS_SUBPATH_OUTSIDE_REPO',
-    )) {
+    const refused = [
+        diagnostics.SKILLS_GIT_AUTH_FAILED,
+        diagnostics.SKILLS_GIT_SAML_SSO_BLOCKED,
+        diagnostics.SKILLS_UNSUPPORTED_GIT_TRANSPORT,
+        diagnostics.SKILLS_INVALID_OPTION_VALUE,
+        diagnostics.SKILLS_LOCAL_PATH_NOT_FOUND,
+        diagnostics.SKILLS_NO_VALID_SKILLS,
+        diagnostics.SKILLS_NO_MATCHING_SKILLS,
+        diagnostics.SKILLS_AMBIGUOUS_SKILL_SELECTOR,
+        diagnostics.SKILLS_DUPLICATE_SKILL_NAME,
+        diagnostics.SKILLS_SKILL_CONTAINS_SYMLINKS,
+        diagnostics.SKILLS_UNSAFE_SUBPATH,
+        diagnostics.SKILLS_SUBPATH_OUTSIDE_REPO,
+    ].some((diagnostic) => diagnostic.is(error));
+
+    if (refused) {
         invalid();
     }
 
     // git's own answer (the cause), not the message, which embeds the source URL
-    if (isDiagnostic(error, 'SKILLS_GIT_CLONE_FAILED') && Error.isError(error.cause) && missingRepository.test(error.cause.message)) {
+    if (diagnostics.SKILLS_GIT_CLONE_FAILED.is(error) && Error.isError(error.cause) && missingRepository.test(error.cause.message)) {
         invalid();
     }
 

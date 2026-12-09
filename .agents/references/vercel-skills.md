@@ -1,13 +1,13 @@
 # Vercel Skills SDK reference
 
-Source baseline: the npm package [`skills`](https://github.com/vercel-labs/skills) 1.9.0 (`vercel-labs/skills`, API reference `docs/api.md`, public types `dist/index.d.mts`). `@chamvi/skills` depends on `skills@^1.9.0`; nothing else in chamvi does. Import from `skills` only (its single entry point), never the CLI.
+Source baseline: the npm package [`skills`](https://github.com/vercel-labs/skills) 1.10.1 (`vercel-labs/skills`, API reference `docs/api.md`, public types `dist/index.d.mts`). `@chamvi/skills` depends on `skills@^1.10.1`; nothing else in chamvi does. Import from `skills` only (its single entry point), never the CLI.
 
 | Upstream function | Chamvi owner and use |
 |---|---|
 | `resolveSource(source, { ref, includeInternal, signal })` | `packages/skills/src/prepare/module.ts`: clone the pinned commit once and list its skills (`handle.skills`, each with `name`, `path`, optional `duplicates`); `handle.dispose()` removes the temporary clone in `finally`. |
 | `installSkills(handle, { cwd, skills: [name], ... })` | `prepare/module.ts`: copy one selected skill into sibling staging, then inspect `installed`, `failed` and `skipped`. |
 | (plain git, no SDK) | `prepare/tree.ts` `verifyPinnedTree()`: fetch the pinned commit without blobs into `<stage>/tree` and inspect its tree before any install (see Symlinks and gitlinks). |
-| `isDiagnostic(error, ...codes)` | `prepare/helpers.ts` `toPreparationError()`: classify a thrown SDK diagnostic by its permanent `code`. |
+| `diagnostics.<CODE>.is(error)` | `prepare/helpers.ts` `toPreparationError()`: classify a thrown SDK diagnostic by its permanent `code`. |
 
 ## Options chamvi passes
 
