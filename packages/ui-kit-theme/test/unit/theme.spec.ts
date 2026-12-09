@@ -15,6 +15,8 @@ import installElements, {
     VCStatCard,
 } from '@vuecs/elements';
 import installForms, {
+    VCFormCheckbox,
+    VCFormCheckboxGroup,
     VCFormGroup,
     VCFormInput,
     VCFormSelect,
@@ -169,6 +171,17 @@ describe('uiKitTheme', () => {
             div  vc-description-list-item ch-fact
               dt  vc-description-list-term ch-fact-term
               dd  vc-description-list-description ch-fact-value"
+        `);
+    });
+
+    it('renders a segmented checkbox group as the filter bar', async () => {
+        expect(await render(() => h(VCFormCheckboxGroup, { segmented: true, modelValue: ['failed'] }, () => [
+            h(VCFormCheckbox, { value: 'running', labelContent: 'running' }),
+            h(VCFormCheckbox, { value: 'failed', labelContent: 'failed' }),
+        ]))).toMatchInlineSnapshot(`
+          "div  vc-form-checkbox-group ch-seg
+            button  vc-form-checkbox-segment ch-seg-item
+            button  vc-form-checkbox-segment ch-seg-item vc-form-checkbox-segment-active"
         `);
     });
 

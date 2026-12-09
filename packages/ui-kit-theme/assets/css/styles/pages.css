@@ -15,22 +15,24 @@
     .ch-date-range .vc-form-date-range-fields { flex: 0 1 auto; flex-wrap: nowrap; }
     .ch-date-range .vc-form-date-range-field { flex: 0 1 160px; }
     .ch-date-range .vc-form-date-range-presets { padding-bottom: 4px; }
-    .ch-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius); }
-    .ch-seg button {
+    /* a segmented VCFormCheckboxGroup (uiKitTheme's segmented classes), each status its colour mark;
+       [data-segmented] outweighs the vendor's gap reset */
+    .ch-seg[data-segmented] { display: inline-flex; flex-direction: row; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius); }
+    .ch-seg-item {
         --c: var(--ch-muted);
         display: inline-flex; align-items: center; gap: 6px; height: 26px;
         border: 1px solid transparent; background: transparent; border-radius: var(--ch-radius-sm); padding: 0 9px;
         font: 400 12px/1 var(--ch-font-mono); cursor: pointer; color: var(--ch-muted); transition: background-color .12s, color .12s;
     }
-    .ch-seg button::before { content: ""; width: 6px; height: 6px; background: var(--c); opacity: .5; }
-    .ch-seg button:hover { color: var(--ch-ink); background: var(--ch-hover); }
-    .ch-seg button:focus-visible { outline: none; box-shadow: var(--ch-ring); }
-    .ch-seg button[aria-pressed="true"] { color: var(--ch-ink); background: var(--ch-surface); border-color: var(--ch-line); box-shadow: var(--ch-shadow-1); }
-    .ch-seg button[aria-pressed="true"]::before { opacity: 1; }
-    .ch-seg [data-status="running"] { --c: var(--ch-run); }
-    .ch-seg [data-status="waiting"] { --c: var(--ch-wait); }
-    .ch-seg [data-status="completed"] { --c: var(--ch-ok); }
-    .ch-seg [data-status="failed"] { --c: var(--ch-fail); }
+    .ch-seg-item::before { content: ""; width: 6px; height: 6px; background: var(--c); opacity: .5; }
+    .ch-seg-item:hover { color: var(--ch-ink); background: var(--ch-hover); }
+    .ch-seg-item:focus-visible { outline: none; box-shadow: var(--ch-ring); }
+    .ch-seg-item[data-state="checked"] { color: var(--ch-ink); background: var(--ch-surface); border-color: var(--ch-line); box-shadow: var(--ch-shadow-1); }
+    .ch-seg-item[data-state="checked"]::before { opacity: 1; }
+    .ch-seg-item[data-status="running"] { --c: var(--ch-run); }
+    .ch-seg-item[data-status="waiting"] { --c: var(--ch-wait); }
+    .ch-seg-item[data-status="completed"] { --c: var(--ch-ok); }
+    .ch-seg-item[data-status="failed"] { --c: var(--ch-fail); }
     .ch-live { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); background: var(--ch-surface); font: 400 11.5px/1 var(--ch-font-mono); color: var(--ch-muted); white-space: nowrap; }
     .ch-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ch-ok); box-shadow: 0 0 0 3px var(--ch-ok-tint); animation: ch-pulse 2s infinite; }
     .ch-live.off::before { background: var(--ch-muted); box-shadow: none; animation: none; }

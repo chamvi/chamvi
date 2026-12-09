@@ -7,7 +7,6 @@
  */
 
 import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
-import type { RunStatusLiteral } from '@chamvi/core-kit';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
@@ -40,7 +39,7 @@ import {
     RUN_STATUSES,
 } from '../runs/constants.ts';
 import { formatTokens, runDatePresets } from '../runs/helpers/index.ts';
-import { filterFromQuery, queryFromFilter } from '../runs/query.ts';
+import { filterFromQuery, queryFromFilter, runStatusesOf } from '../runs/query.ts';
 
 const { client } = useAppContext();
 const translate = useTranslateSync();
@@ -128,11 +127,10 @@ const range = computed({
     set: (value: DateRangeValue) => update({ from: value.from, to: value.to }),
 });
 
-function toggleStatus(status: RunStatusLiteral): void {
-    const current = filter.value.status ?? [];
-
-    update({ status: current.includes(status) ? current.filter((s) => s !== status) : [...current, status] });
-}
+const status = computed({
+    get: () => filter.value.status ?? [],
+    set: (value: unknown[]) => update({ status: runStatusesOf(value) }),
+});
 
 const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.length || !!filter.value.from || !!filter.value.to);
 </script>
@@ -217,22 +215,20 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
             >
                 <span class="ch-field-label">{{ fields.status }}</span>
                 <div>
-                    <div
-                        class="ch-seg"
+                    <VCFormCheckboxGroup
+                        v-model="status"
+                        segmented
                         role="group"
                         :aria-label="fields.statusFilter"
                     >
-                        <button
-                            v-for="status in RUN_STATUSES"
-                            :key="status"
-                            type="button"
-                            :data-status="status"
-                            :aria-pressed="(filter.status ?? []).includes(status)"
-                            @click="toggleStatus(status)"
-                        >
-                            {{ status }}
-                        </button>
-                    </div>
+                        <VCFormCheckbox
+                            v-for="value in RUN_STATUSES"
+                            :key="value"
+                            :value="value"
+                            :label-content="value"
+                            :data-status="value"
+                        />
+                    </VCFormCheckboxGroup>
                 </div>
             </div>
             <div class="ch-field ch-date-range">
