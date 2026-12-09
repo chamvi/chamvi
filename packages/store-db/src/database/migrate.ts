@@ -55,7 +55,8 @@ async function migrate(dataSource: DataSource, options: MigrateDatabaseOptions):
  * `migrate`, the driver's code and the failing migration's class name
  * only); the lock is released either way. Resolves with the names of the
  * migrations this call ran (decided under the lock). An empty lock name
- * is refused before anything runs.
+ * is refused before anything runs. The lock is PostgreSQL's advisory
+ * lock: on a driver without one the migrations run unlocked.
  */
 export async function migrateDatabase(dataSource: DataSource, options: MigrateDatabaseOptions): Promise<string[]> {
     assertLockName(options?.lockName);
