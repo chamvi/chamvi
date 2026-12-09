@@ -354,6 +354,17 @@ JSON request bodies are checked with routup's media-type check. Clients that sen
 - `POST /agents/:name/runs` with an empty chunked body (`transfer-encoding: chunked`) and no or a non-JSON Content-Type now answers 415. An empty body without framing or with `content-length: 0` still starts the run.
 - A routup `AppError` with a 4xx status (thrown by routup or a plugin without a code of its own) now renders with that status and the matching code (`unsupported_media_type`, ...) and is not reported to `onError`. A 5xx one still answers `500 internal_error`.
 
+### Peer dependencies and other changes of the dependency bump
+
+- `better-sqlite3` 13: `@chamvi/store-db` and `@chamvi/test-kit` peer on `^13.2.0`. Move your devDependency with it; a 12.x copy fails `npm install` with ERESOLVE.
+- `ai` 7.1.3 or later: `@chamvi/core` imports `mapToolResults`, which earlier 7.x versions lack.
+- `tsdown` 0.23.9 or later loads a TypeScript entry in `@chamvi/cli`.
+- `@chat-adapter/discord` is pinned to exactly `4.47.0`, with `chat` 4.47 and `discord.js` 14.28.1 or later.
+- `AUTHUP_REALM`: a realm name is now sent as `realm_name` with the client-credentials request (an id as `realm_id`), which needs an authup server from 1.0.0-beta.52 on.
+- `@chamvi/http-kit` sends the bearer token only to the client's own origin: a `Client` with a relative `baseURL` sends none. The dashboard and its pages resolve their API base against the page's origin.
+- A list query the database cannot render (`size`, `mod`, a regex on SQLite, a malformed value on a related column) answers `400 entity_query_invalid` instead of 500.
+- `migrateDatabase()` and `chamvi migration revert` refuse a driver without an advisory lock (SQLite) before a migration runs.
+
 ## Upgrading to 0.12
 
 ### Env variable names
