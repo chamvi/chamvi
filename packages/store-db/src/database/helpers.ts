@@ -7,7 +7,7 @@
 
 import { isObject } from 'smob';
 import type { DataSource } from 'typeorm';
-import { readDatabaseErrorCode } from 'typeorm-extension';
+import { MigrationPlanError, readDatabaseErrorCode } from 'typeorm-extension';
 import { serialize } from '../entity/helpers/index.ts';
 import { SERIALIZED_DRIVERS } from '../entity/constants.ts';
 import { DatabaseUnavailableError } from '../error/unavailable.ts';
@@ -28,11 +28,17 @@ export function toUnavailable(operation: string, error: unknown, subject?: strin
 /**
  * A TypeORM entity or metadata mistake found while connecting, as a
  * configuration error with TypeORM's message (entity, property and
- * column names only; masked as a URL would be, all the same), else
+ * column names only; masked as a URL would be, all the same), or a
+ * migration list the runner refuses (`MigrationPlanError`: migration
+ * and table names only), else
  * undefined: anything with a driver code or a driver error stays an
  * outage whose message is never passed on.
  */
 export function toConfigurationError(error: unknown): DatabaseOptionsError | undefined {
+    if (error instanceof MigrationPlanError) {
+        return new DatabaseOptionsError(maskDatabaseUrl(error.message).slice(0, CONFIGURATION_MESSAGE_MAX_LENGTH));
+    }
+
     if (!isObject(error) || typeof error.name !== 'string' || typeof error.message !== 'string') {
         return undefined;
     }

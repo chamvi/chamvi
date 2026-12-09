@@ -10,8 +10,8 @@ import { MAIL_PDF_MAX_PAGES } from '../text/constants.ts';
 
 /**
  * The text of the first `MAIL_PDF_MAX_PAGES` pages, one entry per page joined by a line break.
- * unpdf's `extractText` reads every page at once, so the pages are read one by one here; the document gets a
- * copy of the bytes (pdf.js transfers, and so detaches, its input).
+ * The pages are read one by one, so an abort stops between pages (unpdf's `extractText({ pages })` checks no
+ * signal); the document gets a copy of the bytes (pdf.js transfers, and so detaches, its input).
  */
 export async function extractPdfText(data: Uint8Array, signal?: AbortSignal): Promise<string> {
     const pdf = await getDocumentProxy(data.slice());

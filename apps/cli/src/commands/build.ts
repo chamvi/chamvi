@@ -49,7 +49,7 @@ async function importTsdown(context: CliContext): Promise<TsdownBuild> {
     const build = isRecord(exports) ? exports.build : undefined;
 
     if (typeof build !== 'function') {
-        throw createUsageError(`${TSDOWN_PACKAGE} exports no build(): install tsdown ^0.23.1.`);
+        throw createUsageError(`${TSDOWN_PACKAGE} exports no build(): install tsdown ^0.23.9.`);
     }
 
     return build as TsdownBuild;

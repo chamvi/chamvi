@@ -1,19 +1,19 @@
 # Vercel Skills SDK reference
 
-Source baseline: the npm package [`skills`](https://github.com/vercel-labs/skills) 1.9.0 (`vercel-labs/skills`, API reference `docs/api.md`, public types `dist/index.d.mts`). `@chamvi/skills` depends on `skills@^1.9.0`; nothing else in chamvi does. Import from `skills` only (its single entry point), never the CLI.
+Source baseline: the npm package [`skills`](https://github.com/vercel-labs/skills) 1.10.1 (`vercel-labs/skills`, API reference `docs/api.md`, public types `dist/index.d.mts`). `@chamvi/skills` depends on `skills@^1.10.1`; nothing else in chamvi does. Import from `skills` only (its single entry point), never the CLI.
 
 | Upstream function | Chamvi owner and use |
 |---|---|
 | `resolveSource(source, { ref, includeInternal, signal })` | `packages/skills/src/prepare/module.ts`: clone the pinned commit once and list its skills (`handle.skills`, each with `name`, `path`, optional `duplicates`); `handle.dispose()` removes the temporary clone in `finally`. |
 | `installSkills(handle, { cwd, skills: [name], ... })` | `prepare/module.ts`: copy one selected skill into sibling staging, then inspect `installed`, `failed` and `skipped`. |
 | (plain git, no SDK) | `prepare/tree.ts` `verifyPinnedTree()`: fetch the pinned commit without blobs into `<stage>/tree` and inspect its tree before any install (see Symlinks and gitlinks). |
-| `isDiagnostic(error, ...codes)` | `prepare/helpers.ts` `toPreparationError()`: classify a thrown SDK diagnostic by its permanent `code`. |
+| `diagnostics.<CODE>.is(error)` | `prepare/helpers.ts` `toPreparationError()`: classify a thrown SDK diagnostic by its permanent `code`. |
 
 ## Options chamvi passes
 
 - `ref: revision` and the check `handle.source.commit === revision`: a git source is cloned at the pin and the checked-out commit is verified without running git. A different `commit` is refused; an absent one (the SDK's own git call failed or timed out) is retryable. A HEAD that moved past the pin does not matter.
 - No `fullDepth`: discovery reads upstream's standard locations (the repository root, `skills/` with `.curated`, `.experimental`, `.system`, the agent project skill folders and plugin paths) and the whole tree only when those hold nothing. A vendored copy declaring a selected name in a deep folder is then no duplicate; a skill that exists only deep in a source with standard-location skills is not found. `installSkills` given a handle reuses the handle's discovery, so it takes no discovery option. `includeInternal: true`: the operator selects names explicitly, so `metadata.internal` skills are selectable.
-- Submodules: upstream runs `git submodule update --init --recursive --depth 1` after every clone, at the commits the superproject's gitlinks record; a failure prints one `console.warn` and the clone continues. Discovery treats their checkouts as ordinary folders, so chamvi refuses a gitlink at, inside or around a selected skill (see Symlinks and gitlinks).
+- Submodules: upstream runs `git submodule update --init --recursive --depth 1` after every clone, at the commits the superproject's gitlinks record, over network protocols only (1.10.1; `file://` only when git config sets `protocol.file.allow=always`); a failure prints one `console.warn` and the clone continues. Discovery treats their checkouts as ordinary folders, so chamvi refuses a gitlink at, inside or around a selected skill (see Symlinks and gitlinks).
 - Subpaths: `owner/repo/sub/dir` narrows discovery to that folder (upstream's subpath); a `..` segment is refused by upstream (`SKILLS_UNSAFE_SUBPATH`, `SKILLS_SUBPATH_OUTSIDE_REPO`).
 - GitHub lookup: for a `github` source, `resolveSource` makes an unauthenticated `GET https://api.github.com/repos/<owner>/<repo>` (privacy and the canonical repository name, which then becomes `handle.source.url`); its failure is ignored.
 - Selection: each requested name must match exactly one `handle.skills` entry with no `duplicates` and a `path`; otherwise `invalid()`.

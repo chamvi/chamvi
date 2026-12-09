@@ -331,8 +331,8 @@ describe('the rendered text of the runs list', () => {
           [aria-label=Page 1]
           [aria-label=Page 2]
           [aria-label=Page 3]
-          [aria-label=Next Page]
-          [aria-label=Last Page]"
+          [aria-label=Next]
+          [aria-label=Last]"
         `);
     });
 

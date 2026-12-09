@@ -105,4 +105,21 @@ describePostgres('migrateDatabase', () => {
         await closeDatabase(dataSource);
         fixture = undefined;
     });
+
+    it('a migration list the runner refuses is a configuration error with its message', async () => {
+        fixture = await openFixtureDataSource('postgres', {
+            migrations: [
+                migration('Notes1795000000001', async () => undefined),
+                migration('Notes1795000000001', async () => undefined),
+            ],
+        });
+
+        const error = await migrateDatabase(fixture.dataSource, { lockName: 'fixture' }).then(() => undefined, (reason: unknown) => reason);
+
+        expect(error).toBeInstanceOf(DatabaseOptionsError);
+        expect(error).toMatchObject({
+            code: 'database_options_invalid',
+            message: 'The migration names are not unique: Notes1795000000001.',
+        });
+    });
 });

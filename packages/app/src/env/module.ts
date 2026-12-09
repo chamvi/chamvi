@@ -136,7 +136,7 @@ export function envList(env: Env, name: string, options?: EnvReadOptions<string[
         return options?.default;
     }
 
-    return toArray(value, ',') ?? [];
+    return toArray(value, { separator: ',' }) ?? [];
 }
 
 export function envJson(env: Env, name: string, options?: EnvJsonOptions): unknown {

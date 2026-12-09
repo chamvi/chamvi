@@ -5,9 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { MigrationExecutor } from 'typeorm';
 import type { DataSource } from 'typeorm';
-import { withDatabaseLock } from 'typeorm-extension';
+import { runDatabaseMigrations, withDatabaseLock } from 'typeorm-extension';
 import { pendingMigrations } from '../schema/module.ts';
 import { assertLockName, toConfigurationError, toUnavailable } from './helpers.ts';
 import type { MigrateDatabaseOptions } from './types.ts';
@@ -34,19 +33,14 @@ async function migrate(dataSource: DataSource, options: MigrateDatabaseOptions):
     }
 
     try {
-        const queryRunner = dataSource.createQueryRunner();
+        // a strict lock: a driver without one (SQLite) is refused before any migration runs
+        const executed = await withDatabaseLock(
+            dataSource,
+            options.lockName,
+            (queryRunner) => runDatabaseMigrations(dataSource, { queryRunner, transaction: 'each' }),
+        );
 
-        try {
-            return await withDatabaseLock(queryRunner, options.lockName, async () => {
-                const executor = new MigrationExecutor(dataSource, queryRunner);
-
-                executor.transaction = 'each';
-
-                return (await executor.executePendingMigrations()).map((migration) => migration.name);
-            });
-        } finally {
-            await queryRunner.release();
-        }
+        return executed.map((migration) => migration.name);
     } catch (error) {
         // outside a migration's own code a TypeORM error without a driver is a mistake in the migration classes
         throw (current === undefined ? toConfigurationError(error) : undefined) ?? toUnavailable('migrate', error, current);
@@ -66,7 +60,8 @@ async function migrate(dataSource: DataSource, options: MigrateDatabaseOptions):
  * `migrate`, the driver's code and the failing migration's class name
  * only); the lock is released either way. Resolves with the names of the
  * migrations this call ran (decided under the lock). An empty lock name
- * is refused before anything runs.
+ * is refused before anything runs, and so is a driver without an advisory
+ * lock (SQLite).
  */
 export async function migrateDatabase(dataSource: DataSource, options: MigrateDatabaseOptions): Promise<string[]> {
     assertLockName(options?.lockName);

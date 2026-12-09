@@ -29,6 +29,7 @@ const RUNNER = fileURLToPath(new URL('../../utils/register-runner.ts', import.me
 const FIXTURE = fileURLToPath(new URL('../../fixtures/decorated', import.meta.url));
 const ENTRY = path.join(FIXTURE, 'src', 'index.ts');
 const CONTROLLER = path.join(FIXTURE, 'src', 'controller.ts');
+const ENTITY = path.join(FIXTURE, 'src', 'entity.ts');
 
 type Report = {
     registrations: number;
@@ -103,9 +104,11 @@ describe('registerTypeScriptHooks', () => {
     it('fails on the decorated file with a tsconfig without experimentalDecorators, as the build does', () => {
         const report = run(path.join(FIXTURE, 'tsconfigs', 'plain'), ENTRY);
 
-        // rolldown keeps the decorator syntax, which Node does not parse
+        // rolldown keeps the decorator syntax, which Node does not parse:
+        // the first decorated module (the entity) fails to load
         expect(report.error?.stack).toMatch(/^SyntaxError/);
-        expect(report.transforms[pathToFileURL(CONTROLLER).href]).toBe(1);
+        expect(report.transforms[pathToFileURL(ENTITY).href]).toBe(1);
+        expect(report.transforms[pathToFileURL(CONTROLLER).href]).toBeUndefined();
         expect(report.probe).toBeUndefined();
     });
 

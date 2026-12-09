@@ -69,8 +69,9 @@ describe('authupModule client credentials', () => {
                 grant_type: 'client_credentials',
                 client_id: 'chamvi-server',
                 client_secret: 'secret',
-                realm_id: 'master',
+                realm_name: 'master',
             });
+            expect(request).not.toHaveProperty('realm_id');
         }
     });
 
@@ -84,7 +85,21 @@ describe('authupModule client credentials', () => {
             },
         }));
 
-        expect(requests[0]).toMatchObject({ client_id: 'agents', realm_id: 'tenant' });
+        expect(requests[0]).toMatchObject({ client_id: 'agents', realm_name: 'tenant' });
+    });
+
+    it('sends an AUTHUP_REALM that is a uuid as the realm id', async () => {
+        const realm = '0b2c6a3e-5f4d-4c1b-9a8e-7d6f5e4c3b2a';
+        const requests = await login((url) => ({
+            env: {
+                AUTHUP_URL: url,
+                AUTHUP_SERVER_CLIENT_SECRET: 'secret',
+                AUTHUP_REALM: realm,
+            },
+        }));
+
+        expect(requests[0]).toMatchObject({ client_id: 'chamvi-server', realm_id: realm });
+        expect(requests[0]).not.toHaveProperty('realm_name');
     });
 
     it('lets clientId and clientRealm win over the env', async () => {
@@ -99,7 +114,7 @@ describe('authupModule client credentials', () => {
             },
         }));
 
-        expect(requests[0]).toMatchObject({ client_id: 'code-client', realm_id: 'code-realm' });
+        expect(requests[0]).toMatchObject({ client_id: 'code-client', realm_name: 'code-realm' });
     });
 
     it('sends everything given explicitly as is', async () => {
@@ -114,7 +129,7 @@ describe('authupModule client credentials', () => {
         expect(requests[0]).toMatchObject({
             client_id: 'explicit',
             client_secret: 'explicit-secret',
-            realm_id: 'explicit-realm',
+            realm_name: 'explicit-realm',
         });
     });
 

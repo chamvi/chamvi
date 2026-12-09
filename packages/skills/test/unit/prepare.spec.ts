@@ -337,10 +337,21 @@ describe('prepareSkills', () => {
 
         const revision = (await fixture.git('rev-parse', 'HEAD')).trim();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const [skill] = await skills.prepareSkills({ ...options, revision });
 
-        expect(await fs.readFile(join(skill!.path, 'SKILL.md'), 'utf8')).toContain('PRIVATE BODY');
-        expect(warn).not.toHaveBeenCalled();
+        // upstream initializes submodules over network protocols only,
+        // unless git's own config opts in to file:// (as here, for the fixture)
+        vi.stubEnv('GIT_CONFIG_COUNT', '1');
+        vi.stubEnv('GIT_CONFIG_KEY_0', 'protocol.file.allow');
+        vi.stubEnv('GIT_CONFIG_VALUE_0', 'always');
+
+        try {
+            const [skill] = await skills.prepareSkills({ ...options, revision });
+
+            expect(await fs.readFile(join(skill!.path, 'SKILL.md'), 'utf8')).toContain('PRIVATE BODY');
+            expect(warn).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 
     it('installs the exact name when another skill would match it only fuzzily', async () => {

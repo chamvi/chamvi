@@ -29,13 +29,17 @@ export function readFreshModule(path: string): Promise<unknown> {
  * nothing into `node_modules`): every read evaluates a file and its
  * `.ts`/`.mts` imports fresh, packages load natively (one instance), and bare
  * `@chamvi/*`, `ai` and `@ai-sdk/*` specifiers resolve to the copies `from`
- * resolves, wherever the importing file lives.
+ * resolves, wherever the importing file lives. JSX (`.tsx`, `.jsx`, `.mtsx`,
+ * `.ctsx`) compiles to the automatic runtime of `react` (TypeScript's
+ * `react-jsx` default); a file picks another runtime with a
+ * `@jsxImportSource` pragma (e.g. `chat` for Chat SDK cards).
  */
 export function createModuleReader(from: string): ModuleReader {
     return new ModuleReader({
         strategy: 'transpile',
         cache: false,
         transpileCache: false,
+        jsx: { runtime: 'automatic', importSource: 'react' },
         alias: createPackageAliases(from),
     });
 }

@@ -88,7 +88,16 @@ export default function uiKitTheme(): Theme {
                 },
                 variants: { severity: { error: { trigger: 'is-invalid' }, warning: { trigger: '' } } },
             },
-            formDateRange: { classes: { preset: drop(['formDateRange', 'classes', 'preset'], ['text-xs', 'font-medium', 'text-fg-muted', 'hover:text-fg']) } },
+            // the layout is the vendor CSS's, which `.ch-date-range` (pages.css) lays out as
+            // a row; the theme's flex utilities would beat that from their later layer
+            formDateRange: {
+                classes: {
+                    root: '',
+                    fields: '',
+                    field: '',
+                    preset: drop(['formDateRange', 'classes', 'preset'], ['text-xs', 'font-medium', 'text-fg-muted', 'hover:text-fg']),
+                },
+            },
             // a VCEmptyState sits inside a `.ch-card`, which is its frame, so it drops the
             // theme's dashed border; its built-in button is the dashboard's `.ch-btn`
             // (`.ch-btn-primary` for the `empty` variant)

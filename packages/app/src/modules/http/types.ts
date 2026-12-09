@@ -24,6 +24,6 @@ export type HttpModuleUntrustedOptions = {
  * channels; `engine`, `auth`, `shutdown`, `routes`, `channels`, `connections`,
  * `basePath` and `onError` come from the app.
  */
-export type HttpModuleOptions = Omit<HttpAppOptions, 'engine' | 'auth' | 'shutdown' | 'routes' | 'channels' | 'connections' | 'basePath' | 'onError'> & {
+export type HttpModuleOptions = Omit<HttpAppOptions, 'engine' | 'auth' | 'shutdown' | 'routes' | 'channels' | 'connections' | 'basePath' | 'onError' | 'logger'> & {
     untrusted?: HttpModuleUntrustedOptions;
 };

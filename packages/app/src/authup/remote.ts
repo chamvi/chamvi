@@ -5,8 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { Client } from '@authup/core-http-kit';
-import type { TokenCreator } from '@authup/core-http-kit';
+import { Client, createClientTokenCreator } from '@authup/core-http-kit';
 import { TokenVerifier } from '@authup/server-adapter-kit';
 import type { ITokenVerifier } from '@authup/server-adapter-kit';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
@@ -17,8 +16,8 @@ import type { AuthupModuleOptions } from './types.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** True for a client id (a uuid), which is used as is; anything else is a client name. */
-export function isClientId(value: string): boolean {
+/** True for an authup entity id (a uuid), which is used as is; anything else is a name (of a client or a realm). */
+export function isEntityId(value: string): boolean {
     return UUID_PATTERN.test(value);
 }
 
@@ -65,12 +64,14 @@ export function createAuthupRemote(options: AuthupModuleOptions): {
     const realm = options.clientRealm ?? readAuthupRealm(env);
 
     const client = new Client({ baseURL: url });
-    // Upstream: authup/authup#3908 (createClientTokenCreator sends no realm_id, which authup needs to find a client by name)
-    const creator: TokenCreator = () => client.token.createWithClientCredentials({
-        client_id: id,
-        client_secret: secret,
-        realm_id: realm,
-    });
+    const creator = createClientTokenCreator(
+        {
+            id,
+            secret,
+            ...(isEntityId(realm) ? { realmId: realm } : { realmName: realm }),
+        },
+        { client: { baseURL: url } },
+    );
     const authorizationHeader = async () => `Bearer ${(await creator()).access_token}`;
 
     return {

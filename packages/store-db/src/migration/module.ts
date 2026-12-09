@@ -8,8 +8,13 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { MigrationExecutor } from 'typeorm';
-import type { DataSource, DataSourceOptions, QueryRunner } from 'typeorm';
-import { generateMigration, getSchemaDrift, withDatabaseLock } from 'typeorm-extension';
+import type { DataSource, DataSourceOptions } from 'typeorm';
+import {
+    generateMigration,
+    getSchemaDrift,
+    undoDatabaseMigration,
+    withDatabaseLock,
+} from 'typeorm-extension';
 import { closeDatabase, connectDatabase } from '../database/connect.ts';
 import { assertLockName, toConfigurationError, toUnavailable } from '../database/helpers.ts';
 import { migrateDatabase } from '../database/migrate.ts';
@@ -139,27 +144,15 @@ async function withConnection<R>(
     }
 }
 
-/** Runs `fn` with an executor on one connection that holds the target's advisory lock. */
-async function withLockedExecutor<R>(
-    context: Context,
-    dataSource: DataSource,
-    fn: (executor: MigrationExecutor, queryRunner: QueryRunner) => Promise<R>,
-): Promise<R> {
+/** The executed migrations' names, read on the connection that holds the target's advisory lock; never creates the migrations table. */
+async function readExecutedMigrations(context: Context, dataSource: DataSource): Promise<string[]> {
     assertLockName(context.target.lockName);
 
-    const queryRunner = dataSource.createQueryRunner();
+    return withDatabaseLock(dataSource, context.target.lockName, async (queryRunner) => {
+        const executed = await new MigrationExecutor(dataSource, queryRunner).getExecutedMigrations();
 
-    try {
-        return await withDatabaseLock(queryRunner, context.target.lockName, async () => {
-            const executor = new MigrationExecutor(dataSource, queryRunner);
-
-            executor.transaction = 'each';
-
-            return fn(executor, queryRunner);
-        });
-    } finally {
-        await queryRunner.release();
-    }
+        return executed.map((migration) => migration.name);
+    });
 }
 
 /**
@@ -202,19 +195,14 @@ async function revert(context: Context): Promise<number> {
 
     return withConnection(context, { url: requireUrl(context) }, async (dataSource) => {
         try {
-            const reverted = await withLockedExecutor(context, dataSource, async (executor) => {
-                const before = (await executor.getExecutedMigrations()).map((migration) => migration.name);
+            assertLockName(context.target.lockName);
 
-                if (before.length === 0) {
-                    return undefined;
-                }
-
-                await executor.undoLastMigration();
-
-                const after = new Set((await executor.getExecutedMigrations()).map((migration) => migration.name));
-
-                return before.find((name) => !after.has(name));
-            });
+            // a strict lock, as migrateDatabase takes it
+            const reverted = (await withDatabaseLock(
+                dataSource,
+                context.target.lockName,
+                (queryRunner) => undoDatabaseMigration(dataSource, { queryRunner, transaction: 'each' }),
+            ))?.name;
 
             write(reverted ? `reverted ${reverted}` : `The database "${context.target.name}" has no migration to revert.`);
 
@@ -233,8 +221,7 @@ async function status(context: Context): Promise<number> {
 
         try {
             // read-only: the migrations table is never created
-            executed = await withLockedExecutor(context, dataSource, async (executor) => (await executor.getExecutedMigrations())
-                .map((migration) => migration.name));
+            executed = await readExecutedMigrations(context, dataSource);
         } catch (error) {
             throw toConfigurationError(error) ?? toUnavailable('status', error);
         }

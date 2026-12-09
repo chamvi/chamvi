@@ -170,6 +170,44 @@ describe('the default module reader', () => {
         expect(native.registry.has(loaded.agent.definition.output as object)).toBe(true);
     });
 
+    it('an agent.ts that imports a .tsx file loads, through the automatic runtime of react by default', async () => {
+        await writeTree(root.path, {
+            'node_modules/react/package.json': JSON.stringify({
+                name: 'react',
+                type: 'module',
+                exports: { './jsx-runtime': './jsx-runtime.mjs' },
+            }),
+            'node_modules/react/jsx-runtime.mjs': 'export function jsx(type, props) { return `<${type}>${props.children}</${type}>`; }\nexport const jsxs = jsx;\n',
+            'agents/triage/agent.ts': 'import { defineModelAgent } from \'@chamvi/core\';\nimport { text } from \'./_text.tsx\';\nexport default defineModelAgent({ name: \'triage\', model: \'test/model\', instructions: text });\n',
+            'agents/triage/_text.tsx': 'const label: string = \'one\';\nexport const text = <b>{label}</b>;\n',
+        });
+
+        const dir = join(root.path, 'agents', 'triage');
+
+        expect((await loadAgent(dir)).agent.definition.instructions).toBe('<b>one</b>');
+
+        await writeFile(join(dir, '_text.tsx'), 'const label: string = \'two\';\nexport const text = <b>{label}</b>;\n');
+
+        expect((await loadAgent(dir)).agent.definition.instructions).toBe('<b>two</b>');
+    });
+
+    it.each(['.jsx', '.mtsx', '.ctsx'])('a %s file follows a per-file @jsxImportSource pragma', async (extension) => {
+        const dir = join(root.path, 'agents', 'triage');
+
+        await writeTree(root.path, {
+            'node_modules/cards/package.json': JSON.stringify({
+                name: 'cards',
+                type: 'module',
+                exports: { './jsx-runtime': './jsx-runtime.mjs' },
+            }),
+            'node_modules/cards/jsx-runtime.mjs': 'export function jsx(type, props) { return `card:${type}:${props.title}`; }\nexport const jsxs = jsx;\n',
+            'agents/triage/agent.ts': `import { defineModelAgent } from '@chamvi/core';\nimport { text } from './_text${extension}';\nexport default defineModelAgent({ name: 'triage', model: 'test/model', instructions: text });\n`,
+            [`agents/triage/_text${extension}`]: '/** @jsxImportSource cards */\nexport const text = <card title="hi" />;\n',
+        });
+
+        expect((await loadAgent(dir)).agent.definition.instructions).toBe('card:card:hi');
+    });
+
     it('a TypeScript enum loads', async () => {
         const dir = join(root.path, 'triage');
 

@@ -20,7 +20,7 @@ import { envInteger, envString } from '../env/module.ts';
 import type { Env } from '../env/types.ts';
 import { AUTHUP_MODULE_NAME, AUTHUP_TIMEOUT_MS_DEFAULT } from './constants.ts';
 import { boundVerifier, withDeadline } from './deadline.ts';
-import { createAuthupRemote, isClientId, once } from './remote.ts';
+import { createAuthupRemote, isEntityId, once } from './remote.ts';
 import type { AuthupModuleOptions, AuthupPermissionOwner } from './types.ts';
 
 /**
@@ -160,7 +160,7 @@ export class AuthupModule implements IModule {
 
     /** The owner client's id: an id as is, a name looked up in chamvi's realm under the deadline. */
     protected async resolvePermissionClient(name: string, realm: () => Promise<string>, clock: IClock): Promise<string> {
-        if (isClientId(name)) {
+        if (isEntityId(name)) {
             return name;
         }
 

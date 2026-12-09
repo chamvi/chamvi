@@ -42,7 +42,6 @@ export function createAuthupAdapter(
     install(app, {
         baseURL: config.url,
         pinia,
-        components: false,
         realtime: false,
         cookiePath,
         cookieSecure: window.location.protocol === 'https:',

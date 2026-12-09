@@ -56,7 +56,7 @@ export type AuthupModuleOptions = {
     clientSecret?: string;
     /**
      * The realm (name or id) the client `clientId` lives in, sent as
-     * `realm_id` with its client-credentials token request (authup finds a
+     * `realm_id` (a uuid) or `realm_name` with its client-credentials token request (authup finds a
      * client by name only within a realm). Default `AUTHUP_REALM`, else
      * `master` (the env value is the dashboard client.s realm too;
      * this option is not). Not chamvi's

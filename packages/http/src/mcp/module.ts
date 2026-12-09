@@ -21,7 +21,7 @@ import {
     DEFAULT_MCP_VERSION,
     MCP_PATH,
 } from './constants.ts';
-import { readRequestExtra } from './helpers/index.ts';
+import { readRequestExtra, toSdkLogger } from './helpers/index.ts';
 import { createRunToolSource, registerTools } from './tools.ts';
 import type { McpEndpointOptions, McpRequestExtra, McpServices } from './types.ts';
 
@@ -41,6 +41,8 @@ function withoutTransferEncoding(input: Headers): Headers {
  */
 export function createMcpEndpoint(ctx: HttpContext, services: McpServices, options: McpEndpointOptions): McpHttpHandler {
     const runTools = createRunToolSource(ctx, options);
+    // absent, the SDK's default (console) stays
+    const logger = ctx.logger && toSdkLogger(ctx.logger);
 
     return createMcpHandler(async ({ authInfo }) => {
         const extra = readRequestExtra(authInfo?.extra);
@@ -50,12 +52,12 @@ export function createMcpEndpoint(ctx: HttpContext, services: McpServices, optio
             throw new UnauthorizedError({ message: 'Authentication required.' });
         }
 
-        const server = new McpServer({ name: options.name, version: options.version });
+        const server = new McpServer({ name: options.name, version: options.version }, { ...(logger && { logger }) });
 
         await registerTools(server, ctx, services, runTools(), extra, options);
 
         return server;
-    }, { maxRequestBodySize: ctx.bodyLimit });
+    }, { maxRequestBodySize: ctx.bodyLimit, ...(logger && { logger }) });
 }
 
 /** Mounts the MCP endpoint at `/mcp` (authenticated); the app's shutdown hook ends open waits and closes it. */
