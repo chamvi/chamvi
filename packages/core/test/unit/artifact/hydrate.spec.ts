@@ -51,6 +51,31 @@ describe('hydrateMessages', () => {
         expect(JSON.stringify(messages)).toBe(before);
     });
 
+    it('hydrates a provider-executed tool result in an assistant message and keeps an untouched message', async () => {
+        const store = createTestServices();
+        const artifact = await storeArtifact(store.artifactService, { id: 'r1', agent: 'a' }, { mediaType: 'image/png', data: PNG }, new Date(0));
+        const user: ModelMessage = { role: 'user', content: [{ type: 'text', text: 'look' }] };
+        const assistant: ModelMessage = {
+            role: 'assistant',
+            content: [{
+                type: 'tool-result',
+                toolCallId: 'c1',
+                toolName: 'search',
+                output: { type: 'content', value: [artifactFilePart({ id: artifact.id, mediaType: 'image/png' })] },
+            }],
+        };
+
+        const [first, second] = await hydrateMessages([user, assistant], store.artifactService);
+        const { output } = ((second!.content as Array<{ output: { value: Array<Record<string, unknown>> } }>)[0]!);
+
+        expect(first).toBe(user);
+        expect(output.value[0]).toEqual({
+            type: 'file', 
+            mediaType: 'image/png', 
+            data: { type: 'data', data: PNG }, 
+        });
+    });
+
     it('returns messages without a marker as they are', async () => {
         const messages: ModelMessage[] = [{ role: 'user', content: 'hi' }];
 

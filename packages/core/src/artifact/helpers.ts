@@ -6,7 +6,8 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import type { FilePart, ModelMessage } from 'ai';
+import { mapToolResults } from 'ai';
+import type { FilePart, ModelMessage, ToolResultPart } from 'ai';
 import { isObject } from 'smob';
 import type { Artifact, ArtifactInput, ArtifactRecord } from '@chamvi/core-kit';
 import { ArtifactNotFoundError } from '../errors/index.ts';
@@ -93,35 +94,42 @@ function toolContentOf(part: unknown): unknown[] {
     return output.type === 'content' && Array.isArray(output.value) ? output.value : [];
 }
 
-/** A copy of a tool-result part (`toolContentOf()` non-empty) whose marked file items carry the bytes. */
-function hydrateToolResult<T>(part: T, bytes: Map<string, Uint8Array>): T {
-    const result = part as Record<string, unknown>;
+/**
+ * A copy of a tool-result output whose marked file items (`artifactFilePart()`)
+ * carry the bytes; undefined (untouched) for an output without one.
+ */
+function hydrateToolOutput(output: ToolResultPart['output'], bytes: Map<string, Uint8Array>): ToolResultPart['output'] | undefined {
+    if (output.type !== 'content') {
+        return undefined;
+    }
+
+    const marked = output.value.some((item) => toolFileIdOf(item) !== undefined);
+
+    if (!marked) {
+        return undefined;
+    }
 
     return {
-        ...result,
-        output: {
-            ...(result.output as Record<string, unknown>),
-            value: toolContentOf(part).map((item) => {
-                const id = toolFileIdOf(item);
+        ...output,
+        value: output.value.map((item) => {
+            const id = toolFileIdOf(item);
 
-                if (id === undefined) {
-                    return item;
-                }
+            if (id === undefined || item.type !== 'file') {
+                return item;
+            }
 
-                const file = item as Record<string, unknown>;
-
-                return { ...file, data: { ...(file.data as Record<string, unknown>), data: bytes.get(id)! } };
-            }),
-        },
-    } as T;
+            return { ...item, data: { type: 'data', data: bytes.get(id)! } };
+        }),
+    };
 }
 
 /**
  * A copy of `messages` for the model: every file part whose data is an
  * artifact marker carries the artifact's bytes instead, also a file item of
- * a tool result's content (`artifactFilePart()`). `messages` is not changed;
- * without a marker it is returned as is. Throws ArtifactNotFoundError for a
- * marker whose artifact is gone.
+ * a tool result's content (`artifactFilePart()`, also a provider-executed
+ * result in an assistant message). `messages` is not changed; without a
+ * marker it is returned as is, and a message without one keeps its
+ * reference. Throws ArtifactNotFoundError for a marker whose artifact is gone.
  */
 export async function hydrateMessages(messages: ModelMessage[], artifacts: Pick<IArtifactService, 'read'>): Promise<ModelMessage[]> {
     const ids = new Set<string>();
@@ -164,8 +172,14 @@ export async function hydrateMessages(messages: ModelMessage[], artifacts: Pick<
         bytes.set(id, data);
     }
 
-    return messages.map((message) => {
+    const withFiles = messages.map((message) => {
         if (typeof message.content === 'string') {
+            return message;
+        }
+
+        const marked = message.content.some((part) => artifactIdOf(part) !== undefined);
+
+        if (!marked) {
             return message;
         }
 
@@ -174,20 +188,12 @@ export async function hydrateMessages(messages: ModelMessage[], artifacts: Pick<
             content: message.content.map((part) => {
                 const id = artifactIdOf(part);
 
-                if (id !== undefined) {
-                    return { ...part, data: bytes.get(id)! };
-                }
-
-                const hasToolFiles = toolContentOf(part).some((item) => toolFileIdOf(item) !== undefined);
-
-                if (hasToolFiles) {
-                    return hydrateToolResult(part, bytes);
-                }
-
-                return part;
+                return id === undefined ? part : { ...part, data: bytes.get(id)! };
             }),
         } as ModelMessage;
     });
+
+    return mapToolResults(withFiles, ({ output }) => hydrateToolOutput(output, bytes));
 }
 
 /** A stored artifact as the service returns it: the metadata only, a property set to `undefined` left out. */
