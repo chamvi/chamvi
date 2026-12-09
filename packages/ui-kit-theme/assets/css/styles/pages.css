@@ -63,7 +63,8 @@
     .ch-fact { display: grid; gap: 3px; }
     .ch-fact-term { font: 500 10px/1.2 var(--ch-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); }
     .ch-fact-value { font-size: 13.5px; font-weight: 500; }
-    .ch-fact-mono { font-family: var(--ch-font-mono); font-size: 12.5px; }
+    /* a block of its own: its line box is the 12.5px one, not the value's 13.5px */
+    .ch-fact-mono { display: block; font-family: var(--ch-font-mono); font-size: 12.5px; }
     .ch-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--ch-line); background: var(--ch-sunken); }
     .ch-meter { display: grid; gap: 8px; font-size: 12.5px; padding: 14px 22px; }
     .ch-meter + .ch-meter { border-left: 1px solid var(--ch-line); }
