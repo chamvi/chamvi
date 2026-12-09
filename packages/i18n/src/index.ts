@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+// the catalogs, their keys and the locale matching of the dashboard and its pages
 export * from './catalogs/index.ts';
 export * from './constants/index.ts';
 export * from './locales.ts';
