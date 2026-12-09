@@ -12,7 +12,8 @@ export const AGENT_FILE = 'agent.ts';
 /**
  * JavaScript files, refused anywhere in an agent folder: a natively imported
  * JavaScript file stays cached for the life of the process, so helpers are
- * `.ts` or `.mts` (transpiled fresh on every load).
+ * `.ts` or `.mts` (transpiled fresh on every load), or `.tsx`/`.jsx` (JSX,
+ * also transpiled).
  */
 export const SCRIPT_EXTENSIONS = ['.js', '.mjs', '.cjs'] as const;
 
@@ -40,4 +41,4 @@ export const HASH_IGNORE_PATTERNS: readonly RegExp[] = [
 ];
 
 /** Extensions the loader can import: such a file always counts, whatever its name (`notes.ts`, `license.json`). */
-export const HASH_IMPORTABLE_EXTENSIONS = ['.ts', '.mts', '.cts', '.json'] as const;
+export const HASH_IMPORTABLE_EXTENSIONS = ['.ts', '.mts', '.cts', '.tsx', '.mtsx', '.ctsx', '.jsx', '.json'] as const;

@@ -130,6 +130,11 @@ describe('hashAgentFolder', () => {
 
         expect(withNotes).not.toBe(hash);
         await writeTree(dir, { 'license.json': '{}' });
-        expect(await hashAgentFolder(dir)).not.toBe(withNotes);
+
+        const withLicense = await hashAgentFolder(dir);
+
+        expect(withLicense).not.toBe(withNotes);
+        await writeTree(dir, { 'readme.tsx': 'export {};' });
+        expect(await hashAgentFolder(dir)).not.toBe(withLicense);
     });
 });
