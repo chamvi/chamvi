@@ -9,8 +9,14 @@
 
 import installButton, { VCButton } from '@vuecs/button';
 import vuecs from '@vuecs/core';
-import installElements, { VCEmptyState } from '@vuecs/elements';
+import installElements, {
+    VCDescriptionList,
+    VCEmptyState,
+    VCStatCard,
+} from '@vuecs/elements';
 import installForms, {
+    VCFormCheckbox,
+    VCFormCheckboxGroup,
     VCFormGroup,
     VCFormInput,
     VCFormSelect,
@@ -135,6 +141,47 @@ describe('uiKitTheme', () => {
             h3  vc-empty-state-title text-base font-semibold text-fg leading-[1.15]
             p  vc-empty-state-description mx-auto max-w-prose text-sm text-fg-muted
             button  vc-empty-state-action ch-btn ch-btn-sm"
+        `);
+    });
+
+    it('renders a stat card as the dashboard tile', async () => {
+        expect(await render(() => h(VCStatCard, {
+            class: 'ch-stat-run',
+            label: 'Running',
+            value: 3,
+            subtitle: 'right now',
+        }))).toMatchInlineSnapshot(`
+          "div  ch-stat-run vc-stat-card ch-card ch-stat
+            div  vc-stat-card-label ch-stat-label
+            div  vc-stat-card-value ch-stat-value
+            div  vc-stat-card-subtitle ch-stat-sub
+              span  vc-stat-card-subtitle-text"
+        `);
+    });
+
+    it('renders a description list as the facts row', async () => {
+        expect(await render(() => h(VCDescriptionList, {
+            items: [{
+                key: 'agent', 
+                label: 'Agent', 
+                value: 'deploy', 
+            }], 
+        }))).toMatchInlineSnapshot(`
+          "dl  vc-description-list ch-facts
+            div  vc-description-list-item ch-fact
+              dt  vc-description-list-term ch-fact-term
+              dd  vc-description-list-description ch-fact-value"
+        `);
+    });
+
+    it('renders a segmented checkbox group as the filter bar', async () => {
+        expect(await render(() => h(VCFormCheckboxGroup, { segmented: true, modelValue: ['failed'] }, () => [
+            h(VCFormCheckbox, { value: 'running', labelContent: 'running' }),
+            h(VCFormCheckbox, { value: 'failed', labelContent: 'failed' }),
+        ]))).toMatchInlineSnapshot(`
+          "div  vc-form-checkbox-group ch-seg
+            button  vc-form-checkbox-segment ch-seg-item
+            button  vc-form-checkbox-segment ch-seg-item vc-form-checkbox-segment-active"
         `);
     });
 

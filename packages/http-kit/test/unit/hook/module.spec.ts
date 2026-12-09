@@ -24,8 +24,10 @@ class TestAPI extends BaseAPI {
     }
 }
 
+const API = 'https://agents.example/api';
+
 function setup(answers: FakeAnswer[], options: Partial<ClientAuthenticationHookOptions> = {}) {
-    const { client, requests } = createTestClient(answers);
+    const { client, requests } = createTestClient(answers, { baseURL: API });
     const hook = new ClientAuthenticationHook({ token: async () => 'a', ...options });
 
     hook.attach(client);
@@ -70,7 +72,7 @@ describe('ClientAuthenticationHook', () => {
         });
 
         await expect(api.get('/runs')).resolves.toEqual({ ok: true });
-        expect(requests.map((request) => request.url)).toEqual(['/api/runs', '/api/runs']);
+        expect(requests.map((request) => request.url)).toEqual([`${API}/runs`, `${API}/runs`]);
         expect(requests[1]!.headers.get('authorization')).toBe('Bearer b');
         expect(refresh).toHaveBeenCalledTimes(1);
         expect(onUnauthorized).not.toHaveBeenCalled();
@@ -118,6 +120,30 @@ describe('ClientAuthenticationHook', () => {
         expect(token).not.toHaveBeenCalled();
         expect(refresh).not.toHaveBeenCalled();
         expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
+    it('sends the bearer only to the API origin', async () => {
+        const token = vi.fn(async () => 'a');
+        const { client, requests } = setup([
+            json({}),
+            json({}),
+            json({}),
+        ], { token });
+
+        await client.request({ url: 'https://other.example/api/runs' });
+        await client.request({ url: 'http://agents.example/api/runs' });
+        await client.request({ url: 'https://agents.example:8443/api/runs' });
+
+        expect(requests.map((request) => request.headers.has('authorization'))).toEqual([false, false, false]);
+        expect(token).not.toHaveBeenCalled();
+    });
+
+    it('sends no fixed token to another origin', async () => {
+        const { client, requests } = setup([json({})]);
+
+        await client.request({ url: 'https://other.example/me', bearerToken: 'pasted' });
+
+        expect(requests[0]!.headers.has('authorization')).toBe(false);
     });
 
     it('does not refresh a 403', async () => {

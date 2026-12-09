@@ -61,6 +61,7 @@ export const TranslatorTranslationRunEnglish : NamespaceTranslations<`${Translat
     [TranslatorTranslationRunKey.MODEL_TURN]: 'Model turn',
     [TranslatorTranslationRunKey.NOT_FOUND]: 'Run {id} does not exist.',
     [TranslatorTranslationRunKey.NO_RUNS]: 'no runs',
+    [TranslatorTranslationRunKey.PAGES]: 'Run pages',
     [TranslatorTranslationRunKey.PARENT_PEER]: 'from {{peer}}/{{agent}}',
     [TranslatorTranslationRunKey.PARENT_PEER_ORIGIN]: 'from {{peer}}/{{agent}} ({{origin}})',
     [TranslatorTranslationRunKey.PRESET_LAST_7_DAYS]: 'Last 7 days',

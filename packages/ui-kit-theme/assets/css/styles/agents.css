@@ -55,7 +55,7 @@
     /* agent detail */
     .ch-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
     .ch-head-actions .ch-btn svg { width: 13px; height: 13px; }
-    .ch-agent-head .ch-facts dd .ch-tag { margin: 0 5px 3px 0; }
+    .ch-agent-head .ch-fact-value .ch-tag { margin: 0 5px 3px 0; }
     .ch-head-note { padding: 9px 22px; font-size: 12px; color: var(--ch-muted); border-top: 1px solid var(--ch-line); background: var(--ch-sunken); display: flex; gap: 8px; align-items: baseline; }
     .ch-head-note::before { content: ""; width: 5px; height: 5px; flex: none; background: var(--ch-line-strong); transform: translateY(-2px); }
     .ch-ov { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 350px); gap: 18px; align-items: start; }

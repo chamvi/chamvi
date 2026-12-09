@@ -5,8 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createBearerTokenHook } from 'hapic';
 import type { IClient as IBaseClient, RequestOptions } from 'hapic';
-import { FIXED_TOKEN } from '../domains/constants.ts';
 import { HOOK_SYMBOL, RETRIED_SYMBOL } from './constants.ts';
 import type { ClientAuthenticationHookOptions } from './types.ts';
 
@@ -16,9 +16,11 @@ type AttachedClient = IBaseClient & { [HOOK_SYMBOL]?: HookIds };
 
 /**
  * Adds `Bearer <token()>` to every request of the clients it is attached
- * to, unless the call fixed its own token (`FIXED_TOKEN`). A 401 asks
- * `refresh()` once and retries; a 401 that stands (no refresh, a refused
- * or failed one, or a second 401) calls `onUnauthorized()` and rethrows.
+ * to that goes to the origin of the client's (absolute) `baseURL`, unless
+ * the call fixed its own token (`bearerToken`) or carries an Authorization
+ * header. A 401 asks `refresh()` once and retries (the token read again);
+ * a 401 that stands (no refresh, a refused or failed one, or a second 401)
+ * calls `onUnauthorized()` and rethrows. A fixed token is never refreshed.
  */
 export class ClientAuthenticationHook {
     protected options: ClientAuthenticationHookOptions;
@@ -36,27 +38,15 @@ export class ClientAuthenticationHook {
             return;
         }
 
-        const request = client.on('request', async (config) => {
-            if (FIXED_TOKEN in config) {
-                return config;
-            }
-
-            const headers = new Headers(config.headers);
-            const token = await this.options.token();
-
-            if (token) {
-                headers.set('authorization', `Bearer ${token}`);
-            } else {
-                headers.delete('authorization');
-            }
-
-            return { ...config, headers };
-        });
+        const request = client.on('request', createBearerTokenHook({
+            options: { token: async () => await this.options.token() ?? '' },
+            origins: () => [client.getBaseURL()],
+        }));
 
         const error = client.on('responseError', async (err) => {
             const config = err.request;
 
-            if (err.response?.status !== 401 || FIXED_TOKEN in config) {
+            if (err.response?.status !== 401 || config.bearerToken !== undefined) {
                 throw err;
             }
 

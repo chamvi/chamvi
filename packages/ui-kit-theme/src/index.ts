@@ -109,6 +109,37 @@ export default function uiKitTheme(): Theme {
                 },
                 variants: { variant: { empty: { action: 'ch-btn-primary' }, noResults: { action: '' } } },
             },
+            // a segmented VCFormCheckboxGroup is the mockup's filter bar (`.ch-seg`, pages.css);
+            // the checked segment is styled by its `data-state`
+            formCheckboxGroup: { classes: { segmented: 'ch-seg' } },
+            formCheckbox: {
+                classes: {
+                    segment: 'ch-seg-item',
+                    segmentActive: '',
+                    segmentIndeterminate: '',
+                },
+            },
+            // a VCStatCard is the dashboard's stat tile (`.ch-stat`, pages.css); a colour
+            // class on the root (`ch-stat-run`) tints its label mark
+            statCard: {
+                classes: {
+                    root: 'ch-card ch-stat',
+                    label: 'ch-stat-label',
+                    value: 'ch-stat-value',
+                    subtitle: 'ch-stat-sub',
+                    subtitleText: '',
+                    timestamp: '',
+                },
+            },
+            // a VCDescriptionList is the facts row of a page head (`.ch-facts`, pages.css)
+            descriptionList: {
+                classes: {
+                    root: 'ch-facts',
+                    item: 'ch-fact',
+                    term: 'ch-fact-term',
+                    description: 'ch-fact-value',
+                },
+            },
             // in the dashboard's dialogs `.ch-modal h2` sets the size
             modal: { classes: { title: heading(['modal', 'classes', 'title']) } },
             alertDialog: {

@@ -57,7 +57,7 @@
     @media (max-width: 420px) {
         .ch-stats { gap: 8px; }
         .ch-stat { padding: 12px; }
-        .ch-stat b { font-size: 24px; }
+        .ch-stat-value { font-size: 24px; }
         .ch-page-head h1 { font-size: 26px; }
     }
     @media (prefers-reduced-motion: reduce) {

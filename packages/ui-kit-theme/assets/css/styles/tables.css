@@ -36,7 +36,7 @@
     .ch-comp-name { font: 500 13px var(--ch-font-mono); color: var(--ch-ink); }
     .ch-comp-name + .ch-kind { margin-left: 6px; }
     .ch-pager { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; padding: 10px 14px; font-size: 12.5px; color: var(--ch-muted); border-top: 1px solid var(--ch-line); background: var(--ch-sunken); }
-    .ch-pager .vc-pagination { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+    .ch-pager .vc-pagination { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; }
     .ch-pager .vc-pagination-link { display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border: 1px solid transparent; background: transparent; border-radius: var(--ch-radius-sm); cursor: pointer; font: 400 12px var(--ch-font-mono); color: var(--ch-muted); }
     .ch-pager .vc-pagination-link svg { width: 14px; height: 14px; }
     .ch-pager .vc-pagination-link:hover { background: var(--ch-hover); color: var(--ch-ink); }

@@ -15,7 +15,7 @@ import {
 import { Client, REQUEST_TIMEOUT_MS } from '@chamvi/http-kit';
 import { FakeTransport } from '../../utils/transport.ts';
 import { json } from '../../utils/responses.ts';
-import { createKitClient, linesOf } from '../../utils/kit.ts';
+import { KIT_API, createKitClient, linesOf } from '../../utils/kit.ts';
 
 describe('the list and account domains', () => {
     it('read their routes and unwrap data', async () => {
@@ -78,7 +78,7 @@ describe('the list and account domains', () => {
         expect(blob).toBeInstanceOf(Blob);
         expect(blob.type).toBe('image/png');
         expect(blob.size).toBe(2);
-        expect(requests[0]!.url).toBe('/api/runs/r/artifacts/a%2Fb');
+        expect(requests[0]!.url).toBe(`${KIT_API}/runs/r/artifacts/a%2Fb`);
         expect(requests[0]!.headers.get('accept')).toBe('*/*');
         expect(requests[0]!.headers.get('authorization')).toBe('Bearer t');
     });
@@ -93,7 +93,7 @@ describe('the list and account domains', () => {
 
         expect(kv.pathname).toBe('/api/agents/a/state/kv');
         expect(kv.searchParams.get('page[limit]')).toBe('10');
-        expect(requests[1]!.url).toBe('/api/agents/a/state/collections/notes%20x');
+        expect(requests[1]!.url).toBe(`${KIT_API}/agents/a/state/collections/notes%20x`);
     });
 
     it('checks a credential with a fixed token', async () => {

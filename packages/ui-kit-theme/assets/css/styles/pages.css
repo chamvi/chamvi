@@ -15,36 +15,39 @@
     .ch-date-range .vc-form-date-range-fields { flex: 0 1 auto; flex-wrap: nowrap; }
     .ch-date-range .vc-form-date-range-field { flex: 0 1 160px; }
     .ch-date-range .vc-form-date-range-presets { padding-bottom: 4px; }
-    .ch-seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius); }
-    .ch-seg button {
+    /* a segmented VCFormCheckboxGroup (uiKitTheme's segmented classes), each status its colour mark;
+       [data-segmented] outweighs the vendor's gap reset */
+    .ch-seg[data-segmented] { display: inline-flex; flex-direction: row; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--ch-sunken); border: 1px solid var(--ch-line); border-radius: var(--ch-radius); }
+    .ch-seg-item {
         --c: var(--ch-muted);
         display: inline-flex; align-items: center; gap: 6px; height: 26px;
         border: 1px solid transparent; background: transparent; border-radius: var(--ch-radius-sm); padding: 0 9px;
         font: 400 12px/1 var(--ch-font-mono); cursor: pointer; color: var(--ch-muted); transition: background-color .12s, color .12s;
     }
-    .ch-seg button::before { content: ""; width: 6px; height: 6px; background: var(--c); opacity: .5; }
-    .ch-seg button:hover { color: var(--ch-ink); background: var(--ch-hover); }
-    .ch-seg button:focus-visible { outline: none; box-shadow: var(--ch-ring); }
-    .ch-seg button[aria-pressed="true"] { color: var(--ch-ink); background: var(--ch-surface); border-color: var(--ch-line); box-shadow: var(--ch-shadow-1); }
-    .ch-seg button[aria-pressed="true"]::before { opacity: 1; }
-    .ch-seg [data-status="running"] { --c: var(--ch-run); }
-    .ch-seg [data-status="waiting"] { --c: var(--ch-wait); }
-    .ch-seg [data-status="completed"] { --c: var(--ch-ok); }
-    .ch-seg [data-status="failed"] { --c: var(--ch-fail); }
+    .ch-seg-item::before { content: ""; width: 6px; height: 6px; background: var(--c); opacity: .5; }
+    .ch-seg-item:hover { color: var(--ch-ink); background: var(--ch-hover); }
+    .ch-seg-item:focus-visible { outline: none; box-shadow: var(--ch-ring); }
+    .ch-seg-item[data-state="checked"] { color: var(--ch-ink); background: var(--ch-surface); border-color: var(--ch-line); box-shadow: var(--ch-shadow-1); }
+    .ch-seg-item[data-state="checked"]::before { opacity: 1; }
+    .ch-seg-item[data-status="running"] { --c: var(--ch-run); }
+    .ch-seg-item[data-status="waiting"] { --c: var(--ch-wait); }
+    .ch-seg-item[data-status="completed"] { --c: var(--ch-ok); }
+    .ch-seg-item[data-status="failed"] { --c: var(--ch-fail); }
     .ch-live { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); background: var(--ch-surface); font: 400 11.5px/1 var(--ch-font-mono); color: var(--ch-muted); white-space: nowrap; }
     .ch-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ch-ok); box-shadow: 0 0 0 3px var(--ch-ok-tint); animation: ch-pulse 2s infinite; }
     .ch-live.off::before { background: var(--ch-muted); box-shadow: none; animation: none; }
 
     .ch-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+    /* a VCStatCard (uiKitTheme's statCard classes); the subtitle's truncation is the vendor CSS's */
     .ch-stat { padding: 14px 16px 15px; display: grid; gap: 6px; min-width: 0; }
-    .ch-stat small { display: flex; align-items: center; gap: 7px; font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); }
-    .ch-stat small::before { content: ""; width: 7px; height: 7px; background: var(--c, var(--ch-line-strong)); }
-    .ch-stat b { font-family: var(--ch-font-display); font-weight: 600; font-size: 30px; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-    .ch-stat span { font-size: 12.5px; color: var(--ch-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ch-stat-label { display: flex; align-items: center; gap: 7px; font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); }
+    .ch-stat-label::before { content: ""; width: 7px; height: 7px; background: var(--c, var(--ch-line-strong)); }
+    .ch-stat-value { font-family: var(--ch-font-display); font-weight: 600; font-size: 30px; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .ch-stat-sub { font-size: 12.5px; color: var(--ch-muted); overflow: hidden; }
     .ch-stat-run { --c: var(--ch-run); }
     .ch-stat-wait { --c: var(--ch-wait); }
     .ch-stat-fail { --c: var(--ch-fail); }
-    .ch-stat-wait b { color: var(--ch-wait); }
+    .ch-stat-wait .ch-stat-value { color: var(--ch-wait); }
     /* run detail */
     .ch-back { display: inline-flex; align-items: center; gap: 6px; font: 400 12.5px/1 var(--ch-font-mono); color: var(--ch-muted); margin-bottom: 14px; }
     .ch-back:hover { color: var(--ch-ink); text-decoration: none; }
@@ -55,11 +58,13 @@
     .ch-run-title h1 { font-size: 30px; letter-spacing: -0.03em; }
     .ch-run-title h1 .ch-mono { font-family: var(--ch-font-mono); font-weight: 500; font-size: 24px; letter-spacing: -0.02em; color: var(--ch-muted); }
     .ch-run-title > .ch-btn { margin-left: auto; }
-    .ch-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; }
-    .ch-facts div { display: grid; gap: 3px; min-width: 0; }
-    .ch-facts dt { font: 500 10px/1.2 var(--ch-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); }
-    .ch-facts dd { margin: 0; font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
-    .ch-facts dd.ch-mono { font-size: 12.5px; font-weight: 500; }
+    /* a VCDescriptionList (uiKitTheme's descriptionList classes): a wrapping row of facts, not the vendor grid */
+    .ch-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+    .ch-fact { display: grid; gap: 3px; }
+    .ch-fact-term { font: 500 10px/1.2 var(--ch-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); }
+    .ch-fact-value { font-size: 13.5px; font-weight: 500; }
+    /* a block of its own: its line box is the 12.5px one, not the value's 13.5px */
+    .ch-fact-mono { display: block; font-family: var(--ch-font-mono); font-size: 12.5px; }
     .ch-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--ch-line); background: var(--ch-sunken); }
     .ch-meter { display: grid; gap: 8px; font-size: 12.5px; padding: 14px 22px; }
     .ch-meter + .ch-meter { border-left: 1px solid var(--ch-line); }

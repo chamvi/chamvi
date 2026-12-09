@@ -99,6 +99,11 @@ function leavesOf(filters: unknown): FilterLeaf[] {
     return Array.isArray(node?.value) ? node.value.flatMap(leavesOf) : [];
 }
 
+/** The run statuses among `values`, in their order (a status filter's selection, a decoded query). */
+export function runStatusesOf(values: readonly unknown[]): RunStatusLiteral[] {
+    return values.filter((value): value is RunStatusLiteral => (RUN_STATUSES as readonly unknown[]).includes(value));
+}
+
 /**
  * The runs list filter kept in the route query: agent, statuses and the
  * offset as rapiq parameters (`filter[agent]`, `filter[status]`,
@@ -130,8 +135,7 @@ export function filterFromQuery(query: LocationQuery): RunListFilter {
         }
 
         if (leaf.field === 'status') {
-            status = (Array.isArray(leaf.value) ? leaf.value : [leaf.value])
-                .filter((value): value is RunStatusLiteral => (RUN_STATUSES as readonly unknown[]).includes(value));
+            status = runStatusesOf(Array.isArray(leaf.value) ? leaf.value : [leaf.value]);
         }
     }
 

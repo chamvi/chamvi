@@ -16,6 +16,7 @@ import {
     TranslatorTranslationScheduleKey,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
+import type { DescriptionListItem } from '@vuecs/elements';
 import { useToast } from '@vuecs/overlays';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -115,6 +116,21 @@ const scheduleText = (key: TranslatorTranslationScheduleKey, data: Record<string
     data,
 );
 
+/** The budget and state facts of the head; a `value-<key>` slot renders a styled value. */
+const facts = computed((): DescriptionListItem[] => [
+    {
+        key: 'steps',
+        label: t.factMaxSteps,
+        value: agent.value?.budget.maxSteps,
+    },
+    {
+        key: 'timeout',
+        label: t.factTimeout,
+        value: agent.value ? formatBudgetTime(agent.value.budget.timeoutMs, translate) : undefined,
+    },
+    { key: 'tokens', label: t.factMaxTokens },
+    { key: 'state', label: t.factState },
+]);
 const emptyRunsText = computed(() => agentText(
     canStart.value ? TranslatorTranslationAgentKey.EMPTY_RUNS_STARTABLE : TranslatorTranslationAgentKey.EMPTY_RUNS,
     { name: name.value },
@@ -216,40 +232,34 @@ function onStarted(result: StartRunResult): void {
                         :chip="chip"
                     />
                 </div>
-                <dl class="ch-facts">
-                    <div>
-                        <dt>{{ t.factMaxSteps }}</dt>
-                        <dd class="ch-tnum">
-                            {{ agent.budget.maxSteps ?? '—' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>{{ t.factTimeout }}</dt>
-                        <dd>{{ formatBudgetTime(agent.budget.timeoutMs, translate) }}</dd>
-                    </div>
-                    <div>
-                        <dt>{{ t.factMaxTokens }}</dt>
-                        <dd :class="agent.budget.maxTokens ? 'ch-tnum' : 'ch-muted'">
-                            {{ agent.budget.maxTokens ? formatTokens(agent.budget.maxTokens) : t.noLimit }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>{{ t.factState }}</dt>
-                        <dd v-if="agent.state.length">
+                <VCDescriptionList :items="facts">
+                    <template #value-steps="{ value, placeholder }">
+                        <span class="ch-tnum">{{ value ?? placeholder }}</span>
+                    </template>
+                    <template #value-tokens>
+                        <span
+                            v-if="agent.budget.maxTokens"
+                            class="ch-tnum"
+                        >{{ formatTokens(agent.budget.maxTokens) }}</span>
+                        <span
+                            v-else
+                            class="ch-muted"
+                        >{{ t.noLimit }}</span>
+                    </template>
+                    <template #value-state>
+                        <template v-if="agent.state.length">
                             <span
                                 v-for="collection in agent.state"
                                 :key="collection"
                                 class="ch-tag"
                             >{{ collection }}</span>
-                        </dd>
-                        <dd
+                        </template>
+                        <span
                             v-else
                             class="ch-muted"
-                        >
-                            {{ t.noCollections }}
-                        </dd>
-                    </div>
-                </dl>
+                        >{{ t.noCollections }}</span>
+                    </template>
+                </VCDescriptionList>
             </div>
             <p class="ch-head-note">
                 {{ t.toolsNote }}

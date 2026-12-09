@@ -20,7 +20,7 @@ import {
 } from '@chamvi/http-kit';
 import type { PeerRunViewWire, RunListFields } from '@chamvi/http-kit';
 import { json, sse } from '../../utils/responses.ts';
-import { createKitClient, linesOf } from '../../utils/kit.ts';
+import { KIT_API, createKitClient, linesOf } from '../../utils/kit.ts';
 import { SilentTransport } from '../../utils/silent-transport.ts';
 
 describe('RunAPI', () => {
@@ -43,9 +43,9 @@ describe('RunAPI', () => {
         await client.run.getMany({ sorts: 'createdAt' });
         await client.run.getMany();
 
-        expect(requests[0]!.url).toBe(`/api/runs${buildQueryString<RunListFields>({ filters: { agent: 'x' }, sorts: '-createdAt' })}`);
-        expect(requests[1]!.url).toBe(`/api/runs${buildQueryString<RunListFields>({ sorts: 'createdAt' })}`);
-        expect(requests[2]!.url).toBe(`/api/runs${buildQueryString<RunListFields>({ sorts: '-createdAt' })}`);
+        expect(requests[0]!.url).toBe(`${KIT_API}/runs${buildQueryString<RunListFields>({ filters: { agent: 'x' }, sorts: '-createdAt' })}`);
+        expect(requests[1]!.url).toBe(`${KIT_API}/runs${buildQueryString<RunListFields>({ sorts: 'createdAt' })}`);
+        expect(requests[2]!.url).toBe(`${KIT_API}/runs${buildQueryString<RunListFields>({ sorts: '-createdAt' })}`);
     });
 
     it('reads, cancels and approves a run by its encoded id', async () => {
@@ -107,7 +107,7 @@ describe('RunAPI', () => {
         const body = await client.run.stream('r1', { lastEventId: 3 }, { signal: controller.signal });
 
         expect(body).toBeInstanceOf(ReadableStream);
-        expect(requests[0]!.url).toBe('/api/runs/r1/stream');
+        expect(requests[0]!.url).toBe(`${KIT_API}/runs/r1/stream`);
         expect(requests[0]!.headers.get('accept')).toBe('text/event-stream');
         expect(requests[0]!.headers.get('last-event-id')).toBe('3');
         expect(requests[0]!.signal!.aborted).toBe(false);

@@ -8,7 +8,7 @@
 // @vitest-environment happy-dom
 
 import { VCButton } from '@vuecs/button';
-import { VCEmptyState } from '@vuecs/elements';
+import { VCDescriptionList, VCEmptyState, VCStatCard } from '@vuecs/elements';
 import {
     VCFormGroup,
     VCFormInput,
@@ -137,5 +137,15 @@ describe('the vuecs themes of installVuecs', () => {
           "button  vc-button inline-flex items-center justify-center gap-2 rounded-md font-medium shadow-sm transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 px-3 py-1.5 text-sm bg-primary-600 text-on-primary hover:bg-primary-700 focus:ring-primary-500 btn btn-primary
             span  vc-button-label"
         `);
+    });
+
+    it('shows an absent stat figure and fact as the dashboard\'s em dash', async () => {
+        await render(() => h('div', [
+            h(VCStatCard, { label: 'Running' }),
+            h(VCDescriptionList, { items: [{ key: 'key', label: 'Key' }] }),
+        ]));
+
+        expect(document.querySelector('.vc-stat-card-value')?.textContent).toBe('—');
+        expect(document.querySelector('.vc-description-list-description')?.textContent).toBe('—');
     });
 });

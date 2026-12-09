@@ -5,5 +5,5 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-/** Marks a request whose bearer the caller fixed; the authentication hook leaves it alone. */
-export const FIXED_TOKEN: unique symbol = Symbol.for('chamvi.http-kit.fixedToken');
+/** What the dashboard shows for an absent value: a stat card's figure, a fact. */
+export const EMPTY_VALUE = '—';

@@ -96,6 +96,26 @@ describe('the runs view', () => {
         expect(view.testId('empty')?.textContent).toContain('No runs yet');
     });
 
+    it('toggles a status in the segmented filter: the checked segments are the query\'s statuses', async () => {
+        const view = await open('/runs?filter[status]=failed&page[offset]=25');
+        const segment = (status: string) => view.root.querySelector<HTMLButtonElement>(`.ch-seg [data-status="${CSS.escape(status)}"]`)!;
+
+        expect(segment('failed').getAttribute('data-state')).toBe('checked');
+        expect(segment('running').getAttribute('data-state')).toBe('unchecked');
+
+        segment('running').click();
+        await settle();
+
+        expect(view.router.currentRoute.value.query['filter[status]']).toBe('failed,running');
+        expect(view.listed()).toMatchObject({ status: ['failed', 'running'], offset: 0 });
+
+        segment('failed').click();
+        await settle();
+
+        expect(view.router.currentRoute.value.query['filter[status]']).toBe('running');
+        expect(segment('failed').getAttribute('data-state')).toBe('unchecked');
+    });
+
     it('narrows the runs to a preset day range: the offset resets and the list refetches with the bounds', async () => {
         const view = await open('/runs?filter[status]=failed&page[offset]=25');
         const today = toDateInput(new Date());

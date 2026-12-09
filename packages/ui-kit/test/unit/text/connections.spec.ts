@@ -7,7 +7,6 @@
 
 // @vitest-environment happy-dom
 
-import { DEFAULT_LOCALE } from '@chamvi/i18n';
 import { Permission } from '@chamvi/access';
 import { ApiError } from '@chamvi/http-kit';
 import type {
@@ -37,7 +36,7 @@ import ConnectionsPage from '../../../src/components/entities/connection/Connect
 import type { UiConfig } from '../../../src/core/config/types.ts';
 import { APP_CONTEXT } from '../../../src/core/context/constants.ts';
 import type { AppContext } from '../../../src/core/context/types.ts';
-import { installTranslator } from '../../../src/core/translator/install.ts';
+import { installVuecs } from '../../../src/core/vuecs/module.ts';
 import { install } from '../../../src/module.ts';
 import { ME, fakeClient, routedClient } from '../../utils/client.ts';
 import { json } from '../../utils/fetch.ts';
@@ -240,7 +239,7 @@ async function mountPanel(options: {
         write: options.write ?? true,
     }, { widgets: () => h('p', 'widgets') })));
 
-    installTranslator(app, { locale: DEFAULT_LOCALE });
+    installVuecs(app);
     document.body.innerHTML = '<div id="app"></div>';
     app.mount('#app');
     mounted = app;

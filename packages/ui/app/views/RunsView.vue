@@ -7,7 +7,6 @@
  */
 
 import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@ilingo/vue';
-import type { RunStatusLiteral } from '@chamvi/core-kit';
 import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
@@ -40,7 +39,7 @@ import {
     RUN_STATUSES,
 } from '../runs/constants.ts';
 import { formatTokens, runDatePresets } from '../runs/helpers/index.ts';
-import { filterFromQuery, queryFromFilter } from '../runs/query.ts';
+import { filterFromQuery, queryFromFilter, runStatusesOf } from '../runs/query.ts';
 
 const { client } = useAppContext();
 const translate = useTranslateSync();
@@ -128,11 +127,10 @@ const range = computed({
     set: (value: DateRangeValue) => update({ from: value.from, to: value.to }),
 });
 
-function toggleStatus(status: RunStatusLiteral): void {
-    const current = filter.value.status ?? [];
-
-    update({ status: current.includes(status) ? current.filter((s) => s !== status) : [...current, status] });
-}
+const status = computed({
+    get: () => filter.value.status ?? [],
+    set: (value: unknown[]) => update({ status: runStatusesOf(value) }),
+});
 
 const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.length || !!filter.value.from || !!filter.value.to);
 </script>
@@ -160,29 +158,43 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
     </div>
     <template v-else>
         <div class="ch-stats">
-            <div class="ch-card ch-stat ch-stat-run">
-                <small>{{ agentTexts.running }}</small><b>{{ counts.running ?? '—' }}</b><span>{{ t.rightNow }}</span>
-            </div>
-            <div class="ch-card ch-stat ch-stat-wait">
-                <small>{{ agentTexts.waiting }}</small><b>{{ counts.waiting ?? '—' }}</b>
-                <span v-if="oldest"><ITranslateT
-                    tag=""
-                    :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+            <VCStatCard
+                class="ch-stat-run"
+                :label="agentTexts.running"
+                :value="counts.running"
+                :subtitle="t.rightNow"
+            />
+            <VCStatCard
+                class="ch-stat-wait"
+                :label="agentTexts.waiting"
+                :value="counts.waiting"
+                :subtitle="oldest ? undefined : t.forAnApproval"
+            >
+                <template
+                    v-if="oldest"
+                    #subtitle
                 >
-                    <template #time>
-                        <VCTimeago :datetime="oldest.updatedAt" />
-                    </template>
-                </ITranslateT></span>
-                <span v-else>{{ t.forAnApproval }}</span>
-            </div>
-            <div class="ch-card ch-stat ch-stat-fail">
-                <small>{{ agentTexts.failed }}</small><b>{{ activity.failed }}{{ plus }}</b>
-                <span>{{ failedSummary(activity, translate) }}</span>
-            </div>
-            <div class="ch-card ch-stat">
-                <small>{{ agentTexts.tokens }}</small><b>{{ formatTokens(activity.tokens) }}{{ plus }}</b>
-                <span>{{ tokenShares(activity.runs) || t.noRuns }}</span>
-            </div>
+                    <ITranslateT
+                        tag=""
+                        :path="`${agentNamespace}.${TranslatorTranslationAgentKey.OLDEST_ASKED}`"
+                    >
+                        <template #time>
+                            <VCTimeago :datetime="oldest.updatedAt" />
+                        </template>
+                    </ITranslateT>
+                </template>
+            </VCStatCard>
+            <VCStatCard
+                class="ch-stat-fail"
+                :label="agentTexts.failed"
+                :value="`${activity.failed}${plus}`"
+                :subtitle="failedSummary(activity, translate)"
+            />
+            <VCStatCard
+                :label="agentTexts.tokens"
+                :value="`${formatTokens(activity.tokens)}${plus}`"
+                :subtitle="tokenShares(activity.runs) || t.noRuns"
+            />
         </div>
 
         <div class="ch-toolbar">
@@ -203,22 +215,20 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
             >
                 <span class="ch-field-label">{{ fields.status }}</span>
                 <div>
-                    <div
-                        class="ch-seg"
+                    <VCFormCheckboxGroup
+                        v-model="status"
+                        segmented
                         role="group"
                         :aria-label="fields.statusFilter"
                     >
-                        <button
-                            v-for="status in RUN_STATUSES"
-                            :key="status"
-                            type="button"
-                            :data-status="status"
-                            :aria-pressed="(filter.status ?? []).includes(status)"
-                            @click="toggleStatus(status)"
-                        >
-                            {{ status }}
-                        </button>
-                    </div>
+                        <VCFormCheckbox
+                            v-for="value in RUN_STATUSES"
+                            :key="value"
+                            :value="value"
+                            :label-content="value"
+                            :data-status="value"
+                        />
+                    </VCFormCheckboxGroup>
                 </div>
             </div>
             <div class="ch-field ch-date-range">
