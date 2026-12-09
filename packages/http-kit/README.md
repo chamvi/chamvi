@@ -105,16 +105,16 @@ Answers are typed as they arrive over the wire: the `*Wire` types are the `@cham
 
 `createClient()` attaches a `ClientAuthenticationHook` to the client:
 
-- **Per request** it asks `token()` and sets `Authorization: Bearer <token>`; `undefined` sends no header.
+- **Per request** it asks `token()` and sets `Authorization: Bearer <token>`; `undefined` sends no header. The header goes only to the origin of an absolute `baseURL` (hapic's `createBearerTokenHook`): a request to another origin, or any request of a client with a relative `baseURL`, carries none.
 - **A 401** asks `refresh()` once and, when it answers `true`, retries the request with the new token. A throwing `refresh()` counts as `false`.
 - **A 401 that stands** (no `refresh`, `false`, or the retry is a 401 again) calls `onUnauthorized()` and rethrows the error.
-- **A fixed token** (`{ token }` on a call) is sent as is: that call neither refreshes nor calls `onUnauthorized`, so checking a pasted token cannot sign out the current session.
+- **A fixed token** (`{ token }` on a call, hapic's `bearerToken`) is sent as is, to the same origin only: that call neither refreshes nor calls `onUnauthorized`, so checking a pasted token cannot sign out the current session.
 
 ```ts
 const me = await client.account.getMe({ token: pastedToken });
 ```
 
-A `new Client(options)` has no hook; `new ClientAuthenticationHook({ token, refresh, onUnauthorized }).attach(client)` adds it, `detach(client)` removes it, and attaching twice is a no-op.
+A `new Client(options)` sends only fixed tokens; `new ClientAuthenticationHook({ token, refresh, onUnauthorized }).attach(client)` adds the session token, `detach(client)` removes it, and attaching twice is a no-op.
 
 ## Errors
 
@@ -173,7 +173,7 @@ The events are `run.updated`, `step.appended` (`id` = step index), `delta` (live
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `baseURL` | `string` | none | The app's origin plus its `basePath`, e.g. `https://agents.example.com/api` |
+| `baseURL` | `string` | none | The app's origin plus its `basePath`, e.g. `https://agents.example.com/api`; absolute, else no bearer is sent |
 | `timeoutMs` | `number` | `45_000` (`REQUEST_TIMEOUT_MS`) | How long a call waits for the answer |
 | `token` | `() => Promise<string \| undefined>` | required | The bearer token, asked per request |
 | `refresh` | `() => Promise<boolean>` | none | Asked once on a 401; `true` retries |
@@ -201,7 +201,7 @@ Per call (`APIRequestOptions`):
 | `parseEventStream`, `sleep` | function | An SSE parser over a response body; an abortable wait |
 | `buildQueryString`, `decodeRunListQuery`, `encodePathSegment` | function | Encode a rapiq query; decode a run list query; encode one path segment (`''`, `.`, `..` refused with `ApiError` `path_segment_invalid`) |
 | `PATH_SEGMENT_INVALID_ERROR_CODE` | constant | `'path_segment_invalid'` |
-| `buildRequestConfig`, `FIXED_TOKEN` | function, constant | The request config of `APIRequestOptions`; the marker of a fixed-token request the hook leaves alone |
+| `buildRequestConfig` | function | The request config of `APIRequestOptions` (a fixed token as `bearerToken`) |
 | `REQUEST_TIMEOUT_MS`, `RATE_LIMIT_BACKOFF_MS`, `RECONNECT_DELAYS_MS`, `FATAL_STREAM_STATUSES`, `RUN_LIST_QUERY_SCHEMA` | constant | `45_000`, `60_000`, `[1000, 2000, 5000, 10_000]`, `[400, 401, 403, 404]`, the `GET /runs` schema |
 
 Types: `ClientOptions`, `CreateClientOptions`, `ClientAuthenticationHookOptions`, `APIRequestOptions`, `Wire`, `EntityQueryInput`, `SseEvent`, `RunWire`, `StepWire`, `RunDetail`, `RunPage`, `RunListFields`, `RunListQuery`, `ApproveBody`, `RunStreamQuery`, `AgentWire`, `AgentIssueWire`, `AgentList`, `StartRunBody`, `StartRunResult`, `ArtifactWire`, `MeWire`, `AuthorizationCheckWire`, `ComponentWire`, `ScheduleWire`, `KvEntry`, `DocEntry`, `UiPageWire`, `ConnectionWire`, `ConnectionDetailWire`, `ConnectionWidgetWire`, `ConnectionSettingsWire`, `ConnectionTestWire`, `ConnectionTypeWire`, `ConnectionStreamEvent`, `ConnectionStreamOptions`, `IConnectionStream`.

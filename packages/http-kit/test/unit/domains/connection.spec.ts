@@ -19,6 +19,7 @@ import {
 } from '@chamvi/http-kit';
 import type { ConnectionStreamEvent } from '@chamvi/http-kit';
 import { openConnectionStream } from '../../../src/domains/connection/helpers.ts';
+import { KIT_API, linesOf } from '../../utils/kit.ts';
 import { json, sse } from '../../utils/responses.ts';
 import { SilentTransport } from '../../utils/silent-transport.ts';
 import { FakeTransport } from '../../utils/transport.ts';
@@ -27,7 +28,7 @@ import type { FakeAnswer } from '../../utils/transport.ts';
 function setup(answers: FakeAnswer[]) {
     const transport = new FakeTransport(answers);
     const client = createClient({
-        baseURL: '/api',
+        baseURL: KIT_API,
         transport,
         token: async () => 't',
     });
@@ -52,7 +53,7 @@ describe('ConnectionAPI', () => {
         const { api, requests } = setup([json({ data: list })]);
 
         await expect(api.getMany()).resolves.toEqual(list);
-        expect(requests[0]!.url).toBe('/api/connections');
+        expect(requests[0]!.url).toBe(`${KIT_API}/connections`);
         expect(requests[0]!.method).toBe('GET');
         expect(requests[0]!.headers.get('authorization')).toBe('Bearer t');
     });
@@ -73,7 +74,7 @@ describe('ConnectionAPI', () => {
         const { api, requests } = setup([json(detail)]);
 
         await expect(api.getOne('a b')).resolves.toEqual(detail);
-        expect(requests[0]!.url).toBe('/api/connections/a%20b');
+        expect(requests[0]!.url).toBe(`${KIT_API}/connections/a%20b`);
     });
 
     it('resets by POST and answers the view', async () => {
@@ -85,7 +86,7 @@ describe('ConnectionAPI', () => {
         const { api, requests } = setup([json(view, 202)]);
 
         await expect(api.reset('whatsapp')).resolves.toEqual(view);
-        expect(requests[0]!.url).toBe('/api/connections/whatsapp/reset');
+        expect(requests[0]!.url).toBe(`${KIT_API}/connections/whatsapp/reset`);
         expect(requests[0]!.method).toBe('POST');
     });
 
@@ -104,7 +105,7 @@ describe('ConnectionAPI', () => {
         const controller = new AbortController();
 
         await expect(api.stream('whatsapp', { signal: controller.signal })).resolves.toBeInstanceOf(ReadableStream);
-        expect(requests[0]!.url).toBe('/api/connections/whatsapp/events');
+        expect(requests[0]!.url).toBe(`${KIT_API}/connections/whatsapp/events`);
         expect(requests[0]!.headers.get('accept')).toBe('text/event-stream');
         expect(requests[0]!.signal!.aborted).toBe(false);
 
@@ -148,7 +149,7 @@ describe('ConnectionAPI', () => {
         await expect(api.test('mail-a')).resolves.toEqual({ ok: true });
         await expect(client.connectionType.getMany()).resolves.toEqual([{ type: 'mail' }]);
 
-        expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
+        expect(linesOf(requests)).toEqual([
             'GET /api/connections/mail%20a/config',
             'POST /api/connection-types/mail/connections',
             'PUT /api/connections/mail-a/config',

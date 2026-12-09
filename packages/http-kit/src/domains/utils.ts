@@ -6,19 +6,19 @@
  */
 
 import type { RequestBaseOptions } from 'hapic';
-import { FIXED_TOKEN } from './constants.ts';
 import type { APIRequestOptions } from './types.ts';
 
-/** The request config a call's options add: a fixed bearer, marked with `FIXED_TOKEN`. */
+/**
+ * The request config a call's options add: a fixed bearer as hapic's
+ * per-request `bearerToken`, which the client's bearer hooks send only to
+ * the API origin and the authentication hook never refreshes.
+ */
 export function buildRequestConfig(options: APIRequestOptions = {}): RequestBaseOptions {
     if (options.token === undefined) {
         return {};
     }
 
-    return {
-        headers: { authorization: `Bearer ${options.token}` },
-        [FIXED_TOKEN]: true,
-    } as RequestBaseOptions;
+    return { bearerToken: options.token };
 }
 
 /**

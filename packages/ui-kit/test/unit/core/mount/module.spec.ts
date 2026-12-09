@@ -86,6 +86,19 @@ describe('mountPage', () => {
         expect(replace).not.toHaveBeenCalled();
     });
 
+    it('sends the session token to the API under the page origin', async () => {
+        const fetch = vi.fn<(input: unknown, init?: RequestInit) => Promise<Response>>(async () => json(ME));
+
+        window.sessionStorage.setItem(TOKEN_STORAGE_KEY, 'good');
+        vi.stubGlobal('fetch', fetch);
+        await mountPage(Page);
+
+        const [input, init] = fetch.mock.calls[0]!;
+
+        expect(String(input)).toBe(`${window.location.origin}/api/me`);
+        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer good');
+    });
+
     it('sends a page without a principal to the dashboard login, unmounted, with its way back', async () => {
         window.history.replaceState({}, '', '/console/ext/mail?a=1#b');
 

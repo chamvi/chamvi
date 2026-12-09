@@ -17,7 +17,6 @@ import {
     ApiError,
     BaseAPI,
     Client,
-    FIXED_TOKEN,
     REQUEST_TIMEOUT_MS,
     buildRequestConfig,
 } from '@chamvi/http-kit';
@@ -49,6 +48,19 @@ describe('BaseAPI.request', () => {
         await expect(apiOf(client).get('/runs')).resolves.toEqual({ a: 1 });
         expect(requests[0]!.url).toBe('/api/runs');
         expect(requests[0]!.headers.get('accept')).toBe('application/json');
+    });
+
+    it('sends a fixed token only to the origin of an absolute base', async () => {
+        const absolute = createTestClient([json({}), json({})], { baseURL: 'https://agents.example/api' });
+        const relative = createTestClient([json({})]);
+
+        await apiOf(absolute.client).get('/me', { token: 'p' });
+        await apiOf(relative.client).get('/me', { token: 'p' });
+        await absolute.client.request({ url: 'https://other.example/me', bearerToken: 'p' });
+
+        expect(absolute.requests[0]!.headers.get('authorization')).toBe('Bearer p');
+        expect(absolute.requests[1]!.headers.has('authorization')).toBe(false);
+        expect(relative.requests[0]!.headers.has('authorization')).toBe(false);
     });
 
     it('maps a JSON error body to ApiError', async () => {
@@ -199,12 +211,9 @@ describe('BaseAPI.request', () => {
 });
 
 describe('buildRequestConfig', () => {
-    it('fixes the bearer of a call and marks it', () => {
-        const config = buildRequestConfig({ token: 't' });
-
-        expect(new Headers(config.headers).get('authorization')).toBe('Bearer t');
-        expect(FIXED_TOKEN in config).toBe(true);
-        expect(FIXED_TOKEN in buildRequestConfig({})).toBe(false);
+    it('fixes the bearer of a call as its bearerToken', () => {
+        expect(buildRequestConfig({ token: 't' })).toEqual({ bearerToken: 't' });
+        expect(buildRequestConfig({})).toEqual({});
     });
 });
 

@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { Client as BaseClient, FetchTransport } from 'hapic';
+import { Client as BaseClient, FetchTransport, createBearerTokenHook } from 'hapic';
 import {
     AccountAPI,
     AgentAPI,
@@ -22,7 +22,11 @@ import {
 import { REQUEST_TIMEOUT_MS } from '../error/constants.ts';
 import type { ClientOptions, IClient } from './types.ts';
 
-/** The chamvi API client (`baseURL` = the API base): hapic plus one API per domain, `client.run.getMany()`. */
+/**
+ * The chamvi API client (`baseURL` = the API base): hapic plus one API per
+ * domain, `client.run.getMany()`. A bearer goes only to the origin of an
+ * absolute `baseURL`: a client with a relative one sends none.
+ */
 export class Client extends BaseClient implements IClient {
     readonly timeoutMs: number;
 
@@ -59,6 +63,9 @@ export class Client extends BaseClient implements IClient {
         if (!this.getHeader('accept')) {
             this.setHeader('accept', 'application/json');
         }
+
+        // a call's fixed `token` (`bearerToken`), sent only to the origin of an absolute baseURL
+        this.on('request', createBearerTokenHook({ options: {}, origins: () => [this.getBaseURL()] }));
 
         this.account = new AccountAPI({ client: this });
         this.agent = new AgentAPI({ client: this });

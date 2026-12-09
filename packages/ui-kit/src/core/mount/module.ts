@@ -69,7 +69,8 @@ export async function mountPage(component: Component, options: MountPageOptions 
     };
 
     client = createClient({
-        baseURL: config.apiBase,
+        // absolute: the client sends a bearer only to the origin of its base URL
+        baseURL: new URL(config.apiBase || '/', window.location.origin).href.replace(/\/$/, ''),
         token: () => session.token(),
         refresh: () => session.refresh(),
         onUnauthorized: () => {

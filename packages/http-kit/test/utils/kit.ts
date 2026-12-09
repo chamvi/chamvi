@@ -9,11 +9,14 @@ import { createClient } from '../../src/client/helpers.ts';
 import { FakeTransport } from './transport.ts';
 import type { FakeAnswer } from './transport.ts';
 
-/** `createClient()` on `/api` with token `t` over a `FakeTransport`. */
+/** The API base of `createKitClient()`: absolute, as a bearer goes only to its origin. */
+export const KIT_API = 'https://agents.example/api';
+
+/** `createClient()` on `KIT_API` with token `t` over a `FakeTransport`. */
 export function createKitClient(answers: FakeAnswer[]) {
     const transport = new FakeTransport(answers);
     const client = createClient({
-        baseURL: '/api',
+        baseURL: KIT_API,
         transport,
         token: async () => 't',
     });
@@ -21,5 +24,5 @@ export function createKitClient(answers: FakeAnswer[]) {
     return { client, requests: transport.requests };
 }
 
-/** `METHOD url` of each request. */
-export const linesOf = (requests: { method: string; url: string }[]) => requests.map((request) => `${request.method} ${request.url}`);
+/** `METHOD url` of each request, a `KIT_API` URL without its origin. */
+export const linesOf = (requests: { method: string; url: string }[]) => requests.map((request) => `${request.method} ${request.url.replace(new URL(KIT_API).origin, '')}`);

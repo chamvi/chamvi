@@ -23,7 +23,6 @@ describe('public api', () => {
             'ConnectionAPI',
             'ConnectionTypeAPI',
             'FATAL_STREAM_STATUSES',
-            'FIXED_TOKEN',
             'PATH_SEGMENT_INVALID_ERROR_CODE',
             'RATE_LIMIT_BACKOFF_MS',
             'RECONNECT_DELAYS_MS',
