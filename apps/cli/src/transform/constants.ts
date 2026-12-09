@@ -15,7 +15,7 @@ export const TYPESCRIPT_FORMATS: Readonly<Record<string, 'module' | 'commonjs'>>
 };
 
 /** The tsdown versions whose rolldown exports `transformSync` from `rolldown/utils`. */
-export const TSDOWN_RANGE = '^0.23.4';
+export const TSDOWN_RANGE = '^0.23.9';
 
 /** Where rolldown exports `transformSync` (not its root). */
 export const ROLLDOWN_UTILS = 'rolldown/utils';
