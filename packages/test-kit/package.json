@@ -68,7 +68,7 @@
     "devDependencies": {
         "@chamvi/core": "^0.13.0",
         "@chamvi/errors": "^0.13.0",
-        "ai": "^7.1.3",
+        "ai": "^7.1.4",
         "better-sqlite3": "^13.2.0",
         "pg": "^8.23.1",
         "typeorm": "^1.1.4"
