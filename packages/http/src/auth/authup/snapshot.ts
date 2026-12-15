@@ -6,7 +6,7 @@
  */
 
 import type { AuthorizationSnapshot, PermissionPolicyBinding } from '@authup/access';
-import { buildAuthorizationSnapshot, buildPermissionKey } from '@authup/access';
+import { buildAuthorizationSnapshot, buildPermissionKey, isAuthorizationCatalogStaleError } from '@authup/access';
 import { PERMISSION_NAMES } from '@chamvi/access';
 
 type SnapshotInput = {
@@ -22,6 +22,18 @@ type SnapshotInput = {
     subjectKind?: 'user' | 'client';
     /** The client the token was issued to (`client_id`). */
     tokenClient?: string | null;
+    /**
+     * The references (`permission:<key>`, `policy:<id>`) a refreshed catalog
+     * was confirmed to lack: a grant of such a definition is dropped, such a
+     * policy is withheld on its grant (it can never be what lets it pass).
+     */
+    absent?: ReadonlySet<string>;
+};
+
+type ConfirmedSnapshot = {
+    snapshot: AuthorizationSnapshot;
+    /** The references `catalog` lacks beyond the given `absent`. */
+    missing: string[];
 };
 
 const keyOf = (binding: PermissionPolicyBinding): string => buildPermissionKey({
@@ -42,10 +54,13 @@ const keyOf = (binding: PermissionPolicyBinding): string => buildPermissionKey({
  * definition reads them). A user's grant of a definition owned by a client
  * other than the token's is dropped first, as authup itself does (#3606; a
  * token issued to no client keeps them); a client identity is not narrowed. Throws `AuthorizationCatalogStaleError` when a
- * grant names a definition or policy the catalog lacks.
+ * grant names a definition or policy the catalog lacks and `absent` does not list.
  */
 export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<AuthorizationSnapshot> {
-    const snapshot = await buildAuthorizationSnapshot({ catalog: input.catalog, grants: input.grants });
+    const snapshot = await buildAuthorizationSnapshot(
+        { catalog: input.catalog, grants: input.grants },
+        input.absent ? { catalogAbsent: input.absent } : {},
+    );
     const tokenClient = input.tokenClient ?? null;
     // as authup: a user's grant owned by a client applies through a token of that client or of none
     const grants = (snapshot.grants ?? []).filter((grant) => input.subjectKind !== 'user' ||
@@ -72,4 +87,31 @@ export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<Auth
         definitions,
         grants: grants.filter((grant) => kept.has(keyOf(grant))),
     };
+}
+
+/**
+ * The snapshot over a catalog read after the grants: what it lacks is gone,
+ * not stale, so only the grants naming it lose their effect. Every round
+ * adds one reference of the grants, so the rounds are bounded by them; any
+ * other failure, and a reference reported twice or not at all, throws.
+ */
+export async function buildConfirmedSnapshot(input: SnapshotInput): Promise<ConfirmedSnapshot> {
+    // a copy: concurrent logins must not see each other's references half-way
+    const absent = new Set(input.absent);
+    const missing: string[] = [];
+
+    for (;;) {
+        try {
+            return { snapshot: await buildPrincipalSnapshot({ ...input, absent }), missing };
+        } catch (error) {
+            const reference = isAuthorizationCatalogStaleError(error) ? error.reference : undefined;
+
+            if (reference === undefined || absent.has(reference)) {
+                throw error;
+            }
+
+            absent.add(reference);
+            missing.push(reference);
+        }
+    }
 }

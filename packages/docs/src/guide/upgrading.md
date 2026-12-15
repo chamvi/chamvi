@@ -39,6 +39,10 @@ A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `p
 - `GET /agents/:name/state/collections/:collection`: a field the collection's schema declares a string takes its value as text, so `filter[issue]=42` matches the stored `"42"`. Before, only `filter[issue]="42"` did; that form still works. A number stored in such a field against the schema is no longer found by `filter[issue]=42`.
 - `defineSchema()` takes `types`, the type of a filter field (`types: { title: 'string', count: 'integer' }`): see [Database](/guide/database). Fields without a type read as before.
 
+### authup grants naming a deleted definition
+
+With `authup()`, a login holding a grant whose definition or policy authup's catalog no longer has keeps its other grants. Before, it lost all of them until the grant was removed. The dead grant still allows nothing, and `onError` gets one error per catalog read naming what is missing, not one per request. See [Permissions](/guide/permissions).
+
 ### MCP tools
 
 - `run_<agent>` advertises an `outputSchema`, the shape it already answered. Results are unchanged: the same JSON as structured content and as text.

@@ -171,19 +171,207 @@ describe('authup', () => {
         expect(await can(principal!, Permission.AGENT_RUN, { attributes: { name: 'triage' } })).toBe(true);
     });
 
-    it('grants nothing and reports once when the refreshed catalog is still stale', async () => {
-        const stale = { policies: POLICIES, permissions: [definition(Permission.RUN_READ)] };
-        const {
-            authenticate,
-            errors,
-            loads,
-        } = setup({ catalogs: [stale] });
-        const principal = await authenticate(request('Bearer good'));
+    describe('a grant of a definition the refreshed catalog still lacks', () => {
+        const lacking = { policies: POLICIES, permissions: [definition(Permission.RUN_READ)] };
 
-        expect(principal).toMatchObject({ id: USER, bindings: [] });
-        expect(principal?.authorization).toBeUndefined();
-        expect(loads()).toBe(2);
-        expect(errors).toHaveLength(1);
+        it('is dropped alone, after one refresh, reported once', async () => {
+            const {
+                authenticate,
+                errors,
+                loads,
+            } = setup({ catalogs: [lacking] });
+            const principal = (await authenticate(request('Bearer good')))!;
+
+            expect(loads()).toBe(2);
+            expect(errors).toHaveLength(1);
+            expect((errors[0] as Error).message).toContain(Permission.AGENT_RUN);
+            expect(await granted(principal)).toBe(true);
+            expect(await can(principal, Permission.AGENT_RUN, { attributes: { name: 'triage', private: false } })).toBe(false);
+            expect(await canSome(principal, Permission.AGENT_RUN)).toBe(false);
+            expect(principal.authorization?.snapshot.grants?.map((grant) => grant.permission.name)).toEqual([Permission.RUN_READ]);
+        });
+
+        it('neither reads the catalog again nor reports again until the catalog is replaced', async () => {
+            const clock = new ControllableClock(new Date('2026-11-11T10:00:00Z'));
+            const {
+                authenticate,
+                errors,
+                loads,
+            } = setup({ catalogs: [lacking, lacking, CATALOG], clock });
+
+            await authenticate(request('Bearer good'));
+
+            const later = await Promise.all([1, 2, 3].map(() => authenticate(request('Bearer good'))));
+
+            expect(loads()).toBe(2);
+            expect(errors).toHaveLength(1);
+            expect(await Promise.all(later.map(granted))).toEqual([true, true, true]);
+
+            clock.advance(60_000);
+
+            const principal = (await authenticate(request('Bearer good')))!;
+
+            expect(loads()).toBe(3);
+            expect(await can(principal, Permission.AGENT_RUN, { attributes: { name: 'triage' } })).toBe(true);
+        });
+
+        it('reports once for concurrent logins, and every one keeps its other grants', async () => {
+            const {
+                authenticate,
+                errors,
+                loads,
+            } = setup({ catalogs: [lacking] });
+            const principals = await Promise.all([1, 2, 3, 4].map(() => authenticate(request('Bearer good'))));
+
+            expect(await Promise.all(principals.map(granted))).toEqual([true, true, true, true]);
+            expect(loads()).toBe(2);
+            expect(errors).toHaveLength(1);
+        });
+
+        it('grants nothing with the widest reach and no policy, also through a definition of the same name elsewhere', async () => {
+            const { authenticate } = setup({
+                catalogs: [{ policies: POLICIES, permissions: [definition(Permission.AGENT_RUN), definition(Permission.RUN_READ)] }],
+                data: tokenData({
+                    permissions: [
+                        {
+                            name: Permission.AGENT_RUN,
+                            realm_id: REALM,
+                            realm_scope: 'any',
+                        },
+                        { name: '*', realm_scope: 'any' },
+                        { name: Permission.RUN_READ, realm_scope: 'own' },
+                    ] as never,
+                }),
+            });
+            const principal = (await authenticate(request('Bearer good')))!;
+
+            expect(await granted(principal)).toBe(true);
+
+            for (const name of Object.values(Permission)) {
+                expect(await can(principal, name, { attributes: { name: 'triage', private: false } }), name).toBe(name === Permission.RUN_READ);
+            }
+
+            expect(await can(principal, '*')).toBe(false);
+        });
+
+        it('drops every dead grant, reported in one error, and leaves nothing when all are dead', async () => {
+            const {
+                authenticate, 
+                errors, 
+                loads, 
+            } = setup({ catalogs: [{ policies: POLICIES, permissions: [] }] });
+            const principal = (await authenticate(request('Bearer good')))!;
+
+            expect(loads()).toBe(2);
+            expect(errors).toHaveLength(1);
+            expect((errors[0] as Error).message).toContain(Permission.AGENT_RUN);
+            expect((errors[0] as Error).message).toContain(Permission.RUN_READ);
+            expect(principal.authorization?.snapshot).toEqual({ definitions: [], grants: [] });
+            expect(await granted(principal)).toBe(false);
+        });
+
+        it('a malformed grant next to a dead one still fails the whole authorization, reported once', async () => {
+            const { authenticate, errors } = setup({
+                catalogs: [lacking],
+                data: tokenData({ permissions: [...GRANTS, { name: Permission.RUN_READ, realm_scope: 'children' }] as never }),
+            });
+
+            expect((await authenticate(request('Bearer good')))?.authorization).toBeUndefined();
+            expect(errors).toHaveLength(1);
+        });
+
+        it('a failed refresh grants nothing', async () => {
+            const failure = new Error('down');
+            const { authenticate, errors } = setup({ catalogs: [lacking, failure] });
+
+            expect((await authenticate(request('Bearer good')))?.authorization).toBeUndefined();
+            expect(errors).toEqual([failure]);
+        });
+    });
+
+    describe('a grant naming a policy the refreshed catalog still lacks', () => {
+        const PASS = { type: 'attributes', query: { name: 'triage' } };
+        const FAIL = { type: 'attributes', query: { name: 'nothing' } };
+        const attributes = { name: 'triage', private: false };
+
+        /** The decision over a grant of `policies`, by a catalog that declares `missing` as given, or lacks it. */
+        async function decide(input: {
+            strategy: string | null;
+            invert: boolean;
+            policies: string[];
+            missing?: unknown;
+        }) {
+            const { authenticate, errors } = setup({
+                catalogs: [{
+                    policies: {
+                        pass: PASS,
+                        fail: FAIL,
+                        binding: {
+                            type: 'composite',
+                            decisionStrategy: 'unanimous',
+                            children: [{ type: 'identity' }, { type: 'permissionBinding', invert: input.invert }],
+                        },
+                        ...(input.missing ? { missing: input.missing } : {}),
+                    },
+                    permissions: [
+                        {
+                            ...definition(Permission.AGENT_RUN), 
+                            decisionStrategy: input.strategy, 
+                            policies: ['binding'], 
+                        },
+                        { ...definition(Permission.RUN_READ), policies: ['binding'] },
+                    ],
+                }],
+                data: tokenData({
+                    permissions: [{
+                        name: Permission.AGENT_RUN,
+                        realm_scope: 'own',
+                        policies: input.policies,
+                    }] as never,
+                }),
+            });
+            const principal = (await authenticate(request('Bearer good')))!;
+
+            return {
+                errors: errors.length,
+                can: await can(principal, Permission.AGENT_RUN, { attributes }),
+                canSome: await canSome(principal, Permission.AGENT_RUN),
+            };
+        }
+
+        const cases = [null, 'unanimous', 'affirmative', 'consensus'].flatMap((strategy) => [false, true]
+            .flatMap((invert) => [['missing'], ['pass', 'missing'], ['missing', 'pass'], ['fail', 'missing'], ['pass', 'pass', 'missing']]
+                .map((policies) => ({
+                    strategy,
+                    invert,
+                    policies,
+                }))));
+
+        it.each(cases)('never passes where the policy could have denied: $strategy, inverted $invert, $policies', async (input) => {
+            const lacking = await decide(input);
+            const passing = await decide({ ...input, missing: PASS });
+            const failing = await decide({ ...input, missing: FAIL });
+
+            expect(lacking.errors).toBe(1);
+            expect(passing.errors).toBe(0);
+            expect(lacking.can && !(passing.can && failing.can)).toBe(false);
+            expect(lacking.canSome && !(passing.canSome && failing.canSome)).toBe(false);
+        });
+
+        it('denies a grant restricted by it alone and keeps the other grants', async () => {
+            const {
+                authenticate, 
+                errors, 
+                loads, 
+            } = setup({ catalogs: [{ policies: { default: POLICIES.default }, permissions: CATALOG.permissions }] });
+            const principal = (await authenticate(request('Bearer good')))!;
+
+            expect(loads()).toBe(2);
+            expect(errors).toHaveLength(1);
+            expect(await can(principal, Permission.AGENT_RUN, { attributes })).toBe(false);
+            expect(await canSome(principal, Permission.AGENT_RUN)).toBe(false);
+            expect(await granted(principal)).toBe(true);
+        });
     });
 
     it('grants nothing and reports the error once when the catalog cannot be read', async () => {
