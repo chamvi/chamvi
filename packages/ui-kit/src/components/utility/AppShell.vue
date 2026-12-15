@@ -115,8 +115,12 @@ const visible = computed(() => items.filter((item) => {
 }));
 
 function follow(event: globalThis.MouseEvent, key: string): void {
-    // a new tab or window stays the browser's
-    if (!props.navigate || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    const target = (event.currentTarget as globalThis.Element | null)?.getAttribute('target');
+
+    // a new tab or window stays the browser's, as does a click a listener already handled
+    if (!props.navigate || event.defaultPrevented ||
+        event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+        (target && target !== '_self')) {
         return;
     }
 

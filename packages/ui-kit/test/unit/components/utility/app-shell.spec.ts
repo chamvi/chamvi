@@ -257,6 +257,42 @@ describe('AppShell', () => {
         expect(event.defaultPrevented).toBe(false);
     });
 
+    it('leaves a click something else already handled alone', async () => {
+        const navigate = vi.fn();
+        const root = await mountShell({ allowed: ALL, navigate });
+        const link = root.querySelector('a[data-nav="runs"]')!;
+
+        link.addEventListener('click', (event) => event.preventDefault(), { capture: true });
+        link.firstElementChild!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['_blank', false],
+        ['reports', false],
+        ['_self', true],
+        ['', true],
+    ])('a link with the target "%s" is routed: %s', async (target, routed) => {
+        const navigate = vi.fn();
+        const root = await mountShell({ allowed: ALL, navigate });
+        const link = root.querySelector<HTMLAnchorElement>('a[data-nav="runs"]')!;
+        const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+        let prevented: boolean | undefined;
+
+        // past the shell's handler: what it left to the browser is stopped here, happy-dom would load it
+        root.addEventListener('click', () => {
+            prevented = event.defaultPrevented;
+            event.preventDefault();
+        }, { once: true });
+        link.setAttribute('target', target);
+        link.firstElementChild!.dispatchEvent(event);
+
+        expect(navigate).toHaveBeenCalledTimes(routed ? 1 : 0);
+        expect(prevented).toBe(routed);
+    });
+
     it('signs out and goes to the login when no host listens', async () => {
         const replace = vi.fn();
         const signOut = vi.fn(async () => undefined);
