@@ -10,7 +10,7 @@ export default defineConfig({
     fullyParallel: false,
     workers: 1,
     forbidOnly: !!process.env.CI,
-    retries: process.env.CI ? 1 : 0,
+    retries: 0,
     reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
     use: {
         baseURL: 'http://127.0.0.1:4174/ui/',
@@ -18,7 +18,7 @@ export default defineConfig({
     },
     // text and style pins hold on every platform; a screenshot is per platform (the baselines are Linux's: CI, the Playwright image)
     snapshotPathTemplate: '{testDir}/__snapshots__/{testFilePath}/{arg}{ext}',
-    updateSnapshots: process.env.CI ? 'none' : 'missing',
+    updateSnapshots: 'missing',
     expect: {
         toHaveScreenshot: {
             pathTemplate: '{testDir}/__snapshots__/{testFilePath}/{arg}-{platform}{ext}',
