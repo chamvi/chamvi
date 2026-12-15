@@ -12,5 +12,6 @@ import type { RunListFields } from './types.ts';
 export const RUN_LIST_QUERY_SCHEMA = defineSchema<RunListFields>({
     filters: { allowed: ['agent', 'createdAt', 'status'] },
     sorts: { allowed: ['createdAt'] },
+    types: { agent: 'string' },
     pagination: { maxLimit: 100 },
 });

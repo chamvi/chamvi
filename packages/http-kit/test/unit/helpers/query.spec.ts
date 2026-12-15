@@ -13,11 +13,13 @@ import {
     lte,
 } from '@rapiq/core';
 import { describe, expect, it } from 'vitest';
-import { buildQueryString } from '@chamvi/http-kit';
+import { buildQueryString, decodeRunListQuery } from '@chamvi/http-kit';
 import { parseRunListQuery } from '../../../../http/src/runs/helpers/index.ts';
 
 /** What the server decodes from a client-built query (http cannot devDepend on http-kit: a cycle). */
-const decode = (text: string, agents: string[] = ['a']) => parseRunListQuery(new URLSearchParams(text.slice(1)), agents);
+const decode = (text: string) => parseRunListQuery(new URLSearchParams(text.slice(1)));
+
+const NAMES = ['a', 'null', '007', '1e5', '42', 'true', 'two words', ' padded ', 'a,b', '~a', '!a', '"7"', 'it\'s'];
 
 describe('buildQueryString', () => {
     it('is empty without input', () => {
@@ -48,8 +50,8 @@ describe('buildQueryString', () => {
         ]));
     });
 
-    it.each(['null', '007', '1e5', '42', 'true'])('encodes and round-trips the agent name %s', (name) => {
-        const request = decode(buildQueryString({ filters: { agent: name, status: ['queued'] } }), [name, 'a']);
+    it.each(NAMES)('encodes and round-trips the agent name %s', (name) => {
+        const request = decode(buildQueryString({ filters: { agent: name, status: ['queued'] } }));
 
         expect(request.agent).toBe(name);
     });
@@ -61,7 +63,7 @@ describe('buildQueryString', () => {
         expect(decode(text).filters).toEqual([eq('agent', 'a'), gte('createdAt', new Date('2026-11-01T00:00:00.000Z'))]);
     });
 
-    it.each(['a', 'null', '007', '1e5', '42', 'true'])('round-trips both createdAt bounds with statuses and the agent name %s', (name) => {
+    it.each(NAMES)('round-trips both createdAt bounds with statuses and the agent name %s', (name) => {
         const request = decode(buildQueryString({
             filters: and(
                 eq('agent', name),
@@ -69,7 +71,7 @@ describe('buildQueryString', () => {
                 gte('createdAt', '2026-11-01T00:00:00.000Z'),
                 lte('createdAt', '2026-11-07T23:59:59.999Z'),
             ),
-        }), [name, 'b']);
+        }));
 
         expect(request.agent).toBe(name);
         expect(request.filters.slice(1)).toEqual([
@@ -77,6 +79,12 @@ describe('buildQueryString', () => {
             gte('createdAt', new Date('2026-11-01T00:00:00.000Z')),
             lte('createdAt', new Date('2026-11-07T23:59:59.999Z')),
         ]);
+    });
+
+    it.each(['007', 'true', 'null', 'two words'])('decodeRunListQuery reads the agent %s back as text', (name) => {
+        const { filters } = decodeRunListQuery(buildQueryString({ filters: { agent: name } }).slice(1));
+
+        expect(filters.value).toEqual([eq('agent', name)]);
     });
 
     it('round-trips parent and waiting', () => {
