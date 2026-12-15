@@ -132,8 +132,8 @@ export function filterFromQuery(query: LocationQuery): RunListFilter {
 
     for (const leaf of leavesOf(decoded.filters)) {
         if (leaf.field === 'agent') {
-            // rapiq reads a name like `007` or `null` as a number or null: the raw parameter keeps it
-            agent = typeof leaf.value === 'string' ? leaf.value : (params.get('filter[agent]') ?? String(leaf.value));
+            // the schema reads a name as text; a bare `null` stays rapiq's null check
+            agent = String(leaf.value);
         }
 
         if (leaf.field === 'status') {
