@@ -156,14 +156,10 @@ async function useAuthup(): Promise<void> {
                         :field="v.fields.token"
                     >
                         <VCFormGroup
-                            label-tag="span"
+                            :label-content="t.tokenLabel"
                             :validation="validation"
                         >
-                            <template #label>
-                                <label for="login-token">{{ t.tokenLabel }}</label>
-                            </template>
                             <VCFormInput
-                                id="login-token"
                                 v-model="v.fields.token.$model.value"
                                 class="ch-mono"
                                 type="password"

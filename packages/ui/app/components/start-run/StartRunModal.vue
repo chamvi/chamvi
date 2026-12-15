@@ -130,23 +130,17 @@ async function submit(): Promise<void> {
                     :field="v.fields.payload"
                 >
                     <VCFormGroup
-                        label-tag="span"
+                        :label-content="t.payloadLabel"
+                        :hint-content="t.payloadHint"
                         :validation="validation"
                     >
-                        <template #label>
-                            <label :for="`payload-${agent}`">{{ t.payloadLabel }}</label>
-                        </template>
                         <VCFormTextarea
-                            :id="`payload-${agent}`"
                             v-model="v.fields.payload.$model.value"
                             class="ch-textarea ch-mono"
                             rows="7"
                             spellcheck="false"
                             name="payload"
                         />
-                        <template #hint>
-                            {{ t.payloadHint }}
-                        </template>
                     </VCFormGroup>
                 </IFieldValidation>
                 <p

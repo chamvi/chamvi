@@ -101,14 +101,10 @@ const agentNamespace = TranslatorTranslationNamespace.AGENT;
         </div>
         <div class="ch-toolbar">
             <VCFormGroup
-                label-tag="span"
+                :label-content="t.filterLabel"
                 style="width: 260px; max-width: 100%"
             >
-                <template #label>
-                    <label for="agent-filter">{{ t.filterLabel }}</label>
-                </template>
                 <VCFormInput
-                    id="agent-filter"
                     v-model="query"
                     class="ch-mono"
                     type="search"

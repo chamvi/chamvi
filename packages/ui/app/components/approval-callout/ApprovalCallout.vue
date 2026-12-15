@@ -157,7 +157,6 @@ const linkedLabel = computed(() => (waiting.value ?
     }) :
     undefined));
 
-const id = `reason-${props.run.id}`;
 const notified = computed(() => notifiedLine(props.run, translate));
 const meta = computed((): DescriptionListItem[] => [
     {
@@ -352,13 +351,9 @@ watch(() => props.highlight, reveal);
                 </VCDescriptionList>
                 <VCFormGroup
                     v-if="canAnswer"
-                    label-tag="span"
+                    :label-content="t.reasonLabel"
                 >
-                    <template #label>
-                        <label :for="id">{{ t.reasonLabel }}</label>
-                    </template>
                     <VCFormTextarea
-                        :id="id"
                         v-model="reason"
                         class="ch-textarea"
                         rows="3"
