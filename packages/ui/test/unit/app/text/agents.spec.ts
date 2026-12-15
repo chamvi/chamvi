@@ -604,7 +604,7 @@ describe('the rendered text of the agents overview', () => {
 
     it('shows a filter that matches nothing', async () => {
         const { root } = await openAgents(client({ data: [DEPLOY], issues: [] }));
-        const input = root.querySelector<HTMLInputElement>('#agent-filter')!;
+        const input = root.querySelector<HTMLInputElement>('input[name="agent-filter"]')!;
 
         input.value = ' zzz ';
         input.dispatchEvent(new Event('input'));

@@ -998,7 +998,7 @@
         },
         "focusVisible": true
     },
-    "select trigger": {
+    "searchable select": {
         "rest": {
             "color": "rgb(18, 20, 25)",
             "background-color": "rgb(255, 255, 255)",
@@ -1007,7 +1007,7 @@
             "border-radius": "6px",
             "box-shadow": "rgba(18, 20, 25, 0.07) 0px 1px 2px 0px inset",
             "outline": "3px none rgb(18, 20, 25)",
-            "padding": "0px 10px",
+            "padding": "0px 32px 0px 10px",
             "font-family": "\"Geist Variable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
             "font-size": "13.5px",
             "font-weight": "400",
@@ -1019,8 +1019,8 @@
             "margin": "0px",
             "width": "180px",
             "min-width": "0px",
-            "display": "flex",
-            "gap": "8px",
+            "display": "block",
+            "gap": "normal",
             "letter-spacing": "normal",
             "text-transform": "none",
             "transform": "none"
@@ -1033,7 +1033,7 @@
             "border-radius": "6px",
             "box-shadow": "rgba(18, 20, 25, 0.07) 0px 1px 2px 0px inset",
             "outline": "3px none rgb(18, 20, 25)",
-            "padding": "0px 10px",
+            "padding": "0px 32px 0px 10px",
             "font-family": "\"Geist Variable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
             "font-size": "13.5px",
             "font-weight": "400",
@@ -1045,8 +1045,8 @@
             "margin": "0px",
             "width": "180px",
             "min-width": "0px",
-            "display": "flex",
-            "gap": "8px",
+            "display": "block",
+            "gap": "normal",
             "letter-spacing": "normal",
             "text-transform": "none",
             "transform": "none"
@@ -1059,7 +1059,7 @@
             "border-radius": "6px",
             "box-shadow": "rgb(234, 238, 253) 0px 0px 0px 3px",
             "outline": "3px none rgb(18, 20, 25)",
-            "padding": "0px 10px",
+            "padding": "0px 32px 0px 10px",
             "font-family": "\"Geist Variable\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
             "font-size": "13.5px",
             "font-weight": "400",
@@ -1071,15 +1071,15 @@
             "margin": "0px",
             "width": "180px",
             "min-width": "0px",
-            "display": "flex",
-            "gap": "8px",
+            "display": "block",
+            "gap": "normal",
             "letter-spacing": "normal",
             "text-transform": "none",
             "transform": "none"
         },
         "focusVisible": true,
         "placeholder": {
-            "color": "rgb(18, 20, 25)",
+            "color": "rgb(85, 91, 103)",
             "opacity": "1"
         }
     },

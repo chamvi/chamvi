@@ -55,7 +55,7 @@ async function openLogin(auth: UiConfig['auth'], session: Record<string, unknown
 }
 
 async function submit(root: HTMLElement, token: string) {
-    const input = root.querySelector<HTMLInputElement>('#login-token')!;
+    const input = root.querySelector<HTMLInputElement>('input[name="token"]')!;
 
     input.value = token;
     input.dispatchEvent(new Event('input'));

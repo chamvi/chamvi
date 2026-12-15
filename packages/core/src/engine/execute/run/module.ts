@@ -24,7 +24,7 @@ import type { ClockTimer } from '../../../clock/types.ts';
 import { bindConversationRun } from '../../../conversation/context.ts';
 import { bindRunSnapshot } from '../../../dispatch/helpers/index.ts';
 import { ArtifactNotFoundError, InvalidAgentDefinitionError } from '../../../errors/index.ts';
-import { assertTranscriptMessages, splitInstructions } from '../../../message/helpers.ts';
+import { assertStoredTranscript, splitInstructions } from '../../../message/helpers.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import type { RunContext } from '../../../run/types.ts';
 import { bindTrust, markUntrusted } from '../../../trust/module.ts';
@@ -171,7 +171,7 @@ export class RunExecution {
         ];
 
         try {
-            assertTranscriptMessages(this.initial);
+            assertStoredTranscript(this.initial);
             this.configured = splitInstructions(agent.definition.instructions ?? [], ctx.skills?.instructions ?? []);
         } catch (error) {
             if (!(error instanceof ValidationError || error instanceof InvalidAgentDefinitionError)) {

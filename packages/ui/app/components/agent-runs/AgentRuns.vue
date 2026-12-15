@@ -19,7 +19,7 @@ import { useRoute, useRouter } from 'vue-router';
 import type { AgentWire } from '@chamvi/http-kit';
 import type { RunListFilter } from '../../runs/types.ts';
 import { useAppContext } from '@chamvi/ui-kit';
-import { useRunList } from '../../runs/composables.ts';
+import { useRunList, useRunSort } from '../../runs/composables.ts';
 import { RUN_STATUSES } from '../../runs/constants.ts';
 import { runDatePresets } from '../../runs/helpers/index.ts';
 import { filterFromQuery, queryFromFilter, runStatusesOf } from '../../runs/query.ts';
@@ -62,6 +62,8 @@ const status = computed({
     get: () => filter.value.status ?? [],
     set: (value: unknown[]) => update({ status: runStatusesOf(value) }),
 });
+
+const sort = useRunSort(filter, update);
 
 const translate = useTranslateSync();
 const presets = computed(() => runDatePresets(translate));
@@ -122,6 +124,7 @@ const filtered = computed(() => !!filter.value.status?.length || !!filter.value.
         </div>
     </div>
     <RunsTable
+        v-model:sort="sort"
         :page="page"
         :agents="[agent]"
         :loading="loading"

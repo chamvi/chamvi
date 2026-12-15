@@ -13,6 +13,7 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
+import type { TableSortState } from '@vuecs/table';
 import { computed } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import type { AgentWire, RunPage, RunWire } from '@chamvi/http-kit';
@@ -30,6 +31,9 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ page: [offset: number] }>();
+
+/** The order the runs came in (the API sorts, the table never does). */
+const sort = defineModel<TableSortState>('sort');
 
 defineSlots<{ empty?: () => unknown }>();
 
@@ -55,7 +59,11 @@ const columns = computed(() => [
         { key: 'agent', label: runText(TranslatorTranslationRunKey.COLUMN_AGENT_TRIGGER) },
     { key: 'status', label: translate({ namespace: TranslatorTranslationNamespace.FIELD, key: TranslatorTranslationFieldKey.STATUS }) },
     { key: 'usage', label: runText(TranslatorTranslationRunKey.COLUMN_USAGE) },
-    { key: 'createdAt', label: runText(TranslatorTranslationRunKey.COLUMN_STARTED) },
+    {
+        key: 'createdAt',
+        label: runText(TranslatorTranslationRunKey.COLUMN_STARTED),
+        sortable: true,
+    },
     { key: 'go', label: '' },
 ]);
 
@@ -85,6 +93,9 @@ function by(run: RunWire): string {
 function open(run: RunWire): void {
     void router.push({ name: RouteName.RUN, params: { id: run.id } });
 }
+
+/** The page past the last one of a list that shrank: the pager asks for the last page (`clamp-page`), nothing matches in none. */
+const stranded = computed(() => !!props.page && props.page.data.length === 0 && props.page.meta.total > 0);
 
 const range = computed(() => {
     const meta = props.page?.meta;
@@ -118,7 +129,7 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
 <template>
     <div class="ch-card ch-table-card">
         <div
-            v-if="page && page.data.length === 0"
+            v-if="page && page.data.length === 0 && !stranded"
             data-testid="runs-empty"
         >
             <slot name="empty" />
@@ -128,11 +139,13 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
             class="ch-table-wrap"
         >
             <VCTable
+                v-model:sort="sort"
                 class="ch-t ch-stack"
                 :columns="columns"
                 :data="page?.data ?? []"
-                :busy="loading && !page"
+                :busy="stranded || (loading && !page)"
                 row-clickable
+                must-sort
                 data-testid="runs"
                 @row-click="(value: RunWire) => open(value)"
             >
@@ -189,18 +202,20 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
             </VCTable>
         </div>
         <div
-            v-if="page && page.data.length > 0"
+            v-if="page && (page.data.length > 0 || stranded)"
             class="ch-pager"
         >
-            <span class="ch-tnum">{{ range }}</span>
+            <span class="ch-tnum">{{ stranded ? '' : range }}</span>
+            <!-- no `busy` while a poll loads: it disables the links, so one with the focus would lose it every few seconds -->
             <VCPagination
-                v-if="page.meta.total > RUN_LIST_PAGE_SIZE"
+                v-if="page.meta.total > RUN_LIST_PAGE_SIZE || stranded"
                 as="nav"
                 item-as="span"
                 :label="pagerLabel"
                 :total="page.meta.total"
                 :limit="page.meta.limit"
                 :offset="page.meta.offset"
+                clamp-page
                 :theme-class="PAGER_CLASSES"
                 :theme-variant="PAGER_VARIANT"
                 @load="(meta: { offset: number }) => emit('page', meta.offset)"

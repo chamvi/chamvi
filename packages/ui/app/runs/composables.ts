@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { useTableSortState } from '@vuecs/table';
 import {
+    computed,
     onScopeDispose,
     ref,
     shallowRef,
@@ -35,7 +37,7 @@ import { isSettled, lastStepIndex, mergeRunEvent } from './helpers/index.ts';
 import type { RunDetailState, RunListFilter } from './types.ts';
 import { toRunQuery } from './query.ts';
 
-/** One page of runs, newest first, polled every `RUN_LIST_POLL_MS` while the scope lives. */
+/** One page of runs in the filter's order, polled every `RUN_LIST_POLL_MS` while the scope lives. */
 export function useRunList(client: IClient, filter: Ref<RunListFilter>) {
     const page = shallowRef<RunPage>();
     const error = shallowRef<ApiError>();
@@ -44,8 +46,17 @@ export function useRunList(client: IClient, filter: Ref<RunListFilter>) {
     const poller = createPoller(async () => {
         loading.value = true;
 
+        const asked = filter.value;
+
         try {
-            page.value = await client.run.getMany(toRunQuery(filter.value));
+            const answer = await client.run.getMany(toRunQuery(asked));
+
+            // the filter changed meanwhile and asks again: this page is another list's, and a correction of its offset too
+            if (filter.value !== asked) {
+                return undefined;
+            }
+
+            page.value = answer;
             error.value = undefined;
 
             return undefined;
@@ -70,6 +81,18 @@ export function useRunList(client: IClient, filter: Ref<RunListFilter>) {
         loading,
         refresh: () => poller.refresh(),
     };
+}
+
+/**
+ * The order of a run list as a table's `v-model:sort`, kept in the filter and
+ * so in the route query: by start only (all the API sorts by), newest first
+ * unless the reader asks for the oldest. `update` writes the changed part.
+ */
+export function useRunSort(filter: Ref<RunListFilter>, update: (next: Pick<RunListFilter, 'sort'>) => void) {
+    return useTableSortState({
+        values: computed((): Record<string, string> => (filter.value.sort ? { sort: filter.value.sort } : {})),
+        set: ({ sort }) => update({ sort: sort === 'createdAt' ? sort : undefined }),
+    }, { allowed: ['createdAt'], fallback: [{ key: 'createdAt', direction: 'desc' }] }).state;
 }
 
 /**

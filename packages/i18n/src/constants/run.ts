@@ -48,6 +48,7 @@ export enum TranslatorTranslationRunKey {
     LABEL_TEXT = 'labelText',
     LABEL_TOOL_CALLS = 'labelToolCalls',
     LEDE = 'lede',
+    LEDE_OLDEST_FIRST = 'ledeOldestFirst',
     LIST_EMPTY_TEXT = 'listEmptyText',
     LIST_FORBIDDEN = 'listForbidden',
     LIST_NO_MATCH_TEXT = 'listNoMatchText',

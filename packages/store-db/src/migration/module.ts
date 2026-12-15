@@ -7,20 +7,22 @@
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { MigrationExecutor } from 'typeorm';
 import type { DataSource, DataSourceOptions } from 'typeorm';
 import {
     generateMigration,
     getSchemaDrift,
+    planDatabaseMigrations,
     undoDatabaseMigration,
     withDatabaseLock,
 } from 'typeorm-extension';
+import type { MigrationPlan } from 'typeorm-extension';
 import { closeDatabase, connectDatabase } from '../database/connect.ts';
 import { assertLockName, toConfigurationError, toUnavailable } from '../database/helpers.ts';
 import { migrateDatabase } from '../database/migrate.ts';
 import { buildDatabaseOptions } from '../database/options.ts';
 import { LegacySchemaError } from '../error/legacy.ts';
 import { DatabaseOptionsError } from '../error/options.ts';
+import { outstandingMigrations } from '../schema/helpers.ts';
 import { migrateStore } from '../schema/module.ts';
 import {
     MIGRATION_CLASS_NAME_PATTERN,
@@ -50,16 +52,6 @@ function kebabCase(name: string): string {
         .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
         .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
         .toLowerCase();
-}
-
-/** The name of a migration instance, as TypeORM records it. */
-function migrationName(migration: { name?: string; constructor: { name: string } }): string {
-    return migration.name ?? migration.constructor.name;
-}
-
-/** TypeORM reads a migration's timestamp from the last 13 digits of its name and orders by it. */
-function timestampOf(name: string): number {
-    return Number(/(\d{13})$/.exec(name)?.[1] ?? 0);
 }
 
 /** Where an operation connects: `DATABASE_URL`, or the scratch database by its one parse. */
@@ -144,15 +136,15 @@ async function withConnection<R>(
     }
 }
 
-/** The executed migrations' names, read on the connection that holds the target's advisory lock; never creates the migrations table. */
-async function readExecutedMigrations(context: Context, dataSource: DataSource): Promise<string[]> {
+/** What a run would do, read on the connection that holds the target's advisory lock; never creates the migrations table. */
+async function readMigrationPlan(context: Context, dataSource: DataSource): Promise<MigrationPlan> {
     assertLockName(context.target.lockName);
 
-    return withDatabaseLock(dataSource, context.target.lockName, async (queryRunner) => {
-        const executed = await new MigrationExecutor(dataSource, queryRunner).getExecutedMigrations();
-
-        return executed.map((migration) => migration.name);
-    });
+    return withDatabaseLock(
+        dataSource,
+        context.target.lockName,
+        (queryRunner) => planDatabaseMigrations(dataSource, { queryRunner }),
+    );
 }
 
 /**
@@ -217,38 +209,40 @@ async function status(context: Context): Promise<number> {
     const { write } = context.input;
 
     return withConnection(context, { url: requireUrl(context) }, async (dataSource) => {
-        let executed: string[];
+        let plan: MigrationPlan;
 
         try {
             // read-only: the migrations table is never created
-            executed = await readExecutedMigrations(context, dataSource);
+            plan = await readMigrationPlan(context, dataSource);
         } catch (error) {
             throw toConfigurationError(error) ?? toUnavailable('status', error);
         }
 
-        const known = dataSource.migrations
-            .map((migration) => migrationName(migration))
-            .sort((a, b) => timestampOf(a) - timestampOf(b));
-        const ran = new Set(executed);
-        let pending = 0;
+        const { source, executed } = plan;
+        const known = [...(source.legacy ?? []), ...source.current].map((migration) => migration.name);
+        const ran = new Set(executed.map((migration) => migration.name));
+        const outstanding = new Set(outstandingMigrations(plan));
 
         for (const name of known) {
-            if (!ran.has(name)) {
-                pending += 1;
+            if (ran.has(name)) {
+                write(`[x] ${name}`);
+            } else if (outstanding.has(name)) {
+                write(`[ ] ${name}${plan.adopt && name === source.baseline?.name ? ' (baseline, to be recorded without running)' : ''}`);
             }
-
-            write(`${ran.has(name) ? '[x]' : '[ ]'} ${name}`);
+            // else a legacy migration its baseline made unnecessary
         }
 
-        for (const name of executed.filter((candidate) => !known.includes(candidate))) {
-            write(`[x] ${name} (recorded, not among the database's migrations)`);
+        for (const { name } of executed) {
+            if (!known.includes(name)) {
+                write(`[x] ${name} (recorded, not among the database's migrations)`);
+            }
         }
 
-        write(pending > 0 ?
-            `The database "${context.target.name}" has ${pending} pending migration(s).` :
+        write(outstanding.size > 0 ?
+            `The database "${context.target.name}" has ${outstanding.size} pending migration(s).` :
             `The database "${context.target.name}" is up to date.`);
 
-        return pending > 0 ? 1 : 0;
+        return outstanding.size > 0 ? 1 : 0;
     }, true);
 }
 

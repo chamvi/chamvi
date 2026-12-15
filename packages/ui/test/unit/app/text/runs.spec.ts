@@ -283,8 +283,6 @@ describe('the rendered text of the runs list', () => {
           3.1k
           deploy 50% · digest 50%
           Agent
-          all agents
-          ▾
           Status
           queued
           running
@@ -304,6 +302,7 @@ describe('the rendered text of the runs list', () => {
           Status
           Usage
           Started
+          ↓
           0000000a
           prod
           deploy
@@ -324,6 +323,7 @@ describe('the rendered text of the runs list', () => {
           1
           2
           3
+          [placeholder=all agents]
           [aria-label=Status filter]
           [aria-label=Created in]
           [title=30 minutes ago]
@@ -360,8 +360,6 @@ describe('the rendered text of the runs list', () => {
           0
           no runs
           Agent
-          all agents
-          ▾
           Status
           queued
           running
@@ -378,6 +376,7 @@ describe('the rendered text of the runs list', () => {
           This year
           No runs yet
           Runs appear here once a trigger starts one.
+          [placeholder=all agents]
           [aria-label=Status filter]
           [aria-label=Created in]"
         `);
@@ -406,8 +405,6 @@ describe('the rendered text of the runs list', () => {
           0
           no runs
           Agent
-          all agents
-          ▾
           Status
           queued
           running
@@ -425,6 +422,7 @@ describe('the rendered text of the runs list', () => {
           No runs match these filters
           Widen the status or date filter, or pick all agents.
           Clear filters
+          [placeholder=all agents]
           [aria-label=Status filter]
           [aria-label=Created in]"
         `);

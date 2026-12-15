@@ -20,6 +20,8 @@ export type RunListFilter = {
     from?: string;
     /** The last local calendar day (`YYYY-MM-DD`) whose runs are listed. */
     to?: string;
+    /** Oldest first; newest first when unset. */
+    sort?: 'createdAt';
     limit?: number;
     offset?: number;
 };

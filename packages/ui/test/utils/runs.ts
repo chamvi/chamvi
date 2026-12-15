@@ -57,9 +57,10 @@ export function filterOf(query: RunListQuery = {}): QueriedRunFilter {
                 value: unknown 
             }> 
         };
-        pagination?: Record<string, number> 
+        pagination?: Record<string, number>;
+        sorts?: string;
     };
-    const output: Record<string, unknown> = { ...input.pagination };
+    const output: Record<string, unknown> = { ...input.pagination, ...(input.sorts ? { sort: input.sorts } : {}) };
 
     for (const leaf of input.filters?.value ?? []) {
         if (leaf.field === 'createdAt') {

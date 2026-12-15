@@ -33,8 +33,6 @@ Tokens · 24 h
 1.3k
 deploy 100%
 Agent
-all agents
-▾
 Status
 queued
 running
@@ -54,6 +52,7 @@ Agent · trigger
 Status
 Usage
 Started
+↓
 <id>
 —
 deploy
@@ -71,6 +70,7 @@ waiting
 [aria-label=Sign out]
 [title=Sign out]
 [title=<rel>]
+[placeholder=all agents]
 [aria-label=Status filter]
 [aria-label=Created in]
 [title=<rel>]

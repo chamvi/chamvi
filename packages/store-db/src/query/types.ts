@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { ObjectLiteral } from 'typeorm';
+
 export type ApplyQueryOptions = {
     /**
      * Public field paths and the entity property each reads, e.g.
@@ -16,10 +18,18 @@ export type ApplyQueryOptions = {
     entity?: string;
 };
 
-/** The page `applyQuery` put on the query builder. */
+/** The page `applyQuery` put on the query builder, and the step that finishes the fetched rows. */
 export type ApplyQueryResult = {
     limit?: number;
     offset?: number;
+    /**
+     * Finishes the entities the builder fetched (`getMany()`, never raw
+     * rows), in place: removes each value its field condition denies, the
+     * internal fields and the columns read only for a condition. Await it
+     * before the rows leave the server; a check that needs such a column
+     * runs before it.
+     */
+    complete: (entities: ObjectLiteral[]) => Promise<void>;
 };
 
 /**

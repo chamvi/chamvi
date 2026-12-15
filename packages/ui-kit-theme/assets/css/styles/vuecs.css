@@ -41,27 +41,29 @@
 .ch-btn-danger { color: var(--ch-ink); }
 /* over the colour of .ch-btn-danger above */
 .ch-btn-danger:hover { color: var(--ch-fail); }
-/* VCFormInput, VCFormTextarea, VCFormSelect trigger: w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm */
-.ch-input, .ch-textarea, .vc-form-input, .vc-form-select-trigger {
+/* VCFormInput, VCFormTextarea, VCFormSelect trigger, VCFormSelectSearch input: w-full rounded-md border border-border bg-bg px-3 py-2 text-sm text-fg shadow-sm */
+.ch-input, .ch-textarea, .vc-form-input, .vc-form-select-trigger, .vc-form-select-search-input {
     width: 100%; min-width: 0; height: 34px;
     background: var(--ch-surface); color: var(--ch-ink);
     border: 1px solid var(--ch-field-line); border-radius: var(--ch-radius);
     box-shadow: inset 0 1px 2px var(--ch-shadow-c);
     padding: 0 10px; font-size: 13.5px; transition: border-color .12s, box-shadow .12s;
 }
+/* over the padding of the controls above: the room of the arrow (primitives.css) */
+.vc-form-select-search-input { padding-right: 32px; text-overflow: ellipsis; }
 /* VCFormSelect icon: text-fg-muted */
 .vc-form-select-icon { color: var(--ch-muted); }
 /* VCFormTextarea: px-3 py-2, and the height and padding of the controls above */
 .ch-textarea { height: auto; padding: 8px 10px; resize: vertical; min-height: 64px; line-height: 1.45; }
 /* over the border of the controls above */
-.ch-input:hover, .ch-textarea:hover, .vc-form-input:hover, .vc-form-select-trigger:hover { border-color: var(--ch-muted); }
-/* VCFormInput, VCFormSelect trigger: focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring */
-.ch-input:focus, .ch-textarea:focus, .vc-form-input:focus, .vc-form-select-trigger:focus,
+.ch-input:hover, .ch-textarea:hover, .vc-form-input:hover, .vc-form-select-trigger:hover, .vc-form-select-search-input:hover { border-color: var(--ch-muted); }
+/* VCFormInput, VCFormSelect trigger, VCFormSelectSearch input: focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring */
+.ch-input:focus, .ch-textarea:focus, .vc-form-input:focus, .vc-form-select-trigger:focus, .vc-form-select-search-input:focus,
 .vc-form-select-trigger[data-state="open"] { outline: none; border-color: var(--ch-accent); box-shadow: 0 0 0 3px var(--ch-accent-tint); }
 /* VCModalContent (.ch-modal.ch-card): rounded-lg border border-border bg-bg shadow-lg */
 .ch-card { background: var(--ch-surface); border: 1px solid var(--ch-line); border-radius: var(--ch-radius-lg); box-shadow: var(--ch-shadow-1), inset 0 1px 0 var(--ch-highlight); }
 /* VCFormInput, VCFormTextarea, VCFormSelect trigger: border-border, and the border of the controls above */
-.ch-input.is-invalid, .ch-textarea.is-invalid, .vc-form-input.is-invalid, .vc-form-select-trigger.is-invalid { border-color: var(--ch-fail); }
+.ch-input.is-invalid, .ch-textarea.is-invalid, .vc-form-input.is-invalid, .vc-form-select-trigger.is-invalid, .vc-form-select-search-input.is-invalid { border-color: var(--ch-fail); }
 /* VCTable root: w-full border-collapse text-sm text-fg */
 table.ch-t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; color: var(--ch-ink); }
 /* VCTable header: border-b border-border bg-bg-muted/30 text-xs uppercase tracking-wide text-fg-muted */
@@ -70,6 +72,10 @@ table.ch-t { width: 100%; border-collapse: separate; border-spacing: 0; font-siz
 .ch-t thead tr, .ch-t tbody tr { border: 0; }
 /* VCTable head cell: px-3 text-left font-medium, the root's [&_th]:py-2.5 */
 .ch-t th { text-align: left; font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); padding: 10px 14px; background: var(--ch-sunken); border-bottom: 1px solid var(--ch-line); white-space: nowrap; }
+/* over the colour of .ch-t th above (cursor-pointer comes from the theme) */
+.ch-t th[aria-sort]:hover { color: var(--ch-ink); }
+/* the browser's outline, which the table's scroll container cuts off */
+.ch-t th[aria-sort]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ch-accent); }
 /* VCTable cell: px-3 align-middle, the root's [&_td]:py-2 */
 .ch-t td { padding: 12px 14px; border-bottom: 1px solid var(--ch-line); vertical-align: middle; transition: background-color .1s; }
 /* over the border of .ch-t td above */

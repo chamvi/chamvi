@@ -6,6 +6,7 @@
  */
 
 import vuecs from '@vuecs/core';
+import installElements from '@vuecs/elements';
 import installForms from '@vuecs/forms';
 import tailwind from '@vuecs/theme-tailwind';
 import { describe, expect, it } from 'vitest';
@@ -45,6 +46,7 @@ async function render(run: RunWire, canAnswer = false): Promise<string> {
 
     app.use(router);
     app.use(vuecs, { themes: [tailwind()] });
+    app.use(installElements);
     app.use(installForms);
     installTranslator(app);
     // SSR never mounts, so the client is never asked
@@ -174,7 +176,8 @@ describe('ApprovalCallout', () => {
             },
         }));
 
-        expect(html.match(/<button[^>]*role="checkbox"[^>]*>/g)).toHaveLength(2);
+        // the options and the one that selects them all
+        expect(html.match(/<button[^>]*role="checkbox"[^>]*>/g)).toHaveLength(3);
         expect(html).not.toContain('role="radio"');
         expect(html).toContain('Choose one or more');
     });

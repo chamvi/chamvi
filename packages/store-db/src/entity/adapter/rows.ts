@@ -103,9 +103,15 @@ export abstract class EntityRowAdapter<T extends EntityRecord, E extends ObjectL
         }
     }
 
-    /** The public value of a row, remembered as read: its `save` updates. */
+    /** The public value of a row without its absent properties, remembered as read: its `save` updates. */
     protected read(row: E): T {
         const value = this.options.fromEntity ? this.options.fromEntity(row) : structuredClone({ ...row }) as unknown as T;
+
+        for (const [name, item] of Object.entries(value)) {
+            if (item === undefined) {
+                delete (value as EntityRecord)[name];
+            }
+        }
 
         this.marks.snapshots.set(value, structuredClone(this.toEntity(value)));
 

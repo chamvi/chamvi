@@ -17,6 +17,8 @@ export function definePageConfig(options: DefinePageConfigOptions): UserConfig {
         root: options.root,
         base: './',
         plugins: [vue(), tailwindcss(), iconsPlugin()],
+        // the fs.allow check also before a plugin's load hook, not only for files Vite serves itself
+        server: { fs: { strict: 'extended' } },
         build: {
             outDir: '../dist/app',
             emptyOutDir: true,

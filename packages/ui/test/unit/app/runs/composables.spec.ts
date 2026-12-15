@@ -6,7 +6,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { effectScope, nextTick, ref } from 'vue';
+import {
+    effectScope,
+    nextTick,
+    ref,
+    shallowRef,
+} from 'vue';
+import type { RunPage } from '@chamvi/http-kit';
 import type { RunListFilter } from '../../../../app/runs/types.ts';
 import {
     useRunActivity,
@@ -367,6 +373,43 @@ describe('useRunChildren', () => {
         await flush();
         expect(children.forbidden.value).toBe(true);
         expect(children.page.value).toBeUndefined();
+        scope.stop();
+    });
+});
+
+describe('useRunList, the filter changed while a request runs', () => {
+    it('drops the answer to the old filter and asks for the new one', async () => {
+        const answers: Array<(page: RunPage) => void> = [];
+        const client = fakeClient({
+            run: {
+                getMany: () => new Promise<RunPage>((resolve) => {
+                    answers.push(resolve);
+                }),
+            },
+        });
+        const pageOf = (offset: number, total: number): RunPage => ({
+            data: [],
+            meta: {
+                total, 
+                limit: 25, 
+                offset, 
+            }, 
+        });
+        const filter = shallowRef<RunListFilter>({ agent: 'a', offset: 75 });
+        const scope = effectScope();
+        const list = scope.run(() => useRunList(client, filter))!;
+
+        await flush();
+        filter.value = { agent: 'b', offset: 0 };
+        await nextTick();
+        answers[0]!(pageOf(75, 26));
+        await flush();
+        expect(list.page.value).toBeUndefined();
+        expect(answers).toHaveLength(2);
+
+        answers[1]!(pageOf(0, 100));
+        await flush();
+        expect(list.page.value?.meta.total).toBe(100);
         scope.stop();
     });
 });

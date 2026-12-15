@@ -16,6 +16,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inspect } from 'node:util';
+import { DataSource, EntitySchema } from 'typeorm';
 import type { MigrationInterface } from 'typeorm';
 import { withDatabaseLock } from 'typeorm-extension';
 import {
@@ -26,8 +27,10 @@ import {
     it,
 } from 'vitest';
 import { DatabaseOptionsError, DatabaseUnavailableError } from '../../../src/error/index.ts';
-import { migrateDatabase } from '../../../src/database/index.ts';
+import { migrateDatabase, pendingDatabaseMigrations } from '../../../src/database/index.ts';
 import { runMigrationOperation } from '../../../src/migration/index.ts';
+import type { MigrationDescriptor } from '../../../src/migration/index.ts';
+import { adoptedBaseline } from '../../utils/baseline.ts';
 import { describePostgres } from '../../utils/database.ts';
 import {
     createTestDatabase,
@@ -394,6 +397,82 @@ describePostgres('runMigrationOperation', () => {
             '[x] Init1795000000000 (recorded, not among the database\'s migrations)',
             'The database "notes" is up to date.',
         ]);
+    });
+
+    it('status and pendingMigrations report a baseline as the run handles it: legacy migrations to run, then the marker to record', async () => {
+        const url = postgresUrl(await database());
+        const init = await schemaMigration('Init1795000000000', [notesV1()]);
+        const ratings = new EntitySchema({
+            name: 'rating',
+            tableName: 'ratings',
+            columns: { id: { type: 'integer', primary: true } },
+        });
+        const rating = await schemaMigration('Ratings1795000000001', [ratings]);
+        const baseline = adoptedBaseline('Baseline1795000000002', [init, rating]);
+        const squashed = [notesDescriptor({ migrations: [baseline] })];
+        const operate = async (operation: 'run' | 'status', descriptors: MigrationDescriptor[]) => {
+            const input = recordedInput({
+                operation,
+                descriptors,
+                url,
+            });
+
+            return { code: await runMigrationOperation(input), lines: input.lines };
+        };
+        const pending = async () => {
+            const dataSource = new DataSource({
+                type: 'postgres',
+                url,
+                migrations: [baseline],
+                migrationsTableName: 'notes_migrations',
+            });
+
+            await dataSource.initialize();
+
+            try {
+                return await pendingDatabaseMigrations(dataSource);
+            } finally {
+                await dataSource.destroy();
+            }
+        };
+
+        // a legacy migration was never run here
+        await operate('run', [notesDescriptor({ migrations: [init] })]);
+        expect(await pending()).toEqual(['Ratings1795000000001', 'Baseline1795000000002']);
+        expect(await operate('status', squashed)).toEqual({
+            code: 1,
+            lines: [
+                '[x] Init1795000000000',
+                '[ ] Ratings1795000000001',
+                '[ ] Baseline1795000000002 (baseline, to be recorded without running)',
+                'The database "notes" has 2 pending migration(s).',
+            ],
+        });
+
+        // every legacy migration ran: nothing is left to run, the marker still is to record
+        await operate('run', [notesDescriptor({ migrations: [init, rating] })]);
+        expect(await pending()).toEqual(['Baseline1795000000002']);
+        expect(await operate('status', squashed)).toEqual({
+            code: 1,
+            lines: [
+                '[x] Init1795000000000',
+                '[x] Ratings1795000000001',
+                '[ ] Baseline1795000000002 (baseline, to be recorded without running)',
+                'The database "notes" has 1 pending migration(s).',
+            ],
+        });
+
+        expect((await operate('run', squashed)).code).toBe(0);
+        expect(await pending()).toEqual([]);
+        expect(await operate('status', squashed)).toEqual({
+            code: 0,
+            lines: [
+                '[x] Init1795000000000',
+                '[x] Ratings1795000000001',
+                '[x] Baseline1795000000002',
+                'The database "notes" is up to date.',
+            ],
+        });
     });
 
     it('run takes the module\'s lock', async () => {

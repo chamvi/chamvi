@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { MigrationExecutor } from 'typeorm';
 import type { DataSource } from 'typeorm';
-import { runDatabaseMigrations, withDatabaseLock } from 'typeorm-extension';
+import { planDatabaseMigrations, runDatabaseMigrations, withDatabaseLock } from 'typeorm-extension';
 import { MIGRATION_LOCK_NAME } from './constants.ts';
+import { outstandingMigrations } from './helpers.ts';
 import { assertStoreNotLegacy } from './legacy.ts';
 
 /**
@@ -34,12 +34,12 @@ export async function migrateStore(dataSource: DataSource): Promise<string[]> {
 
 /**
  * The names of the store's migrations (`STORE_MIGRATIONS` of the data source)
- * not run yet, in order. Read-only: a database without the migrations table
- * has all of them pending, and the table is never created.
+ * not run yet, in order, as the runner plans them: with a `MigrationBaseline`
+ * in the list also the legacy migrations it still needs and the baseline a
+ * run would record. Read-only: a database without the migrations table has
+ * all of them pending, and the table is never created. A state the runner
+ * would refuse is its `MigrationPlanError`.
  */
 export async function pendingMigrations(dataSource: DataSource): Promise<string[]> {
-    const executor = new MigrationExecutor(dataSource);
-    const pending = await executor.getPendingMigrations();
-
-    return pending.map((migration) => migration.name);
+    return outstandingMigrations(await planDatabaseMigrations(dataSource));
 }

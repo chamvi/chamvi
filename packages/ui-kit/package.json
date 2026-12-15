@@ -36,7 +36,7 @@
     },
     "scripts": {
         "build:js": "tsdown",
-        "build:types": "vue-tsc --declaration --emitDeclarationOnly -p tsconfig.build.json && vue-tsc --noEmit -p tsconfig.json",
+        "build:types": "vue-tsc --declaration --emitDeclarationOnly -p tsconfig.build.json && vue-tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/vue-tsc/tsconfig.tsbuildinfo",
         "build": "npm run build:js && npm run build:types",
         "test": "vitest --config test/vitest.config.ts --run",
         "test:coverage": "vitest --config test/vitest.config.ts --run --coverage"

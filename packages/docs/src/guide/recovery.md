@@ -48,7 +48,7 @@ Only the drain deadline keeps the event loop alive; the engine's other timers ne
 - A run with a live claim of another owner is left alone.
 - Any other run (claim expired or released) is claimed atomically and requeued.
 
-The next execution continues from the latest checkpoint. A step whose checkpoint never landed runs again; [effect tools](/guide/effect-tools) keep its side effects from repeating. `recover()` resolves the number of runs it requeued.
+The next execution continues from the latest checkpoint. A step whose checkpoint never landed runs again; [effect tools](/guide/effect-tools) keep its side effects from repeating. A checkpoint whose transcript is malformed (a tool result without its call, a call answered twice) fails the run with `validation_error` before any tool or model call. `recover()` resolves the number of runs it requeued.
 
 | Cause | Status left behind | Picked up |
 |---|---|---|

@@ -17,7 +17,13 @@ import {
     isFilter,
     isFilters,
 } from '@rapiq/core';
-import type { ICondition, IFilters, IQuery } from '@rapiq/core';
+import type {
+    ICondition,
+    IField,
+    IFilter,
+    IFilters,
+    IQuery,
+} from '@rapiq/core';
 import type { Driver, EntityMetadata } from 'typeorm';
 import type { EntityColumn } from '../types.ts';
 import { isUuidColumn, isUuidValue } from './uuid.ts';
@@ -117,21 +123,48 @@ function dateValue(column: EntityColumn, driver: Driver, entity: string): Conver
     };
 }
 
-function rewriteCondition(condition: ICondition, metadata: EntityMetadata, fields: Record<string, string>, entity: string): ICondition {
+/** The condition tree with each filter replaced by what `map` answers; a custom condition stays as it is. */
+function mapFilters(condition: ICondition, map: (filter: IFilter) => ICondition): ICondition {
     if (isFilters(condition)) {
         const { preserved } = condition as IFilters & { preserved?: boolean };
 
         return new Filters(
             condition.operator,
-            condition.value.map((child) => rewriteCondition(child, metadata, fields, entity)),
+            condition.value.map((child) => mapFilters(child, map)),
             preserved ? { preserved } : undefined,
         );
     }
 
-    if (isFilter(condition)) {
+    return isFilter(condition) ? map(condition) : condition;
+}
+
+/**
+ * A selected field on its entity property. Its condition is renamed only:
+ * it is evaluated on the fetched rows, never by the driver, so its values
+ * stay as they are.
+ */
+function rewriteField(field: IField, fields: Record<string, string>): Field {
+    return new Field(
+        fields[field.name] ?? field.name,
+        field.operator,
+        field.condition && mapFilters(field.condition, (filter) => new Filter(filter.operator, fields[filter.field] ?? filter.field, filter.value)),
+        field.nameSuffixCondition,
+        field.internal,
+    );
+}
+
+/**
+ * The public query as one on the entity: field, filter and sort paths
+ * renamed through the field map (a field keeps its conditions and its
+ * internal mark), non-uuid values on uuid columns dropped, values on
+ * date-time columns written as the driver stores it; a value there that
+ * names no instant is `EntityQueryError` labelled `entity` (default the
+ * entity's metadata name).
+ */
+export function prepareQuery(query: IQuery, metadata: EntityMetadata, fields: Record<string, string>, entity = metadata.name): IQuery {
+    const filters = mapFilters(query.filters, (condition) => {
         const field = fields[condition.field] ?? condition.field;
         const filter = new Filter(condition.operator, field, condition.value);
-
         const column = metadata.findColumnWithPropertyPath(field);
 
         if (isUuidColumn(column)) {
@@ -139,24 +172,13 @@ function rewriteCondition(condition: ICondition, metadata: EntityMetadata, field
         }
 
         return isDateTimeColumn(column) ? convertFilter(filter, dateValue(column, metadata.connection.driver, entity)) : filter;
-    }
+    });
 
-    return condition;
-}
-
-/**
- * The public query as one on the entity: field, filter and sort paths
- * renamed through the field map, non-uuid values on uuid columns dropped,
- * values on date-time columns written as the driver stores it; a value
- * there that names no instant is `EntityQueryError` labelled `entity`
- * (default the entity's metadata name).
- */
-export function prepareQuery(query: IQuery, metadata: EntityMetadata, fields: Record<string, string>, entity = metadata.name): IQuery {
     return new Query({
-        fields: new Fields(query.fields.value.map((field) => new Field(fields[field.name] ?? field.name, field.operator, field.condition))),
+        fields: new Fields(query.fields.value.map((field) => rewriteField(field, fields))),
         relations: query.relations,
         pagination: query.pagination,
-        filters: rewriteCondition(query.filters, metadata, fields, entity) as IFilters,
+        filters: filters as IFilters,
         sorts: new Sorts(query.sorts.value.map((sort) => new Sort(fields[sort.name] ?? sort.name, sort.operator))),
         ...(query.groups ? { groups: query.groups } : {}),
         ...(query.aggregates ? { aggregates: query.aggregates } : {}),

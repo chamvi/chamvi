@@ -32,12 +32,13 @@ import EmptyState from '../components/empty-state/EmptyState.vue';
 import PageHead from '../components/page-head/PageHead.vue';
 import RunsTable from '../components/runs-table/RunsTable.vue';
 import { useAppContext } from '@chamvi/ui-kit';
-import { useRunActivity, useRunCounts, useRunList } from '../runs/composables.ts';
 import {
-    ALL_AGENTS,
-    RUN_LIST_POLL_MS,
-    RUN_STATUSES,
-} from '../runs/constants.ts';
+    useRunActivity,
+    useRunCounts,
+    useRunList,
+    useRunSort,
+} from '../runs/composables.ts';
+import { RUN_LIST_POLL_MS, RUN_STATUSES } from '../runs/constants.ts';
 import { formatTokens, runDatePresets } from '../runs/helpers/index.ts';
 import { filterFromQuery, queryFromFilter, runStatusesOf } from '../runs/query.ts';
 
@@ -72,6 +73,7 @@ const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTI
 const entity = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTITY, [{ key: TranslatorTranslationEntityKey.AGENT, count: 1 }]);
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.LEDE, data: { seconds } },
+    { key: TranslatorTranslationRunKey.LEDE_OLDEST_FIRST, data: { seconds } },
     { key: TranslatorTranslationRunKey.RIGHT_NOW },
     { key: TranslatorTranslationRunKey.FOR_AN_APPROVAL },
     { key: TranslatorTranslationRunKey.NO_RUNS },
@@ -102,10 +104,7 @@ const runNamespace = TranslatorTranslationNamespace.RUN;
 const agentNamespace = TranslatorTranslationNamespace.AGENT;
 const presets = computed(() => runDatePresets(translate));
 
-const agentOptions = computed(() => [
-    { value: ALL_AGENTS, label: t.allAgents },
-    ...agents.value.map((agent) => ({ value: agent.name, label: agent.name })),
-]);
+const agentOptions = computed(() => agents.value.map((agent) => ({ value: agent.name, label: agent.name })));
 
 function update(next: Partial<RunListFilter>): void {
     void router.replace({
@@ -118,8 +117,9 @@ function update(next: Partial<RunListFilter>): void {
 }
 
 const agent = computed({
-    get: () => filter.value.agent ?? ALL_AGENTS,
-    set: (value: string) => update({ agent: value === ALL_AGENTS ? undefined : value }),
+    get: () => filter.value.agent ?? null,
+    // clearing it (the "all agents" entry) is `null`
+    set: (value: string | null) => update({ agent: value ?? undefined }),
 });
 
 const range = computed({
@@ -132,13 +132,15 @@ const status = computed({
     set: (value: unknown[]) => update({ status: runStatusesOf(value) }),
 });
 
+const sort = useRunSort(filter, update);
+
 const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.length || !!filter.value.from || !!filter.value.to);
 </script>
 
 <template>
     <PageHead
         :title="entities.run"
-        :lede="t.lede"
+        :lede="filter.sort ? t.ledeOldestFirst : t.lede"
     >
         <span :class="['ch-live', { off: !!error }]">{{ common.polling }}</span>
     </PageHead>
@@ -198,15 +200,14 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
         </div>
 
         <div class="ch-toolbar">
-            <VCFormGroup label-tag="span">
-                <template #label>
-                    <label for="runs-agent">{{ entity.agent }}</label>
-                </template>
-                <VCFormSelect
-                    id="runs-agent"
+            <VCFormGroup :label-content="entity.agent">
+                <VCFormSelectSearch
                     v-model="agent"
                     :options="agentOptions"
                     :placeholder="t.allAgents"
+                    clearable
+                    :clear-label="t.allAgents"
+                    autocomplete="off"
                 />
             </VCFormGroup>
             <div
@@ -251,6 +252,7 @@ const filtered = computed(() => !!filter.value.agent || !!filter.value.status?.l
             {{ error.code }} · {{ error.message }}
         </p>
         <RunsTable
+            v-model:sort="sort"
             :page="page"
             :agents="agents"
             :loading="loading"

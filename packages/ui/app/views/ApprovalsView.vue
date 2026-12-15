@@ -15,6 +15,7 @@ import {
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
 import { useToast } from '@vuecs/overlays';
+import { useIntervalFn, useNow } from '@vueuse/core';
 import { computed, inject, ref } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { Permission } from '@chamvi/access';
@@ -92,6 +93,9 @@ const approvable = computed<ReadonlySet<string>>(() => approvableAgents(
     linked.run.value ? [...inbox.runs.value, linked.run.value] : inbox.runs.value,
 ));
 const canAnswer = (agent: string) => approvable.value.has(agent);
+// an approval expires without an answer of the API too. Not useNow() of @authup/client-web-kit: importing
+// it here loads that package (about 270 kB) for a pasted token as well, which the session loads only for authup
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, INBOX_POLL_MS) });
 const linkedState = computed(() => (linked.link.value ?
     linkedApprovalState({
         link: linked.link.value,
@@ -99,7 +103,7 @@ const linkedState = computed(() => (linked.link.value ?
         error: linked.error.value,
         decided: decided.value,
         approvable: approvable.value,
-        now: Date.now(),
+        now: now.value.getTime(),
     }) :
     undefined));
 const linkedRun = computed(() => {
@@ -109,8 +113,13 @@ const linkedRun = computed(() => {
 });
 const notice = computed(() => (linkedState.value && linked.link.value ? linkNotice(linkedState.value, linked.link.value, translate) : undefined));
 
-const linkRunId = computed(() => linkedRun.value?.id);
-const pending = computed(() => pendingApprovals(inbox.runs.value, decided.value, linkRunId.value));
+// an expired approval stays out of the inbox too: the next poll may still list it as waiting
+const shownRun = computed(() => {
+    const state = linkedState.value;
+
+    return state?.kind === 'moved-on' && state.reason === 'expired' ? state.run : linkedRun.value;
+});
+const pending = computed(() => pendingApprovals(inbox.runs.value, decided.value, shownRun.value));
 
 const MESSAGES: Record<AnswerResult, (approved: boolean, agent: string) => string> = {
     answered: (approved) => approvalText(approved ? TranslatorTranslationApprovalKey.APPROVED : TranslatorTranslationApprovalKey.DENIED),

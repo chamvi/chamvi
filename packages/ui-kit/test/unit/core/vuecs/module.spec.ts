@@ -7,6 +7,8 @@
 
 // @vitest-environment happy-dom
 
+import { TranslatorTranslationCommonKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
+import { injectIlingo, injectLocale } from '@ilingo/vue';
 import { VCButton } from '@vuecs/button';
 import { VCDescriptionList, VCEmptyState, VCStatCard } from '@vuecs/elements';
 import {
@@ -15,6 +17,13 @@ import {
     VCFormSelect,
     VCFormTextarea,
 } from '@vuecs/forms';
+import {
+    MemoryStore,
+    defineCatalog,
+    defineLocale,
+    defineNamespace,
+    defineTranslations,
+} from 'ilingo';
 import {
     afterEach,
     describe,
@@ -139,6 +148,26 @@ describe('the vuecs themes of installVuecs', () => {
           "button  vc-button inline-flex items-center justify-center gap-2 rounded-md font-medium shadow-sm transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60 px-3 py-1.5 text-sm bg-primary-600 text-on-primary hover:bg-primary-700 focus:ring-primary-500 btn btn-primary
             span  vc-button-label"
         `);
+    });
+
+    it('announces a loading button in the catalog\'s words', async () => {
+        await render(() => h(VCButton, { loading: true }, () => 'Save'));
+
+        const announced = () => document.querySelector('button .vc-sr-only')?.textContent;
+
+        expect(announced()).toBe('Loading');
+
+        // another language's catalog reaches the button once the locale changes
+        const namespace = TranslatorTranslationNamespace.COMMON;
+        const key = TranslatorTranslationCommonKey.LOADING;
+
+        app!.runWithContext(() => {
+            injectIlingo().registerStore(new MemoryStore({ data: defineCatalog([defineLocale('xx', [defineNamespace(namespace, [defineTranslations({ [key]: 'Wird geladen' })])])]) }));
+            injectLocale().value = 'xx';
+        });
+        await nextTick();
+
+        expect(announced()).toBe('Wird geladen');
     });
 
     it('shows an absent stat figure and fact as the dashboard\'s em dash', async () => {

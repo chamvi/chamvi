@@ -18,6 +18,10 @@
 
     .vc-form-select-trigger { cursor: pointer; }
     .ch-input::placeholder, .ch-textarea::placeholder, .vc-form-input::placeholder { color: var(--ch-muted); opacity: .8; }
+    /* it names the value in effect ("all agents"), so it keeps the full contrast */
+    .vc-form-select-search-input::placeholder { color: var(--ch-muted); opacity: 1; }
+    /* a VCFormSelectSearch opens a list like VCFormSelect does: the same arrow, at the same place */
+    .vc-form-select-search::after { content: "▾"; position: absolute; top: 0; right: 11px; width: 16px; height: 34px; display: grid; place-items: center; font-size: 13.5px; color: var(--ch-muted); pointer-events: none; }
     .ch-field { display: grid; gap: 6px; min-width: 0; }
     .ch-field-label { font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); }
 
@@ -31,6 +35,8 @@
     .ch-badge { display: inline-flex; min-width: 19px; height: 19px; padding: 0 6px; align-items: center; justify-content: center; border-radius: var(--ch-radius-sm); background: var(--ch-wait-tint); color: var(--ch-wait); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-wait) 40%, transparent); font: 500 11px/1 var(--ch-font-mono); }
     .ch-id { font: 500 13px var(--ch-font-mono); color: var(--ch-accent-text); }
     .ch-hint { font-size: 12.5px; color: var(--ch-muted); }
+    /* several hints in one VCFormGroup, spaced as the group spaces its rows */
+    .ch-hint > p + p { margin-top: 6px; }
     .ch-notice { padding: 16px 18px; color: var(--ch-muted); font-size: 13.5px; }
     .ch-notice b { color: var(--ch-ink); font-weight: 500; }
     .ch-load-issues { margin-bottom: 14px; overflow-wrap: anywhere; }
@@ -42,7 +48,8 @@
     /* a VCFormGroup's messages (FORM_THEME): an error as .ch-form-err, a pristine required field as a quiet line */
     .ch-field-msg { font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-muted); overflow-wrap: anywhere; }
     .ch-field-msg-warning { color: var(--ch-wait); }
-    .ch-field-label label { cursor: pointer; }
+    /* a VCFormGroup's label; without a control (a locked field) it is a span */
+    .ch-field > label.ch-field-label { cursor: pointer; }
     .ch-err-line {
         font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-ink); background: var(--ch-fail-tint);
         border: 1px solid color-mix(in srgb, var(--ch-fail) 30%, transparent); border-left: 3px solid var(--ch-fail);

@@ -88,6 +88,10 @@ export default function uiKitTheme(): Theme {
                 },
                 variants: { severity: { error: { trigger: 'is-invalid' }, warning: { trigger: '' } } },
             },
+            formSelectSearch: {
+                classes: { input: drop(['formSelectSearch', 'classes', 'input'], ['text-sm']) },
+                variants: { severity: { error: { input: 'is-invalid' }, warning: { input: '' } } },
+            },
             // the layout is the vendor CSS's, which `.ch-date-range` (pages.css) lays out as
             // a row; the theme's flex utilities would beat that from their later layer
             formDateRange: {

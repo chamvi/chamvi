@@ -29,6 +29,7 @@ import {
 } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunWire } from '@chamvi/http-kit';
+import type { DescriptionListItem } from '@vuecs/elements';
 import {
     approvalWaitOf,
     canApprove,
@@ -132,6 +133,7 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
     { key: TranslatorTranslationApprovalKey.NO_DETAILS },
     { key: TranslatorTranslationApprovalKey.CHOOSE_ONE },
     { key: TranslatorTranslationApprovalKey.CHOOSE_MANY },
+    { key: TranslatorTranslationApprovalKey.SELECT_ALL },
     { key: TranslatorTranslationApprovalKey.DETAILS },
     { key: TranslatorTranslationApprovalKey.META_REQUESTED },
     { key: TranslatorTranslationApprovalKey.META_NOTIFIED },
@@ -156,8 +158,27 @@ const linkedLabel = computed(() => (waiting.value ?
     }) :
     undefined));
 
-const id = `reason-${props.run.id}`;
 const notified = computed(() => notifiedLine(props.run, translate));
+const meta = computed((): DescriptionListItem[] => [
+    {
+        key: 'tool',
+        label: runTexts.stepTool,
+        value: waiting.value?.toolName,
+    },
+    { key: 'requested', label: t.metaRequested },
+    {
+        key: 'notified',
+        label: t.metaNotified,
+        value: notified.value.text,
+    },
+]);
+/* one grid of two columns over every pair (`.ch-callout-meta`, @chamvi/ui-kit-theme), not a page head's facts */
+const META_CLASSES = {
+    root: 'ch-callout-meta',
+    item: '',
+    term: '',
+    description: '',
+};
 
 const root = ref<globalThis.HTMLElement>();
 async function reveal(): Promise<void> {
@@ -268,9 +289,22 @@ watch(() => props.highlight, reveal);
                         :model-value="choiceModel"
                         :name="`option-${run.id}`"
                         :disabled="!canAnswer"
+                        :all-values="multiple ? options.map((option) => option.id) : undefined"
                         class="ch-callout-option-list"
                         @update:model-value="choose"
                     >
+                        <div
+                            v-if="multiple"
+                            class="ch-callout-option-head ch-callout-select-all"
+                            data-testid="approval-select-all"
+                        >
+                            <VCFormCheckbox
+                                :id="`option-${run.id}-all`"
+                                parent
+                                :label="false"
+                            />
+                            <label :for="`option-${run.id}-all`">{{ t.selectAll }}</label>
+                        </div>
                         <div
                             v-for="(option, index) in options"
                             :key="option.id"
@@ -309,33 +343,31 @@ watch(() => props.highlight, reveal);
                 </fieldset>
             </div>
             <div>
-                <dl class="ch-callout-meta">
-                    <dt>{{ runTexts.stepTool }}</dt>
-                    <dd
-                        class="ch-mono"
-                        data-testid="approval-tool"
-                    >
-                        {{ waiting.toolName }}
-                    </dd>
-                    <dt>{{ t.metaRequested }}</dt>
-                    <dd><VCTimeago :datetime="run.updatedAt" /></dd>
-                    <dt>{{ t.metaNotified }}</dt>
-                    <dd
-                        :class="{ warn: notified.warn }"
-                        data-testid="notified"
-                    >
-                        {{ notified.text }}
-                    </dd>
-                </dl>
+                <VCDescriptionList
+                    :items="meta"
+                    :theme-class="META_CLASSES"
+                >
+                    <template #value-tool="{ value }">
+                        <span
+                            class="ch-mono"
+                            data-testid="approval-tool"
+                        >{{ value }}</span>
+                    </template>
+                    <template #value-requested>
+                        <VCTimeago :datetime="run.updatedAt" />
+                    </template>
+                    <template #value-notified="{ value }">
+                        <span
+                            :class="{ warn: notified.warn }"
+                            data-testid="notified"
+                        >{{ value }}</span>
+                    </template>
+                </VCDescriptionList>
                 <VCFormGroup
                     v-if="canAnswer"
-                    label-tag="span"
+                    :label-content="t.reasonLabel"
                 >
-                    <template #label>
-                        <label :for="id">{{ t.reasonLabel }}</label>
-                    </template>
                     <VCFormTextarea
-                        :id="id"
                         v-model="reason"
                         class="ch-textarea"
                         rows="3"

@@ -32,6 +32,10 @@ describe('definePageConfig', () => {
         expect(names).toContain('chamvi-icons');
     });
 
+    it('checks file access before a plugin loads a module in development, the workspace still the only root', () => {
+        expect(definePageConfig({ root: 'app' }).server).toEqual({ fs: { strict: 'extended' } });
+    });
+
     it('never inlines a font: font-src self refuses data: URIs', () => {
         const limit = definePageConfig({ root: 'app' }).build?.assetsInlineLimit as (file: string, content: Buffer) => boolean | undefined;
 

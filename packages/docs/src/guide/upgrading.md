@@ -10,6 +10,11 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 - Install `@chat-adapter/discord` `4.49.0` (the exact peer of `@chamvi/chat-discord`) with `chat` `^4.49.0`.
 - `validup` is 3.x in `@chamvi/core`, `@chamvi/core-kit`, `@chamvi/http` and `@chamvi/ui-kit`; an app with its own validup containers follows the [validup migration guide](https://validup.tada5hi.net/guide/migration-3).
 
+### Pages on `@chamvi/ui-kit`
+
+- The Vite dev server of `definePageConfig()` (`@chamvi/ui-kit/vite`) checks `server.fs.allow` before every plugin load (`server.fs.strict: 'extended'`). A page that imports files outside its workspace, such as an `npm link`ed package, adds their folder to `server.fs.allow`. The build is not affected.
+- `installVuecs()` and `mountPage()` keep the vuecs locale on `en-US`: a `useLocaleManager().set('de-DE')` no longer changes month names and number formats.
+
 ### Custom connection stores list entry keys
 
 Connection entries can be listed by key prefix, without opening a value. A custom implementation adds the method:
@@ -31,6 +36,22 @@ Connection entries can be listed by key prefix, without opening a value. A custo
 ### Page values of list routes
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
+
+### `applyQuery` finishes rows with `complete`
+
+`applyQuery` of `@chamvi/store-db` resolves with `complete(rows)` next to `limit` and `offset`. A rapiq field condition (a schema `validate` hook that answers with a condition) and a required internal column are only enforced by it, so an own fetch awaits it before the rows leave the server. The repositories' `findMany` does it for you: it now leaves out a value its field condition denies and the columns read only for a condition.
+
+| Before | After |
+|---|---|
+| `const page = await applyQuery(builder, query); const rows = await builder.getMany();` | `const { complete, ...page } = await applyQuery(builder, query); const rows = await builder.getMany(); await complete(rows);` |
+
+### Pending migrations of a baseline
+
+With a `MigrationBaseline` of typeorm-extension among an app's migrations, `chamvi migration status`, `pendingDatabaseMigrations()`, `pendingMigrations()` and the start with `MIGRATE=false` report what `chamvi migration run` would do: the legacy migrations still to run and the baseline still to record. A migration list the run refuses (a duplicate name, a name without a timestamp) fails `status` with the run's message.
+
+### Malformed transcripts
+
+A run whose stored checkpoint holds a malformed transcript (a tool result without its call or for another tool, a call answered twice, an unanswered call before a later message) fails with `validation_error` before any tool or model call. This also ends a paused or recovered run whose model gave two calls of one step the same id, or called a tool without a name; such a run continued before. Check code that writes checkpoints itself.
 
 ### Filters of list routes
 
