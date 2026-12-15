@@ -82,8 +82,12 @@ export abstract class EntityRepositoryAdapter<T extends EntityRecord, E extends 
 
         where?.(queryBuilder, this.options.alias);
 
-        const pagination = await applyQuery(queryBuilder, query, { fields: this.options.fields ?? {}, entity: this.options.entity });
+        const { complete, ...pagination } = await applyQuery(queryBuilder, query, { fields: this.options.fields ?? {}, entity: this.options.entity });
         const [rows, total] = await this.persist(() => queryBuilder.getManyAndCount(), 'findMany');
+
+        // before read() snapshots them: a hidden value is unknown to the row, as an unselected one
+        await complete(rows);
+
         const data = rows.map((row) => this.read(row));
 
         // a row of some columns only: an upsert of it would write NULL to the others
@@ -97,8 +101,7 @@ export abstract class EntityRepositoryAdapter<T extends EntityRecord, E extends 
             data,
             meta: {
                 total,
-                ...(pagination.limit !== undefined ? { limit: pagination.limit } : {}),
-                ...(pagination.offset !== undefined ? { offset: pagination.offset } : {}),
+                ...pagination,
             },
         };
     }

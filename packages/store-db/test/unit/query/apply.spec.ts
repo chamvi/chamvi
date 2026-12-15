@@ -7,6 +7,9 @@
 
 import { EntityQueryError } from '@chamvi/errors';
 import {
+    Field,
+    Fields,
+    Query,
     defineQuery,
     eq,
     gte,
@@ -134,8 +137,61 @@ describe.each(drivers)('list queries on $driver', ({ driver, skip }) => {
         it('applyQuery answers the page it applied', async () => {
             const paged = fixture.dataSource.getRepository(fixture.schemas.child).createQueryBuilder('child');
 
-            expect(await applyQuery(paged, defineQuery({ pagination: { limit: 1, offset: 2 }, sorts: { id: 'ASC' } }))).toEqual({ limit: 1, offset: 2 });
+            expect(await applyQuery(paged, defineQuery({ pagination: { limit: 1, offset: 2 }, sorts: { id: 'ASC' } }))).toMatchObject({ limit: 1, offset: 2 });
             expect((await paged.getMany()).map((row) => row.id)).toEqual([uuid(13)]);
+        });
+
+        it('findMany hides a value its field condition denies and the columns only the server reads', async () => {
+            const { parents } = repositories;
+            const stored = await parents.findMany(defineQuery({ sorts: { id: 'ASC' } }));
+            const { data } = await parents.findMany(new Query({
+                fields: new Fields([
+                    new Field('id'),
+                    // `counter` is selected for the condition alone, `note` for the server alone
+                    new Field('name', undefined, eq('counter', 1)),
+                    new Field('label', undefined, gte('createdAt', stored.data[1]!.createdAt.toISOString())),
+                    new Field('note', undefined, undefined, undefined, true),
+                ]),
+                sorts: defineQuery({ sorts: { id: 'ASC' } }).sorts,
+            }));
+
+            expect(data).toEqual([{ id: uuid(1), name: 'parent-1' }, { id: uuid(2), label: 'label' }]);
+
+            // the hidden columns are unknown to the row, not cleared by it
+            await parents.save(parents.merge(data[1]!, { label: 'changed' }));
+            expect(await parents.findOneById(uuid(2))).toEqual({ ...parentOf(2), label: 'changed' });
+        });
+
+        it('applyQuery\'s complete finishes rows of an own fetch: conditions and internal fields on renamed columns', async () => {
+            const { claims } = repositories;
+
+            for (const [n, owner] of [[31, 'w1'], [32, 'w2']] as const) {
+                await claims.save(claims.create({
+                    id: uuid(n),
+                    name: `claim-${n}`,
+                    claim: { owner, expiresAt: new Date(0) },
+                }));
+            }
+
+            const builder = fixture.dataSource.getRepository(fixture.schemas.claim).createQueryBuilder('claim');
+            const { complete } = await applyQuery(builder, new Query({
+                fields: new Fields([
+                    new Field('id'),
+                    new Field('name', undefined, eq('claim.owner', 'w1')),
+                    new Field('claim.expiresAt', undefined, undefined, undefined, true),
+                ]),
+                sorts: defineQuery({ sorts: { id: 'ASC' } }).sorts,
+            }), { fields: { 'claim.owner': 'claimOwner', 'claim.expiresAt': 'claimExpiresAt' } });
+            const rows = await builder.getMany();
+            const [first] = rows;
+
+            // what the server may still check before the rows are finished
+            expect(rows.map((row) => row.claimOwner)).toEqual(['w1', 'w2']);
+            expect(rows.every((row) => row.claimExpiresAt !== undefined)).toBe(true);
+
+            await complete(rows);
+            expect(rows).toEqual([{ id: uuid(31), name: 'claim-31' }, { id: uuid(32) }]);
+            expect(rows[0]).toBe(first);
         });
 
         it('a date filter matches what the driver stored, whatever offset the request writes the instant in', async () => {

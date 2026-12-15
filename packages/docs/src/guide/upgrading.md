@@ -14,6 +14,14 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
 
+### `applyQuery` finishes rows with `complete`
+
+`applyQuery` of `@chamvi/store-db` resolves with `complete(rows)` next to `limit` and `offset`. A rapiq field condition (a schema `validate` hook that answers with a condition) and a required internal column are only enforced by it, so an own fetch awaits it before the rows leave the server. The repositories' `findMany` does it for you: it now leaves out a value its field condition denies and the columns read only for a condition.
+
+| Before | After |
+|---|---|
+| `const page = await applyQuery(builder, query); const rows = await builder.getMany();` | `const { complete, ...page } = await applyQuery(builder, query); const rows = await builder.getMany(); await complete(rows);` |
+
 ### Pending migrations of a baseline
 
 With a `MigrationBaseline` of typeorm-extension among an app's migrations, `chamvi migration status`, `pendingDatabaseMigrations()`, `pendingMigrations()` and the start with `MIGRATE=false` report what `chamvi migration run` would do: the legacy migrations still to run and the baseline still to record. A migration list the run refuses (a duplicate name, a name without a timestamp) fails `status` with the run's message.

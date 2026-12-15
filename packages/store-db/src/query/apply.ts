@@ -27,6 +27,9 @@ import type { ApplyQueryOptions, ApplyQueryResult } from './types.ts';
  * value on a related column) is `EntityQueryError` too, without the rapiq
  * error as its cause (it names the key); a refusal of the query builder's
  * setup and any other error are rethrown as they are.
+ * Fetch with the builder, then await the result's `complete(rows)`: field
+ * conditions and internal fields are only enforced there, the builder
+ * selects their columns for every row.
  * Loads `@rapiq/adapter-typeorm` on the first call.
  */
 export async function applyQuery<E extends ObjectLiteral>(
@@ -40,10 +43,10 @@ export async function applyQuery<E extends ObjectLiteral>(
     const adapter = new TypeormAdapter({ queryBuilder });
     const prepared = prepareQuery(query, metadata, options.fields ?? {}, entity);
 
-    let pagination: { limit?: number, offset?: number };
+    let output: ReturnType<typeof adapter.execute>;
 
     try {
-        ({ pagination } = adapter.execute(prepared, { caseSensitive: true }));
+        output = adapter.execute(prepared, { caseSensitive: true });
     } catch (error) {
         if (isClientQueryError(error)) {
             throw new EntityQueryError({ entity });
@@ -52,8 +55,11 @@ export async function applyQuery<E extends ObjectLiteral>(
         throw error;
     }
 
+    const { pagination, complete } = output;
+
     return {
         ...(pagination.limit !== undefined ? { limit: pagination.limit } : {}),
         ...(pagination.offset !== undefined ? { offset: pagination.offset } : {}),
+        complete,
     };
 }
