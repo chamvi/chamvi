@@ -113,7 +113,12 @@ const linkedRun = computed(() => {
 });
 const notice = computed(() => (linkedState.value && linked.link.value ? linkNotice(linkedState.value, linked.link.value, translate) : undefined));
 
-const linkRunId = computed(() => linkedRun.value?.id);
+// an expired approval stays out of the inbox too: the next poll may still list it as waiting
+const linkRunId = computed(() => {
+    const state = linkedState.value;
+
+    return state?.kind === 'moved-on' && state.reason === 'expired' ? state.run.id : linkedRun.value?.id;
+});
 const pending = computed(() => pendingApprovals(inbox.runs.value, decided.value, linkRunId.value));
 
 const MESSAGES: Record<AnswerResult, (approved: boolean, agent: string) => string> = {

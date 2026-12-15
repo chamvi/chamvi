@@ -88,5 +88,7 @@ describe('a linked approval', () => {
 
         expect(view.testId('link-notice')?.textContent).toContain('This approval expired');
         expect(view.testId('link-notice')?.dataset.kind).toBe('moved-on');
+        // the inbox still lists the run as waiting: no card to answer it with
+        expect(view.testId('approval')).toBeNull();
     });
 });
