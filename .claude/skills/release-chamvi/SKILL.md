@@ -7,20 +7,19 @@ description: Release chamvi end to end - align and merge the release-please PR, 
 
 > One chamvi release, from the open release-please PR to a published `agent-app` chart, in phases. Stop for the owner's OK at every ⛔.
 
-Uses the plugin skill `skills:release-please-version-bump`; follow it where named, this file only adds what is chamvi-specific. Work in worktrees under `/opt/projects/chamvi/worktrees/<repo>-chamvi-<minor>` (the main clones of helm and agent-template often have feature branches checked out). Every merge is a squash merge with the PR title; no em dashes and no AI attribution in commits, PRs or release bodies.
+Uses the plugin skill `skills:release-versions-align`; follow it where named, this file only adds what is chamvi-specific. Work in worktrees under `/opt/projects/chamvi/worktrees/<repo>-chamvi-<minor>` (the main clones of helm and agent-template often have feature branches checked out). Every merge is a squash merge with the PR title; no em dashes and no AI attribution in commits, PRs or release bodies.
 
 ## Phase 1: align the release PR
 
-1. Run `skills:release-please-version-bump`.
-2. chamvi-specific: `linked-versions` never aligns anything here. With `include-component-in-tag: false`, release-please's `getComponent()` returns `''`, so the plugin finds no group members (the release run logs `Found 0 group components for main`) and each package gets the bump of its own commits. The only fix is a top-level `"release-as": "<version>"` in `release-please-config.json` (a `build:` commit), plus a no-op `fix:` touch for every package without a commit since the last tag (the `node-workspace` plugin patch-bumps those even under the pin). Do not turn on `include-component-in-tag`: it changes the single `v<version>` tag.
+1. Run `skills:release-versions-align`.
+2. chamvi-specific: `linked-versions` never aligns anything here. With `include-component-in-tag: false`, release-please's `getComponent()` returns `''`, so the plugin finds no group members (the release run warns `Multiple paths for : ...`) and each package gets the bump of its own commits: below 1.0 a `feat:` or `fix:` is a patch and only a breaking commit moves the minor, so a package without a breaking commit since the last tag lags (`0.<prev>.1`). Fix every lagging package with one direct `fix:` commit on master that touches each of them (the entry file's copyright year, else a comment line) and carries the footer `Release-As: <version>`: release-please pins the version of every package the commit touches, for this release only, so nothing needs unpinning afterwards. A plain `fix:` touch is not enough (it yields the patch). Do not use a top-level `"release-as"` in `release-please-config.json` (it freezes every later release until a second commit removes it), and do not turn on `include-component-in-tag`: it changes the single `v<version>` tag.
 3. Re-check the PR until every `package.json` and the manifest show the group version.
 4. ⛔ Ask before merging the release PR.
 
-## Phase 2: publish and unpin
+## Phase 2: publish
 
 1. Watch the `release.yml` run of the merge commit (`gh run watch <id> --exit-status`); its `Publish` step logs `[success] Published @chamvi/<pkg>@<version>` per package.
 2. Take the `Publish` log as the proof of publication. Every registry read (`npm view`, `/<pkg>/latest`, even the full `https://registry.npmjs.org/@chamvi%2f<pkg>` document) is a CDN copy that lags 15 minutes or more and mixes old and new versions; before Phase 4 only the packages the template installs must resolve (`npm install` then `npm ls --all | grep @chamvi`).
-3. Remove the `release-as` pin in a `build:` commit (it would freeze the next release at this version).
 
 ## Patch releases
 
