@@ -11,6 +11,7 @@ import {
     defineQuery,
     eq,
     inArray,
+    not,
     or,
 } from '@rapiq/core';
 import {
@@ -653,9 +654,16 @@ describe('RunService', () => {
                 inArray('waiting', ['approval']),
                 and(eq('waiting', 'approval'), eq('waiting', 'dispatch')),
                 or(eq('waiting', 'approval'), eq('agent', 'a')),
+                not(eq('waiting', 'approval')),
+                and(eq('agent', 'b'), or(eq('agent', 'a'), not(eq('waiting', 'approval')))),
             ]) {
                 await expect(service.list(defineQuery({ filters }))).rejects.toBeInstanceOf(ValidationError);
             }
+
+            // a nested filter on other fields stays one of the store's conditions
+            const nested = and(eq('waiting', 'approval'), or(eq('agent', 'a'), not(eq('status', 'waiting'))));
+
+            expect(idsOf((await service.list(defineQuery({ filters: nested }))).data)).toEqual([uuid('w1')]);
         });
 
         it('list orders by the query\'s sorts, then by id in the last sort\'s direction; createdAt, then id without sorts', async () => {

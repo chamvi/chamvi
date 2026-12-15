@@ -6,22 +6,13 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import { isFilter, isFilters } from '@rapiq/core';
+import { collectConditionFields, isFilter } from '@rapiq/core';
 import type { ICondition, IFilters, ISort } from '@rapiq/core';
 import { normalizeEnvelope, normalizeWaitPoint } from '@chamvi/core-kit';
 import type { Run, WaitPoint } from '@chamvi/core-kit';
 
 /** The run field a listing selects a wait point kind by (`Run.waiting.kind`). */
 const WAITING_FIELD = 'waiting';
-
-/** Whether any filter below `condition` (itself included) is on `field`. */
-function hasField(condition: ICondition, field: string): boolean {
-    if (isFilter(condition)) {
-        return condition.field === field;
-    }
-
-    return isFilters(condition) && condition.value.some((child) => hasField(child, field));
-}
 
 /**
  * The top-level conditions of a listing's filters without its `waiting`
@@ -42,7 +33,7 @@ export function splitWaitKind(filters: IFilters): { conditions: ICondition[]; wa
             }
 
             waitKind = child.value;
-        } else if (hasField(child, WAITING_FIELD)) {
+        } else if (collectConditionFields(child).includes(WAITING_FIELD)) {
             throw new ValidationError('A run listing selects one wait point kind: waiting equal to approval or dispatch.');
         } else {
             conditions.push(child);
