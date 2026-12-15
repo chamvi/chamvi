@@ -46,8 +46,17 @@ export function useRunList(client: IClient, filter: Ref<RunListFilter>) {
     const poller = createPoller(async () => {
         loading.value = true;
 
+        const asked = filter.value;
+
         try {
-            page.value = await client.run.getMany(toRunQuery(filter.value));
+            const answer = await client.run.getMany(toRunQuery(asked));
+
+            // the filter changed meanwhile and asks again: this page is another list's, and a correction of its offset too
+            if (filter.value !== asked) {
+                return undefined;
+            }
+
+            page.value = answer;
             error.value = undefined;
 
             return undefined;

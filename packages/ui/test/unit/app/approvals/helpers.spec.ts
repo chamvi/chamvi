@@ -61,7 +61,9 @@ describe('pendingApprovals', () => {
             run,
             result: 'forbidden',
             approved: true,
-        }], 'r3')).toEqual([run]);
+        }], linked)).toEqual([run]);
+        // the linked run as last loaded: its next approval is another one, to be answered here
+        expect(pendingApprovals([waitingOn('r3', 'a10')], [], linked)).toEqual([waitingOn('r3', 'a10')]);
     });
 });
 

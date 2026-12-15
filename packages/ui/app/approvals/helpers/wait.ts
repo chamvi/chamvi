@@ -18,20 +18,18 @@ export function approvalWaitOf(run: Pick<RunWire, 'waiting'> | undefined): Appro
 
 /**
  * The inbox's open approvals: every waiting run but the linked one
- * (`linkRunId`) and those whose current approval was answered here. The
+ * (`linked`) and those whose current approval was answered here. The
  * match is on run and approval id, so a run that pauses on its next
  * approval shows up again.
  */
 export function pendingApprovals(
     runs: readonly RunWire[],
     decided: readonly DecidedApproval[],
-    linkRunId?: string,
+    linked?: RunWire,
 ): RunWire[] {
-    return runs.filter((run) => run.id !== linkRunId && decided.every((d) => !(
-        d.result === 'answered' &&
-        d.run.id === run.id &&
-        approvalWaitOf(d.run)?.approvalId === approvalWaitOf(run)?.approvalId
-    )));
+    const isSame = (a: RunWire, b: RunWire) => a.id === b.id && approvalWaitOf(a)?.approvalId === approvalWaitOf(b)?.approvalId;
+
+    return runs.filter((run) => !(linked && isSame(linked, run)) && decided.every((d) => !(d.result === 'answered' && isSame(d.run, run))));
 }
 
 /**
