@@ -17,7 +17,7 @@ import {
 import type { RunStatusLiteral } from '@chamvi/core-kit';
 import type { Agent } from '@chamvi/core';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
-import type { McpServer } from '@modelcontextprotocol/server';
+import type { McpServer, StandardSchemaWithJSON, ToolCallback } from '@modelcontextprotocol/server';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT } from '../app/constants.ts';
 import { acquireStreamSlot } from '../app/helpers/index.ts';
@@ -35,6 +35,7 @@ import {
     MCP_WAIT_POLL_MS,
 } from './constants.ts';
 import {
+    RUN_TOOL_OUTPUT,
     runTool,
     toJsonSchema,
     toRunToolResult,
@@ -48,7 +49,14 @@ import type {
     McpServices,
     RunAgentArgs,
     RunSummary,
+    RunToolResult,
 } from './types.ts';
+
+/**
+ * The output type of a tool that advertises no output schema: structured
+ * content of any shape, so its text block may be left to the SDK.
+ */
+type AnyStructured = StandardSchemaWithJSON<object, object>;
 
 type GetRunArgs = { runId: string };
 
@@ -148,14 +156,14 @@ function summarize(run: RunSummary): RunSummary {
 }
 
 function registerReadTools(server: McpServer, ctx: HttpContext, services: McpServices, principal: Principal): void {
-    server.registerTool('get_run', {
+    server.registerTool<AnyStructured, typeof GET_RUN_INPUT>('get_run', {
         title: 'Get run',
         description: 'Reads one run: status, output, error and what a waiting run waits on (waiting.kind approval: answer it with approve_run; dispatch: the runs it dispatched, waiting.runIds).',
         inputSchema: GET_RUN_INPUT,
         annotations: { readOnlyHint: true },
     }, (args) => runTool(ctx, async () => toolResult(serializeRun(await services.runs.getReadable(args.runId, principal), ctx.agents))));
 
-    server.registerTool('list_runs', {
+    server.registerTool<AnyStructured, typeof LIST_RUNS_INPUT>('list_runs', {
         title: 'List runs',
         description: 'Lists runs, oldest first. An unrestricted chamvi_agent_read lists every run; otherwise the list holds the runs of the agents you may read. With agent, it must name an agent whose runs you may read (chamvi_agent_read for it, or for a public agent chamvi_run_read or chamvi_agent_run). A private agent\'s runs need chamvi_agent_read.',
         inputSchema: LIST_RUNS_INPUT,
@@ -263,6 +271,7 @@ export function assertMcpRunTool(agent: Agent): void {
         name: DEFAULT_MCP_NAME,
         version: DEFAULT_MCP_VERSION,
         maxWaitSeconds: DEFAULT_MCP_MAX_WAIT_SECONDS,
+        openTelemetry: false,
     });
 }
 
@@ -326,11 +335,8 @@ async function registerRunTool(
         return;
     }
 
-    server.registerTool(`run_${agent.name}`, {
-        title: `Run ${agent.name}`,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-    }, (args, toolCtx) => runTool(ctx, async () => {
+    // annotated: registerTool alone also takes a result its output schema does not describe
+    const start: ToolCallback<McpRunTool['inputSchema'], typeof RUN_TOOL_OUTPUT> = (args, toolCtx) => runTool<RunToolResult>(ctx, async () => {
         // the agent checked when the tool was listed: a replacement since is a tool error
         const { runId, deduplicated } = await services.runs.dispatch({
             agent,
@@ -374,11 +380,18 @@ async function registerRunTool(
         } finally {
             release();
         }
-    }));
+    });
+
+    server.registerTool(`run_${agent.name}`, {
+        title: `Run ${agent.name}`,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        outputSchema: RUN_TOOL_OUTPUT,
+    }, start);
 }
 
 function registerApproveTool(server: McpServer, ctx: HttpContext, services: McpServices, principal: Principal): void {
-    server.registerTool('approve_run', {
+    server.registerTool<AnyStructured, typeof APPROVE_RUN_INPUT>('approve_run', {
         title: 'Approve run',
         description: 'Answers the approval a waiting run waits on (its waiting.approvalId, from get_run; a waiting.kind dispatch wait is refused). With options, pass the chosen option ids as selected (from get_run\'s waiting.options). Needs chamvi_agent_approve for the run\'s agent.',
         inputSchema: APPROVE_RUN_INPUT,

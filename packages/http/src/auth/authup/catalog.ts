@@ -15,13 +15,13 @@ type CatalogCacheOptions = {
 
 type CatalogCache = {
     /** The cached catalog while younger than maxAgeMs, or the load in flight; loads otherwise. */
-    get(): Promise<unknown>;
+    get(): Promise<object>;
     /**
      * Loads again, sharing a load in flight. With `stale`, the catalog the
      * caller found stale, a newer catalog that already arrived is returned
      * instead of loading once more.
      */
-    refresh(stale?: unknown): Promise<unknown>;
+    refresh(stale?: object): Promise<object>;
 };
 
 /**
@@ -29,13 +29,13 @@ type CatalogCache = {
  * clock), so a policy edited in authup reaches chamvi. Concurrent callers
  * share one load; a failed load is forgotten, so the next caller loads again.
  */
-export function createCatalogCache(load: () => Promise<unknown>, options: CatalogCacheOptions): CatalogCache {
-    let current: Promise<unknown> | undefined;
+export function createCatalogCache(load: () => Promise<object>, options: CatalogCacheOptions): CatalogCache {
+    let current: Promise<object> | undefined;
     let pending = false;
-    let value: unknown;
+    let value: object | undefined;
     let loadedAt = 0;
 
-    const start = (): Promise<unknown> => {
+    const start = (): Promise<object> => {
         const promise = Promise.try(load);
 
         current = promise;
@@ -72,7 +72,7 @@ export function createCatalogCache(load: () => Promise<unknown>, options: Catalo
 
             return start();
         },
-        refresh: (stale?: unknown) => {
+        refresh: (stale?: object) => {
             if (current && (pending || (typeof stale !== 'undefined' && value !== stale))) {
                 return current;
             }

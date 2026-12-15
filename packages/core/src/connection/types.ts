@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IConnectionRepository } from '@chamvi/store';
+import type { ConnectionEntryKeyPage, IConnectionRepository } from '@chamvi/store';
 import type {
     Connection,
     ConnectionFieldKind,
@@ -81,7 +81,7 @@ export type ConnectionServiceContext = {
 
 export type ConnectionVaultOptions = {
     /** The stored connections; the leases of `lockService` fence its writes. */
-    connectionService: Pick<IConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'replace' | 'findEntries' | 'writeEntries'>;
+    connectionService: Pick<IConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'replace' | 'findEntries' | 'findEntryKeys' | 'writeEntries'>;
     /**
      * The connection leases (`connection:<name>`), in the lock storage the
      * connection repository's fence reads (the same database, or the same
@@ -151,6 +151,14 @@ export interface IConnectionSession {
     readonly name: string;
     read(keys: readonly string[]): Promise<Map<string, Uint8Array>>;
     readOne(key: string): Promise<Uint8Array | undefined>;
+    /**
+     * The stored keys starting with `prefix` (literal, an entry key rule
+     * string) by code point, without opening a value. Read lazily in pages
+     * of CONNECTION_ENTRY_KEYS_MAX, no snapshot: a key written or deleted
+     * meanwhile may or may not appear. The session is checked before every
+     * key, so the iteration throws once it is lost or closed.
+     */
+    listKeys(prefix: string): AsyncIterable<string>;
     /** Resolves when this batch is durable; a malformed batch is refused before it is queued. */
     write(write: ConnectionEntryWrite): Promise<void>;
     /** Resolves when every accepted write is durable; rejects with the first failure since the last flush. */
@@ -394,6 +402,13 @@ export interface IConnectionService {
 
     /** The stored ones of `keys`; missing keys are absent from the map. */
     findEntries(name: string, keys: readonly string[]): Promise<Map<string, Uint8Array>>;
+
+    /**
+     * One page of the stored keys starting with `page.prefix`, by code
+     * point, without their values; ValidationError for a malformed page (a
+     * limit above CONNECTION_ENTRY_KEYS_MAX included).
+     */
+    findEntryKeys(name: string, page: ConnectionEntryKeyPage): Promise<string[]>;
 
     /**
      * All or nothing: `clear`, then `set`, then `delete`, and `updatedAt`

@@ -7,6 +7,7 @@
 
 import type {
     ArrayKeys,
+    FieldType,
     FilterFieldOperator,
     IFilter,
     ISort,
@@ -16,6 +17,9 @@ import type {
 
 /** A filter operator rapiq decodes (`eq`, `in`, `gte`, `startsWith`, ...). */
 export type ListFilterOperator = `${FilterFieldOperator}`;
+
+/** A filter field's type: a name (`string`, `integer`, `date`, ...) or its object form with `format` or `enum` (rapiq's `FieldType`). */
+export type ListFieldType = FieldType;
 
 export type ListSortDirection = 'ASC' | 'DESC';
 
@@ -47,6 +51,14 @@ export type ListSchemaOptions<T extends ObjectLiteral = ObjectLiteral> = {
      * case-sensitive on every repository.
      */
     operators?: Partial<Record<ListSchemaKey<T>, ListFilterOperator[]>>;
+    /**
+     * The type of a filter field, among `filters` and not `arrays`: its
+     * values are read as that type (`string` keeps `007`, `true` and `1e5`
+     * as text) and one that does not fit is a 400. A field not named here
+     * is read by what the value looks like (`007` as the number 7). A bare
+     * `null` stays the null check on every type.
+     */
+    types?: Partial<Record<ListSchemaKey<T>, ListFieldType>>;
     /**
      * The JSON array columns the array operators (`size`, `elemMatch`)
      * may target, each among `filters`; default none: an array operator
@@ -84,6 +96,8 @@ export type ListSchema = Readonly<{
     filters: readonly string[];
     /** Per filter field, the operators it takes. */
     operators: Readonly<Record<string, readonly ListFilterOperator[]>>;
+    /** Per typed filter field, its type. */
+    types: Readonly<Record<string, ListFieldType>>;
     /** The JSON array columns an array operator may target. */
     arrays: readonly string[];
     nested: boolean;

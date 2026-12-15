@@ -119,7 +119,9 @@ const QUERY_PARAMETERS: Record<string, () => Parameter[]> = {
         queryParameter('filter[<field>]', STRING, [
             'Not a literal name: one parameter per document field, `filter[color]=red&filter[qty]=3`,',
             'matching documents whose top-level field equals the value.',
-            'The value is read as a number, boolean or `null` where it parses as one.',
+            'The value of a field the collection\'s schema declares a string is read as text;',
+            'any other value is read as a number or boolean where it parses as one, or as text in double quotes (`filter[color]="42"`).',
+            '`null` is the null value on every field, the text only in double quotes.',
             'Each field at most once; only equality, no list; `filter[id]` and nested paths are rejected with 400.',
         ].join(' ')),
         pageLimit(),

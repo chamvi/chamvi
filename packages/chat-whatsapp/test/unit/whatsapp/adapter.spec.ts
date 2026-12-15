@@ -10,6 +10,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import type { ChatInstance, Message } from 'chat';
 import { ControllableClock } from '@chamvi/test-kit';
@@ -137,5 +138,66 @@ describe('WhatsApp adapter quotes', () => {
         await settle();
 
         expect(received[0]?.replyTo?.id).toBe('Z');
+    });
+});
+
+describe('WhatsApp adapter group statuses', () => {
+    it('drops a wrapped or a flagged group status before its identity is resolved, and keeps the group message', async () => {
+        const { socket, received } = await connected();
+        const lookups = vi.spyOn(socket.signalRepository!.lidMapping!, 'getPNForLID');
+        const sender = '111222333@lid';
+        const status = (name: 'groupStatusMessageV2' | 'groupStatusMessage') => {
+            const post = waMessage({
+                chat: GROUP, 
+                participant: sender, 
+                text: name, 
+            });
+
+            return { ...post, message: { [name]: { message: post.message } } };
+        };
+
+        socket.deliver(
+            status('groupStatusMessageV2'),
+            status('groupStatusMessage'),
+            {
+                ...waMessage({
+                    chat: GROUP, 
+                    participant: sender, 
+                    text: 'flagged', 
+                }),
+                isGroupStatus: true, 
+            },
+        );
+        await settle();
+
+        expect(received).toEqual([]);
+        expect(lookups).not.toHaveBeenCalled();
+
+        socket.deliver(waMessage({
+            chat: GROUP, 
+            participant: sender, 
+            text: 'hello', 
+        }));
+        await settle();
+
+        expect(received.map((message) => message.text)).toEqual(['hello']);
+        expect(lookups).toHaveBeenCalledWith(sender);
+    });
+
+    it('infers no status from a quoted status or a mention', async () => {
+        const { socket, received } = await connected();
+        const quoting = waMessage({
+            chat: GROUP,
+            participant: ALICE,
+            text: 'nice one',
+            mentions: [ALICE],
+            quoted: { id: 'S' },
+        });
+
+        quoting.message!.extendedTextMessage!.contextInfo!.quotedMessage = { groupStatusMessageV2: { message: { conversation: 'post' } } };
+        socket.deliver(quoting);
+        await settle();
+
+        expect(received.map((message) => message.text)).toEqual(['nice one']);
     });
 });

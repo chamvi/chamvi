@@ -14,59 +14,17 @@ import {
     it,
 } from 'vitest';
 import type { IConnectionRepository, ILockRepository } from '@chamvi/store';
-import type {
-    ConnectionEntryRecord,
-    ConnectionRecord,
-    ConnectionSecretRecord,
-    Lock,
-} from '@chamvi/core-kit';
+import type { ConnectionRecord } from '@chamvi/core-kit';
 import { testUuid } from '../fixture/helpers.ts';
+import { describeConnectionEntryKeys } from './entry-keys.ts';
+import {
+    bytes,
+    connectionOf,
+    entryOf,
+    lockOf,
+    secretOf,
+} from './helpers.ts';
 import type { ConnectionRepositoryContractInput } from './types.ts';
-
-const bytes = (...values: number[]) => new Uint8Array(values);
-
-function connectionOf(label: string, name: string, overrides: Partial<ConnectionRecord> = {}): ConnectionRecord {
-    return {
-        id: testUuid(label),
-        name,
-        type: 'whatsapp',
-        keyId: 'k1',
-        wrappedKey: bytes(1, 2, 3),
-        settings: {},
-        configRevision: 0,
-        createdAt: new Date(1_000),
-        updatedAt: new Date(1_000),
-        ...overrides,
-    };
-}
-
-function entryOf(label: string, connectionId: string, key: string, value: Uint8Array): ConnectionEntryRecord {
-    return {
-        id: testUuid(label),
-        connectionId,
-        key,
-        value,
-    };
-}
-
-function secretOf(label: string, connectionId: string, name: string, value: Uint8Array): ConnectionSecretRecord {
-    return {
-        id: testUuid(label),
-        connectionId,
-        name,
-        value,
-    };
-}
-
-function lockOf(label: string, key: string, owner: string, expiresAt: number): Lock {
-    return {
-        id: testUuid(label),
-        key,
-        owner,
-        expiresAt: new Date(expiresAt),
-        token: 1,
-    };
-}
 
 /**
  * The storage behaviour of an `IConnectionRepository`: connections stored
@@ -75,7 +33,8 @@ function lockOf(label: string, key: string, owner: string, expiresAt: number): L
  * connection), the children bound to the root's transaction and rolled
  * back with it, `findFence` returning the lock row and, inside a
  * transaction, waiting for a lock transaction in flight and holding off
- * the next one, copies, and concurrent first saves and upserts.
+ * the next one, copies, concurrent first saves and upserts, and
+ * `entries.findKeys`.
  */
 export function describeConnectionRepositoryContract(input: ConnectionRepositoryContractInput): void {
     describe(`connection repository contract: ${input.name}`, () => {
@@ -482,5 +441,7 @@ export function describeConnectionRepositoryContract(input: ConnectionRepository
             expect(results.map((result) => result.id)).toContain(rows[0]!.id);
             expect(results.map((result) => Array.from(result.value)[0])).toContain(Array.from(rows[0]!.value)[0]);
         });
+
+        describeConnectionEntryKeys(input);
     });
 }

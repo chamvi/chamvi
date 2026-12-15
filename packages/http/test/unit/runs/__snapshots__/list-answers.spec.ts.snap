@@ -1750,7 +1750,7 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 400,
   },
   "reader filter[agent]=": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key agent is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["agent"],"message":"The value of the key agent is invalid.","meta":{"parameter":"filters","key":"agent"},"received":""}]}",
+    "body": "{"status":400,"code":"bad_request","message":"filter[agent]: The value of the key agent is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["agent"],"message":"The value of the key agent is invalid.","meta":{"parameter":"filters","key":"agent"},"received":""}]}",
     "status": 400,
   },
   "reader filter[agent]=!echo": {
@@ -1770,8 +1770,8 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "reader filter[agent]=7": {
-    "body": "{"data":[{"id":"01900000-0000-7000-8000-000000000005","agent":"007","status":"queued","trigger":{"id":"t-5","agent":"007","trigger":"http","channel":"http","payload":{"n":5},"receivedAt":"1970-01-01T00:33:24.000Z","invoker":{"id":"caller","kind":"token","name":"Caller"}},"usage":{"inputTokens":5,"outputTokens":1},"createdAt":"1970-01-01T00:33:24.000Z","updatedAt":"1970-01-01T00:33:24.000Z","agentPrivate":false}],"meta":{"total":1,"limit":50,"offset":0}}",
-    "status": 200,
+    "body": "{"status":403,"code":"forbidden","message":"Reading runs of agent \\"7\\" needs chamvi_agent_read."}",
+    "status": 403,
   },
   "reader filter[agent]=ECHO": {
     "body": "{"status":403,"code":"forbidden","message":"Reading runs of agent \\"ECHO\\" needs chamvi_agent_read."}",
@@ -1838,15 +1838,15 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 400,
   },
   "reader filter[id]=x": {
-    "body": "{"status":400,"code":"bad_request","message":"The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"filters","key":"id"}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"filter[id]: The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"filters","key":"id"}}]}",
     "status": 400,
   },
   "reader filter[nope]=1": {
-    "body": "{"status":400,"code":"bad_request","message":"The key nope is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["nope"],"message":"The key nope is not permitted.","meta":{"parameter":"filters","key":"nope"}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"filter[nope]: The key nope is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["nope"],"message":"The key nope is not permitted.","meta":{"parameter":"filters","key":"nope"}}]}",
     "status": 400,
   },
   "reader filter[parent]=": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key parent is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["parent"],"message":"The value of the key parent is invalid.","meta":{"parameter":"filters","key":"parent"},"received":""}]}",
+    "body": "{"status":400,"code":"bad_request","message":"filter[parent]: The value of the key parent is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["parent"],"message":"The value of the key parent is invalid.","meta":{"parameter":"filters","key":"parent"},"received":""}]}",
     "status": 400,
   },
   "reader filter[parent]=01900000-0000-7000-8000-000000000001": {
@@ -1898,7 +1898,7 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 400,
   },
   "reader filter[status]=": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key status is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["status"],"message":"The value of the key status is invalid.","meta":{"parameter":"filters","key":"status"},"received":""}]}",
+    "body": "{"status":400,"code":"bad_request","message":"filter[status]: The value of the key status is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["status"],"message":"The value of the key status is invalid.","meta":{"parameter":"filters","key":"status"},"received":""}]}",
     "status": 400,
   },
   "reader filter[status]=!queued": {
@@ -1946,7 +1946,7 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "reader filter[waiting]=": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key waiting is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["waiting"],"message":"The value of the key waiting is invalid.","meta":{"parameter":"filters","key":"waiting"},"received":""}]}",
+    "body": "{"status":400,"code":"bad_request","message":"filter[waiting]: The value of the key waiting is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["waiting"],"message":"The value of the key waiting is invalid.","meta":{"parameter":"filters","key":"waiting"},"received":""}]}",
     "status": 400,
   },
   "reader filter[waiting]=!approval": {
@@ -1990,15 +1990,15 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "reader page[limit]= 2": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":" 2"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[limit]: The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":" 2"}]}",
     "status": 400,
   },
   "reader page[limit]=-1": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"-1"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[limit]: The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"-1"}]}",
     "status": 400,
   },
   "reader page[limit]=0": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"0"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[limit]: The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"0"}]}",
     "status": 400,
   },
   "reader page[limit]=1": {
@@ -2030,7 +2030,7 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "reader page[limit]=50.5": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"50.5"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[limit]: The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"50.5"}]}",
     "status": 400,
   },
   "reader page[limit]=500": {
@@ -2038,11 +2038,11 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 400,
   },
   "reader page[limit]=abc": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"abc"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[limit]: The value of the key limit is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["limit"],"message":"The value of the key limit is invalid.","meta":{"parameter":"pagination"},"received":"abc"}]}",
     "status": 400,
   },
   "reader page[offset]=-1": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key offset is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["offset"],"message":"The value of the key offset is invalid.","meta":{"parameter":"pagination"},"received":"-1"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[offset]: The value of the key offset is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["offset"],"message":"The value of the key offset is invalid.","meta":{"parameter":"pagination"},"received":"-1"}]}",
     "status": 400,
   },
   "reader page[offset]=100": {
@@ -2054,11 +2054,11 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 400,
   },
   "reader page[offset]=2.5": {
-    "body": "{"status":400,"code":"bad_request","message":"The value of the key offset is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["offset"],"message":"The value of the key offset is invalid.","meta":{"parameter":"pagination"},"received":"2.5"}]}",
+    "body": "{"status":400,"code":"bad_request","message":"page[offset]: The value of the key offset is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["offset"],"message":"The value of the key offset is invalid.","meta":{"parameter":"pagination"},"received":"2.5"}]}",
     "status": 400,
   },
   "reader sort=": {
-    "body": "{"status":400,"code":"bad_request","message":"The key  is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":[],"message":"The key  is not permitted.","meta":{"parameter":"sorts","key":""}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"sort: The key  is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":[],"message":"The key  is not permitted.","meta":{"parameter":"sorts","key":""}}]}",
     "status": 400,
   },
   "reader sort=-createdAt": {
@@ -2078,11 +2078,11 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "reader sort=-id": {
-    "body": "{"status":400,"code":"bad_request","message":"The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"sorts","key":"id"}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"sort: The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"sorts","key":"id"}}]}",
     "status": 400,
   },
   "reader sort=agent": {
-    "body": "{"status":400,"code":"bad_request","message":"The key agent is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["agent"],"message":"The key agent is not permitted.","meta":{"parameter":"sorts","key":"agent"}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"sort: The key agent is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["agent"],"message":"The key agent is not permitted.","meta":{"parameter":"sorts","key":"agent"}}]}",
     "status": 400,
   },
   "reader sort=createdAt": {
@@ -2094,11 +2094,11 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "reader sort=createdAt,id": {
-    "body": "{"status":400,"code":"bad_request","message":"The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"sorts","key":"id"}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"sort: The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"sorts","key":"id"}}]}",
     "status": 400,
   },
   "reader sort=id": {
-    "body": "{"status":400,"code":"bad_request","message":"The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"sorts","key":"id"}}]}",
+    "body": "{"status":400,"code":"bad_request","message":"sort: The key id is not permitted.","issues":[{"type":"item","code":"keyNotAllowed","path":["id"],"message":"The key id is not permitted.","meta":{"parameter":"sorts","key":"id"}}]}",
     "status": 400,
   },
   "readerAndAlfred ": {
@@ -2142,20 +2142,20 @@ exports[`GET /runs answers > answers byte for byte as before for every filter an
     "status": 200,
   },
   "twins filter=eq(agent,'7')": {
-    "body": "{"status":400,"code":"bad_request","message":"filter[agent] matches more than one agent; the query string cannot tell them apart."}",
-    "status": 400,
+    "body": "{"data":[{"id":"01900000-0000-7000-8000-000000000001","agent":"7","status":"completed","trigger":{"id":"t-1","agent":"7","trigger":"http","channel":"http","payload":{"n":1},"receivedAt":"1970-01-01T00:33:20.000Z","invoker":{"id":"caller","kind":"token","name":"Caller"}},"usage":{"inputTokens":1,"outputTokens":1},"createdAt":"1970-01-01T00:33:20.000Z","updatedAt":"1970-01-01T00:33:20.000Z","agentPrivate":false}],"meta":{"total":1,"limit":50,"offset":0}}",
+    "status": 200,
   },
   "twins filter[agent]="7"": {
     "body": "{"status":403,"code":"forbidden","message":"Reading runs of agent \\"\\"7\\"\\" needs chamvi_agent_read."}",
     "status": 403,
   },
   "twins filter[agent]=007": {
-    "body": "{"status":400,"code":"bad_request","message":"filter[agent] matches more than one agent; the query string cannot tell them apart."}",
-    "status": 400,
+    "body": "{"data":[{"id":"01900000-0000-7000-8000-000000000002","agent":"007","status":"completed","trigger":{"id":"t-2","agent":"007","trigger":"http","channel":"http","payload":{"n":2},"receivedAt":"1970-01-01T00:33:21.000Z","invoker":{"id":"caller","kind":"token","name":"Caller"}},"usage":{"inputTokens":2,"outputTokens":1},"createdAt":"1970-01-01T00:33:21.000Z","updatedAt":"1970-01-01T00:33:21.000Z","agentPrivate":false}],"meta":{"total":1,"limit":50,"offset":0}}",
+    "status": 200,
   },
   "twins filter[agent]=7": {
-    "body": "{"status":400,"code":"bad_request","message":"filter[agent] matches more than one agent; the query string cannot tell them apart."}",
-    "status": 400,
+    "body": "{"data":[{"id":"01900000-0000-7000-8000-000000000001","agent":"7","status":"completed","trigger":{"id":"t-1","agent":"7","trigger":"http","channel":"http","payload":{"n":1},"receivedAt":"1970-01-01T00:33:20.000Z","invoker":{"id":"caller","kind":"token","name":"Caller"}},"usage":{"inputTokens":1,"outputTokens":1},"createdAt":"1970-01-01T00:33:20.000Z","updatedAt":"1970-01-01T00:33:20.000Z","agentPrivate":false}],"meta":{"total":1,"limit":50,"offset":0}}",
+    "status": 200,
   },
 }
 `;

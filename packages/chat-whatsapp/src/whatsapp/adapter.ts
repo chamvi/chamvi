@@ -6,6 +6,7 @@
  */
 
 import {
+    isGroupStatusMessage,
     isJidGroup,
     isLidUser,
     isPnUser,
@@ -214,6 +215,11 @@ export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsApp
     let adapter!: WhatsAppAdapter;
 
     const handle = async (socket: WhatsAppSocket, raw: WAMessage): Promise<void> => {
+        // a status post carries the group's jid and its author's, but nobody wrote it to the group chat
+        if (isGroupStatusMessage(raw)) {
+            return;
+        }
+
         const content = normalizeMessageContent(raw.message);
         const read = readContent(content, async () => {
             const bytes = await download(raw, socket, { maxBytes: options.mediaMaxBytes });

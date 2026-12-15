@@ -9,6 +9,7 @@ import type { ClockTimer, IClock } from '../clock/types.ts';
 import { InvalidRunStateError, LeaseLostError } from '../errors/index.ts';
 import { open, seal } from '../keyring/module.ts';
 import type { ILockService } from '../lock/types.ts';
+import { CONNECTION_ENTRY_KEYS_MAX } from './constants.ts';
 import { entryAadOf } from './helpers.ts';
 import type { ConnectionEntryWrite, IConnectionService, IConnectionSession  } from './types.ts';
 import { assertConnectionEntryWrite } from './validate.ts';
@@ -20,7 +21,7 @@ type SessionOptions = {
     leaseTtlMs: number;
     /** The last confirmed lease expiry (ms since epoch on `clock`), a lower bound of the store's. */
     expiresAt: number;
-    connections: Pick<IConnectionService, 'findEntries' | 'writeEntries'>;
+    connections: Pick<IConnectionService, 'findEntries' | 'findEntryKeys' | 'writeEntries'>;
     lockService: Pick<ILockService, 'renew' | 'release'>;
     clock: IClock;
 };
@@ -180,6 +181,37 @@ export class ConnectionSession implements IConnectionSession {
         const found = await this.read([key]);
 
         return found.get(key);
+    }
+
+    async* listKeys(prefix: string): AsyncGenerator<string, void, undefined> {
+        let after: string | undefined;
+
+        for (;;) {
+            this.assertUsable();
+            await this.tail;
+            this.assertUsable();
+
+            const keys = await this.opts.connections.findEntryKeys(this.name, {
+                prefix,
+                ...(after !== undefined && { after }),
+                limit: CONNECTION_ENTRY_KEYS_MAX,
+            });
+
+            for (const key of keys) {
+                // the consumer may take its time: the lease is checked per key, not per page
+                this.assertUsable();
+
+                yield key;
+            }
+
+            this.assertUsable();
+
+            if (keys.length < CONNECTION_ENTRY_KEYS_MAX) {
+                return;
+            }
+
+            after = keys.at(-1);
+        }
     }
 
     async write(write: ConnectionEntryWrite): Promise<void> {

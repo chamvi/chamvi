@@ -7,6 +7,7 @@
 
 export * from './extra.ts';
 export * from './logger.ts';
+export * from './output.ts';
 export * from './result.ts';
 export * from './schema.ts';
 export * from './wait.ts';

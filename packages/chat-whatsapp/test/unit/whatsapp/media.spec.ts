@@ -21,8 +21,8 @@ import type { WhatsAppMediaFetch, WhatsAppSocket  } from '../../../src/whatsapp/
 
 const MEDIA_KEY = randomBytes(32);
 
-/** A voice note message pointing at `directPath`. */
-function voiceNote(directPath = '/v/t62/secret-path'): WAMessage {
+/** A voice note message pointing at `directPath` (an empty one: none) and `url`. */
+function voiceNote(directPath: string | undefined = '/v/t62/secret-path', url = 'https://mmg.whatsapp.net/secret-url'): WAMessage {
     return {
         key: {
             remoteJid: '491701234567@s.whatsapp.net', 
@@ -31,7 +31,7 @@ function voiceNote(directPath = '/v/t62/secret-path'): WAMessage {
         },
         message: {
             audioMessage: {
-                url: 'https://mmg.whatsapp.net/secret-url',
+                url,
                 directPath,
                 mediaKey: MEDIA_KEY,
                 ptt: true,
@@ -86,7 +86,8 @@ function fakeFetch(...responses: (() => Response)[]) {
     const calls: {
         url: string; 
         signal: AbortSignal; 
-        headers: Record<string, string> 
+        headers: Record<string, string>;
+        redirect: string;
     }[] = [];
     const fetcher: WhatsAppMediaFetch = async (url, init) => {
         calls.push({ url, ...init });
@@ -260,6 +261,153 @@ describe('downloadWhatsAppMedia', () => {
         await expect(downloadWhatsAppMedia(message, SOCKET, { maxBytes: 8192 }, fetcher))
             .rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
         expect(calls).toHaveLength(0);
+    });
+});
+
+/** Urls a sender may claim that are no WhatsApp media url. */
+const FOREIGN_URLS = [
+    'http://mmg.whatsapp.net/secret',
+    'https://mmg.whatsapp.net:8443/secret',
+    'https://user:password@mmg.whatsapp.net/secret',
+    'https://user@mmg.whatsapp.net/secret',
+    'https://attacker.example/secret',
+    'https://mmg.whatsapp.net.attacker.example/secret',
+    'https://attackerwhatsapp.net/secret',
+    'https://whatsapp.net/secret',
+    'https://a.whatsapp.net/secret',
+    'https://mmg.whatsapp.net@attacker.example/secret',
+    'https://169.254.169.254/secret',
+    'https://localhost/secret',
+    'file:///etc/passwd',
+    'not a url',
+];
+
+describe('downloadWhatsAppMedia hosts', () => {
+    const refused = { code: CHAT_REQUEST_ERROR_CODE, message: 'Downloading the WhatsApp media failed.' };
+
+    it.each(FOREIGN_URLS)('refuses %s without a direct path, fetching nothing', async (url) => {
+        const { fetcher, calls } = fakeFetch();
+        const error = await downloadWhatsAppMedia(voiceNote('', url), SOCKET, { maxBytes: 64 }, fetcher).catch((value: unknown) => value);
+
+        expect(error).toMatchObject(refused);
+        expect(JSON.stringify(error)).not.toContain('secret');
+        expect(calls).toEqual([]);
+    });
+
+    it.each(FOREIGN_URLS)('fetches the direct path from the default host when the url is %s', async (url) => {
+        const plain = randomBytes(32);
+        const body = await encryptedBody(plain);
+        const { fetcher, calls } = fakeFetch(() => new Response(bodyOf(body, 64)));
+        const bytes = await downloadWhatsAppMedia(voiceNote('/v/path', url), SOCKET, { maxBytes: 64 }, fetcher);
+
+        expect(Buffer.from(bytes).equals(plain)).toBe(true);
+        expect(calls.map((call) => call.url)).toEqual(['https://mmg.whatsapp.net/v/path']);
+    });
+
+    it('takes a WhatsApp media host of the url, with and without a direct path', async () => {
+        const body = await encryptedBody(randomBytes(32));
+        const { fetcher, calls } = fakeFetch(
+            () => new Response(bodyOf(body, 64)),
+            () => new Response(bodyOf(body, 64)),
+        );
+        const url = 'https://media-fra3-1.cdn.whatsapp.net/v/url?x=1';
+
+        await downloadWhatsAppMedia(voiceNote('/v/path', url), SOCKET, { maxBytes: 64 }, fetcher);
+        await downloadWhatsAppMedia(voiceNote('', url), SOCKET, { maxBytes: 64 }, fetcher);
+
+        expect(calls.map((call) => call.url)).toEqual(['https://media-fra3-1.cdn.whatsapp.net/v/path', url]);
+    });
+
+    it.each([
+        '@attacker.example/x',
+        '.attacker.example/x',
+        '//attacker.example/x',
+        'https://attacker.example/x',
+    ])('refuses the direct path %s', async (directPath) => {
+        const { fetcher, calls } = fakeFetch();
+
+        await expect(downloadWhatsAppMedia(voiceNote(directPath), SOCKET, { maxBytes: 64 }, fetcher))
+            .rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
+        expect(calls).toEqual([]);
+    });
+
+    it('checks the url of a renewed message too', async () => {
+        const { fetcher, calls } = fakeFetch(() => new Response('gone', { status: 410 }));
+        const socket = { updateMediaMessage: async () => voiceNote('', 'https://attacker.example/secret') } as unknown as WhatsAppSocket;
+
+        await expect(downloadWhatsAppMedia(voiceNote(), socket, { maxBytes: 64 }, fetcher)).rejects.toMatchObject(refused);
+        expect(calls).toHaveLength(1);
+    });
+});
+
+describe('downloadWhatsAppMedia redirects', () => {
+    const redirect = (location: string | undefined, status = 302, onCancel?: () => void) => () => new Response(
+        new ReadableStream({ cancel: onCancel }),
+        { status, headers: location === undefined ? {} : { location } },
+    );
+
+    it('follows absolute and relative redirects on WhatsApp media hosts itself, dropping their bodies', async () => {
+        const plain = randomBytes(32);
+        const body = await encryptedBody(plain);
+        let cancelled = 0;
+        const cancel = () => {
+            cancelled += 1;
+        };
+        const { fetcher, calls } = fakeFetch(
+            redirect('https://media-fra3-1.cdn.whatsapp.net/v/1', 302, cancel),
+            redirect('/v/2', 307, cancel),
+            () => new Response(bodyOf(body, 64)),
+        );
+        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher);
+
+        expect(Buffer.from(bytes).equals(plain)).toBe(true);
+        expect(calls.map((call) => call.url)).toEqual([
+            'https://mmg.whatsapp.net/v/t62/secret-path',
+            'https://media-fra3-1.cdn.whatsapp.net/v/1',
+            'https://media-fra3-1.cdn.whatsapp.net/v/2',
+        ]);
+        expect(calls.map((call) => call.redirect)).toEqual(['manual', 'manual', 'manual']);
+        expect(calls.every((call) => call.signal.aborted)).toBe(true);
+        expect(cancelled).toBe(2);
+    });
+
+    it.each([
+        ...FOREIGN_URLS.filter((url) => url !== 'not a url'),
+        '//attacker.example/secret',
+        'https://',
+    ])('refuses a redirect to %s before fetching it', async (location) => {
+        const { fetcher, calls } = fakeFetch(redirect(location));
+        const error = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher).catch((value: unknown) => value);
+
+        expect(error).toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
+        expect(JSON.stringify(error)).not.toMatch(/secret|attacker/);
+        expect(calls).toHaveLength(1);
+        expect(calls[0]?.signal.aborted).toBe(true);
+    });
+
+    it('rechecks every hop, not only the first', async () => {
+        const { fetcher, calls } = fakeFetch(
+            redirect('https://media-fra3-1.cdn.whatsapp.net/v/1'),
+            redirect('https://attacker.example/secret'),
+        );
+
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher)).rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
+        expect(calls).toHaveLength(2);
+    });
+
+    it('gives up after five redirects', async () => {
+        const { fetcher, calls } = fakeFetch(...Array.from({ length: 10 }, () => redirect('/v/again')));
+
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher)).rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
+        expect(calls).toHaveLength(6);
+    });
+
+    it.each([302, 304])('a %i without a location fails naming the status', async (status) => {
+        const { fetcher, calls } = fakeFetch(() => new Response(null, { status }));
+
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher))
+            .rejects.toMatchObject({ message: `Downloading the WhatsApp media failed (status ${status}).` });
+        expect(calls).toHaveLength(1);
     });
 });
 

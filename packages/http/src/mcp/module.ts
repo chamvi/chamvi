@@ -52,7 +52,10 @@ export function createMcpEndpoint(ctx: HttpContext, services: McpServices, optio
             throw new UnauthorizedError({ message: 'Authentication required.' });
         }
 
-        const server = new McpServer({ name: options.name, version: options.version }, { ...(logger && { logger }) });
+        const server = new McpServer({ name: options.name, version: options.version }, {
+            openTelemetry: options.openTelemetry,
+            ...(logger && { logger }),
+        });
 
         await registerTools(server, ctx, services, runTools(), extra, options);
 
@@ -66,6 +69,7 @@ export function registerMcpRoutes(app: App, ctx: HttpContext, services: McpServi
         name: options.name ?? DEFAULT_MCP_NAME,
         version: options.version ?? DEFAULT_MCP_VERSION,
         maxWaitSeconds: options.maxWaitSeconds ?? DEFAULT_MCP_MAX_WAIT_SECONDS,
+        openTelemetry: options.openTelemetry ?? false,
     });
 
     // ends run_<agent> waits on shutdown: the legacy stateless path is not torn down by handler.close()

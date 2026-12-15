@@ -70,9 +70,9 @@ export function envInteger(env: Env, name: string, options?: EnvIntegerOptions):
         return options?.default;
     }
 
-    const parsed = INTEGER_PATTERN.test(value) ? toInt(value) : undefined;
+    const parsed = INTEGER_PATTERN.test(value) ? toInt(value, { strict: true }) : undefined;
 
-    if (typeof parsed === 'undefined' || !Number.isSafeInteger(parsed)) {
+    if (typeof parsed === 'undefined') {
         fail(`${name} must be a non-negative integer.`);
     }
 

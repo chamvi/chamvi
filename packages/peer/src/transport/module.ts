@@ -88,6 +88,8 @@ export class PeerTransport implements IPeerTransport {
         this.client = new Client({
             baseURL: options.url,
             transport: { dispatch: (request) => this.dispatch(request) },
+            // keeps fetch's own message as the cause (http-kit drops it); toError() redacts the secrets
+            errorTransform: (error) => error,
         });
     }
 
