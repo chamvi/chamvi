@@ -10,19 +10,15 @@ import {
     and,
     defineQuery,
     defineSchema,
+    deriveFieldTypesFromJsonSchema,
     eq,
 } from '@rapiq/core';
 import type { IFilter, IQuery } from '@rapiq/core';
+import type { StandardJSONSchemaV1, StandardSchemaV1 } from '@standard-schema/spec';
 import { isObject } from 'smob';
 import { DEFAULT_PAGE_LIMIT } from '../../app/constants.ts';
 import { decodeFlatQuery } from '../../query/helpers.ts';
 import type { StateDocumentView } from '../types.ts';
-
-/**
- * Any top-level filter key, no sort; values are coerced by rapiq (`2` ->
- * `2`, `true`, `null`), and `collectionFilterValue` makes a double-quoted value a string.
- */
-const COLLECTION_QUERY_SCHEMA = defineSchema({ sorts: { allowed: [] }, throwOnFailure: true });
 
 const KV_LIST_QUERY_SCHEMA = defineSchema({
     filters: { allowed: [] },
@@ -31,9 +27,34 @@ const KV_LIST_QUERY_SCHEMA = defineSchema({
 });
 
 /**
+ * The string fields of a collection's documents, as its schema stores them
+ * (the JSON Schema of its output); none without a schema or where it has no
+ * such JSON Schema. Only plain `string`: rapiq rewrites the operand of a
+ * `format` or an `enum`, which the stored text would not equal, and any
+ * other type would refuse the double-quoted form.
+ */
+function stringFieldsOf(schema: StandardSchemaV1 | undefined): Record<string, 'string'> {
+    const converter = (schema?.['~standard'] as Partial<StandardJSONSchemaV1.Props> | undefined)?.jsonSchema;
+
+    if (!converter) {
+        return {};
+    }
+
+    try {
+        const types = Object.entries(deriveFieldTypesFromJsonSchema(converter.output({ target: 'draft-07' })));
+
+        return Object.fromEntries(types.filter(([, { type }]) => type === 'string').map(([field]) => [field, 'string']));
+    } catch {
+        // not representable as JSON Schema, or no object with properties
+        return {};
+    }
+}
+
+/**
  * A collection filter value: rapiq coerces `42`, `007`, `true` and `null`
- * (quoted or not), so one pair of double quotes marks a string that keeps
- * its text (`"42"` -> `'42'`); everything else is rapiq's value.
+ * of a field that is no declared string (and `null` of any), so one pair of
+ * double quotes marks a string that keeps its text (`"42"` -> `'42'`);
+ * everything else is rapiq's value.
  */
 function collectionFilterValue(value: unknown): unknown {
     if (typeof value === 'string' && value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
@@ -57,10 +78,15 @@ export function parseKvListQuery(searchParams: URLSearchParams): IQuery {
 /**
  * A collection list query: top-level `eq` filters on document keys, each
  * once (not `id`, the store id), a double-quoted value as a string; a
- * limit; no offset, no sort.
+ * limit; no offset, no sort. A field `schema` (the declared collection's)
+ * stores as a string takes its value as text.
  */
-export function parseCollectionQuery(searchParams: URLSearchParams): IQuery {
-    const decoded = decodeFlatQuery(searchParams, COLLECTION_QUERY_SCHEMA);
+export function parseCollectionQuery(searchParams: URLSearchParams, schema?: StandardSchemaV1): IQuery {
+    const decoded = decodeFlatQuery(searchParams, defineSchema({
+        sorts: { allowed: [] },
+        types: stringFieldsOf(schema),
+        throwOnFailure: true,
+    }));
     const seen = new Set<string>();
     const filters: IFilter[] = [];
 

@@ -299,6 +299,105 @@ describe('state collections', () => {
         expect((await response.json()).message).toBe('Agent "intake" declares no state collection "nope".');
     });
 
+    describe('a filter on a declared collection', () => {
+        const DOCUMENTS: [string, unknown][] = [
+            ['text', {
+                issue: '42',
+                tag: 'true',
+                label: 'A',
+                due: '2026-12-15T10:00:00+01:00',
+                day: '2026-12-15',
+                ref: 'C641912C-21E5-4CB4-84B6-169E2B2BB023',
+                note: null,
+                qty: 42,
+                done: true,
+                any: 42,
+            }],
+            ['other', {
+                issue: '007',
+                tag: 'null',
+                label: 'b',
+                due: '2026-12-16T10:00:00Z',
+                day: '2026-12-16',
+                ref: 'x',
+                note: '1e5',
+                qty: 7,
+                done: false,
+                any: '42',
+            }],
+        ];
+
+        const schema = z.object({
+            issue: z.string(),
+            tag: z.string().optional(),
+            label: z.enum(['A', 'b']),
+            due: z.iso.datetime({ offset: true }),
+            day: z.iso.date(),
+            ref: z.uuid(),
+            note: z.string().nullable(),
+            qty: z.number().int(),
+            done: z.boolean(),
+            any: z.union([z.string(), z.number()]),
+        });
+
+        async function idsOf(state: typeof schema | z.ZodType, query: string): Promise<string[] | number> {
+            const { app, store } = createTestApp({
+                agents: [defineModelAgent({
+                    name: 'desk',
+                    model: textModel(),
+                    instructions: 'Desk.',
+                    channels: [http.on()],
+                    state: { tickets: state },
+                })],
+            });
+
+            for (const [id, doc] of DOCUMENTS) {
+                await store.stateService.upsertDocument('desk', 'tickets', id, doc);
+            }
+
+            const response = await call(app, 'GET', `/agents/desk/state/collections/tickets?${query}`, { token: ADMIN_TOKEN });
+
+            return response.status === 200 ? (await response.json()).data.map((entry: { id: string }) => entry.id) : response.status;
+        }
+
+        it.each([
+            ['filter[issue]=42', ['text']],
+            ['filter[issue]="42"', ['text']],
+            ['filter=eq(issue,\'42\')', ['text']],
+            ['filter[issue]=007', ['other']],
+            ['filter[issue]=7', []],
+            ['filter[tag]=true', ['text']],
+            ['filter[tag]="null"', ['other']],
+            ['filter[note]=1e5', ['other']],
+            ['filter[note]=null', ['text']],
+            // an enum, a format: the stored text, never rewritten
+            ['filter[label]=A', ['text']],
+            ['filter[label]="A"', ['text']],
+            ['filter[label]=a', []],
+            ['filter[label]=nope', []],
+            ['filter[due]=2026-12-15T10:00:00%2B01:00', ['text']],
+            ['filter[day]=2026-12-15', ['text']],
+            ['filter[ref]=C641912C-21E5-4CB4-84B6-169E2B2BB023', ['text']],
+            // every other field reads by what the value looks like
+            ['filter[qty]=42', ['text']],
+            ['filter[qty]="42"', []],
+            ['filter[done]=true', ['text']],
+            ['filter[any]=42', ['text']],
+            ['filter[any]="42"', ['other']],
+            ['filter[undeclared]=42', []],
+        ])('reads a string field as text: %s', async (query, expected) => {
+            expect(await idsOf(schema, query)).toEqual(expected);
+        });
+
+        it.each([
+            ['a schema that stores another type than it takes', z.object({ qty: z.string().transform(Number) }), 'filter[qty]=42', ['text']],
+            ['a schema without properties', z.record(z.string(), z.unknown()), 'filter[qty]=42', ['text']],
+            ['a schema that is no object', z.any(), 'filter[issue]="42"', ['text']],
+        ])('%s is read by what the value looks like', async (_label, state, query, expected) => {
+            expect(await idsOf(state, query)).toEqual(expected);
+        });
+    });
+
     it.each([
         'filter[a.b]=1',
         'filter[id]=i1',
