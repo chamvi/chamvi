@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.14.0](https://github.com/chamvi/chamvi/compare/v0.13.0...v0.14.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **deps:** bump the minorandpatch group with 9 updates ([#363](https://github.com/chamvi/chamvi/issues/363)) ([5579f0f](https://github.com/chamvi/chamvi/commit/5579f0f2678fb4786425345f1d63af1ec921a700))
+* ensure consistent version for release ([5531876](https://github.com/chamvi/chamvi/commit/55318769a821eccd9e503482b2c5cdcef27c6787))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core-kit bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/errors bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/http bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/store-memory bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/test-kit bumped from ^0.13.0 to ^0.14.0
+  * peerDependencies
+    * @chamvi/app bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core-kit bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/errors bumped from ^0.13.0 to ^0.14.0
+
 ## [0.13.0](https://github.com/chamvi/chamvi/compare/v0.12.0...v0.13.0) (2026-12-09)
 
 
