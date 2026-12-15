@@ -83,8 +83,8 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@ai-sdk/anthropic": "^4.0.119",
-        "@ai-sdk/openai-compatible": "^3.0.104",
+        "@ai-sdk/anthropic": "^4.0.120",
+        "@ai-sdk/openai-compatible": "^3.0.105",
         "@authup/core-http-kit": "^1.0.0-beta.79",
         "@authup/server-adapter-kit": "^1.0.0-beta.79",
         "@chamvi/test-kit": "^0.13.0",
