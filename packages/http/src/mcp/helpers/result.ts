@@ -9,23 +9,21 @@ import { httpStatusOf, isChamviError } from '@chamvi/errors';
 import { pendingApprovalOf } from '@chamvi/core';
 import type { Run } from '@chamvi/core-kit';
 import { isHTTPError } from '@ebec/http';
-import type { CallToolResult } from '@modelcontextprotocol/server';
+import type { ToolErrorResult, ToolResultWithStructuredContent } from '@modelcontextprotocol/server';
 import { isRetryableErrorCode, isStorageError } from '../../app/helpers/errors.ts';
 import type { HttpContext } from '../../app/types.ts';
 import type { RunToolResult } from '../types.ts';
 
-/** A tool result carrying `value` as JSON text and as structured content. */
-export function toolResult(value: object): CallToolResult {
-    // Dates and other toJSON values become what the wire carries
-    const structured = JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
-
-    return {
-        content: [{ type: 'text', text: JSON.stringify(structured) }],
-        structuredContent: structured,
-    };
+/**
+ * A tool result carrying `value` as structured content; the SDK adds the
+ * same JSON as a text block. `Date`s and other `toJSON` values are what the
+ * wire carries, typed as `value` is.
+ */
+export function toolResult<T extends object>(value: T): ToolResultWithStructuredContent<T> {
+    return { structuredContent: JSON.parse(JSON.stringify(value)) as T };
 }
 
-export function toolError(message: string): CallToolResult {
+export function toolError(message: string): ToolErrorResult {
     return { isError: true, content: [{ type: 'text', text: message }] };
 }
 
@@ -53,7 +51,10 @@ function isToolRefusal(error: unknown): error is Error {
  * result with its message, anything else goes to `onError` and reads as
  * `Internal Server Error`.
  */
-export async function runTool(ctx: HttpContext, fn: () => Promise<CallToolResult>): Promise<CallToolResult> {
+export async function runTool<T extends object>(
+    ctx: HttpContext,
+    fn: () => Promise<ToolResultWithStructuredContent<T>>,
+): Promise<ToolResultWithStructuredContent<T> | ToolErrorResult> {
     try {
         return await fn();
     } catch (error) {

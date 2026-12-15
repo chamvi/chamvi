@@ -27,6 +27,7 @@ import { BaseError } from '@ebec/core';
 import { DISPATCH_DEPTH_MAX } from '@chamvi/core-kit';
 import type { Run, WaitPoint } from '@chamvi/core-kit';
 import {
+    RUN_TOOL_OUTPUT,
     findWaitingApproval,
     isWaitOver,
     runTool,
@@ -254,6 +255,55 @@ describe('toRunToolResult', () => {
             status: 'failed',
             deduplicated: true,
         });
+    });
+});
+
+describe('RUN_TOOL_OUTPUT', () => {
+    const validate = async (value: unknown) => RUN_TOOL_OUTPUT['~standard'].validate(JSON.parse(JSON.stringify(value)));
+    const options = [{ id: 'a', label: 'A' }, {
+        id: 'b',
+        label: 'B',
+        detail: 'x',
+        artifacts: ['f1'],
+    }];
+
+    it.each<[string, Run]>([
+        ['a queued run', buildRun('queued')],
+        ['a text output', { ...buildRun('completed'), output: 'done' }],
+        ['a structured output', { ...buildRun('completed'), output: { at: new Date(0), list: [null] } }],
+        ['a null output', { ...buildRun('completed'), output: null }],
+        ['an error', { ...buildRun('failed'), error: { code: 'timeout', message: 'm' } }],
+        ['an approval wait', buildRun('waiting', APPROVAL_WAIT)],
+        ['a choice', buildRun('waiting', {
+            ...APPROVAL_WAIT,
+            body: '',
+            artifacts: ['f1'],
+            options,
+            multiple: true,
+        } as WaitPoint)],
+        ['a dispatch wait', buildRun('waiting', DISPATCH_WAIT)],
+        ['a remote wait', buildRun('waiting', REMOTE_WAIT)],
+        ['a remote approval wait', buildRun('waiting', REMOTE_APPROVAL_WAIT)],
+    ])('describes %s', async (_label, run) => {
+        expect(await validate(toRunToolResult(run, false, true))).not.toHaveProperty('issues');
+        expect(await validate(toRunToolResult(run, true, false))).not.toHaveProperty('issues');
+    });
+
+    it.each([
+        ['no run id', { status: 'queued', deduplicated: false }],
+        ['an unknown status', {
+            runId: 'r1',
+            status: 'done',
+            deduplicated: false,
+        }],
+        ['a malformed wait', {
+            runId: 'r1',
+            status: 'waiting',
+            deduplicated: false,
+            waiting: { kind: 'approval' },
+        }],
+    ])('refuses %s', async (_label, value) => {
+        expect(await validate(value)).toHaveProperty('issues');
     });
 });
 

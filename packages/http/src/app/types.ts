@@ -49,6 +49,15 @@ export type McpOptions = {
     name?: string;
     version?: string;
     maxWaitSeconds?: number;
+    /**
+     * Records a span and a duration histogram per MCP operation
+     * (`tools/list`, `tools/call run_<agent>`, ...) through the global
+     * OpenTelemetry API; nothing until the app registers an OpenTelemetry
+     * SDK. Tool arguments and results are never recorded, error messages
+     * are. Leave it off when another instrumentation covers the MCP SDK.
+     * Default: false.
+     */
+    openTelemetry?: boolean;
 };
 
 export type HttpAppOptions = {

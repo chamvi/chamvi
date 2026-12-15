@@ -81,6 +81,7 @@ export type McpEndpointOptions = {
     name: string;
     version: string;
     maxWaitSeconds: number;
+    openTelemetry: boolean;
 };
 
 /** The services the MCP tools call (shared with the REST controllers); internal. */

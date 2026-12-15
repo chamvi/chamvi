@@ -121,6 +121,15 @@ The invoker is a snapshot: a run keeps the grants it was started with, even when
 - `get_run`, `list_runs`: the REST read rule applies.
 - `approve_run`: `{ runId, approvalId, approved, reason?, selected? }` (the `approvalId` of the run's `waiting`, from `get_run`; `selected` the chosen ids of `waiting.options`), with the approve permission; a run waiting on dispatched runs is refused (`invalid_run_state`). A `run_<agent>` result's `waiting` carries `options` and `multiple` too.
 
+`run_<agent>` advertises its result as `outputSchema`, and every tool result carries the same JSON as structured content and as text.
+
+`createHttpApp({ mcp: { openTelemetry: true } })` records a span and a duration histogram per MCP operation (`tools/list`, `tools/call run_<agent>` with its wait). It is off by default:
+
+- The app registers an OpenTelemetry SDK itself; without one nothing is recorded.
+- Tool arguments and results are never recorded. Error messages and resource URIs can be.
+- Leave it off when another instrumentation already covers the MCP SDK, or every call is recorded twice.
+- The SDK adds trace context to what it sends to the client. Register a trace-context-only propagator (`W3CTraceContextPropagator`) when baggage must not reach it.
+
 An MCP start dedupes its `idempotencyKey` under `<agent>:mcp:<kind>:<id>`, a REST start under `<agent>:http:<kind>:<id>` (the principal's `kind` and `id`, URI-encoded): one key used over both transports, or by two principals, creates two runs. A client registers the endpoint like any HTTP MCP server:
 
 <<< @/snippets/http.ts#mcp

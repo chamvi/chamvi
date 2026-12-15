@@ -269,6 +269,8 @@ Agents subscribe to channels (`defineModelAgent({ channels: [...] })`, see `@cha
 
 - `run_<agent>` is listed for each agent with an `http.on()` subscription the principal may run (runs carry channel `mcp`); its `payload` carries the subscription schema's JSON Schema (local `$ref`s re-rooted under `payload`). Tool definitions are built once in `createHttpApp`, which throws `InvalidAgentDefinitionError` for a payload schema the MCP validator cannot compile or a tool name above the 64 characters MCP allows (an agent name above 60; set `mcp: false` to keep it). `waitSeconds` (default 0) waits for `completed`, `failed`, `cancelled` or `waiting`, at most `mcp.maxWaitSeconds` (default 60; larger values are clamped). A wait holds one of the app's `stream.maxOpen` slots; with all taken the call answers at once with `{ runId, status, deduplicated }`, like `waitSeconds: 0`, and the run proceeds. The wait polls the store every second, so it sees a run executing on another replica, and stops when the client goes away. A `waiting` answer names the tool and the approval's `title` and `body`.
 - Idempotency keys are scoped per agent, channel and principal: an MCP start dedupes under `<agent>:mcp:<kind>:<id>`, a REST start under `<agent>:http:<kind>:<id>` (the principal's `kind` and `id`, URI-encoded), so one key used over both transports, or by two principals, creates two runs. Webhook starts carry no invoker and dedupe under `<agent>:webhook`.
+- `run_<agent>` advertises its result as `outputSchema`; every result carries the same JSON as structured content and as text.
+- `mcp.openTelemetry: true` records a span and a duration histogram per MCP operation through the global OpenTelemetry API, once the app registers an OpenTelemetry SDK. Arguments and results are not recorded, error messages are. Leave it off when another instrumentation already covers the MCP SDK.
 - `get_run` and `list_runs` follow the REST read rule; denied permissions and unknown runs come back as tool errors (`isError`).
 
 ## Controllers
@@ -332,7 +334,7 @@ process.once('SIGTERM', () => {
 | `bodyLimit` | `number` | `1_048_576` | Bytes a REST or MCP request body may have |
 | `stream.pollMs` | `number` | `2_000` | Repository poll of SSE streams |
 | `stream.maxOpen` | `number` | `1_000` | Open SSE streams plus waiting MCP `run_<agent>` calls per app; a positive integer, else `createHttpApp` throws `InvalidAgentDefinitionError` |
-| `mcp` | `false \| { name?, version?, maxWaitSeconds? }` | `chamvi`, `0.0.0`, `60` | MCP server info and wait cap; `false` mounts nothing |
+| `mcp` | `false \| { name?, version?, maxWaitSeconds?, openTelemetry? }` | `chamvi`, `0.0.0`, `60`, `false` | MCP server info, wait cap and [telemetry](#mcp-tools); `false` mounts nothing |
 | `openapi` | `false \| { ui?, documents? }` | document and UI | `GET /openapi.json` and the Swagger UI at `/docs`; `ui: false` serves the document only, `false` neither. `documents`: the app's own OpenAPI documents, merged in (a colliding path, method or component throws `InvalidAgentDefinitionError`). A missing or unreadable built document serves neither and is reported once to `onError` |
 | `cors` | `false \| CorsOptions` | off | `@routup/cors` options |
 | `rateLimit` | `false \| Partial<RateLimitOptions>` | 300 per minute | `@routup/rate-limit` options |
