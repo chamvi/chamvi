@@ -84,7 +84,7 @@
         "@ilingo/validup-vue": "^1.2.4",
         "@ilingo/vue": "^6.2.0",
         "@playwright/test": "^1.66.0",
-        "@rapiq/core": "^2.9.0",
+        "@rapiq/core": "^2.11.0",
         "@validup/vue": "^2.0.2",
         "@vitejs/plugin-vue": "^6.1.1",
         "@vuecs/button": "^1.5.3",
