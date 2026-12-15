@@ -17,10 +17,17 @@ import installPagination from '@vuecs/pagination';
 import installPlaceholder from '@vuecs/placeholder';
 import installTable from '@vuecs/table';
 import installTimeago from '@vuecs/timeago';
-import { DEFAULT_LOCALE, matchLocale } from '@chamvi/i18n';
+import {
+    DEFAULT_LOCALE,
+    TranslatorTranslationCommonKey,
+    TranslatorTranslationNamespace,
+    matchLocale,
+} from '@chamvi/i18n';
 import uiKitTheme from '@chamvi/ui-kit-theme';
+import { useTranslateSync } from '@ilingo/vue';
 import { syncLocale } from '@ilingo/vuecs';
 import { installLocale } from '@vuecs/locale';
+import { computed } from 'vue';
 import type { App } from 'vue';
 import { installTranslator } from '../translator/index.ts';
 import { EMPTY_VALUE } from './constants.ts';
@@ -33,11 +40,18 @@ import { EMPTY_VALUE } from './constants.ts';
  * before any other vuecs install.
  */
 export function installVuecs(app: App): void {
+    // read while a button renders: the translator is installed further down
+    const loadingLabel = computed(() => useTranslateSync(app)({
+        namespace: TranslatorTranslationNamespace.COMMON,
+        key: TranslatorTranslationCommonKey.LOADING,
+    }));
+
     app.use(vuecs, {
         themes: [uiKitTheme()],
         icons: [lucide()],
         // an absent figure or fact shows the dashboard's em dash, not vuecs' en dash
         defaults: {
+            button: { loadingLabel },
             statCard: { placeholder: EMPTY_VALUE },
             descriptionList: { placeholder: EMPTY_VALUE },
         },

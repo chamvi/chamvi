@@ -7,6 +7,7 @@
 
 export enum TranslatorTranslationCommonKey {
     LAST_RUN = 'lastRun',
+    LOADING = 'loading',
     NO = 'no',
     NONE = 'none',
     POLLING = 'polling',

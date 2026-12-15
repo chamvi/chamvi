@@ -10,6 +10,7 @@ import type { NamespaceTranslations } from '../../types.ts';
 
 export const TranslatorTranslationCommonEnglish : NamespaceTranslations<`${TranslatorTranslationCommonKey}`> = {
     [TranslatorTranslationCommonKey.LAST_RUN]: 'Last run',
+    [TranslatorTranslationCommonKey.LOADING]: 'Loading',
     [TranslatorTranslationCommonKey.NO]: 'No',
     [TranslatorTranslationCommonKey.NONE]: 'none',
     [TranslatorTranslationCommonKey.POLLING]: 'polling · {{seconds}} s',
