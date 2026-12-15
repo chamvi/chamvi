@@ -55,7 +55,14 @@ export async function applyQuery<E extends ObjectLiteral>(
         throw error;
     }
 
-    const { pagination, complete } = output;
+    const { pagination } = output;
+    const complete = async (rows: ObjectLiteral[]): Promise<void> => {
+        try {
+            await output.complete(rows);
+        } catch (error) {
+            throw isClientQueryError(error) ? new EntityQueryError({ entity }) : error;
+        }
+    };
 
     return {
         ...(pagination.limit !== undefined ? { limit: pagination.limit } : {}),

@@ -16,6 +16,7 @@ import {
     inArray,
     lt,
     ne,
+    regex,
 } from '@rapiq/core';
 import type { ICondition } from '@rapiq/core';
 import {
@@ -192,6 +193,12 @@ describe.each(drivers)('list queries on $driver', ({ driver, skip }) => {
             await complete(rows);
             expect(rows).toEqual([{ id: uuid(31), name: 'claim-31' }, { id: uuid(32) }]);
             expect(rows[0]).toBe(first);
+        });
+
+        it('a field condition no row can be checked against is the client\'s query error, as a filter is', async () => {
+            const query = new Query({ fields: new Fields([new Field('id'), new Field('name', undefined, regex('name', '['))]) });
+
+            await expect(repositories.parents.findMany(query)).rejects.toBeInstanceOf(EntityQueryError);
         });
 
         it('a date filter matches what the driver stored, whatever offset the request writes the instant in', async () => {

@@ -109,7 +109,7 @@ describePostgres('run service on postgres', () => {
         const { data } = await repository.findMany(new Query({ fields: new Fields([new Field('id'), new Field('agent'), denied('trigger'), denied('taint'), denied('waiting')]) }));
 
         expect(data).toHaveLength(1);
-        expect(JSON.parse(JSON.stringify(data[0]))).toEqual({ id: testUuid('run'), agent: 'a' });
+        expect(data[0]).toStrictEqual({ id: testUuid('run'), agent: 'a' });
     });
 
     it('concurrent creates of one id: exactly one returns true, the stored run stays', async () => {
