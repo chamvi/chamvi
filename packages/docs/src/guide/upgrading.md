@@ -32,6 +32,13 @@ Connection entries can be listed by key prefix, without opening a value. A custo
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
 
+### Filters of list routes
+
+- A refused query names its parameter: `filter[nope]: The key nope is not permitted.` instead of `The key nope is not permitted.` (`page[limit]: ...`, `sort: ...`), on chamvi's list routes and in `decodeQuery()`. `code` and `issues` are unchanged; match on those, not on the message.
+- `GET /runs?filter[agent]=007` reads the name as written, in both dialects, whether or not the agent is registered. Before, it matched the registered agent whose name reads as the same number (`filter[agent]=7` listed the runs of `007`), and answered 400 when two did.
+- `GET /agents/:name/state/collections/:collection`: a field the collection's schema declares a string takes its value as text, so `filter[issue]=42` matches the stored `"42"`. Before, only `filter[issue]="42"` did; that form still works. A number stored in such a field against the schema is no longer found by `filter[issue]=42`.
+- `defineSchema()` takes `types`, the type of a filter field (`types: { title: 'string', count: 'integer' }`): see [Database](/guide/database). Fields without a type read as before.
+
 ## Upgrading to 0.13
 
 ### Uuid ids for steps, conversation items and lock tokens
