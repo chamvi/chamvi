@@ -270,6 +270,91 @@ describe('authup', () => {
             expect(await granted(principal)).toBe(false);
         });
 
+        describe('next to a definition whose binding check is inverted', () => {
+            const tree = (inner: Record<string, unknown>, outer: Record<string, unknown> = {}) => ({
+                type: 'composite',
+                decisionStrategy: 'unanimous',
+                children: [{ type: 'identity' }, { type: 'permissionBinding', ...inner }],
+                ...outer,
+            });
+            // AGENT_READ passes for who holds no grant of it; the grant below named it while the realm owned it
+            const catalogOf = (inverted: unknown) => ({
+                policies: { ...POLICIES, inverted },
+                permissions: [...CATALOG.permissions, { ...definition(Permission.AGENT_READ), policies: ['inverted'] }],
+            });
+            const DEAD = {
+                name: Permission.AGENT_READ,
+                realm_id: REALM,
+                realm_scope: 'any',
+            };
+            const ALIVE = { name: Permission.RUN_READ, realm_scope: 'own' };
+
+            it.each([
+                ['itself', tree({ invert: true })],
+                ['by its composite', tree({}, { invert: true })],
+                ['by an outer composite', {
+                    type: 'composite',
+                    invert: true,
+                    children: [tree({})],
+                }],
+            ])('never drops it, which would pass the check: inverted %s', async (_label, inverted) => {
+                const {
+                    authenticate, 
+                    errors, 
+                    loads, 
+                } = setup({
+                    catalogs: [catalogOf(inverted)],
+                    data: tokenData({ permissions: [ALIVE, DEAD] as never }),
+                });
+                const principal = (await authenticate(request('Bearer good')))!;
+
+                expect(principal.authorization).toBeUndefined();
+                expect(await can(principal, Permission.AGENT_READ)).toBe(false);
+                expect(await canSome(principal, Permission.AGENT_READ)).toBe(false);
+                expect(loads()).toBe(2);
+                expect(errors).toHaveLength(1);
+            });
+
+            it('never drops it either when another login confirmed the definition missing', async () => {
+                const errors: unknown[] = [];
+                const logins: Record<string, TokenVerificationData> = {
+                    plain: tokenData({ permissions: [ALIVE] as never }),
+                    dead: tokenData({ permissions: [ALIVE, DEAD] as never }),
+                    policy: tokenData({ permissions: [{ ...ALIVE, policies: ['gone'] }] as never }),
+                };
+                const authenticate = authup({
+                    verifier: { verify: async (token) => logins[token]! },
+                    catalog: async () => catalogOf(tree({ invert: true })),
+                    realm: async () => REALM,
+                    onError: (error) => {
+                        errors.push(error);
+                    },
+                });
+
+                expect((await authenticate(request('Bearer plain')))?.authorization).toBeDefined();
+                expect((await authenticate(request('Bearer dead')))?.authorization).toBeUndefined();
+                expect((await authenticate(request('Bearer dead')))?.authorization).toBeUndefined();
+                expect(errors).toHaveLength(2);
+                // a missing policy keeps its grant, so nothing reads as ungranted
+                expect((await authenticate(request('Bearer policy')))?.authorization?.snapshot.grants).toHaveLength(1);
+            });
+
+            it('drops it when the inverted definition is none the login can reach', async () => {
+                const { authenticate } = setup({
+                    catalogs: [{
+                        policies: { ...POLICIES, inverted: tree({ invert: true }) },
+                        permissions: [...CATALOG.permissions, { ...definition('release_manage'), policies: ['inverted'] }],
+                    }],
+                    data: tokenData({ permissions: [ALIVE, { name: 'release_old', realm_scope: 'any' }] as never }),
+                });
+                const principal = (await authenticate(request('Bearer good')))!;
+
+                expect(await granted(principal)).toBe(true);
+                expect(await can(principal, 'release_manage')).toBe(false);
+                expect(await can(principal, 'release_old')).toBe(false);
+            });
+        });
+
         it('a malformed grant next to a dead one still fails the whole authorization, reported once', async () => {
             const { authenticate, errors } = setup({
                 catalogs: [lacking],
