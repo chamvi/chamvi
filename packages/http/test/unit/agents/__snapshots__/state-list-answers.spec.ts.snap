@@ -247,7 +247,7 @@ exports[`state list answers > answers the kv and collection listings byte for by
     "status": 200,
   },
   "kv page[offset]=2.5": {
-    "body": "{"status":400,"code":"bad_request","message":"page[offset] takes a non-negative integer."}",
+    "body": "{"status":400,"code":"bad_request","message":"The value of the key offset is invalid.","issues":[{"type":"item","code":"keyValueInvalid","path":["offset"],"message":"The value of the key offset is invalid.","meta":{"parameter":"pagination"},"received":"2.5"}]}",
     "status": 400,
   },
   "kv page[offset]=6": {

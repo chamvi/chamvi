@@ -7,11 +7,11 @@
 
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
-import type { ValidatorDescriptor } from 'validup';
+import type { Validator } from 'validup';
 import { parsePayload } from '../agents/helpers/index.ts';
 
 /** A string with more than whitespace in it; returns it trimmed. Never echoes the value (a token goes through here). */
-export function isFilled(): ValidatorDescriptor {
+export function isFilled(): Validator {
     return defineValidator({
         run: ({ value }) => {
             if (typeof value !== 'string' || value.trim() === '') {
@@ -24,7 +24,7 @@ export function isFilled(): ValidatorDescriptor {
 }
 
 /** A run payload as `parsePayload` reads it: JSON, or empty for `{}`. Returns the parsed value. */
-export function isPayload(): ValidatorDescriptor {
+export function isPayload(): Validator {
     return defineValidator({
         run: ({ value }) => {
             const parsed = parsePayload(typeof value === 'string' ? value : '');

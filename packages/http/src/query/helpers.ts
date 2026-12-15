@@ -82,14 +82,12 @@ export function decodeQueryRequest(searchParams: URLSearchParams, schema: AnySch
 
     const query = decodeWithCodec(searchParams, schema, rules);
 
-    // rapiq reads page values with parseInt ('1e2' -> 1, '50.5' -> 50); checked
-    // after the codec, so its own rejections keep their issues
+    // rapiq refuses a fraction, padding or an unsafe integer itself, but reads '1e2' as 100 and '10.0' as 10
     for (const key of ['limit', 'offset']) {
-        for (const value of searchParams.getAll(`page[${key}]`)) {
-            // a value above the largest safe integer would reach the driver rounded (1e20)
-            if (!/^\d+$/.test(value.trim()) || Number(value) > Number.MAX_SAFE_INTEGER) {
-                throw new BadRequestError({ message: `page[${key}] takes a non-negative integer.` });
-            }
+        const malformed = searchParams.getAll(`page[${key}]`).some((value) => !/^\d+$/.test(value));
+
+        if (malformed) {
+            throw new BadRequestError({ message: `page[${key}] takes a non-negative integer.` });
         }
     }
 

@@ -61,7 +61,7 @@
     "license": "Apache-2.0",
     "dependencies": {
         "@chamvi/store-db": "^0.13.0",
-        "@oxc-project/runtime": "^0.162.0",
+        "@oxc-project/runtime": "^0.163.0",
         "citty": "^0.2.2"
     },
     "devDependencies": {
@@ -69,9 +69,9 @@
         "@chamvi/github": "^0.13.0",
         "@chamvi/test-kit": "^0.13.0",
         "@routup/decorators": "^5.6.0",
-        "@swc/core": "^1.16.30",
-        "@testcontainers/postgresql": "^12.2.2",
-        "ai": "^7.1.4",
+        "@swc/core": "^1.16.31",
+        "@testcontainers/postgresql": "^12.2.3",
+        "ai": "^7.1.5",
         "reflect-metadata": "^0.2.2",
         "tsdown": "^0.23.10",
         "unplugin-swc": "^2.0.0"

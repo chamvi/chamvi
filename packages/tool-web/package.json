@@ -60,7 +60,7 @@
     "license": "Apache-2.0",
     "dependencies": {
         "hapic": "^3.4.0",
-        "mdream": "^2.2.1",
+        "mdream": "^2.3.0",
         "smob": "^1.6.2"
     },
     "devDependencies": {

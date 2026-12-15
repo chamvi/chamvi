@@ -49,7 +49,7 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "@kubernetes/client-node": "^2.0.2",
+        "@kubernetes/client-node": "^2.0.3",
         "smob": "^1.6.2"
     },
     "devDependencies": {

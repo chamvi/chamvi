@@ -2,16 +2,16 @@
 
 Inspected 2026-11-01 from the published npm packages installed in this repository (`node_modules`), not from a git checkout:
 
-- `chat` 4.47.0 (the rows below were read on 4.43.0 and re-checked on 4.47.0 by the `native:` specs), `dist/index.js` and the `dist/types-*.d.ts` chunk.
-- `@chat-adapter/discord` 4.47.0 (read 2026-11-03 on 4.44.0, re-checked on 4.47.0 by the `native:` specs), `dist/index.js` and `dist/index.d.ts`; it depends on exactly `chat` 4.47.0 and on `discord.js` `^14.25.1` (resolves 14.28.1).
-- `baileys` 7.2.0 (read 2026-11-01 on 7.0.0-rc14, the pin rationale and the symbols below re-read on 7.2.0 2026-12-09), `lib/index.d.ts` and the `lib/Types`, `lib/Utils`, `lib/WABinary` declarations (the public API), plus `lib/Socket/socket.js` for behaviour.
+- `chat` 4.49.0 (the rows below were read on 4.43.0 and re-checked on 4.49.0 by the `native:` specs), `dist/index.js` and the `dist/types-*.d.ts` chunk.
+- `@chat-adapter/discord` 4.49.0 (read 2026-11-03 on 4.44.0, re-checked on 4.49.0 by the `native:` specs), `dist/index.js` and `dist/index.d.ts`; it depends on exactly `chat` 4.49.0 and on `discord.js` `^14.25.1` (resolves 14.28.1).
+- `baileys` 7.2.3 (read 2026-11-01 on 7.0.0-rc14, the pin rationale and the symbols below re-read on 7.2.3 2026-12-15), `lib/index.d.ts` and the `lib/Types`, `lib/Utils`, `lib/WABinary` declarations (the public API), plus `lib/Socket/socket.js` for behaviour.
 - History only: `chat-adapter-baileys` 2.1.0 (rama-adi/chat-adapter-baileys, MIT), not a dependency (see the last section).
 
 Executable evidence: `packages/chat/test/unit/ingress/upstream.spec.ts` (tests named `native: ...` record upstream Chat SDK behaviour as it is), `packages/chat-discord/test/unit/discord/upstream.spec.ts` (the same for the Discord adapter) and `packages/chat-whatsapp/test/unit/whatsapp/*.spec.ts` (chamvi's adapter over a fake socket).
 
-## Chat SDK (`chat` 4.47.0)
+## Chat SDK (`chat` 4.49.0)
 
-| External file / function | chamvi counterpart | Behaviour / implication (4.47.0) |
+| External file / function | chamvi counterpart | Behaviour / implication (4.49.0) |
 |---|---|---|
 | `Chat.processMessage(adapter, threadId, messageOrFactory, options)` (`dist/index.js`) | `packages/chat/src/ingress/module.ts:createChatIngressAdapter` (facade `processMessage`) | Returns the task promise; attaches its own `.catch` that logs `Message processing error`, so an ignored task is no unhandled rejection. With `options.deduplicate === false` it skips the dedupe; adapters do not pass it. |
 | `Chat.routeIncomingMessage` | none (bypassed) | Skips `author.isMe`, then `state.setIfNotExists('dedupe:<adapter>:<message id>', ttl)` **before** any handler. A handler failure leaves the key: a redelivery of the same message id never reaches a handler again (pinned: `native: a handler failure after the pre-handler dedupe drops the redelivery`). Chamvi intake therefore never runs behind the SDK dedupe. |
@@ -21,13 +21,13 @@ Executable evidence: `packages/chat/test/unit/ingress/upstream.spec.ts` (tests n
 | `ChatConfig` | `chatChannel()` construction (later task) | `userName` and `state` are required (the plan's sample construction omits `userName`). The main package ships no in-memory `StateAdapter`; tests use `packages/chat/test/utils/chat.ts:createMemoryState`. |
 | `Adapter.reply?(threadId, messageId, message)`, called by `ThreadImpl.reply()` (`dist/chunk-*.js`) | none | New in the 4.4x line; conflicts with chat-adapter-baileys 2.1.0 (below). |
 
-## Discord adapter (`@chat-adapter/discord` 4.47.0)
+## Discord adapter (`@chat-adapter/discord` 4.49.0)
 
 Gate verdict for `@chamvi/chat-discord`: GO. Every member below is public and behaves as the design assumes; chamvi uses no protected member, no subclass and no fork.
 
-| External file / function | chamvi counterpart | Behaviour / implication (4.47.0) |
+| External file / function | chamvi counterpart | Behaviour / implication (4.49.0) |
 |---|---|---|
-| package `dependencies` (`chat` `4.47.0` exact) | `@chamvi/chat` and `@chamvi/chat-whatsapp` on `chat` `^4.47.0` | One `chat` copy in the workspace (`findPackageJSON('chat')` from the adapter equals the workspace's; `parseMessage()` returns the workspace's `Message` class, pinned). Moving the adapter means moving `chat` with it. |
+| package `dependencies` (`chat` `4.49.0` exact) | `@chamvi/chat` and `@chamvi/chat-whatsapp` on `chat` `^4.49.0` | One `chat` copy in the workspace (`findPackageJSON('chat')` from the adapter equals the workspace's; `parseMessage()` returns the workspace's `Message` class, pinned). Moving the adapter means moving `chat` with it. |
 | `new DiscordAdapter(config)` / `createDiscordAdapter(config)` | `packages/chat-discord/src/discord/module.ts:createDiscordChat` | Every option left undefined falls back to `process.env`: `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY` (only without `webhookVerifier`), `DISCORD_APPLICATION_ID`, `DISCORD_API_URL`, `DISCORD_MENTION_ROLE_IDS`, `DISCORD_RESPOND_TO_CHANNEL_IDS` (pinned). Throws without a token, an application id, and a public key or `webhookVerifier`. chamvi passes `botToken`, `applicationId`, `apiUrl`, `mentionRoleIds: []`, `respondToChannelIds: []`, `respondToGlobalMentions: false`, a refusing `webhookVerifier`, `logger`, `userName`; then no env var is read (sentinel env, pinned through `getUser`'s URL and header and a forwarded message's mention flag). |
 | `botUserId` getter | none (`policy.ts:identityOf` takes the Gateway `client.user.id`) | The resolved application id, not a Gateway user id; `author.isMe` in `parseMessage()` compares with it. |
 | `initialize(chat)` | ingress facade (`createChatIngressAdapter()`) | Resolves the application id (no network call for a string, pinned), stores `chat`, logs `Discord adapter initialized` on the given logger. |
@@ -38,7 +38,7 @@ Gate verdict for `@chamvi/chat-discord`: GO. Every member below is public and be
 | `startGatewayListener(options, durationMs, abortSignal?, webhookUrl?)` | none (rejected) | A fresh discord.js `Client` per call, needs `waitUntil`, swallows login errors into the logger, auto-creates a thread per top-level mention before any consumer code, ignores every bot author, hides public vs private thread type. chamvi owns the discord.js client (`src/discord/connection.ts`). |
 | `postMessage(threadId, message)` -> `discordFetch(path, method, body)` | none (rejected); `src/discord/send.ts` | No `allowed_mentions`, no `nonce`, no `AbortSignal`; the error text carries the response body. chamvi sends through its own REST post. |
 
-## Baileys 7.2.0 (public API chamvi's adapter uses)
+## Baileys 7.2.3 (public API chamvi's adapter uses)
 
 | External file / function | chamvi counterpart | Behaviour / implication |
 |---|---|---|
@@ -54,14 +54,14 @@ Gate verdict for `@chamvi/chat-discord`: GO. Every member below is public and be
 | `jidNormalizedUser`, `isPnUser`, `isLidUser`, `isJidGroup`, `areJidsSameUser` (`lib/WABinary/jid-utils.d.ts`) | `policy.ts`, `adapter.ts` | Device suffixes are removed with `jidNormalizedUser`; policy entries must already be normalized. Mentions compare `contextInfo.mentionedJid` with `user.id`/`lid`/`phoneNumber` by `areJidsSameUser`. |
 | `sendMessage(jid, content, { messageId })` (`MinimalRelayOptions.messageId`, "override the message ID") | `module.ts:messageIdOf` | chamvi derives `3EB0` + 36 upper hex of sha256(channel, message key), so a retry reuses the id. Whether WhatsApp drops a duplicate id is unverified: delivery stays at least once. |
 
-### Why `baileys` is pinned to exactly 7.2.0
+### Why `baileys` is pinned to exactly 7.2.3
 
-`packages/chat-whatsapp/package.json` names `baileys` `7.2.0` as both the peer and the dev dependency (pinned in `test/unit/whatsapp/module.spec.ts`), not a range. `policy.ts` trusts two LID-to-phone sources, and both rest on Baileys behaviour that a later release may change (read on rc14, unchanged in 7.2.0):
+`packages/chat-whatsapp/package.json` names `baileys` `7.2.3` as both the peer and the dev dependency (pinned in `test/unit/whatsapp/module.spec.ts`), not a range. `policy.ts` trusts two LID-to-phone sources, and both rest on Baileys behaviour that a later release may change (read on rc14, unchanged in 7.2.3):
 
-- **The LID mapping store** (`signalRepository.lidMapping.getPNForLID`). Its content path, a `protocolMessage` of type `LID_MIGRATION_MAPPING_SYNC`, is only processed for `key.fromMe` (rc14 and 7.2.0): `lib/Utils/process-message.js` drops every `SELF_ONLY_TYPES` protocol message (`HISTORY_SYNC_NOTIFICATION`, `APP_STATE_SYNC_KEY_SHARE`, `LID_MIGRATION_MAPPING_SYNC`, `PEER_DATA_OPERATION_REQUEST_RESPONSE_MESSAGE`) from a non-self origin ("dropping spoofed self-only protocolMessage"). A version without that gate would let any sender write the mapping chamvi's policy reads, and so claim an allowed sender's phone number.
+- **The LID mapping store** (`signalRepository.lidMapping.getPNForLID`). Its content path, a `protocolMessage` of type `LID_MIGRATION_MAPPING_SYNC`, is only processed for `key.fromMe` (rc14 and 7.2.3): `lib/Utils/process-message.js` drops every `SELF_ONLY_TYPES` protocol message (`HISTORY_SYNC_NOTIFICATION`, `APP_STATE_SYNC_KEY_SHARE`, `LID_MIGRATION_MAPPING_SYNC`, `PEER_DATA_OPERATION_REQUEST_RESPONSE_MESSAGE`) from a non-self origin ("dropping spoofed self-only protocolMessage"). A version without that gate would let any sender write the mapping chamvi's policy reads, and so claim an allowed sender's phone number.
 - **`key.participantAlt` / `key.remoteJidAlt`**. `lib/Utils/decode-wa-message.js:decodeMessageNode` sets them from `extractAddressingContext(stanza)`: the stanza's own attributes (`participant_pn`, `sender_pn`, `peer_recipient_pn` for a LID-addressed message; the `_lid` counterparts for a PN-addressed one), `remoteJidAlt` for a direct chat, `participantAlt` for a group. They come from the server's envelope over the Noise channel, with the same trust as `participant`, not from the encrypted message content a sender controls.
 
-7.2.0 also stores mappings from server stanzas (the envelope's `participantAlt`/`remoteJidAlt`, `NotificationLinkedProfilesUpdates`, a call offer's `caller_pn`), all server attributes, none from message content. Its `libsignal` 7 (on the Rust/Wasm `baileys-core`) has no console call, and `makeWASocket` gained `autoConnect`/`reconnect` (default `autoConnect: true`: a closed socket stays closed, chamvi still reconnects). Moving to another Baileys version means re-reading these places and re-running the `@chamvi/chat-whatsapp` specs before moving the pin.
+7.2.3 also stores mappings from server stanzas (the envelope's `participantAlt`/`remoteJidAlt`, `NotificationLinkedProfilesUpdates`), all server attributes, none from message content. A call offer's `caller_pn` is not one of them: 7.1.1 to 7.2.1 stored it unauthenticated, so any caller could claim an allowed sender's phone number (GHSA-gr39-hf76-ppfv, fixed in 7.2.2); never pin into that range. Its `libsignal` 7 (on the Rust/Wasm `baileys-core`) has no console call, and `makeWASocket` gained `autoConnect`/`reconnect` (default `autoConnect: true`: a closed socket stays closed, chamvi still reconnects). Moving to another Baileys version means re-reading these places and re-running the `@chamvi/chat-whatsapp` specs before moving the pin.
 
 ## History: chat-adapter-baileys 2.1.0 (Task 1, removed)
 
