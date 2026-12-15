@@ -35,11 +35,11 @@ function fromCheckpointEntity(entity: CheckpointEntity): CheckpointRecord {
         createdAt: entity.createdAt,
     };
 
-    if (entity.finishReason !== null) {
+    if (entity.finishReason !== null && entity.finishReason !== undefined) {
         checkpoint.finishReason = entity.finishReason;
     }
 
-    if (entity.conversationScopeId !== null) {
+    if (entity.conversationScopeId !== null && entity.conversationScopeId !== undefined) {
         checkpoint.conversation = {
             scopeId: entity.conversationScopeId,
             generation: entity.conversationGeneration!,

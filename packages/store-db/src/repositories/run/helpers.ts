@@ -89,19 +89,24 @@ function reviveWaiting(waiting: Record<string, unknown>): WaitPoint {
     return output as WaitPoint;
 }
 
-/** The run of a row: a NULL column is an absent property. */
+const isPresent = <V>(value: V | null | undefined): value is V => value !== null && value !== undefined;
+
+/**
+ * The run of a row: a NULL column is an absent property, as is one the row
+ * lacks, unselected or removed by its field condition (`complete`).
+ */
 export function fromRunEntity(entity: RunEntity): Run {
-    const run: Run = {
+    const run = {
         id: entity.id,
         agent: entity.agent,
         status: entity.status,
-        trigger: reviveTrigger(entity.trigger),
+        ...(isPresent(entity.trigger) ? { trigger: reviveTrigger(entity.trigger) } : {}),
         usage: entity.usage,
         createdAt: entity.createdAt,
         updatedAt: entity.updatedAt,
-    };
+    } as Run;
 
-    if (entity.conversationScopeId !== null) {
+    if (isPresent(entity.conversationScopeId)) {
         run.conversation = {
             scope: {
                 id: entity.conversationScopeId,
@@ -132,20 +137,20 @@ export function fromRunEntity(entity: RunEntity): Run {
     ];
 
     for (const [key, value] of optional) {
-        if (value !== null && value !== undefined) {
+        if (isPresent(value)) {
             (run as Record<string, unknown>)[key] = value;
         }
     }
 
-    if (entity.waiting !== null) {
+    if (isPresent(entity.waiting)) {
         run.waiting = reviveWaiting(entity.waiting);
     }
 
-    if (entity.taint !== null) {
+    if (isPresent(entity.taint)) {
         run.taint = { ...entity.taint, at: new Date(entity.taint.at) };
     }
 
-    if (entity.claimOwner !== null) {
+    if (isPresent(entity.claimOwner)) {
         run.claim = { owner: entity.claimOwner, expiresAt: entity.claimExpiresAt as Date };
     }
 

@@ -10,7 +10,7 @@ import type { ConnectionEntryRecord, ConnectionRecord, ConnectionSecretRecord } 
 import type { ConnectionEntity, ConnectionEntryEntity, ConnectionSecretEntity } from '../../entities/index.ts';
 
 /** A copy of stored bytes into a plain Uint8Array: a Buffer would leak its toJSON. */
-const plain = (value: Uint8Array) => new Uint8Array(value);
+const plain = (value: Uint8Array) => (value === undefined ? value : new Uint8Array(value));
 
 /** Bytes as the bytea parameter the driver expects; absent stays absent. */
 const bytea = (value: Uint8Array | undefined) => (value === undefined ? undefined : Buffer.from(value));

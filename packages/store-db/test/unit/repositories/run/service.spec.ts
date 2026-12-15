@@ -6,6 +6,9 @@
  */
 
 import {
+    Field,
+    Fields,
+    Query,
     and,
     defineQuery,
     eq,
@@ -92,6 +95,21 @@ describePostgres('run service on postgres', () => {
         clock = new ControllableClock(new Date(10_000));
         repository = new DatabaseRunRepository(dataSource);
         service = new RunService({ repository, clock });
+    });
+
+    it('findMany reads a run whose field conditions deny a column, and one with a few columns only', async () => {
+        const expiresAt = new Date(60_000);
+        const denied = (name: string) => new Field(name, undefined, eq('agent', 'other'));
+
+        await repository.save(repository.create(makeRun(testUuid('run'), {
+            taint: { source: 'http', at: new Date(0) },
+            claim: { owner: 'o', expiresAt },
+        } as Partial<Run>)));
+
+        const { data } = await repository.findMany(new Query({ fields: new Fields([new Field('id'), new Field('agent'), denied('trigger'), denied('taint'), denied('waiting')]) }));
+
+        expect(data).toHaveLength(1);
+        expect(JSON.parse(JSON.stringify(data[0]))).toEqual({ id: testUuid('run'), agent: 'a' });
     });
 
     it('concurrent creates of one id: exactly one returns true, the stored run stays', async () => {
