@@ -72,12 +72,11 @@ jobs:
               env:
                   CI: true
             - name: Upload the report
-              if: always()
+              if: failure()
               uses: actions/upload-artifact@v7
               with:
                   name: playwright-report
                   path: |
                       packages/*/playwright-report
                       packages/*/test-results
-                      packages/*/test/e2e/__snapshots__
                   retention-days: 7

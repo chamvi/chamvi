@@ -18,7 +18,7 @@ export default defineConfig({
     },
     // text and style pins hold on every platform; a screenshot is per platform (the baselines are Linux's: CI, the Playwright image)
     snapshotPathTemplate: '{testDir}/__snapshots__/{testFilePath}/{arg}{ext}',
-    updateSnapshots: 'missing',
+    updateSnapshots: process.env.CI ? 'none' : 'missing',
     expect: {
         toHaveScreenshot: {
             pathTemplate: '{testDir}/__snapshots__/{testFilePath}/{arg}-{platform}{ext}',
