@@ -43,6 +43,13 @@ A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `p
 
 With `authup()`, a login holding a grant whose definition or policy authup's catalog no longer has keeps its other grants. Before, it lost all of them until the grant was removed. The dead grant still allows nothing, and `onError` gets one error per catalog read naming what is missing, not one per request. See [Permissions](/guide/permissions).
 
+### `@chamvi/http-kit` errors
+
+- A domain API call (`client.run.getMany()`, ...) refuses a redirect with an `ApiError` of code `redirect` instead of following it. Point `baseURL` at the final URL (`https`, no trailing-slash redirect).
+- A `network_error` has the fixed message `The API could not be reached.`, no longer the transport's own (`Failed to fetch`), which could name a header or the URL. Match on `code`.
+- A raw call (`client.get()`) rejects with hapic's error without the request's headers, body, query and cause. Pass `errorTransform: (error) => error` to keep them.
+- `ApiTransport` (what `BaseAPI` takes as `client`) is hapic's whole `IClient` plus `timeoutMs`, and `BaseAPI` extends hapic's: pass a `Client`, not an object with `request` and `getBaseURL`.
+
 ### MCP tools
 
 - `run_<agent>` advertises an `outputSchema`, the shape it already answered. Results are unchanged: the same JSON as structured content and as text.

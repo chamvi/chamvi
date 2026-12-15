@@ -5,6 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { inspect } from 'node:util';
 import type { RequestOptions } from 'hapic';
 import {
     afterEach,
@@ -113,7 +116,100 @@ describe('BaseAPI.request', () => {
         await expect(apiOf(client).get('/runs')).rejects.toMatchObject({
             status: 0, 
             code: 'network_error', 
-            message: 'Failed to fetch', 
+            message: 'The API could not be reached.', 
+        });
+    });
+
+    it('never carries a bearer, a query credential or a body in a network error', async () => {
+        const { client } = createTestClient([() => {
+            throw new TypeError('Bearer s3cr3t is an invalid header value for https://agents.example/api/runs?token=s3cr3t');
+        }], { baseURL: 'https://agents.example/api' });
+        const error = await apiOf(client).raw({
+            url: '/runs?token=s3cr3t', 
+            method: 'PUT', 
+            body: { password: 's3cr3t' }, 
+        }, { token: 's3cr3t' }).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ApiError);
+        expect(inspect(error, { depth: null, showHidden: true })).not.toContain('s3cr3t');
+    });
+
+    it('rethrows an ApiError the transport threw', async () => {
+        const cause = new ApiError(0, 'custom', 'The transport refused.');
+        const { client } = createTestClient([() => {
+            throw cause;
+        }]);
+
+        await expect(apiOf(client).get('/runs')).rejects.toBe(cause);
+    });
+
+    describe('a redirect', () => {
+        const redirect = (status = 307) => new Response('moved', { status, headers: { location: 'https://evil.example/' } });
+
+        it.each([301, 302, 303, 307, 308])('is refused, not followed: %i', async (status) => {
+            const { client, requests } = createTestClient([redirect(status), json({ leaked: true })]);
+
+            await expect(apiOf(client).get('/runs')).rejects.toMatchObject({
+                status,
+                code: 'redirect',
+                message: 'The API answered with a redirect, which is not followed.',
+            });
+            expect(requests).toHaveLength(1);
+            expect(requests[0]!.redirect).toBe('manual');
+        });
+
+        it('is refused for a stream and for a call that asks to follow it', async () => {
+            const { client, requests } = createTestClient([redirect(), redirect()]);
+
+            await expect(apiOf(client).raw({
+                url: '/runs/r1/stream', 
+                method: 'GET', 
+                responseType: 'stream', 
+            })).rejects.toMatchObject({ status: 307, code: 'redirect' });
+            await expect(apiOf(client).raw({
+                url: '/runs', 
+                method: 'GET', 
+                redirect: 'follow', 
+            })).rejects.toMatchObject({ status: 307, code: 'redirect' });
+            expect(requests.map((request) => request.redirect)).toEqual(['manual', 'manual']);
+        });
+
+        it('is refused as a browser shows it, an opaque answer of status 0', async () => {
+            const opaque = new Response(null);
+
+            Object.defineProperties(opaque, { type: { value: 'opaqueredirect' }, status: { value: 0 } });
+
+            const { client } = createTestClient([opaque]);
+
+            await expect(apiOf(client).get('/runs')).rejects.toMatchObject({ status: 0, code: 'redirect' });
+        });
+
+        it('does not send a connection\'s secrets on over the platform fetch', async () => {
+            const seen: string[] = [];
+            const server = createServer((request, response) => {
+                seen.push(`${request.method} ${request.url}`);
+                request.resume();
+                response.writeHead(request.url === '/elsewhere' ? 200 : 307, { location: '/elsewhere', 'content-type': 'application/json' });
+                response.end('{}');
+            });
+
+            await new Promise<void>((resolve) => {
+                server.listen(0, '127.0.0.1', resolve);
+            });
+
+            try {
+                const client = new Client({ baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api` });
+                const error = await client.connection.save('mail', { secrets: { password: 's3cr3t' } } as never, { token: 't0ken' })
+                    .catch((e: unknown) => e);
+
+                expect(error).toMatchObject({ status: 307, code: 'redirect' });
+                expect(inspect(error, { depth: null, showHidden: true })).not.toMatch(/s3cr3t|t0ken/);
+                expect(seen).toHaveLength(1);
+                expect(seen[0]).not.toContain('elsewhere');
+            } finally {
+                server.closeAllConnections();
+                server.close();
+            }
         });
     });
 

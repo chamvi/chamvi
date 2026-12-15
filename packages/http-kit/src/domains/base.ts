@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isClientError } from 'hapic';
+import { BaseAPI as HapicBaseAPI, isClientError } from 'hapic';
 import type { Response as HapicResponse, RequestOptions } from 'hapic';
 import { ApiError } from '../error/module.ts';
 import { asApiError, toApiError } from '../error/helpers.ts';
@@ -33,16 +33,22 @@ async function bodyOf(data: unknown): Promise<unknown> {
     return typeof data === 'string' ? parseJson(data) : data;
 }
 
+/** A redirect the request did not follow: a 3xx, in a browser an opaque answer of status 0. */
+function isRedirect(response: Response): boolean {
+    return response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400);
+}
+
 /**
  * The base of every domain API: one call through the client, bounded by
  * the answer deadline, every failure an `ApiError` (a caller's abort stays
- * the caller's abort reason).
+ * the caller's abort reason). A redirect is a failure, never followed: it
+ * would leave the bearer hook's origin check and could resend the body.
  */
-export class BaseAPI {
-    protected readonly client: ApiTransport;
+export class BaseAPI extends HapicBaseAPI {
+    declare protected client: ApiTransport;
 
     constructor(context: BaseAPIContext) {
-        this.client = context.client;
+        super({ client: context.client });
     }
 
     /** The raw hapic response of a 2xx answer (`data` decoded by `responseType`). */
@@ -53,13 +59,14 @@ export class BaseAPI {
         const deadline = withDeadline(options.signal, options.timeout ?? this.client.timeoutMs);
 
         try {
-            return await this.client.request({
+            return await this.call({
                 ...config,
                 // joined here: hapic (ufo's withBase) skips a base the path already starts with (`/agents` + `/agents`)
                 url: `${this.client.getBaseURL() ?? ''}${config.url}`,
                 ...extra,
                 headers: { ...Object.fromEntries(new Headers(config.headers)), ...Object.fromEntries(new Headers(extra.headers)) },
                 signal: deadline.signal,
+                redirect: 'manual',
             });
         } catch (e) {
             if (deadline.expired()) {
@@ -70,11 +77,24 @@ export class BaseAPI {
                 throw options.signal.reason;
             }
 
-            if (isClientError(e) && e.response) {
+            if (!isClientError(e)) {
+                throw asApiError(e);
+            }
+
+            if (e.response && isRedirect(e.response)) {
+                if (e.response.data instanceof ReadableStream) {
+                    await e.response.data.cancel().catch(() => undefined);
+                }
+
+                throw new ApiError(e.response.status, 'redirect', 'The API answered with a redirect, which is not followed.');
+            }
+
+            if (e.response) {
                 throw toApiError(e.response, await bodyOf(e.response.data));
             }
 
-            throw asApiError(isClientError(e) && e.cause instanceof Error ? e.cause : e);
+            // the client's default errorTransform keeps no cause but an ApiError (redactRequestError)
+            throw e.cause instanceof Error ? asApiError(e.cause) : new ApiError(0, 'network_error', 'The API could not be reached.');
         } finally {
             deadline.clear();
         }

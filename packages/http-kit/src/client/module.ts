@@ -20,12 +20,15 @@ import {
     UiPageAPI,
 } from '../domains/index.ts';
 import { REQUEST_TIMEOUT_MS } from '../error/constants.ts';
+import { redactRequestError } from '../error/redact.ts';
 import type { ClientOptions, IClient } from './types.ts';
 
 /**
  * The chamvi API client (`baseURL` = the API base): hapic plus one API per
  * domain, `client.run.getMany()`. A bearer goes only to the origin of an
- * absolute `baseURL`: a client with a relative one sends none.
+ * absolute `baseURL`: a client with a relative one sends none. A failed
+ * raw request (`client.get()`) throws hapic's error without the request's
+ * headers, body, query and cause, unless `errorTransform` says otherwise.
  */
 export class Client extends BaseClient implements IClient {
     readonly timeoutMs: number;
@@ -56,7 +59,12 @@ export class Client extends BaseClient implements IClient {
         const { timeoutMs, ...rest } = options;
 
         // the platform fetch per call: hapic's default binds the one present when it was imported
-        super({ transport: new FetchTransport({ fetch: (input, init) => fetch(input, init) }), ...rest });
+        super({
+            transport: new FetchTransport({ fetch: (input, init) => fetch(input, init) }),
+            ...rest,
+            // after the error hooks, which need the whole request for a retry
+            errorTransform: rest.errorTransform ?? redactRequestError,
+        });
 
         this.timeoutMs = timeoutMs ?? REQUEST_TIMEOUT_MS;
 
