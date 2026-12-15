@@ -121,7 +121,7 @@ The invoker is a snapshot: a run keeps the grants it was started with, even when
 - `get_run`, `list_runs`: the REST read rule applies.
 - `approve_run`: `{ runId, approvalId, approved, reason?, selected? }` (the `approvalId` of the run's `waiting`, from `get_run`; `selected` the chosen ids of `waiting.options`), with the approve permission; a run waiting on dispatched runs is refused (`invalid_run_state`). A `run_<agent>` result's `waiting` carries `options` and `multiple` too.
 
-`run_<agent>` advertises its result as `outputSchema`, and every tool result carries the same JSON as structured content and as text.
+`run_<agent>` advertises its result as `outputSchema`, and every successful tool result carries the same JSON as structured content and as text. A refused or failed call answers `isError: true` with its message as text only.
 
 `createHttpApp({ mcp: { openTelemetry: true } })` records a span and a duration histogram per MCP operation (`tools/list`, `tools/call run_<agent>` with its wait). It is off by default:
 

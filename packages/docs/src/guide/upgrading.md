@@ -41,7 +41,7 @@ A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `p
 
 ### authup grants naming a deleted definition
 
-With `authup()`, a login holding a grant whose definition or policy authup's catalog no longer has keeps its other grants. Before, it lost all of them until the grant was removed. The dead grant still allows nothing, and `onError` gets one error per catalog read naming what is missing, not one per request. See [Permissions](/guide/permissions).
+With `authup()`, a login holding a grant whose definition or policy authup's catalog no longer has keeps its other grants. Before, it lost all of them until the grant was removed. The dead grant still allows nothing, and `onError` gets one error per catalog read naming what is missing, not one per request. One exception: a login that can reach a definition with an inverted `permissionBinding` policy still gets no grants then. See [Permissions](/guide/permissions).
 
 ### `@chamvi/http-kit` errors
 
@@ -52,7 +52,7 @@ With `authup()`, a login holding a grant whose definition or policy authup's cat
 
 ### MCP tools
 
-- `run_<agent>` advertises an `outputSchema`, the shape it already answered. Results are unchanged: the same JSON as structured content and as text.
+- `run_<agent>` advertises an `outputSchema`, the shape it already answered. Results are unchanged: the same JSON as structured content and as text, a refusal as text only.
 - `createHttpApp({ mcp: { openTelemetry: true } })`, new and off by default, records a span and a duration histogram per MCP operation once the app registers an OpenTelemetry SDK: see [HTTP](/guide/http#mcp).
 
 ## Upgrading to 0.13
