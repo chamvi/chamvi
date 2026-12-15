@@ -86,6 +86,41 @@ describe('installVuecs with a de-DE browser', () => {
         });
     });
 
+    it('keeps en-US after an override or a reset at runtime', async () => {
+        const kit = await mountKit();
+        const {
+            manager, 
+            vuecs, 
+            ilingo, 
+        } = kit.runWithContext(() => ({
+            manager: useLocaleManager(),
+            vuecs: useLocale(),
+            ilingo: injectLocale(),
+        }));
+        const read = () => ({
+            vuecs: vuecs.value,
+            manager: manager.resolved.value,
+            ilingo: ilingo.value,
+        });
+        const pinned = {
+            vuecs: 'en-US',
+            manager: 'en-US',
+            ilingo: 'en',
+        };
+
+        manager.set('de-DE');
+        await nextTick();
+
+        expect(read()).toEqual(pinned);
+
+        manager.reset();
+        await nextTick();
+
+        expect(read()).toEqual(pinned);
+        expect(document.documentElement.lang).toBe('en');
+        expect(localStorage.length).toBe(0);
+    });
+
     it('leaves <html lang> and localStorage alone', async () => {
         await mountKit();
 

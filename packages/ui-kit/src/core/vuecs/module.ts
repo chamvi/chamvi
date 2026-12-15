@@ -63,6 +63,8 @@ export function installVuecs(app: App): void {
     // vc-locale entry (signOut does not clear it), <html lang> left as served
     installLocale(app, {
         initial: 'en-US',
+        // an override at runtime stays on it too
+        supported: ['en-US'],
         persist: false,
         syncLang: false,
     });
