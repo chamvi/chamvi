@@ -13,13 +13,17 @@ import {
     expect,
     it,
 } from 'vitest';
-import type { AgentList, RunListQuery, RunPage } from '@chamvi/http-kit';
+import type {
+    AgentList,
+    RunListQuery,
+    RunPage,
+} from '@chamvi/http-kit';
 import { fromDateInput, toDateInput } from '@vuecs/forms';
 import { RouteName } from '../../../../app/router/constants.ts';
 import { RUN_LIST_PAGE_SIZE } from '../../../../app/runs/constants.ts';
 import RunsView from '../../../../app/views/RunsView.vue';
 import { fakeClient } from '../../../utils/client.ts';
-import { filterOf } from '../../../utils/runs.ts';
+import { filterOf, wireRun } from '../../../utils/runs.ts';
 import { ALL } from '../../../utils/permissions.ts';
 import { mountView, settle } from '../../../utils/view.ts';
 
@@ -39,7 +43,21 @@ afterEach(() => {
     unmount = undefined;
 });
 
-async function open(path: string) {
+/** The page `GET /runs` answers when `total` runs match. */
+function pageOf(total: number, query?: RunListQuery): RunPage {
+    const { limit = 25, offset = 0 } = filterOf(query);
+
+    return {
+        data: Array.from({ length: Math.max(0, Math.min(limit, total - offset)) }, (_, i) => wireRun({ id: `r${offset + i}` })),
+        meta: {
+            total,
+            limit,
+            offset,
+        },
+    };
+}
+
+async function open(path: string, answer: (query?: RunListQuery) => RunPage = () => EMPTY) {
     const queries: RunListQuery[] = [];
     const view = await mountView(RunsView, {
         path,
@@ -52,7 +70,7 @@ async function open(path: string) {
                 getMany: async (query?: RunListQuery) => {
                     queries.push(query ?? {});
 
-                    return EMPTY;
+                    return answer(query);
                 },
             },
         }),
@@ -153,5 +171,25 @@ describe('the runs view', () => {
 
         expect(view.router.currentRoute.value.query).toEqual({});
         expect(view.listed().createdAt).toBeUndefined();
+    });
+
+    it.each([
+        ['the last remaining page', 26, '25'],
+        ['the only page left', 10, undefined],
+    ])('returns to %s when the list shrank below the selected one', async (_label, total, offset) => {
+        const view = await open('/runs?page[offset]=75&filter[status]=running', (query) => pageOf(total, query));
+
+        expect(view.router.currentRoute.value.query['page[offset]']).toBe(offset);
+        expect(view.router.currentRoute.value.query['filter[status]']).toBe('running');
+        expect(view.listed().offset).toBe(Number(offset ?? 0));
+        expect(view.testId('runs')?.querySelectorAll('tbody tr').length).toBe(total - Number(offset ?? 0));
+        expect(view.testId('runs-empty')).toBeNull();
+    });
+
+    it('keeps the empty state of a page past an empty list', async () => {
+        const view = await open('/runs?page[offset]=75&filter[status]=running');
+
+        expect(view.testId('empty')?.textContent).toContain('No runs match these filters');
+        expect(view.router.currentRoute.value.query['page[offset]']).toBe('75');
     });
 });

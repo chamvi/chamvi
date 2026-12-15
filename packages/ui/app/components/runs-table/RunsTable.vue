@@ -86,6 +86,9 @@ function open(run: RunWire): void {
     void router.push({ name: RouteName.RUN, params: { id: run.id } });
 }
 
+/** The page past the last one of a list that shrank: the pager asks for the last page (`clamp-page`), nothing matches in none. */
+const stranded = computed(() => !!props.page && props.page.data.length === 0 && props.page.meta.total > 0);
+
 const range = computed(() => {
     const meta = props.page?.meta;
 
@@ -118,7 +121,7 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
 <template>
     <div class="ch-card ch-table-card">
         <div
-            v-if="page && page.data.length === 0"
+            v-if="page && page.data.length === 0 && !stranded"
             data-testid="runs-empty"
         >
             <slot name="empty" />
@@ -131,7 +134,7 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
                 class="ch-t ch-stack"
                 :columns="columns"
                 :data="page?.data ?? []"
-                :busy="loading && !page"
+                :busy="stranded || (loading && !page)"
                 row-clickable
                 data-testid="runs"
                 @row-click="(value: RunWire) => open(value)"
@@ -189,18 +192,20 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
             </VCTable>
         </div>
         <div
-            v-if="page && page.data.length > 0"
+            v-if="page && (page.data.length > 0 || stranded)"
             class="ch-pager"
         >
-            <span class="ch-tnum">{{ range }}</span>
+            <span class="ch-tnum">{{ stranded ? '' : range }}</span>
+            <!-- no `busy` while a poll loads: it disables the links, so one with the focus would lose it every few seconds -->
             <VCPagination
-                v-if="page.meta.total > RUN_LIST_PAGE_SIZE"
+                v-if="page.meta.total > RUN_LIST_PAGE_SIZE || stranded"
                 as="nav"
                 item-as="span"
                 :label="pagerLabel"
                 :total="page.meta.total"
                 :limit="page.meta.limit"
                 :offset="page.meta.offset"
+                clamp-page
                 :theme-class="PAGER_CLASSES"
                 :theme-variant="PAGER_VARIANT"
                 @load="(meta: { offset: number }) => emit('page', meta.offset)"
