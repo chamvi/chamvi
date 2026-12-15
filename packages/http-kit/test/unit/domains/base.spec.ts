@@ -174,6 +174,19 @@ describe('BaseAPI.request', () => {
             expect(requests.map((request) => request.redirect)).toEqual(['manual', 'manual']);
         });
 
+        it('is refused at once when cancelling its body never settles', async () => {
+            const cancel = vi.fn(() => new Promise<void>(() => {}));
+            const body = new ReadableStream({ cancel });
+            const { client } = createTestClient([new Response(body, { status: 307, headers: { location: '/elsewhere' } })]);
+
+            await expect(apiOf(client).raw({
+                url: '/runs/r1/stream',
+                method: 'GET',
+                responseType: 'stream',
+            })).rejects.toMatchObject({ status: 307, code: 'redirect' });
+            expect(cancel).toHaveBeenCalledOnce();
+        });
+
         it('is refused as a browser shows it, an opaque answer of status 0', async () => {
             const opaque = new Response(null);
 

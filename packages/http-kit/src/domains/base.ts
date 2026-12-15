@@ -82,8 +82,9 @@ export class BaseAPI extends HapicBaseAPI {
             }
 
             if (e.response && isRedirect(e.response)) {
+                // not awaited: a cancel that never settles would hold the error back, past the deadline too
                 if (e.response.data instanceof ReadableStream) {
-                    await e.response.data.cancel().catch(() => undefined);
+                    e.response.data.cancel().catch(() => undefined);
                 }
 
                 throw new ApiError(e.response.status, 'redirect', 'The API answered with a redirect, which is not followed.');
