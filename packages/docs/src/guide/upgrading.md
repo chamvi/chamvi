@@ -10,6 +10,24 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 - Install `@chat-adapter/discord` `4.49.0` (the exact peer of `@chamvi/chat-discord`) with `chat` `^4.49.0`.
 - `validup` is 3.x in `@chamvi/core`, `@chamvi/core-kit`, `@chamvi/http` and `@chamvi/ui-kit`; an app with its own validup containers follows the [validup migration guide](https://validup.tada5hi.net/guide/migration-3).
 
+### Custom connection stores list entry keys
+
+Connection entries can be listed by key prefix, without opening a value. A custom implementation adds the method:
+
+| Interface | New method |
+|---|---|
+| `IConnectionEntryRepository` (`@chamvi/store`, `IConnectionRepository.entries`) | `findKeys(connectionId, { prefix, after?, limit })`: at most `limit` keys starting with `prefix` (literal, no wildcard), strictly after `after`, by code point |
+| `IConnectionService` (`@chamvi/core`) | `findEntryKeys(name, page)` |
+| `IConnectionSession` (`@chamvi/core`) | `listKeys(prefix)`, an `AsyncIterable<string>` |
+
+`describeConnectionRepositoryContract()` of `@chamvi/test-kit` covers `findKeys`. There is no migration.
+
+### WhatsApp
+
+- Clearing or deleting a chat on the phone now also deletes its message secrets stored by `createStoreWhatsAppAuth()`; before, only those still in memory went. An own `IWhatsAppAuthProvider` gets the same by implementing Baileys' optional `keys.listIds`.
+- A voice note is downloaded only from a WhatsApp media host (https, no port, no credentials), redirects included. A message whose url names another host is fetched by its direct path from the default host, or refused without one. A caller's own `downloadMedia` is not affected.
+- A status posted to a group no longer reaches the agent as a message of that group.
+
 ### Page values of list routes
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
