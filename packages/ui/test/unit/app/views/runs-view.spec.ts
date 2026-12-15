@@ -15,6 +15,7 @@ import {
 } from 'vitest';
 import type {
     AgentList,
+    AgentWire,
     RunListQuery,
     RunPage,
 } from '@chamvi/http-kit';
@@ -43,6 +44,15 @@ afterEach(() => {
     unmount = undefined;
 });
 
+const agentOf = (name: string): AgentWire => ({
+    name,
+    kind: 'model',
+    channels: [],
+    budget: { maxSteps: 20 },
+    state: [],
+    private: false,
+});
+
 /** The page `GET /runs` answers when `total` runs match. */
 function pageOf(total: number, query?: RunListQuery): RunPage {
     const { limit = 25, offset = 0 } = filterOf(query);
@@ -64,7 +74,7 @@ async function open(path: string, answer: (query?: RunListQuery) => RunPage = ()
         pattern: '/runs',
         name: RouteName.RUNS,
         client: fakeClient({
-            agent: { getMany: async (): Promise<AgentList> => ({ data: [], issues: [] }) },
+            agent: { getMany: async (): Promise<AgentList> => ({ data: [agentOf('deploy'), agentOf('digest')], issues: [] }) },
             schedule: { getMany: async () => [] },
             run: {
                 getMany: async (query?: RunListQuery) => {
@@ -225,5 +235,54 @@ describe('the runs view', () => {
         expect(view.router.currentRoute.value.query).not.toHaveProperty('sort');
         expect(view.listed().sort).toBeUndefined();
         expect(started().getAttribute('aria-sort')).toBe('descending');
+    });
+
+    describe('the agent filter', () => {
+        const combobox = (root: ParentNode) => root.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+        const optionsOf = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement>('[role="option"]'));
+
+        it('is labelled, reads all agents while unset and finds an agent by its name', async () => {
+            const view = await open('/runs');
+            const input = combobox(view.root);
+
+            expect(view.root.querySelector(`label[for="${CSS.escape(input.id)}"]`)?.textContent?.trim()).toBe('Agent');
+            expect(input.value).toBe('');
+            expect(input.placeholder).toBe('all agents');
+
+            input.focus();
+            await settle();
+
+            expect(optionsOf(view.root).map((option) => option.textContent?.trim())).toEqual(['all agents', 'deploy', 'digest']);
+
+            input.value = 'dig';
+            input.dispatchEvent(new Event('input'));
+            await settle();
+
+            const [only, ...rest] = optionsOf(view.root);
+
+            expect(rest).toEqual([]);
+            only!.click();
+            await settle();
+
+            expect(view.router.currentRoute.value.query['filter[agent]']).toBe('digest');
+            expect(view.listed().agent).toBe('digest');
+            expect(input.value).toBe('digest');
+        });
+
+        it('clears the agent and keeps the other filters', async () => {
+            const view = await open('/runs?filter[agent]=deploy&filter[status]=failed&page[offset]=25');
+            const input = combobox(view.root);
+
+            expect(input.value).toBe('deploy');
+
+            input.focus();
+            await settle();
+            optionsOf(view.root)[0]!.click();
+            await settle();
+
+            expect(view.router.currentRoute.value.query).toEqual({ 'codec': 'url-simple', 'filter[status]': 'failed' });
+            expect(view.listed().agent).toBeUndefined();
+            expect(input.value).toBe('');
+        });
     });
 });

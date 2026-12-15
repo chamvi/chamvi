@@ -22,9 +22,6 @@ export const SETTLED_STATUSES: readonly RunStatusLiteral[] = ['completed', 'fail
 
 export const CANCELABLE_STATUSES: readonly RunStatusLiteral[] = ['queued', 'running', 'waiting', 'interrupted'];
 
-/** The agent filter's "all agents" option (a select option may not be empty). */
-export const ALL_AGENTS = '*';
-
 const DISPATCHED_FROM: TranslateInput = { namespace: TranslatorTranslationNamespace.RUN, key: TranslatorTranslationRunKey.DISPATCHED_FROM };
 
 /** How the run page names a run's parent, by `trigger.parent.kind`. */

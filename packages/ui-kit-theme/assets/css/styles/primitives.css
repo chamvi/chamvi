@@ -17,7 +17,9 @@
     .ch-btn .vc-button-label { display: inline-flex; align-items: center; gap: 7px; }
 
     .vc-form-select-trigger { cursor: pointer; }
-    .ch-input::placeholder, .ch-textarea::placeholder, .vc-form-input::placeholder { color: var(--ch-muted); opacity: .8; }
+    .ch-input::placeholder, .ch-textarea::placeholder, .vc-form-input::placeholder, .vc-form-select-search-input::placeholder { color: var(--ch-muted); opacity: .8; }
+    /* a VCFormSelectSearch opens a list like VCFormSelect does: the same arrow, at the same place */
+    .vc-form-select-search::after { content: "▾"; position: absolute; top: 0; right: 11px; width: 16px; height: 34px; display: grid; place-items: center; font-size: 13.5px; color: var(--ch-muted); pointer-events: none; }
     .ch-field { display: grid; gap: 6px; min-width: 0; }
     .ch-field-label { font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); }
 
