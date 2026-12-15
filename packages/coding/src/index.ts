@@ -5,5 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+// The package entry: the coding backend contract and the workspace tools.
 export * from './backend/index.ts';
 export * from './tools/index.ts';

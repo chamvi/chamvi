@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+// The package entry: the GitHub App, its channel, the tools and the context pair.
 export * from './app/index.ts';
 export * from './channel/index.ts';
 export * from './context/index.ts';

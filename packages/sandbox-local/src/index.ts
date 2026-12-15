@@ -5,4 +5,5 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+// The package entry: the sandbox provider on a temporary directory.
 export * from './provider/index.ts';

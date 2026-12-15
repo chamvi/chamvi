@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+// The package entry: the error class, its codes, the built-ins and their HTTP statuses.
 /* eslint-disable @tada5hi/no-reexport-shims -- The instance-chain helpers belong beside the guards, as in @authup/errors. */
 export {
     BASE_ERROR_INSTANCE,
