@@ -8,7 +8,9 @@
 import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { AGENT_NAME_MAX_LENGTH, AGENT_NAME_PATTERN } from '@chamvi/core-kit';
+import type { ConnectionEntryKeyPage } from '@chamvi/store';
 import {
+    CONNECTION_ENTRY_KEYS_MAX,
     CONNECTION_ENTRY_KEY_MAX_LENGTH,
     CONNECTION_SECRET_FIELD_MAX_LENGTH,
     CONNECTION_TYPE_MAX_LENGTH,
@@ -88,6 +90,25 @@ export function assertConnectionEntryKey(key: unknown): asserts key is string {
         throw new ValidationError(
             `A connection entry key must be a well-formed string of 1 to ${CONNECTION_ENTRY_KEY_MAX_LENGTH} characters without NUL.`,
         );
+    }
+}
+
+/** The prefix and the key a page starts after follow the entry key rule, the limit is 1 to CONNECTION_ENTRY_KEYS_MAX; a ValidationError otherwise. */
+export function assertConnectionEntryKeyPage(page: unknown): asserts page is ConnectionEntryKeyPage {
+    if (!isObject(page)) {
+        throw new ValidationError('A connection entry key page must be an object.');
+    }
+
+    assertConnectionEntryKey(page.prefix);
+
+    if (page.after !== undefined) {
+        assertConnectionEntryKey(page.after);
+    }
+
+    const { limit } = page;
+
+    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > CONNECTION_ENTRY_KEYS_MAX) {
+        throw new ValidationError(`A connection entry key page limit must be an integer from 1 to ${CONNECTION_ENTRY_KEYS_MAX}.`);
     }
 }
 

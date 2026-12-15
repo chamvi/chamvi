@@ -67,6 +67,11 @@ export function fromConnectionEntryEntity(entity: ConnectionEntryEntity): Connec
     };
 }
 
+/** The LIKE pattern of the strings starting with `prefix`, its wildcards and escapes taken literally. */
+export function toPrefixPattern(prefix: string): string {
+    return `${prefix.replaceAll(/[\\%_]/g, String.raw`\$&`)}%`;
+}
+
 export function toConnectionSecretEntity(value: Partial<ConnectionSecretRecord>): DeepPartial<ConnectionSecretEntity> {
     return {
         id: value.id,

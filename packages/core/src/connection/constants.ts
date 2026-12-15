@@ -8,6 +8,9 @@
 /** Longest connection entry key, the store's varchar width. */
 export const CONNECTION_ENTRY_KEY_MAX_LENGTH = 255;
 
+/** Most entry keys one `findEntryKeys` page returns; a session lists in pages of this size. */
+export const CONNECTION_ENTRY_KEYS_MAX = 1_000;
+
 /** Longest name of a connection's secret field, the store's varchar width. */
 export const CONNECTION_SECRET_FIELD_MAX_LENGTH = 64;
 

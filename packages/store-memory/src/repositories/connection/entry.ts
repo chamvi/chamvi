@@ -5,8 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IConnectionEntryRepository } from '@chamvi/store';
+import type { ConnectionEntryKeyPage, IConnectionEntryRepository } from '@chamvi/store';
 import type { ConnectionEntryRecord } from '@chamvi/core-kit';
+import { compareCodePoints } from '../../entity/helpers.ts';
 import { MemoryEntityRepository } from '../../entity/module.ts';
 import type { MemoryRepositoryOptions } from '../../entity/types.ts';
 
@@ -25,5 +26,22 @@ export class MemoryConnectionEntryRepository extends MemoryEntityRepository<Conn
             references: [{ field: 'connectionId', entity: 'connection' }],
             upsertKey: ['connectionId', 'key'],
         });
+    }
+
+    async findKeys(connectionId: string, page: ConnectionEntryKeyPage): Promise<string[]> {
+        this.assertOpen();
+
+        const {
+            prefix, 
+            after, 
+            limit, 
+        } = page;
+
+        return this.registry.rows(this.entity, this.tx)
+            .filter((row) => row.connectionId === connectionId && row.key.startsWith(prefix))
+            .map((row): string => row.key)
+            .filter((key) => after === undefined || compareCodePoints(key, after) > 0)
+            .toSorted(compareCodePoints)
+            .slice(0, limit);
     }
 }
