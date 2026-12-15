@@ -31,6 +31,8 @@
     .ch-badge { display: inline-flex; min-width: 19px; height: 19px; padding: 0 6px; align-items: center; justify-content: center; border-radius: var(--ch-radius-sm); background: var(--ch-wait-tint); color: var(--ch-wait); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-wait) 40%, transparent); font: 500 11px/1 var(--ch-font-mono); }
     .ch-id { font: 500 13px var(--ch-font-mono); color: var(--ch-accent-text); }
     .ch-hint { font-size: 12.5px; color: var(--ch-muted); }
+    /* several hints in one VCFormGroup, spaced as the group spaces its rows */
+    .ch-hint > p + p { margin-top: 6px; }
     .ch-notice { padding: 16px 18px; color: var(--ch-muted); font-size: 13.5px; }
     .ch-notice b { color: var(--ch-ink); font-weight: 500; }
     .ch-load-issues { margin-bottom: 14px; overflow-wrap: anywhere; }
@@ -42,7 +44,8 @@
     /* a VCFormGroup's messages (FORM_THEME): an error as .ch-form-err, a pristine required field as a quiet line */
     .ch-field-msg { font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-muted); overflow-wrap: anywhere; }
     .ch-field-msg-warning { color: var(--ch-wait); }
-    .ch-field-label label { cursor: pointer; }
+    /* a VCFormGroup's label; without a control (a locked field) it is a span */
+    .ch-field > label.ch-field-label { cursor: pointer; }
     .ch-err-line {
         font: 400 12.5px/1.5 var(--ch-font-mono); color: var(--ch-ink); background: var(--ch-fail-tint);
         border: 1px solid color-mix(in srgb, var(--ch-fail) 30%, transparent); border-left: 3px solid var(--ch-fail);

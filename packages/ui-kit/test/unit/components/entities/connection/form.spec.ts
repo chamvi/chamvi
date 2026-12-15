@@ -499,6 +499,48 @@ describe('ConnectionForm', () => {
         expect(labelled('security')).toBe(form.select('security'));
     });
 
+    /** What a screen reader reads after a control's name. */
+    const description = (control: Element | null) => (control?.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id))
+        .flatMap((element) => (element?.querySelector('p') ? Array.from(element.children) : [element]))
+        .map((element) => element?.textContent?.trim())
+        .join(' ');
+
+    it('describes every control by its hints and its message', async () => {
+        const fields = TYPE.fields.map((field) => ({
+            ...field,
+            ...(field.key === 'security' ? { description: 'Default tls.' } : {}),
+            ...(field.key === 'port' ? { description: 'Default 993.' } : {}),
+            ...(field.key === 'user' ? { kind: 'list' as const, description: 'Who may write.' } : {}),
+        }));
+        const form = await mount({ name: undefined, type: { ...TYPE, fields } });
+
+        expect(description(form.input('account'))).toContain('Lower-case letters, digits and dashes');
+        expect(description(form.input('port'))).toBe('Default 993.');
+        expect(description(form.select('security'))).toBe('Default tls.');
+        expect(description(form.input('user'))).toBe('Who may write. Comma separated.');
+
+        await form.submit();
+
+        expect(description(form.input('account'))).toMatch(/^The value is required Lower-case/);
+    });
+
+    it('labels a field without a control with plain text', async () => {
+        const form = await mount({ current: withField(view(), 'user', { source: { kind: 'env', variable: 'MAIL_WORK_USER' } }) });
+
+        for (const [key, text] of [['user', 'User'], ['password', 'Password *']] as const) {
+            expect(form.field(key).querySelector('label')).toBeNull();
+            expect(form.field(key).querySelector('span.ch-field-label')?.textContent).toBe(text);
+        }
+
+        // Replace brings the password's control back, and its label with it
+        form.button('Replace')!.click();
+        await flush();
+
+        expect(form.field('password').querySelector('label')?.getAttribute('for')).toBe(form.input('password')!.id);
+    });
+
     it('chooses an option of a select and sends it', async () => {
         const put = vi.fn(() => view());
         const form = await mount({ routes: { 'PUT /connections/mail-work/config': put } });

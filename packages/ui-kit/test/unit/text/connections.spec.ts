@@ -434,12 +434,12 @@ describe('the rendered text of ConnectionForm', () => {
         expect(text()).toMatchInlineSnapshot(`
           "Add Mail account
           Account id
-          Lower-case letters, digits and dashes, for example work.
           The value is required
+          Lower-case letters, digits and dashes, for example work.
           IMAP host
           *
-          The server to read from.
           The value is required
+          The server to read from.
           Port
           The value must be numeric
           Security

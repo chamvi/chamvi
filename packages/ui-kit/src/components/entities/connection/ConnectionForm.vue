@@ -144,6 +144,12 @@ const heading = computed(() => {
 /** A field's validation state; its `$model` writes mark it dirty and drop the server's issue there. */
 const fieldOf = (key: string) => v.fields.at<string | undefined>(key);
 
+/** Whether the field shows a control its label can name; a locked or a stored secret's value is plain text. */
+const hasControl = (field: ConnectionFormField) => !field.lock &&
+    (field.kind !== 'secret' || (canEdit.value && form.showsSecretInput(field)));
+
+const hasHint = (field: ConnectionFormField) => !!field.lock || !!field.description || field.kind === 'list';
+
 /** A select's choices; the select has no empty value, so unset is `null` (an empty draft). */
 function choicesOf(field: ConnectionFormField): FormOption[] {
     const choices = field.kind === 'boolean' ?
@@ -285,23 +291,17 @@ watch(confirmation, async (open, previous) => {
             >
                 <VCFormGroup
                     data-field="account"
-                    label-tag="span"
+                    :label-content="fieldText.accountId"
+                    :hint-content="t.accountIdHint"
                     :validation="validation"
                 >
-                    <template #label>
-                        <label for="connection-account">{{ fieldText.accountId }}</label>
-                    </template>
                     <VCFormInput
-                        id="connection-account"
                         v-model="fieldOf(CONNECTION_FORM_ACCOUNT_KEY).$model.value"
                         class="ch-mono"
                         autocomplete="off"
                         aria-required="true"
                         :disabled="busy"
                     />
-                    <p class="ch-hint">
-                        {{ t.accountIdHint }}
-                    </p>
                 </VCFormGroup>
             </IFieldValidation>
 
@@ -313,42 +313,28 @@ watch(confirmation, async (open, previous) => {
             >
                 <VCFormGroup
                     :data-field="field.key"
-                    label-tag="span"
+                    :label-tag="hasControl(field) ? 'label' : 'span'"
                     :validation="validation"
                 >
                     <template #label>
-                        <label :for="`connection-${field.key}`">{{ field.label }}<span
+                        {{ field.label }}<span
                             v-if="field.required"
                             aria-hidden="true"
-                        > *</span></label>
+                        > *</span>
                     </template>
 
-                    <template v-if="field.lock">
-                        <div class="ch-field-value ch-field-value-locked">
-                            {{ t.valueLocked }}
-                        </div>
-                        <p class="ch-hint">
-                            <ITranslateT
-                                v-if="field.lock.kind === 'env'"
-                                tag=""
-                                :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.VALUE_SET_FROM}`"
-                            >
-                                <template #variable>
-                                    <code class="ch-mono">{{ field.lock.variable }}</code>
-                                </template>
-                            </ITranslateT>
-                            <template v-else>
-                                {{ t.valueSetInCode }}
-                            </template>
-                        </p>
-                    </template>
+                    <div
+                        v-if="field.lock"
+                        class="ch-field-value ch-field-value-locked"
+                    >
+                        {{ t.valueLocked }}
+                    </div>
 
                     <template v-else-if="field.kind === 'secret'">
-                        <template v-if="canEdit && form.showsSecretInput(field)">
+                        <template v-if="hasControl(field)">
                             <!-- a password input strips line breaks: a pasted PEM would be saved corrupted -->
                             <VCFormTextarea
                                 v-if="field.multiline"
-                                :id="`connection-${field.key}`"
                                 v-model="fieldOf(field.key).$model.value"
                                 class="ch-mono"
                                 rows="6"
@@ -360,7 +346,6 @@ watch(confirmation, async (open, previous) => {
                             />
                             <VCFormInput
                                 v-else
-                                :id="`connection-${field.key}`"
                                 v-model="fieldOf(field.key).$model.value"
                                 type="password"
                                 autocomplete="new-password"
@@ -451,7 +436,6 @@ watch(confirmation, async (open, previous) => {
 
                     <VCFormSelect
                         v-else-if="field.kind === 'select' || field.kind === 'boolean'"
-                        :id="`connection-${field.key}`"
                         :model-value="choiceOf(field.key)"
                         :options="choicesOf(field)"
                         :placeholder="t.valueNotSet"
@@ -461,7 +445,6 @@ watch(confirmation, async (open, previous) => {
 
                     <VCFormTextarea
                         v-else-if="field.multiline"
-                        :id="`connection-${field.key}`"
                         v-model="fieldOf(field.key).$model.value"
                         rows="4"
                         :disabled="!canEdit || busy"
@@ -470,7 +453,6 @@ watch(confirmation, async (open, previous) => {
 
                     <VCFormInput
                         v-else
-                        :id="`connection-${field.key}`"
                         v-model="fieldOf(field.key).$model.value"
                         :inputmode="field.kind === 'number' ? 'numeric' : undefined"
                         autocomplete="off"
@@ -478,18 +460,31 @@ watch(confirmation, async (open, previous) => {
                         :aria-required="isRequiredField(field)"
                     />
 
-                    <p
-                        v-if="field.description"
-                        class="ch-hint"
+                    <template
+                        v-if="hasHint(field)"
+                        #hint
                     >
-                        {{ field.description }}
-                    </p>
-                    <p
-                        v-if="field.kind === 'list' && !field.lock"
-                        class="ch-hint"
-                    >
-                        {{ t.listHint }}
-                    </p>
+                        <p v-if="field.lock">
+                            <ITranslateT
+                                v-if="field.lock.kind === 'env'"
+                                tag=""
+                                :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.VALUE_SET_FROM}`"
+                            >
+                                <template #variable>
+                                    <code class="ch-mono">{{ field.lock.variable }}</code>
+                                </template>
+                            </ITranslateT>
+                            <template v-else>
+                                {{ t.valueSetInCode }}
+                            </template>
+                        </p>
+                        <p v-if="field.description">
+                            {{ field.description }}
+                        </p>
+                        <p v-if="field.kind === 'list' && !field.lock">
+                            {{ t.listHint }}
+                        </p>
+                    </template>
                 </VCFormGroup>
             </IFieldValidation>
 
