@@ -16,6 +16,7 @@ import {
     TranslatorTranslationScheduleKey,
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
+import { storeParam } from '@vuecs/core';
 import type { DescriptionListItem } from '@vuecs/elements';
 import { useToast } from '@vuecs/overlays';
 import { computed, ref } from 'vue';
@@ -46,6 +47,8 @@ import { useAgentState } from '../state/composables.ts';
 const TABS = ['overview', 'runs', 'state', 'schedules'] as const;
 type Tab = typeof TABS[number];
 
+const tabParam = storeParam.enum(TABS);
+
 const { client, session } = useAppContext();
 const route = useRoute();
 const router = useRouter();
@@ -62,7 +65,7 @@ const stateName = computed<string | undefined>(() => (agent.value ? agent.value.
 const state = useAgentState(client, stateName);
 
 const tab = computed<Tab>({
-    get: () => (TABS as readonly string[]).includes(String(route.query.tab)) ? route.query.tab as Tab : 'overview',
+    get: () => (typeof route.query.tab === 'string' ? tabParam.parse(route.query.tab) : undefined) ?? 'overview',
     set: (value) => {
         void router.replace({ query: value === 'overview' ? {} : { tab: value } });
     },
