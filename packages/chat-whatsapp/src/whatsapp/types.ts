@@ -165,7 +165,12 @@ export type WhatsAppMediaDownloadOptions = {
 export type WhatsAppMediaDownload = (message: WAMessage, socket: WhatsAppSocket, options: WhatsAppMediaDownloadOptions) => Promise<Uint8Array>;
 
 /** The fetch the download uses (internal; global fetch, tests pass a fake). */
-export type WhatsAppMediaFetch = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<Response>;
+export type WhatsAppMediaFetch = (url: string, init: {
+    headers: Record<string, string>;
+    /** the download follows redirects itself, checking each target */
+    redirect: 'manual';
+    signal: AbortSignal;
+}) => Promise<Response>;
 
 /** Makes a socket; default Baileys' makeWASocket. */
 export type WhatsAppSocketFactory = (config: UserFacingSocketConfig) => WhatsAppSocket;
