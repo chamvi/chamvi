@@ -176,7 +176,8 @@ describe('ApprovalCallout', () => {
             },
         }));
 
-        expect(html.match(/<button[^>]*role="checkbox"[^>]*>/g)).toHaveLength(2);
+        // the options and the one that selects them all
+        expect(html.match(/<button[^>]*role="checkbox"[^>]*>/g)).toHaveLength(3);
         expect(html).not.toContain('role="radio"');
         expect(html).toContain('Choose one or more');
     });

@@ -257,6 +257,7 @@ describe('the rendered text of the approvals inbox', () => {
           then denied
           No details given.
           Choose one or more
+          Select all
           Ops
           ops
           Dev
@@ -279,6 +280,7 @@ describe('the rendered text of the approvals inbox', () => {
           [aria-label=Green slotgreen]
           [title=5 minutes ago]
           [placeholder=Why, in one line]
+          [aria-label=Select all]
           [aria-label=Opsops]
           [aria-label=Devdev]
           [title=5 minutes ago]

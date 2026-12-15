@@ -49,6 +49,7 @@ export enum TranslatorTranslationApprovalKey {
     REASON_LABEL = 'reasonLabel',
     REASON_PLACEHOLDER = 'reasonPlaceholder',
     RUN_LINE = 'runLine',
+    SELECT_ALL = 'selectAll',
     TAINT_WARNING = 'taintWarning',
     THEN_DENIED = 'thenDenied',
 }

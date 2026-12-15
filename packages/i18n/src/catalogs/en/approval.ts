@@ -53,6 +53,7 @@ export const TranslatorTranslationApprovalEnglish : NamespaceTranslations<`${Tra
     [TranslatorTranslationApprovalKey.REASON_LABEL]: 'Reason (optional, sent to the model)',
     [TranslatorTranslationApprovalKey.REASON_PLACEHOLDER]: 'Why, in one line',
     [TranslatorTranslationApprovalKey.RUN_LINE]: '{agent} · run {id}',
+    [TranslatorTranslationApprovalKey.SELECT_ALL]: 'Select all',
     [TranslatorTranslationApprovalKey.TAINT_WARNING]: 'This run consumed untrusted content. Review this request carefully before approving.',
     [TranslatorTranslationApprovalKey.THEN_DENIED]: 'then denied',
 };

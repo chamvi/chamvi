@@ -133,6 +133,7 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
     { key: TranslatorTranslationApprovalKey.NO_DETAILS },
     { key: TranslatorTranslationApprovalKey.CHOOSE_ONE },
     { key: TranslatorTranslationApprovalKey.CHOOSE_MANY },
+    { key: TranslatorTranslationApprovalKey.SELECT_ALL },
     { key: TranslatorTranslationApprovalKey.DETAILS },
     { key: TranslatorTranslationApprovalKey.META_REQUESTED },
     { key: TranslatorTranslationApprovalKey.META_NOTIFIED },
@@ -288,9 +289,22 @@ watch(() => props.highlight, reveal);
                         :model-value="choiceModel"
                         :name="`option-${run.id}`"
                         :disabled="!canAnswer"
+                        :all-values="multiple ? options.map((option) => option.id) : undefined"
                         class="ch-callout-option-list"
                         @update:model-value="choose"
                     >
+                        <div
+                            v-if="multiple"
+                            class="ch-callout-option-head ch-callout-select-all"
+                            data-testid="approval-select-all"
+                        >
+                            <VCFormCheckbox
+                                :id="`option-${run.id}-all`"
+                                parent
+                                :label="false"
+                            />
+                            <label :for="`option-${run.id}-all`">{{ t.selectAll }}</label>
+                        </div>
                         <div
                             v-for="(option, index) in options"
                             :key="option.id"
