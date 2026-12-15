@@ -16,8 +16,8 @@ No accounts yet.
 + Add account
 Add Mail account
 Account id
-Lower-case letters, digits and dashes, for example work.
 The value is required
+Lower-case letters, digits and dashes, for example work.
 Address
 *
 The value is required

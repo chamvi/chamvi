@@ -132,7 +132,7 @@ const CONTROLS: Control[] = [
         locate: (page) => page.getByTestId('timeline').getByRole('button', { name: /Envelope \(first user message\)/ }),
     },
     {
-        name: 'select trigger',
+        name: 'searchable select',
         kind: 'field',
         path: () => 'runs',
         locate: (page) => page.getByLabel('Agent', { exact: true }),
