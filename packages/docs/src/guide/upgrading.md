@@ -14,6 +14,10 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
 
+### Pending migrations of a baseline
+
+With a `MigrationBaseline` of typeorm-extension among an app's migrations, `chamvi migration status`, `pendingDatabaseMigrations()`, `pendingMigrations()` and the start with `MIGRATE=false` report what `chamvi migration run` would do: the legacy migrations still to run and the baseline still to record. A migration list the run refuses (a duplicate name, a name without a timestamp) fails `status` with the run's message.
+
 ### Malformed transcripts
 
 A run whose stored checkpoint holds a malformed transcript (a tool result without its call or for another tool, a call answered twice, an unanswered call before a later message) fails with `validation_error` before any tool or model call. This also ends a paused or recovered run whose model gave two calls of one step the same id, or called a tool without a name; such a run continued before. Check code that writes checkpoints itself.
