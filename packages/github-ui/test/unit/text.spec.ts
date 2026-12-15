@@ -175,12 +175,12 @@ describe('the GitHub page text, over the real module', () => {
           The value is required
           Private key
           *
-          The downloaded PEM, pasted as is.
           The value is required
+          The downloaded PEM, pasted as is.
           Webhook secret
           *
-          Comma-separated during a rotation.
           The value is required
+          Comma-separated during a rotation.
           Installation ID
           For runs not started by a delivery.
           App slug
