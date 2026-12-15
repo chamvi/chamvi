@@ -114,7 +114,7 @@
         "routup": "^6.7.0",
         "smob": "^1.6.2",
         "socket.io-client": "^4.8.4",
-        "validup": "^2.0.2",
+        "validup": "^3.0.0",
         "vite": "^8.4.2",
         "vue": "^3.5.47",
         "vue-router": "^5.7.0",
