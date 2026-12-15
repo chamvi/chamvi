@@ -27,9 +27,11 @@
     .ch-callout-body > div { display: grid; gap: 8px; align-content: start; min-width: 0; }
     .ch-callout-body.single { grid-template-columns: minmax(0, 1fr); }
     .ch-callout-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 0 4px; font-size: 13px; }
+    /* the pairs share the two columns, so the values line up */
+    .ch-callout-meta > div { display: contents; }
     .ch-callout-meta dt { font: 400 11.5px/1.6 var(--ch-font-mono); color: var(--ch-muted); }
     .ch-callout-meta dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
-    .ch-callout-meta dd.warn { color: var(--ch-wait); }
+    .ch-callout-meta dd .warn { color: var(--ch-wait); }
     .ch-callout-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
     .ch-callout-json { min-width: 0; }
     .ch-callout-json .ch-code { margin: 0; max-height: 360px; overflow: auto; }

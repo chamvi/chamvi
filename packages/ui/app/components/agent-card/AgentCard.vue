@@ -19,6 +19,7 @@ import { ACTIVITY_LIMIT } from '../../agents/constants.ts';
 import { formatBudgetTime } from '../../agents/helpers/index.ts';
 import type { AgentRollup, ChannelChip as Chip } from '../../agents/types.ts';
 import type { AgentWire } from '@chamvi/http-kit';
+import type { DescriptionListItem } from '@vuecs/elements';
 import { RouteName } from '../../router/constants.ts';
 import { remoteLabel, shortId } from '../../runs/helpers/index.ts';
 import ActivityStrip from '../activity-strip/ActivityStrip.vue';
@@ -59,6 +60,21 @@ const budget = computed(() => agentText(TranslatorTranslationAgentKey.BUDGET_SUM
     steps: props.agent.budget.maxSteps ?? '—',
     timeout: formatBudgetTime(props.agent.budget.timeoutMs, translate),
 }));
+const foot = computed((): DescriptionListItem[] => [
+    {
+        key: 'budget',
+        label: t.budget,
+        value: budget.value,
+    },
+    { key: 'state', label: state.title },
+]);
+/* the compact rows of the card's foot (`.ch-agent-foot`, @chamvi/ui-kit-theme), not a page head's facts */
+const FOOT_CLASSES = {
+    root: 'ch-agent-foot',
+    item: '',
+    term: '',
+    description: '',
+};
 </script>
 
 <template>
@@ -160,31 +176,23 @@ const budget = computed(() => agentText(TranslatorTranslationAgentKey.BUDGET_SUM
                 </p>
             </div>
         </template>
-        <dl class="ch-agent-foot">
-            <div>
-                <dt>{{ t.budget }}</dt>
-                <dd>
-                    {{ budget }}
-                </dd>
-            </div>
-            <div>
-                <dt>{{ state.title }}</dt>
-                <dd
-                    v-if="agent.state.length"
-                >
+        <VCDescriptionList
+            :items="foot"
+            :theme-class="FOOT_CLASSES"
+        >
+            <template #value-state>
+                <template v-if="agent.state.length">
                     <span
                         v-for="collection in agent.state"
                         :key="collection"
                         class="ch-tag"
                     >{{ collection }}</span>
-                </dd>
-                <dd
+                </template>
+                <span
                     v-else
                     class="none"
-                >
-                    {{ t.noCollections }}
-                </dd>
-            </div>
-        </dl>
+                >{{ t.noCollections }}</span>
+            </template>
+        </VCDescriptionList>
     </article>
 </template>

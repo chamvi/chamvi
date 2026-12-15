@@ -50,7 +50,7 @@
     .ch-agent-foot > div { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; min-width: 0; }
     .ch-agent-foot dt { font: 500 9.5px/1.2 var(--ch-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ch-muted); min-width: 64px; }
     .ch-agent-foot dd { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; color: var(--ch-ink); font: 500 12px/19px var(--ch-font-mono); }
-    .ch-agent-foot dd.none { color: var(--ch-muted); font-weight: 400; }
+    .ch-agent-foot dd .none { color: var(--ch-muted); font-weight: 400; }
 
     /* agent detail */
     .ch-head-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }

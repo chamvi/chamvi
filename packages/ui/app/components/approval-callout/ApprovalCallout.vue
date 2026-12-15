@@ -29,6 +29,7 @@ import {
 } from 'vue';
 import { RouterLink } from 'vue-router';
 import type { RunWire } from '@chamvi/http-kit';
+import type { DescriptionListItem } from '@vuecs/elements';
 import {
     approvalWaitOf,
     canApprove,
@@ -158,6 +159,26 @@ const linkedLabel = computed(() => (waiting.value ?
 
 const id = `reason-${props.run.id}`;
 const notified = computed(() => notifiedLine(props.run, translate));
+const meta = computed((): DescriptionListItem[] => [
+    {
+        key: 'tool',
+        label: runTexts.stepTool,
+        value: waiting.value?.toolName,
+    },
+    { key: 'requested', label: t.metaRequested },
+    {
+        key: 'notified',
+        label: t.metaNotified,
+        value: notified.value.text,
+    },
+]);
+/* one grid of two columns over every pair (`.ch-callout-meta`, @chamvi/ui-kit-theme), not a page head's facts */
+const META_CLASSES = {
+    root: 'ch-callout-meta',
+    item: '',
+    term: '',
+    description: '',
+};
 
 const root = ref<globalThis.HTMLElement>();
 async function reveal(): Promise<void> {
@@ -309,24 +330,26 @@ watch(() => props.highlight, reveal);
                 </fieldset>
             </div>
             <div>
-                <dl class="ch-callout-meta">
-                    <dt>{{ runTexts.stepTool }}</dt>
-                    <dd
-                        class="ch-mono"
-                        data-testid="approval-tool"
-                    >
-                        {{ waiting.toolName }}
-                    </dd>
-                    <dt>{{ t.metaRequested }}</dt>
-                    <dd><VCTimeago :datetime="run.updatedAt" /></dd>
-                    <dt>{{ t.metaNotified }}</dt>
-                    <dd
-                        :class="{ warn: notified.warn }"
-                        data-testid="notified"
-                    >
-                        {{ notified.text }}
-                    </dd>
-                </dl>
+                <VCDescriptionList
+                    :items="meta"
+                    :theme-class="META_CLASSES"
+                >
+                    <template #value-tool="{ value }">
+                        <span
+                            class="ch-mono"
+                            data-testid="approval-tool"
+                        >{{ value }}</span>
+                    </template>
+                    <template #value-requested>
+                        <VCTimeago :datetime="run.updatedAt" />
+                    </template>
+                    <template #value-notified="{ value }">
+                        <span
+                            :class="{ warn: notified.warn }"
+                            data-testid="notified"
+                        >{{ value }}</span>
+                    </template>
+                </VCDescriptionList>
                 <VCFormGroup
                     v-if="canAnswer"
                     label-tag="span"
