@@ -14,6 +14,10 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
 
+### Malformed transcripts
+
+A run whose stored checkpoint holds a malformed transcript (a tool result without its call or for another tool, a call answered twice, an unanswered call before a later message) fails with `validation_error` before any tool or model call. This also ends a paused or recovered run whose model gave two calls of one step the same id, or called a tool without a name; such a run continued before. Check code that writes checkpoints itself.
+
 ## Upgrading to 0.13
 
 ### Uuid ids for steps, conversation items and lock tokens

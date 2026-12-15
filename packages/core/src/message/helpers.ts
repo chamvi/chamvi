@@ -6,6 +6,7 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
+import { validateModelMessages } from 'ai';
 import type { ModelMessage, SystemModelMessage } from 'ai';
 import { isObject } from 'smob';
 import type { AgentInstruction, AgentInstructions } from '../agent/types.ts';
@@ -56,4 +57,31 @@ export function assertTranscriptMessages(messages: ModelMessage[]): void {
     if (hasSystemMessages) {
         throw new ValidationError('Run transcript messages must not contain system roles.');
     }
+}
+
+/**
+ * Checks a run's whole stored transcript before its pending calls are read:
+ * no system role, every tool result after its call and of its tool, each
+ * call answered once. Calls left open at the end pass (a suspended
+ * `approve()` or `waitForDispatch()`). The error names the problem's kind
+ * and position only: the SDK's own messages quote ids and tool names.
+ */
+export function assertStoredTranscript(messages: ModelMessage[]): void {
+    const { issues } = validateModelMessages({
+        messages,
+        allowSystemMessages: false,
+        allowTrailingPendingToolCalls: true,
+    });
+    const [issue] = issues;
+
+    if (!issue) {
+        return;
+    }
+
+    const position = [
+        ...(issue.messageIndex === undefined ? [] : [`message ${issue.messageIndex}`]),
+        ...(issue.partIndex === undefined ? [] : [`part ${issue.partIndex}`]),
+    ].join(', ');
+
+    throw new ValidationError(`The run's transcript is malformed: ${issue.code}${position ? ` at ${position}` : ''}.`);
 }
