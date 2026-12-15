@@ -93,7 +93,7 @@
         "@chamvi/store-memory": "^0.14.0",
         "@chamvi/test-kit": "^0.14.0",
         "@modelcontextprotocol/client": "^2.5.0",
-        "@opentelemetry/api": "^1.9.1",
+        "@opentelemetry/api": "^1.10.0",
         "@routup/decorators": "^5.6.0",
         "@swc/core": "^1.16.31",
         "@trapi/cli": "^2.3.1",
