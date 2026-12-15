@@ -20,7 +20,8 @@ export function createImapConnection(account: MailAccountNormalized): ImapFlow {
         auth: { user: account.user, pass: account.password },
         logger: false,
         disableAutoIdle: true,
-        clientInfo: { name: 'chamvi' },
+        // imapflow adds the host's OS name and release unless `os` is false
+        clientInfo: { name: 'chamvi', os: false },
     });
 }
 

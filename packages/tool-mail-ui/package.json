@@ -57,8 +57,8 @@
         "@chamvi/ui-kit": "^0.13.0",
         "@chamvi/ui-kit-theme": "^0.13.0",
         "@playwright/test": "^1.66.0",
-        "ai": "^7.1.4",
-        "vite": "^8.4.2",
+        "ai": "^7.1.5",
+        "vite": "^8.4.4",
         "vue": "^3.5.47",
         "vue-tsc": "^3.4.1"
     },

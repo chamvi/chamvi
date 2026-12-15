@@ -40,16 +40,16 @@ describe('@chamvi/chat-whatsapp', () => {
         };
         const installed = (createRequire(import.meta.url)('baileys/package.json') as { version: string }).version;
 
-        expect(manifest.peerDependencies.baileys).toBe('7.2.0');
-        expect(manifest.devDependencies.baileys).toBe('7.2.0');
-        expect(installed).toBe('7.2.0');
+        expect(manifest.peerDependencies.baileys).toBe('7.2.3');
+        expect(manifest.devDependencies.baileys).toBe('7.2.3');
+        expect(installed).toBe('7.2.3');
     });
 
     it('keeps @chamvi/chat\'s main entry free of WhatsApp', () => {
         expect(Object.keys(pkg).filter((key) => /whatsapp/i.test(key))).toEqual([]);
     });
 
-    it('builds a chat 4.45.0 Adapter without a cast, and takes Baileys\' makeWASocket as the default factory', () => {
+    it('builds a chat 4.49.0 Adapter without a cast, and takes Baileys\' makeWASocket as the default factory', () => {
         expectTypeOf(createWhatsAppAdapter).returns.toMatchTypeOf<Adapter>();
         expectTypeOf(makeWASocket).toMatchTypeOf<WhatsAppSocketFactory>();
     });

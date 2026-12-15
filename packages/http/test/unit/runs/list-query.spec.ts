@@ -150,12 +150,13 @@ describe('parseRunListQuery', () => {
     });
 
     it.each([
-        'page[limit]=1e2',
-        'page[limit]=50.5',
-        'page[offset]=1e1',
-        'page[offset]=2.5',
-    ])('rejects a non-integer page value %s', (query) => {
-        expect(() => parse(query)).toThrow('takes a non-negative integer');
+        ['page[limit]=1e2', 'page[limit] takes a non-negative integer.'],
+        ['page[limit]=50.5', 'The value of the key limit is invalid.'],
+        ['page[limit]=+5', 'The value of the key limit is invalid.'],
+        ['page[offset]=1e1', 'page[offset] takes a non-negative integer.'],
+        ['page[offset]=2.5', 'The value of the key offset is invalid.'],
+    ])('rejects a non-integer page value %s', (query, message) => {
+        expect(() => parse(query)).toThrow(message);
     });
 
     it.each([

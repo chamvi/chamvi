@@ -78,7 +78,8 @@ describe('uiKitTheme', () => {
           "div  ch-field ch-field-invalid
             label  ch-field-label
             input  vc-form-input block w-full rounded-md border border-border bg-bg px-3 py-2 text-fg shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted is-invalid
-            div  form-group-hint group-required ch-field-msg ch-field-msg-error
+            div
+              div  form-group-hint group-required ch-field-msg ch-field-msg-error
             div  ch-hint"
         `);
     });
@@ -88,7 +89,8 @@ describe('uiKitTheme', () => {
           "div  ch-field
             label  ch-field-label
             textarea  block w-full rounded-md border border-border bg-bg px-3 py-2 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-ring disabled:cursor-not-allowed disabled:bg-bg-muted
-            div  form-group-hint group-required ch-field-msg ch-field-msg-warning
+            div
+              div  form-group-hint group-required ch-field-msg ch-field-msg-warning
             div  ch-hint"
         `);
     });

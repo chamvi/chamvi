@@ -2,6 +2,18 @@
 
 chamvi is pre-1.0: a minor release may break the API. Each section lists what changed and the exact replacement.
 
+## Upgrading to 0.14
+
+### Dependency versions
+
+- Install `baileys` `7.2.3` (the exact peer of `@chamvi/chat-whatsapp`). It fixes [GHSA-gr39-hf76-ppfv](https://github.com/advisories/GHSA-gr39-hf76-ppfv): on `7.1.1` to `7.2.1`, which chamvi 0.13 installs, anyone who can call the account can map their WhatsApp id to another phone number. The sender check of the WhatsApp channel reads that mapping, so upgrade promptly. The fix removes the faulty write, not mappings already stored: pair the account again if it ran an affected version with a `senders` list you rely on.
+- Install `@chat-adapter/discord` `4.49.0` (the exact peer of `@chamvi/chat-discord`) with `chat` `^4.49.0`.
+- `validup` is 3.x in `@chamvi/core`, `@chamvi/core-kit`, `@chamvi/http` and `@chamvi/ui-kit`; an app with its own validup containers follows the [validup migration guide](https://validup.tada5hi.net/guide/migration-3).
+
+### Page values of list routes
+
+A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
+
 ## Upgrading to 0.13
 
 ### Uuid ids for steps, conversation items and lock tokens

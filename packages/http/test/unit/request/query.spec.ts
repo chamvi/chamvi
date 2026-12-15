@@ -83,7 +83,7 @@ describe('decodeFlatQuery', () => {
     });
 
     it('refuses a page value above the largest safe integer', () => {
-        expect(() => decode('page[offset]=99999999999999999999')).toThrow('page[offset] takes a non-negative integer.');
+        expect(() => decode('page[offset]=99999999999999999999')).toThrow('The value of the key offset is invalid.');
         expect(() => decode('page[limit]=99999999999999999999')).toThrow(BadRequestError);
         expect(decode('page[offset]=9007199254740991').offset).toBe(9007199254740991);
     });

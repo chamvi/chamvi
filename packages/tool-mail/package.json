@@ -56,11 +56,11 @@
     "license": "Apache-2.0",
     "dependencies": {
         "fflate": "0.8.4",
-        "imapflow": "2.12.2",
-        "nodemailer": "10.6.6",
+        "imapflow": "2.15.0",
+        "nodemailer": "10.6.7",
         "postal-mime": "4.2.1",
         "smob": "^1.6.2",
-        "unpdf": "3.0.0"
+        "unpdf": "3.1.0"
     },
     "devDependencies": {
         "@chamvi/app": "^0.13.0",

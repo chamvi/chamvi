@@ -49,7 +49,7 @@ export function mailDeleteTargetsOf(ids: string[]): { account: string; targets: 
 
 /**
  * Whether imapflow sends a native `UID MOVE` on this session (as its `hasCapability(connection, 'MOVE')`,
- * imapflow 2.12.2 `tools.ts`): the MOVE capability, or an active IMAP4rev2 session, which folds MOVE into the
+ * imapflow 2.15.0 `tools.ts`): the MOVE capability, or an active IMAP4rev2 session, which folds MOVE into the
  * base protocol (enabled, or a rev2-only server). Anything else gets imapflow's COPY + \Deleted + EXPUNGE
  * fallback, which this client never lets run. An advertised but not enabled IMAP4rev2 is not enough.
  */
