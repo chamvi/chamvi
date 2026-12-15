@@ -13,6 +13,7 @@ import {
     TranslatorTranslationNamespace,
     TranslatorTranslationRunKey,
 } from '@chamvi/i18n';
+import type { TableSortState } from '@vuecs/table';
 import { computed } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import type { AgentWire, RunPage, RunWire } from '@chamvi/http-kit';
@@ -30,6 +31,9 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ page: [offset: number] }>();
+
+/** The order the runs came in (the API sorts, the table never does). */
+const sort = defineModel<TableSortState>('sort');
 
 defineSlots<{ empty?: () => unknown }>();
 
@@ -55,7 +59,11 @@ const columns = computed(() => [
         { key: 'agent', label: runText(TranslatorTranslationRunKey.COLUMN_AGENT_TRIGGER) },
     { key: 'status', label: translate({ namespace: TranslatorTranslationNamespace.FIELD, key: TranslatorTranslationFieldKey.STATUS }) },
     { key: 'usage', label: runText(TranslatorTranslationRunKey.COLUMN_USAGE) },
-    { key: 'createdAt', label: runText(TranslatorTranslationRunKey.COLUMN_STARTED) },
+    {
+        key: 'createdAt',
+        label: runText(TranslatorTranslationRunKey.COLUMN_STARTED),
+        sortable: true,
+    },
     { key: 'go', label: '' },
 ]);
 
@@ -131,11 +139,13 @@ const pagerLabel = computed(() => runText(TranslatorTranslationRunKey.PAGES));
             class="ch-table-wrap"
         >
             <VCTable
+                v-model:sort="sort"
                 class="ch-t ch-stack"
                 :columns="columns"
                 :data="page?.data ?? []"
                 :busy="stranded || (loading && !page)"
                 row-clickable
+                must-sort
                 data-testid="runs"
                 @row-click="(value: RunWire) => open(value)"
             >

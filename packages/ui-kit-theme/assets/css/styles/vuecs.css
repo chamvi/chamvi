@@ -70,6 +70,10 @@ table.ch-t { width: 100%; border-collapse: separate; border-spacing: 0; font-siz
 .ch-t thead tr, .ch-t tbody tr { border: 0; }
 /* VCTable head cell: px-3 text-left font-medium, the root's [&_th]:py-2.5 */
 .ch-t th { text-align: left; font: 500 10.5px/1.2 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); padding: 10px 14px; background: var(--ch-sunken); border-bottom: 1px solid var(--ch-line); white-space: nowrap; }
+/* over the colour of .ch-t th above (cursor-pointer comes from the theme) */
+.ch-t th[aria-sort]:hover { color: var(--ch-ink); }
+/* the browser's outline, which the table's scroll container cuts off */
+.ch-t th[aria-sort]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ch-accent); }
 /* VCTable cell: px-3 align-middle, the root's [&_td]:py-2 */
 .ch-t td { padding: 12px 14px; border-bottom: 1px solid var(--ch-line); vertical-align: middle; transition: background-color .1s; }
 /* over the border of .ch-t td above */

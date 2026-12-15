@@ -304,6 +304,7 @@ describe('the rendered text of the runs list', () => {
           Status
           Usage
           Started
+          ↓
           0000000a
           prod
           deploy

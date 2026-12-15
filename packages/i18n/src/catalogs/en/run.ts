@@ -53,6 +53,7 @@ export const TranslatorTranslationRunEnglish : NamespaceTranslations<`${Translat
     [TranslatorTranslationRunKey.LABEL_TEXT]: 'Text',
     [TranslatorTranslationRunKey.LABEL_TOOL_CALLS]: 'Tool calls',
     [TranslatorTranslationRunKey.LEDE]: 'Every run of every agent, newest first. Refreshes every {{seconds}} s.',
+    [TranslatorTranslationRunKey.LEDE_OLDEST_FIRST]: 'Every run of every agent, oldest first. Refreshes every {{seconds}} s.',
     [TranslatorTranslationRunKey.LIST_EMPTY_TEXT]: 'Runs appear here once a trigger starts one.',
     [TranslatorTranslationRunKey.LIST_FORBIDDEN]: 'Listing runs needs {permission}. Ask for it, or open a run or an approval by its link.',
     [TranslatorTranslationRunKey.LIST_NO_MATCH_TEXT]: 'Widen the status or date filter, or pick all agents.',

@@ -192,4 +192,38 @@ describe('the runs view', () => {
         expect(view.testId('empty')?.textContent).toContain('No runs match these filters');
         expect(view.router.currentRoute.value.query['page[offset]']).toBe('75');
     });
+
+    it('sorts by the start: oldest first in the route and the request, back to the default without a parameter', async () => {
+        const view = await open('/runs?filter[status]=running&page[offset]=25', (query) => pageOf(60, query));
+        const started = () => Array.from(view.root.querySelectorAll<HTMLElement>('th')).find((head) => head.textContent?.includes('Started'))!;
+        const sortable = () => Array.from(view.root.querySelectorAll('th[aria-sort]'), (head) => head.textContent?.trim());
+
+        expect(sortable()).toEqual([started().textContent?.trim()]);
+        expect(started().getAttribute('aria-sort')).toBe('descending');
+        expect(view.listed().sort).toBeUndefined();
+        expect(view.root.textContent).toContain('newest first');
+
+        started().click();
+        await settle();
+
+        expect(view.router.currentRoute.value.query).toEqual({
+            'codec': 'url-simple',
+            'filter[status]': 'running',
+            'sort': 'createdAt',
+        });
+        expect(view.listed()).toMatchObject({
+            status: ['running'], 
+            sort: 'createdAt', 
+            offset: 0, 
+        });
+        expect(started().getAttribute('aria-sort')).toBe('ascending');
+        expect(view.root.textContent).toContain('oldest first');
+
+        started().click();
+        await settle();
+
+        expect(view.router.currentRoute.value.query).not.toHaveProperty('sort');
+        expect(view.listed().sort).toBeUndefined();
+        expect(started().getAttribute('aria-sort')).toBe('descending');
+    });
 });

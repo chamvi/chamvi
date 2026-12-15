@@ -45,7 +45,8 @@ function dayRangeOf(from: unknown, to: unknown): Pick<RunListFilter, 'from' | 't
 }
 
 /**
- * The API query of a filter: its set parts as rapiq filters and the page.
+ * The API query of a filter: its set parts as rapiq filters, its order
+ * (unset: the client asks for the newest first) and the page.
  * The days become the instants of their local start and end (the browser's
  * time zone), both bounds inclusive.
  */
@@ -79,6 +80,7 @@ export function toRunQuery(filter: RunListFilter): RunListQuery {
 
     return {
         filters: and(...filters),
+        ...(filter.sort === undefined ? {} : { sorts: filter.sort }),
         pagination: {
             ...(filter.limit === undefined ? {} : { limit: filter.limit }),
             ...(filter.offset === undefined ? {} : { offset: filter.offset }),
@@ -105,9 +107,9 @@ export function runStatusesOf(values: readonly unknown[]): RunStatusLiteral[] {
 }
 
 /**
- * The runs list filter kept in the route query: agent, statuses and the
- * offset as rapiq parameters (`filter[agent]`, `filter[status]`,
- * `page[offset]`), decoded by rapiq; the days as `from` and `to`.
+ * The runs list filter kept in the route query: agent, statuses, the order
+ * and the offset as rapiq parameters (`filter[agent]`, `filter[status]`,
+ * `sort`, `page[offset]`), decoded by rapiq; the days as `from` and `to`.
  */
 export function filterFromQuery(query: LocationQuery): RunListFilter {
     const params = new URLSearchParams();
@@ -139,24 +141,27 @@ export function filterFromQuery(query: LocationQuery): RunListFilter {
         }
     }
 
+    const oldestFirst = decoded.sorts.value.some((sort) => sort.name === 'createdAt' && sort.operator === 'ASC');
     const offset = Math.max(0, decoded.pagination.offset ?? 0);
 
     return {
         ...(agent ? { agent } : {}),
         ...(status.length > 0 ? { status } : {}),
         ...dayRangeOf(query.from, query.to),
+        ...(oldestFirst ? { sort: 'createdAt' } : {}),
         limit: RUN_LIST_PAGE_SIZE,
         offset: offset - (offset % RUN_LIST_PAGE_SIZE),
     };
 }
 
-/** The route query of a filter: agent, statuses and the offset (the page size is fixed), rapiq-encoded, and the days. */
+/** The route query of a filter: agent, statuses, the order and the offset (the page size is fixed), rapiq-encoded, and the days. */
 export function queryFromFilter(filter: RunListFilter): LocationQueryRaw {
     const text = buildQueryString<RunListFields>({
         filters: {
             ...(filter.agent ? { agent: filter.agent } : {}),
             ...(filter.status?.length ? { status: filter.status } : {}),
         },
+        ...(filter.sort ? { sorts: filter.sort } : {}),
         ...(filter.offset ? { pagination: { offset: filter.offset } } : {}),
     });
 

@@ -20,7 +20,7 @@ import AgentRuns from '../../../../app/components/agent-runs/AgentRuns.vue';
 import { RouteName } from '../../../../app/router/constants.ts';
 import { fakeClient } from '../../../utils/client.ts';
 import { ALL } from '../../../utils/permissions.ts';
-import { filterOf } from '../../../utils/runs.ts';
+import { filterOf, wireRun } from '../../../utils/runs.ts';
 import { mountView, settle } from '../../../utils/view.ts';
 
 const AGENT: AgentWire = {
@@ -48,7 +48,7 @@ afterEach(() => {
     unmount = undefined;
 });
 
-async function open(path: string) {
+async function open(path: string, answer = EMPTY) {
     const queries: RunListQuery[] = [];
     const view = await mountView(defineComponent({ render: () => h(AgentRuns, { agent: AGENT }) }), {
         path,
@@ -59,7 +59,7 @@ async function open(path: string) {
                 getMany: async (query?: RunListQuery) => {
                     queries.push(query ?? {});
 
-                    return EMPTY;
+                    return answer;
                 },
             },
         }),
@@ -104,5 +104,27 @@ describe('the agent page runs tab', () => {
 
         expect(view.router.currentRoute.value.query).toEqual({ tab: 'runs' });
         expect(view.listed().createdAt).toBeUndefined();
+    });
+
+    it('sorts by the start and stays on the tab', async () => {
+        const view = await open('/agents/deploy?tab=runs&filter[status]=failed&sort=createdAt', {
+            ...EMPTY,
+            data: [wireRun()],
+            meta: { ...EMPTY.meta, total: 1 },
+        });
+        const started = view.root.querySelector<HTMLElement>('th[aria-sort]')!;
+
+        expect(view.listed()).toMatchObject({ agent: 'deploy', sort: 'createdAt' });
+        expect(started.getAttribute('aria-sort')).toBe('ascending');
+
+        started.click();
+        await settle();
+
+        expect(view.router.currentRoute.value.query).toEqual({
+            'codec': 'url-simple',
+            'tab': 'runs',
+            'filter[status]': 'failed',
+        });
+        expect(view.listed().sort).toBeUndefined();
     });
 });

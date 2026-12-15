@@ -68,6 +68,23 @@ describe('run list query', () => {
         expect(toRunQuery({})).toEqual({ filters: and(), pagination: {} });
     });
 
+    it('carries the oldest-first order through the route query and to the API', () => {
+        const filter = {
+            agent: 'a',
+            sort: 'createdAt' as const,
+            limit: 25,
+            offset: 25,
+        };
+
+        expect(queryFromFilter(filter)).toMatchObject({ sort: 'createdAt' });
+        expect(filterFromQuery(queryFromFilter(filter) as Record<string, string>)).toEqual(filter);
+        expect(toRunQuery(filter).sorts).toBe('createdAt');
+        // newest first is the default: no parameter; an order the API refuses is dropped
+        expect(filterFromQuery({ sort: '-createdAt' })).toEqual({ limit: 25, offset: 0 });
+        expect(filterFromQuery({ sort: 'agent' })).toEqual({ limit: 25, offset: 0 });
+        expect(toRunQuery({})).not.toHaveProperty('sorts');
+    });
+
     it('sends the days as the instants of their local start and end', () => {
         // local days: the expected instants follow the time zone the test runs in
         const start = new Date(2026, 10, 1).toISOString();
