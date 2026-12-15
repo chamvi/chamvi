@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.14.0](https://github.com/chamvi/chamvi/compare/v0.13.0...v0.14.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* adopt upstream features in core, store-db and the dashboard ([#371](https://github.com/chamvi/chamvi/issues/371))
+
+### Features
+
+* adopt upstream features in core, store-db and the dashboard ([#371](https://github.com/chamvi/chamvi/issues/371)) ([1085b40](https://github.com/chamvi/chamvi/commit/1085b40259c7dacabf788fe30791fe6634174b17))
+
 ## [0.13.0](https://github.com/chamvi/chamvi/compare/v0.12.0...v0.13.0) (2026-12-09)
 
 

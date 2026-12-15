@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.14.0](https://github.com/chamvi/chamvi/compare/v0.13.0...v0.14.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** bump all dependencies, baileys 7.2.3 for GHSA-gr39-hf76-ppfv ([#367](https://github.com/chamvi/chamvi/issues/367))
+
+### Bug Fixes
+
+* **deps:** bump all dependencies, baileys 7.2.3 for GHSA-gr39-hf76-ppfv ([#367](https://github.com/chamvi/chamvi/issues/367)) ([8d693f0](https://github.com/chamvi/chamvi/commit/8d693f05b69e0fc2f169bce373c258fd0840a10e))
+* **deps:** bump the minorandpatch group with 9 updates ([#363](https://github.com/chamvi/chamvi/issues/363)) ([5579f0f](https://github.com/chamvi/chamvi/commit/5579f0f2678fb4786425345f1d63af1ec921a700))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/core bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/errors bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/http bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/test-kit bumped from ^0.13.0 to ^0.14.0
+  * peerDependencies
+    * @chamvi/core bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/errors bumped from ^0.13.0 to ^0.14.0
+
 ## [0.13.0](https://github.com/chamvi/chamvi/compare/v0.12.0...v0.13.0) (2026-12-09)
 
 

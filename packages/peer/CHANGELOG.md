@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.14.0](https://github.com/chamvi/chamvi/compare/v0.13.0...v0.14.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* adopt upstream features in http, http-kit and chat-whatsapp ([#370](https://github.com/chamvi/chamvi/issues/370))
+
+### Features
+
+* adopt upstream features in http, http-kit and chat-whatsapp ([#370](https://github.com/chamvi/chamvi/issues/370)) ([b1379e8](https://github.com/chamvi/chamvi/commit/b1379e8f3057cb3ea7f1b31d23a9be134acee811))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @chamvi/http-kit bumped from ^0.13.0 to ^0.14.0
+  * devDependencies
+    * @chamvi/app bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core-kit bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/errors bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/test-kit bumped from ^0.13.0 to ^0.14.0
+  * peerDependencies
+    * @chamvi/app bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/core-kit bumped from ^0.13.0 to ^0.14.0
+    * @chamvi/errors bumped from ^0.13.0 to ^0.14.0
+
 ## [0.13.0](https://github.com/chamvi/chamvi/compare/v0.12.0...v0.13.0) (2026-12-09)
 
 
