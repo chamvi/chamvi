@@ -105,7 +105,8 @@ describe('bin dev', () => {
 
 /**
  * Changes a watched file until the app listened `times` times: a file
- * watcher under load (macOS FSEvents) may miss a single change.
+ * watcher under load (macOS FSEvents) may miss a single change. A restart
+ * that began is waited for: another change would restart it before it listens.
  */
 async function untilRestart(cli: CliProcess, times: number, change: (i: number) => Promise<void>, timeoutMs = 20_000): Promise<void> {
     const until = Date.now() + timeoutMs;
@@ -115,8 +116,15 @@ async function untilRestart(cli: CliProcess, times: number, change: (i: number) 
             throw new Error(`no restart within ${timeoutMs}ms:\n${cli.stdout()}${cli.stderr()}`);
         }
 
+        const began = count(cli.stdout() + cli.stderr(), RESTARTING);
+
         await change(i);
-        await cli.waitForOutput((output) => count(output, LISTENING) >= times, 2_000).catch(() => {});
+
+        const noticed = await cli.waitForOutput((output) => count(output, RESTARTING) > began, 2_000).then(() => true, () => false);
+
+        if (noticed) {
+            await cli.waitForOutput((output) => count(output, LISTENING) >= times, Math.max(0, until - Date.now())).catch(() => {});
+        }
     }
 }
 
