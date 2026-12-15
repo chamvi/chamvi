@@ -60,6 +60,36 @@ export function assertTranscriptMessages(messages: ModelMessage[]): void {
 }
 
 /**
+ * Refuses a local call a later assistant message leaves open: the SDK lets
+ * it pass as a trailing one, but a replay only reads the last assistant
+ * message (`pendingToolCalls()`), so it would never be answered.
+ */
+function assertNoHiddenCall(messages: ModelMessage[]): void {
+    const last = messages.findLastIndex((message) => message.role === 'assistant');
+    const open = new Map<string, number>();
+
+    for (const [index, message] of messages.entries()) {
+        if (typeof message.content === 'string') {
+            continue;
+        }
+
+        for (const part of message.content) {
+            if (part.type === 'tool-call' && !part.providerExecuted && index < last) {
+                open.set(part.toolCallId, index);
+            } else if (part.type === 'tool-result') {
+                open.delete(part.toolCallId);
+            }
+        }
+    }
+
+    const [hidden] = open.values();
+
+    if (hidden !== undefined) {
+        throw new ValidationError(`The run's transcript is malformed: missing-tool-result at message ${hidden}.`);
+    }
+}
+
+/**
  * Checks a run's whole stored transcript before its pending calls are read:
  * no system role, every tool result after its call and of its tool, each
  * call answered once. Calls left open at the end pass (a suspended
@@ -75,6 +105,8 @@ export function assertStoredTranscript(messages: ModelMessage[]): void {
     const [issue] = issues;
 
     if (!issue) {
+        assertNoHiddenCall(messages);
+
         return;
     }
 

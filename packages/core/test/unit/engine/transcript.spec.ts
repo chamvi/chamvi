@@ -105,6 +105,7 @@ describe('stored transcripts', () => {
         ['a result naming another tool', [user, storedCall('c1'), storedResult('c1', SECRET), storedCall('c2')], 'tool-name-mismatch at message 2, part 0'],
         ['a second result of a call', [user, storedCall('c1'), storedResult('c1'), storedResult('c1'), storedCall('c2')], 'duplicate-tool-result at message 3, part 0'],
         ['a second open call of an id', [user, storedCall(SECRET), storedCall(SECRET)], 'duplicate-tool-call at message 2, part 0'],
+        ['an open call before a later call', [user, storedCall(SECRET), storedCall('c2')], 'missing-tool-result at message 1'],
         ['an open call before a later message', [user, storedCall(SECRET), user, storedCall('c2')], 'missing-tool-result at message 2'],
     ])('%s fails the run before any tool or model call, without its content', async (_name, messages, problem) => {
         const store = createTestServices();
