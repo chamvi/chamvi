@@ -10,6 +10,11 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 - Install `@chat-adapter/discord` `4.49.0` (the exact peer of `@chamvi/chat-discord`) with `chat` `^4.49.0`.
 - `validup` is 3.x in `@chamvi/core`, `@chamvi/core-kit`, `@chamvi/http` and `@chamvi/ui-kit`; an app with its own validup containers follows the [validup migration guide](https://validup.tada5hi.net/guide/migration-3).
 
+### Pages on `@chamvi/ui-kit`
+
+- The Vite dev server of `definePageConfig()` (`@chamvi/ui-kit/vite`) checks `server.fs.allow` before every plugin load (`server.fs.strict: 'extended'`). A page that imports files outside its workspace, such as an `npm link`ed package, adds their folder to `server.fs.allow`. The build is not affected.
+- `installVuecs()` and `mountPage()` keep the vuecs locale on `en-US`: a `useLocaleManager().set('de-DE')` no longer changes month names and number formats.
+
 ### Page values of list routes
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
