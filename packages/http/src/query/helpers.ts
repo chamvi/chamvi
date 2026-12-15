@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { flattenIssueItems } from '@ebec/core';
 import type { Issue } from '@ebec/core';
 import { BadRequestError } from '@chamvi/errors';
-import { createURLCodec } from '@rapiq/codec-url';
+import { createURLCodec, formatIssues } from '@rapiq/codec-url';
+import type { FormattedIssue } from '@rapiq/codec-url';
 import {
     CodecError,
     isFilter,
@@ -50,6 +50,21 @@ function withoutReceived(issues: readonly Issue[]): Issue[] {
     });
 }
 
+/** The parameters whose key the wire carries in brackets (`filter[agent]`, `page[limit]`). */
+const KEYED_PARAMETERS: readonly string[] = ['filter', 'page'];
+
+/** One refusal with the parameter it is about, as the client sent it: `filter[nope]: The key nope is not permitted.` */
+function describeRefusal(issue: FormattedIssue): string {
+    if (!issue.source) {
+        return issue.detail;
+    }
+
+    const { parameter } = issue.source;
+    const path = KEYED_PARAMETERS.includes(parameter) ? issue.meta?.path : undefined;
+
+    return `${path ? `${parameter}[${path}]` : parameter}: ${issue.detail}`;
+}
+
 function decodeWithCodec(searchParams: URLSearchParams, schema: AnySchema, rules: QueryDecodeRules): IQuery | null {
     try {
         return codec.decode(searchParams.toString(), {
@@ -60,7 +75,7 @@ function decodeWithCodec(searchParams: URLSearchParams, schema: AnySchema, rules
     } catch (error) {
         if (isParseError(error) || error instanceof CodecError) {
             const issues = rules.received ? error.issues : withoutReceived(error.issues);
-            const message = issues.length > 0 ? flattenIssueItems(issues).map((issue) => issue.message).join('; ') : error.message;
+            const message = issues.length > 0 ? formatIssues(issues).map(describeRefusal).join('; ') : error.message;
 
             throw new BadRequestError({ message, issues });
         }

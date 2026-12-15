@@ -46,6 +46,7 @@ export type {
     HttpRouteRequest,
     HttpRouteResult,
     HttpSubscriptionOptions,
+    ListFieldType,
     ListFilterOperator,
     ListSchema,
     ListSchemaEntity,

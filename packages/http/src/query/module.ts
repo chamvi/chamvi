@@ -17,6 +17,7 @@ import {
     Sort,
     Sorts,
     defineSchema as defineRapiqSchema,
+    isFieldType,
 } from '@rapiq/core';
 import type { ICondition, IQuery, ObjectLiteral } from '@rapiq/core';
 import {
@@ -34,6 +35,7 @@ import {
     orderOf,
 } from './helpers.ts';
 import type {
+    ListFieldType,
     ListFilterOperator,
     ListSchema,
     ListSchemaOptions,
@@ -94,6 +96,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
     const defaultLimit = options.defaultLimit ?? Math.min(LIST_DEFAULT_LIMIT, maxLimit);
     const key: string[] = [...options.key ?? LIST_DEFAULT_KEY];
     const arrays: string[] = [...options.arrays ?? []];
+    const types = { ...options.types } as Record<string, ListFieldType>;
 
     assertLimit('maxLimit', maxLimit);
     assertLimit('defaultLimit', defaultLimit);
@@ -130,6 +133,16 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
         }
     }
 
+    for (const [field, type] of Object.entries(types)) {
+        if (!filters.includes(field) || arrays.includes(field)) {
+            throw new InvalidAgentDefinitionError(`A list schema names a type for "${field}", which is not among its filters or is an array column.`);
+        }
+
+        if (!isFieldType(type)) {
+            throw new InvalidAgentDefinitionError(`A list schema names an unknown type for "${field}".`);
+        }
+    }
+
     for (const field of filters) {
         operators[field] = Object.freeze([...given[field] ?? LIST_DEFAULT_OPERATORS]);
     }
@@ -149,6 +162,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
         fields: Object.freeze(fields),
         filters: Object.freeze(filters),
         operators: Object.freeze(operators),
+        types: Object.freeze(types),
         arrays: Object.freeze(arrays),
         nested: options.nested ?? false,
         sorts: Object.freeze(sorts),
@@ -163,6 +177,7 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
             filters: { allowed: filters as never, arrays: arrays as never },
             sorts: { allowed: sorts as never },
             relations: { allowed: relations as never },
+            types: types as never,
             throwOnFailure: true,
         }),
     });

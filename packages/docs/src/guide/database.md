@@ -92,6 +92,7 @@ A module builds the service on the database module's data source and contributes
 - Matching is case-sensitive on every driver. A filter value that is no uuid on a uuid column matches nothing. A filter value on a date column (an ISO string in any offset, or a `Date`) is compared as the instant it names; one that names no instant is refused with `EntityQueryError` (`400 entity_query_invalid` on a route).
 - String sorts follow the driver: memory and SQLite order by code point, PostgreSQL by the database's collation, so a database created with `en_US.UTF-8` orders `b` before `C`, where SQLite orders `C` first.
 - A field, filter or sort of a related entity (`author.name`) is not supported, and `fields=` cannot be combined with `include=`.
+- `types` gives a filter field its type: `types: { title: 'string', count: 'integer' }`. A `string` keeps `filter[title]=007` as text, and a value that does not fit is a 400 (`filter[count]=abc`). A field without a type is read by what the value looks like (`007` as the number 7). A bare `null` is the null check on every field.
 - The array operators (`size`, `elemMatch`) target only the JSON array columns the schema lists in `arrays`, each among its `filters`; only array properties of the entity type-check there, and an array operator on any other field is refused. Only the memory repository evaluates `size`: rapiq's SQL adapters have no array length and refuse it (`FEATURE_UNSUPPORTED`), so a schema read by the database repository should not allow it.
 
 ## Migrations
