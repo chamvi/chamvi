@@ -116,6 +116,22 @@ describe('GET /runs', () => {
         });
     });
 
+    it.each([
+        'filter[agent]=007',
+        'filter=eq(agent,\'007\')',
+        'filter=and(eq(agent,\'007\'),gte(createdAt,\'1970-01-01T00:00:00Z\'),lte(createdAt,\'2100-01-01T00:00:00Z\'))',
+    ])('lists the stored runs of an agent no longer registered whose name reads as a number: %s', async (query) => {
+        const {
+            app, 
+            store, 
+            ids, 
+        } = await setup();
+        const [stored] = await insertChildren(store, ids[0]!, ['007', '7']);
+        const body = await (await call(app, 'GET', `/runs?${query}`, { token: ADMIN_TOKEN })).json() as ListBody;
+
+        expect(body.data.map((run) => run.id)).toEqual([stored]);
+    });
+
     it('GET /runs?sort=-createdAt lists newest first', async () => {
         const { app, ids } = await setup();
         const body = await (await call(app, 'GET', '/runs?sort=-createdAt', { token: READER_TOKEN })).json() as ListBody;

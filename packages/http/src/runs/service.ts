@@ -129,7 +129,7 @@ export class RunHttpService implements IRunHttpService {
     }
 
     async list(query: URLSearchParams, principal: Principal): Promise<RunListView> {
-        const request = parseRunListQuery(query, this.ctx.agents.names());
+        const request = parseRunListQuery(query);
         const { data, total } = await this.findRuns(request, principal);
 
         return {
