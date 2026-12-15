@@ -5,12 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { And, Like, MoreThan } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
-import type { IConnectionEntryRepository } from '@chamvi/store';
+import type { ConnectionEntryKeyPage, IConnectionEntryRepository } from '@chamvi/store';
 import type { ConnectionEntryRecord } from '@chamvi/core-kit';
 import { ConnectionEntity, ConnectionEntryEntity } from '../../entities/index.ts';
 import { EntityRepositoryAdapter } from '../../entity/module.ts';
-import { fromConnectionEntryEntity, toConnectionEntryEntity } from './helpers.ts';
+import { fromConnectionEntryEntity, toConnectionEntryEntity, toPrefixPattern } from './helpers.ts';
 
 /**
  * Connection entries in `chamvi_connection_entries` (`key` `COLLATE "C"`,
@@ -34,5 +35,34 @@ export class DatabaseConnectionEntryRepository
 
     withManager(manager: EntityManager): this {
         return new DatabaseConnectionEntryRepository(manager) as this;
+    }
+
+    /** One statement on the `(connection_id, key)` index; the values are not selected. */
+    async findKeys(connectionId: string, page: ConnectionEntryKeyPage): Promise<string[]> {
+        if (this.mustQueue()) {
+            return this.transaction((repository) => repository.findKeys(connectionId, page));
+        }
+
+        this.assertOpen('findKeys');
+
+        const starts = Like(toPrefixPattern(page.prefix));
+        const where = this.toFindWhere({
+            connectionId,
+            key: page.after === undefined ? starts : And(starts, MoreThan(page.after)),
+        });
+
+        // a malformed connection id names no connection
+        if (!where) {
+            return [];
+        }
+
+        const rows = await this.persist(() => this.repository.find({
+            select: { id: true, key: true },
+            where,
+            order: { key: 'ASC' },
+            take: page.limit,
+        }), 'findKeys');
+
+        return rows.map((row) => row.key);
     }
 }

@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { proto } from 'baileys';
+import { MessageSecretStore, proto } from 'baileys';
 import {
     afterEach,
     describe,
@@ -210,6 +210,76 @@ describe('createStoreWhatsAppAuth', () => {
         });
         expect(await connections.findEntry('bot', 'key:session:a')).toBeUndefined();
         expect(await connections.findEntry('bot', 'key:session:c')).toBeInstanceOf(Uint8Array);
+    });
+
+    it('lists the ids of one type only, also ids with separators and LIKE wildcards', async () => {
+        const { provider } = world();
+        const lease = await take(provider('a').acquire(new AbortController().signal));
+
+        await lease.saveCreds();
+        await lease.auth.keys.set({
+            session: { 'alice.0': new Uint8Array([1]) },
+            'sender-key': { 'x::y_%z': new Uint8Array([1]) },
+            'message-secret': { 'b_b_2': { secret: randomBytes(32) }, 'a_a_1': { secret: randomBytes(32) } },
+        });
+
+        expect(await Array.fromAsync(lease.auth.keys.listIds!('message-secret'))).toEqual(['a_a_1', 'b_b_2']);
+        expect(await Array.fromAsync(lease.auth.keys.listIds!('sender-key'))).toEqual(['x::y_%z']);
+        expect(await Array.fromAsync(lease.auth.keys.listIds!('pre-key'))).toEqual([]);
+    });
+
+    it('refuses to go on listing ids once the lease is lost', async () => {
+        const {
+            clock, 
+            lockService, 
+            provider, 
+        } = world();
+        const lease = await take(provider('a').acquire(new AbortController().signal));
+
+        await lease.auth.keys.set({ session: { a: new Uint8Array([1]), b: new Uint8Array([1]) } });
+
+        const ids = lease.auth.keys.listIds!('session')[Symbol.asyncIterator]();
+
+        expect(await ids.next()).toEqual({ done: false, value: 'a' });
+
+        lockService.renew = async () => false;
+        clock.advance(3000);
+
+        await expect(ids.next()).rejects.toMatchObject({ code: 'lease_lost' });
+    });
+
+    it('lets Baileys delete the persisted message secrets of a cleared chat after a reconnect', async () => {
+        const { provider } = world();
+        const chat = '491701234567@s.whatsapp.net';
+        const other = '491707654321@s.whatsapp.net';
+        const secretOf = (remoteJid: string, id: string) => ({
+            key: {
+                remoteJid,
+                id,
+                fromMe: false,
+            },
+            message: { conversation: 'x', messageContextInfo: { messageSecret: randomBytes(32) } },
+            messageTimestamp: 1_000,
+        });
+        const meId = () => '4900000000000@s.whatsapp.net';
+        const first = await provider('a').acquire(new AbortController().signal);
+        const before = new MessageSecretStore(first.auth.keys, meId);
+
+        before.rememberMessages([secretOf(chat, 'A'), secretOf(other, 'B')]);
+        await before.flush();
+        before.close();
+        await first.release();
+
+        // a new socket holds no secret in memory: only the stored ones can name them
+        const second = await take(provider('a').acquire(new AbortController().signal));
+        const after = new MessageSecretStore(second.auth.keys, meId);
+
+        expect(await Array.fromAsync(second.auth.keys.listIds!('message-secret'))).toHaveLength(2);
+
+        await after.forgetChat(chat);
+        after.close();
+
+        expect(await Array.fromAsync(second.auth.keys.listIds!('message-secret'))).toEqual([`${other}_${other}_B`]);
     });
 
     it('clear removes the session, creds included', async () => {

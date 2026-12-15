@@ -465,11 +465,59 @@ describe('ConnectionService', () => {
 
         await expect(connections.findEntry('missing', 'a')).rejects.toThrow(new RepositoryNotFoundError('connections'));
         await expect(connections.findEntries('missing', ['a'])).rejects.toBeInstanceOf(RepositoryNotFoundError);
+        await expect(connections.findEntryKeys('missing', { prefix: 'a', limit: 1 })).rejects.toBeInstanceOf(RepositoryNotFoundError);
         await expect(connections.writeEntries('missing', { set: { a: bytes(1) } }, fence))
             .rejects.toBeInstanceOf(RepositoryNotFoundError);
         // the absent connection is reported before the fence, also one naming another lock
         await expect(connections.writeEntries('missing', { set: { a: bytes(1) } }, { lock: 'connection:other', owner: 'o1' }))
             .rejects.toBeInstanceOf(RepositoryNotFoundError);
+    });
+
+    it('findEntryKeys pages the keys of a prefix and refuses a malformed page before reading', async () => {
+        const {
+            connections, 
+            hold, 
+            repository, 
+        } = setup();
+
+        await connections.create(makeConnection('wa'));
+        await connections.writeEntries('wa', {
+            set: {
+                'k:1': bytes(1), 
+                'k:2': bytes(2), 
+                creds: bytes(3), 
+            }, 
+        }, await hold('wa'));
+
+        expect(await connections.findEntryKeys('wa', { prefix: 'k:', limit: 1 })).toEqual(['k:1']);
+        expect(await connections.findEntryKeys('wa', {
+            prefix: 'k:',
+            after: 'k:1',
+            limit: 1_000,
+        })).toEqual(['k:2']);
+
+        repository.findOneBy = () => Promise.reject(new Error('read'));
+
+        for (const page of [
+            undefined,
+            { limit: 1 },
+            { prefix: '', limit: 1 },
+            { prefix: 'k\0', limit: 1 },
+            { prefix: '\uD800', limit: 1 },
+            { prefix: 'k'.repeat(256), limit: 1 },
+            { prefix: 'k:' },
+            { prefix: 'k:', limit: 0 },
+            { prefix: 'k:', limit: 1.5 },
+            { prefix: 'k:', limit: 1_001 },
+            { prefix: 'k:', limit: Infinity },
+            {
+                prefix: 'k:',
+                after: '',
+                limit: 1,
+            },
+        ]) {
+            await expect(connections.findEntryKeys('wa', page as never)).rejects.toBeInstanceOf(ValidationError);
+        }
     });
 
     it('connections and entries are copied in and out as plain Uint8Arrays', async () => {

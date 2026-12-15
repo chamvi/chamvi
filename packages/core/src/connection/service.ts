@@ -8,7 +8,7 @@
 import { EntityConflictError } from '@chamvi/errors';
 import { defineQuery } from '@rapiq/core';
 import { uuidv7 } from 'uuidv7';
-import type { IConnectionRepository } from '@chamvi/store';
+import type { ConnectionEntryKeyPage, IConnectionRepository } from '@chamvi/store';
 import type { Connection, ConnectionInput, ConnectionRecord } from '@chamvi/core-kit';
 import type { IClock } from '../clock/index.ts';
 import { ConnectionChangedError, LeaseLostError, RepositoryNotFoundError } from '../errors/index.ts';
@@ -31,6 +31,7 @@ import {
     assertConnection,
     assertConnectionConfigWrite,
     assertConnectionEntryKey,
+    assertConnectionEntryKeyPage,
     assertConnectionEntryWrite,
     assertConnectionName,
 } from './validate.ts';
@@ -172,6 +173,19 @@ export class ConnectionService implements IConnectionService {
         }
 
         return found;
+    }
+
+    async findEntryKeys(name: string, page: ConnectionEntryKeyPage): Promise<string[]> {
+        assertConnectionName(name);
+        assertConnectionEntryKeyPage(page);
+
+        const record = await this.repository.findOneBy({ name });
+
+        if (!record) {
+            throw new RepositoryNotFoundError('connections');
+        }
+
+        return this.repository.entries.findKeys(record.id, page);
     }
 
     async writeEntries(name: string, write: ConnectionEntryWrite, fence: ConnectionFence): Promise<void> {

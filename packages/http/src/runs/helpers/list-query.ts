@@ -15,8 +15,6 @@ import {
     lte,
 } from '@rapiq/core';
 import type { IFilter } from '@rapiq/core';
-import { parseFilterScalar } from '@rapiq/parser-simple';
-import { isObject } from 'smob';
 import { DEFAULT_PAGE_LIMIT } from '../../app/constants.ts';
 import { decodeFlatQuery } from '../../query/helpers.ts';
 import type { RunListInput } from '@chamvi/core';
@@ -25,6 +23,8 @@ import type { RunFindFilter } from '../types.ts';
 const RUN_LIST_SCHEMA = defineSchema({
     filters: { allowed: ['agent', 'createdAt', 'parent', 'status', 'waiting'] },
     sorts: { allowed: ['createdAt'] },
+    // names and ids stay the text the wire carries (`007`)
+    types: { agent: 'string', parent: 'string' },
     throwOnFailure: true,
 });
 
@@ -61,42 +61,29 @@ function instantOf(value: unknown): Date {
 }
 
 /**
- * The wire is untyped: rapiq coerces `123`, `007`, `true` or `null` to a
- * scalar, even quoted. Such a value names the registered agent whose name
- * coerces to it; an unregistered one reads in canonical form.
+ * The one name or id a filter on a string field takes, else 400. A bare
+ * `null` is rapiq's null check on every type; the field is never null, so
+ * it reads as the name `null`.
  */
-function agentNameOf(filter: IFilter, agentNames: Iterable<string>): string {
-    const { value } = filter;
-
-    if (filter.operator !== 'eq' || Array.isArray(value) || isObject(value)) {
-        throw new BadRequestError({ message: 'filter[agent] takes one agent name.' });
+function textOf(filter: IFilter, message: string): string {
+    if (filter.operator === 'eq' && (typeof filter.value === 'string' || filter.value === null)) {
+        return String(filter.value);
     }
 
-    if (typeof value === 'string') {
-        return value;
-    }
-
-    const matches = [...agentNames].filter((name) => parseFilterScalar(name) === value);
-
-    if (matches.length > 1) {
-        throw new BadRequestError({ message: 'filter[agent] matches more than one agent; the query string cannot tell them apart.' });
-    }
-
-    return matches[0] ?? String(value);
+    throw new BadRequestError({ message });
 }
 
 /**
  * A decoded `GET /runs` filter as a filter on the run's fields, else 400:
  * `agent` (one name), `createdAt` (`gte` or `lte` an instant, as a `Date`), `parent` (one run id, on `parentRunId`), `status`
- * (run statuses, as `in`) and `waiting` (`approval` or `dispatch`). A value
- * the wire coerced to a scalar reads in canonical form.
+ * (run statuses, as `in`) and `waiting` (`approval` or `dispatch`).
  */
-function checkRunFilter(filter: IFilter, agentNames: Iterable<string>): IFilter {
+function checkRunFilter(filter: IFilter): IFilter {
     const { value } = filter;
 
     switch (filter.field) {
         case 'agent':
-            return eq('agent', agentNameOf(filter, agentNames));
+            return eq('agent', textOf(filter, 'filter[agent] takes one agent name.'));
         case 'createdAt':
             if (filter.operator === 'gte') {
                 return gte('createdAt', instantOf(value));
@@ -108,11 +95,7 @@ function checkRunFilter(filter: IFilter, agentNames: Iterable<string>): IFilter 
 
             throw new BadRequestError({ message: CREATED_AT_MESSAGE });
         case 'parent':
-            if (filter.operator !== 'eq' || Array.isArray(value) || isObject(value)) {
-                throw new BadRequestError({ message: 'filter[parent] takes one run id.' });
-            }
-
-            return eq('parentRunId', String(value));
+            return eq('parentRunId', textOf(filter, 'filter[parent] takes one run id.'));
         case 'waiting':
             if (filter.operator !== 'eq' || (value !== 'approval' && value !== 'dispatch')) {
                 throw new BadRequestError({ message: 'filter[waiting] takes approval or dispatch.' });
@@ -155,10 +138,9 @@ function assertCreatedAtRange(filters: readonly IFilter[]): void {
  * `GET /runs` query, decoded with rapiq and checked: one agent, one parent
  * run, statuses, one wait point kind, each given once, and at most one
  * lower and one upper `createdAt` bound (both inclusive, in order), joined
- * with `and`; a page; `sort=createdAt` only. `agentNames` (the app's agents)
- * resolve an agent name the wire coerced.
+ * with `and`; a page; `sort=createdAt` only.
  */
-export function parseRunListQuery(searchParams: URLSearchParams, agentNames: Iterable<string> = []): RunListInput {
+export function parseRunListQuery(searchParams: URLSearchParams): RunListInput {
     const decoded = decodeFlatQuery(searchParams, RUN_LIST_SCHEMA);
     const seen = new Set<string>();
     const filters: IFilter[] = [];
@@ -178,7 +160,7 @@ export function parseRunListQuery(searchParams: URLSearchParams, agentNames: Ite
 
         seen.add(key);
 
-        const checked = checkRunFilter(filter, agentNames);
+        const checked = checkRunFilter(filter);
 
         if (checked.field === 'agent') {
             agent = checked.value as string;

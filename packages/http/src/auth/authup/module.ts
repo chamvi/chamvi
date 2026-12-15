@@ -15,7 +15,7 @@ import { isObject } from 'smob';
 import type { Authenticator } from '../types.ts';
 import { createCatalogCache } from './catalog.ts';
 import { createSharedLookup } from './lookup.ts';
-import { buildPrincipalSnapshot } from './snapshot.ts';
+import { buildConfirmedSnapshot, buildPrincipalSnapshot } from './snapshot.ts';
 import type { AuthupOptions } from './types.ts';
 
 const CATALOG_MAX_AGE_MS = 60_000;
@@ -50,7 +50,9 @@ function readIdentity(data: TokenVerificationData, sub: string): PermissionIdent
  * identity and grants nothing. The principal carries upstream's two-layer
  * snapshot of authup's catalog (`GET /authorization`) and the grants as its
  * `authorization`, with `realm()` as the realm every check reaches into; its
- * `bindings` stay empty. With `client()`, the owner client id travels on the
+ * `bindings` stay empty. A grant of a definition the catalog still
+ * lacks after one refresh is dropped, a policy it lacks never passes, and
+ * every other grant stays. With `client()`, the owner client id travels on the
  * authorization as `client` and the snapshot keeps only that client's
  * definitions in the realm. A catalog, realm or owner client that cannot be
  * read grants nothing and goes to `onError`. A verifier failing with a core
@@ -95,6 +97,9 @@ export function authup(options: AuthupOptions): Authenticator {
         }
     }, { clock: options.clock ?? systemClock, maxAgeMs });
 
+    // per loaded catalog, the references a login confirmed it lacks: later logins neither load nor report again
+    const absences = new WeakMap<object, ReadonlySet<string>>();
+
     const realmOf = createSharedLookup(options.realm, 'realm', report);
     const clientOf = options.client ? createSharedLookup(options.client, 'client', report) : undefined;
 
@@ -105,7 +110,6 @@ export function authup(options: AuthupOptions): Authenticator {
 
         let realm: string;
         let client: string | undefined;
-        let document: unknown;
 
         try {
             realm = await realmOf();
@@ -114,18 +118,22 @@ export function authup(options: AuthupOptions): Authenticator {
             return undefined;
         }
 
-        const build = async (): Promise<PermissionAuthorization> => ({
-            snapshot: await buildPrincipalSnapshot({
-                catalog: document,
-                grants: data.permissions,
-                realm,
-                ...(client ? { client } : {}),
-                subjectKind: identity.type,
-                tokenClient: identity.clientId ?? null,
-            }),
+        const inputOf = (document: object) => ({
+            catalog: document,
+            grants: data.permissions,
+            realm,
+            ...(client ? { client } : {}),
+            subjectKind: identity.type,
+            tokenClient: identity.clientId ?? null,
+            absent: absences.get(document),
+        });
+        const authorize = (snapshot: PermissionAuthorization['snapshot']): PermissionAuthorization => ({
+            snapshot,
             realm,
             ...(client ? { client } : {}),
         });
+
+        let document: object;
 
         try {
             document = await catalog.get();
@@ -134,7 +142,7 @@ export function authup(options: AuthupOptions): Authenticator {
         }
 
         try {
-            return await build();
+            return authorize(await buildPrincipalSnapshot(inputOf(document)));
         } catch (error) {
             if (!isAuthorizationCatalogStaleError(error)) {
                 report(error);
@@ -150,7 +158,19 @@ export function authup(options: AuthupOptions): Authenticator {
         }
 
         try {
-            return await build();
+            const { snapshot, missing } = await buildConfirmedSnapshot(inputOf(document));
+            // a concurrent login may have confirmed and reported the same ones
+            const known = absences.get(document) ?? new Set<string>();
+            const found = missing.filter((reference) => !known.has(reference));
+
+            if (found.length > 0) {
+                absences.set(document, new Set([...known, ...found]));
+                report(new InvalidAgentDefinitionError(
+                    `authup: grants name ${found.join(', ')}, which the refreshed catalog lacks: a grant of such a definition is dropped, and such a policy never passes.`,
+                ));
+            }
+
+            return authorize(snapshot);
         } catch (error) {
             report(error);
 

@@ -7,6 +7,7 @@
 
 export * from './module.ts';
 export type {
+    ListFieldType,
     ListFilterOperator,
     ListSchema,
     ListSchemaEntity,

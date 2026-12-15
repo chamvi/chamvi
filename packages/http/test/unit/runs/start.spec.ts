@@ -89,6 +89,15 @@ describe('POST /agents/:name/runs', () => {
         expect((await startWithEmptyStream(app, { 'content-length': '0', 'content-type': 'text/plain' })).status).toBe(202);
     });
 
+    it('refuses an explicitly empty content-type on an unframed body stream with 415, dispatching nothing', async () => {
+        const { app, store } = createRunTestApp();
+        const response = await startWithEmptyStream(app, { 'content-type': '' });
+
+        expect(response.status).toBe(415);
+        expect(await response.json()).toMatchObject({ code: 'unsupported_media_type' });
+        expect(await store.runService.find()).toEqual({ data: [], total: 0 });
+    });
+
     it('refuses an empty chunked body without a JSON media type with 415', async () => {
         const { app } = createRunTestApp();
         const missing = await startWithEmptyStream(app, { 'transfer-encoding': 'chunked' });

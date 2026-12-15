@@ -15,6 +15,24 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 - The Vite dev server of `definePageConfig()` (`@chamvi/ui-kit/vite`) checks `server.fs.allow` before every plugin load (`server.fs.strict: 'extended'`). A page that imports files outside its workspace, such as an `npm link`ed package, adds their folder to `server.fs.allow`. The build is not affected.
 - `installVuecs()` and `mountPage()` keep the vuecs locale on `en-US`: a `useLocaleManager().set('de-DE')` no longer changes month names and number formats.
 
+### Custom connection stores list entry keys
+
+Connection entries can be listed by key prefix, without opening a value. A custom implementation adds the method:
+
+| Interface | New method |
+|---|---|
+| `IConnectionEntryRepository` (`@chamvi/store`, `IConnectionRepository.entries`) | `findKeys(connectionId, { prefix, after?, limit })`: at most `limit` keys starting with `prefix` (literal, no wildcard), strictly after `after`, by code point |
+| `IConnectionService` (`@chamvi/core`) | `findEntryKeys(name, page)` |
+| `IConnectionSession` (`@chamvi/core`) | `listKeys(prefix)`, an `AsyncIterable<string>` |
+
+`describeConnectionRepositoryContract()` of `@chamvi/test-kit` covers `findKeys`. There is no migration.
+
+### WhatsApp
+
+- Clearing or deleting a chat on the phone now also deletes its message secrets stored by `createStoreWhatsAppAuth()`; before, only those still in memory went. An own `IWhatsAppAuthProvider` gets the same by implementing Baileys' optional `keys.listIds`.
+- A voice note is downloaded only from a WhatsApp media host (https, no port, no credentials), redirects included. A message whose url names another host is fetched by its direct path from the default host, or refused without one. A caller's own `downloadMedia` is not affected.
+- A status posted to a group no longer reaches the agent as a message of that group.
+
 ### Page values of list routes
 
 A padded (`page[limit]=+5`, which a URL reads as a leading space) or repeated `page[limit]` or `page[offset]` is a 400. A fraction or an unsafe integer stays a 400, now with rapiq's message and `issues`.
@@ -34,6 +52,29 @@ With a `MigrationBaseline` of typeorm-extension among an app's migrations, `cham
 ### Malformed transcripts
 
 A run whose stored checkpoint holds a malformed transcript (a tool result without its call or for another tool, a call answered twice, an unanswered call before a later message) fails with `validation_error` before any tool or model call. This also ends a paused or recovered run whose model gave two calls of one step the same id, or called a tool without a name; such a run continued before. Check code that writes checkpoints itself.
+
+### Filters of list routes
+
+- A refused query names its parameter: `filter[nope]: The key nope is not permitted.` instead of `The key nope is not permitted.` (`page[limit]: ...`, `sort: ...`), on chamvi's list routes and in `decodeQuery()`. `code` and `issues` are unchanged; match on those, not on the message.
+- `GET /runs?filter[agent]=007` reads the name as written, in both dialects, whether or not the agent is registered. Before, it matched the registered agent whose name reads as the same number (`filter[agent]=7` listed the runs of `007`), and answered 400 when two did.
+- `GET /agents/:name/state/collections/:collection`: a field the collection's schema declares a string takes its value as text, so `filter[issue]=42` matches the stored `"42"`. Before, only `filter[issue]="42"` did; that form still works. A number stored in such a field against the schema is no longer found by `filter[issue]=42`.
+- `defineSchema()` takes `types`, the type of a filter field (`types: { title: 'string', count: 'integer' }`): see [Database](/guide/database). Fields without a type read as before.
+
+### authup grants naming a deleted definition
+
+With `authup()`, a login holding a grant whose definition or policy authup's catalog no longer has keeps its other grants. Before, it lost all of them until the grant was removed. The dead grant still allows nothing, and `onError` gets one error per catalog read naming what is missing, not one per request. One exception: a login that can reach a definition with an inverted `permissionBinding` policy still gets no grants then. See [Permissions](/guide/permissions).
+
+### `@chamvi/http-kit` errors
+
+- A domain API call (`client.run.getMany()`, ...) refuses a redirect with an `ApiError` of code `redirect` instead of following it. Point `baseURL` at the final URL (`https`, no trailing-slash redirect).
+- A `network_error` has the fixed message `The API could not be reached.`, no longer the transport's own (`Failed to fetch`), which could name a header or the URL. Match on `code`.
+- A raw call (`client.get()`) rejects with hapic's error without the request's headers, body, query and cause. Pass `errorTransform: (error) => error` to keep them.
+- `ApiTransport` (what `BaseAPI` takes as `client`) is hapic's whole `IClient` plus `timeoutMs`, and `BaseAPI` extends hapic's: pass a `Client`, not an object with `request` and `getBaseURL`.
+
+### MCP tools
+
+- `run_<agent>` advertises an `outputSchema`, the shape it already answered. Results are unchanged: the same JSON as structured content and as text, a refusal as text only.
+- `createHttpApp({ mcp: { openTelemetry: true } })`, new and off by default, records a span and a duration histogram per MCP operation once the app registers an OpenTelemetry SDK: see [HTTP](/guide/http#mcp).
 
 ## Upgrading to 0.13
 

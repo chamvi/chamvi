@@ -14,6 +14,7 @@ import {
     getContentType,
     getMediaKeys,
     getUrlFromDirectPath,
+    isWhatsAppMediaHost,
 } from 'baileys';
 import type { MediaType, WAMessage } from 'baileys';
 import { isObject } from 'smob';
@@ -27,6 +28,10 @@ const MEDIA_MAC_SIZE = 10;
 
 /** The statuses of an expired media link, renewed once through the socket's `updateMediaMessage`. */
 const MEDIA_EXPIRED_STATUSES = [404, 410];
+
+/** The statuses followed as a redirect, at most MEDIA_REDIRECTS_MAX in a row (Baileys' bound). */
+const MEDIA_REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+const MEDIA_REDIRECTS_MAX = 5;
 
 /** Where a media message's encrypted bytes are and how to decrypt them (internal). */
 type MediaSource = {
@@ -55,20 +60,29 @@ export function whatsAppMediaError(error: unknown): ChamviError {
     });
 }
 
-/** The host of a media url, if it parses. */
-function hostOfMediaUrl(url: unknown): string | undefined {
-    if (typeof url !== 'string' || url.length === 0) {
-        return undefined;
-    }
+/**
+ * `url` if it is one WhatsApp serves media from: https on a WhatsApp media
+ * host, no port, no credentials. Anything else is undefined: a message's
+ * url and a redirect's target are chosen by someone else, and the fetch
+ * must not reach another host.
+ */
+function parseMediaUrl(url: unknown, base?: string): URL | undefined {
+    const parsed = typeof url === 'string' ? URL.parse(url, base) : null;
 
-    try {
-        return new URL(url).host;
-    } catch {
-        return undefined;
-    }
+    return parsed?.protocol === 'https:' &&
+        parsed.port === '' &&
+        parsed.username === '' &&
+        parsed.password === '' &&
+        isWhatsAppMediaHost(parsed.hostname) ?
+        parsed :
+        undefined;
 }
 
-/** The url, key and type of a media message, as Baileys' downloadMediaMessage reads them. */
+/**
+ * The url, key and type of a media message, as Baileys' downloadMediaMessage
+ * reads them: the direct path on the url's host, on Baileys' default host
+ * when the url is no WhatsApp media url.
+ */
 function readMediaSource(message: WAMessage): MediaSource {
     const content = extractMessageContent(message.message);
     const type = content ? getContentType(content) : undefined;
@@ -78,13 +92,14 @@ function readMediaSource(message: WAMessage): MediaSource {
         throw new Error('not a media message');
     }
 
-    const { directPath, url } = media;
+    const { directPath } = media;
+    const url = parseMediaUrl(media.url);
     const download = typeof directPath === 'string' && directPath.length > 0 ?
-        getUrlFromDirectPath(directPath, hostOfMediaUrl(url)) :
-        url;
+        getUrlFromDirectPath(directPath, url?.host) :
+        url?.href;
 
-    if (typeof download !== 'string' || download.length === 0) {
-        throw new Error('no media url');
+    if (download === undefined) {
+        throw new Error('no WhatsApp media url');
     }
 
     return {
@@ -92,6 +107,34 @@ function readMediaSource(message: WAMessage): MediaSource {
         mediaKey: media.mediaKey as Uint8Array | string,
         mediaType: type.replace('Message', '') as MediaType,
     };
+}
+
+/** The response at a media url: redirects are followed here, each target checked as the url itself before it is fetched. */
+async function fetchMedia(source: string, signal: AbortSignal, fetcher: WhatsAppMediaFetch): Promise<Response> {
+    let url = source;
+
+    for (let redirects = 0; ; redirects++) {
+        const response = await fetcher(url, {
+            headers: { Origin: DEFAULT_ORIGIN },
+            redirect: 'manual',
+            signal,
+        });
+        const location = MEDIA_REDIRECT_STATUSES.includes(response.status) ? response.headers.get('location') : null;
+
+        if (location === null) {
+            return response;
+        }
+
+        await response.body?.cancel();
+
+        const next = parseMediaUrl(location, url);
+
+        if (!next || redirects >= MEDIA_REDIRECTS_MAX) {
+            throw new Error('media redirect refused');
+        }
+
+        url = next.href;
+    }
 }
 
 /**
@@ -118,7 +161,7 @@ async function fetchDecryptedMedia(
     const controller = new AbortController();
 
     try {
-        const response = await fetcher(source.url, { headers: { Origin: DEFAULT_ORIGIN }, signal: controller.signal });
+        const response = await fetchMedia(source.url, controller.signal, fetcher);
 
         if (!response.ok || !response.body) {
             throw Object.assign(new Error('media request failed'), { output: { statusCode: response.status } });
@@ -164,7 +207,8 @@ async function fetchDecryptedMedia(
 /**
  * Downloads a media message's bytes (default of
  * `WhatsAppChatOptions.downloadMedia`): Baileys' key derivation and url
- * rules, chamvi's own fetch and decrypt, bounded to `maxBytes + 1` plaintext
+ * rules (WhatsApp media hosts only, redirects included), chamvi's own fetch
+ * and decrypt, bounded to `maxBytes + 1` plaintext
  * bytes (`fileLength` is the sender's claim). An expired link (404, 410) is
  * renewed once through the socket's `updateMediaMessage`, when it has one.
  * Nothing is logged; a failure is whatsAppMediaError().

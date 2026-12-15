@@ -118,6 +118,40 @@ describePostgres('connection service in postgres', () => {
         expect(await ds.query(`SELECT * FROM "${TableName.CONNECTION_ENTRIES}"`)).toEqual([]);
     });
 
+    it('lists entry keys over pages without selecting a value', async () => {
+        const ds = await create();
+        const { connections, lockService } = servicesOf(ds, new ControllableClock());
+        const keys = Array.from({ length: 1_500 }, (_, index) => `key:${String(index).padStart(4, '0')}`);
+
+        await connections.create(connection('wa'));
+        await lockService.acquire('connection:wa', 'o1', 60_000);
+        await connections.writeEntries(
+            'wa',
+            { set: Object.fromEntries([...keys, 'creds'].map((key) => [key, new Uint8Array([7])])) },
+            { lock: 'connection:wa', owner: 'o1' },
+        );
+
+        const log = recordStatements(ds);
+
+        log.recording = true;
+
+        const first = await connections.findEntryKeys('wa', { prefix: 'key:', limit: 1_000 });
+        const second = await connections.findEntryKeys('wa', {
+            prefix: 'key:',
+            after: first.at(-1)!,
+            limit: 1_000,
+        });
+
+        log.recording = false;
+
+        expect([...first, ...second]).toEqual(keys);
+
+        const reads = log.statements.filter((statement) => statement.includes(TableName.CONNECTION_ENTRIES));
+
+        expect(reads).toHaveLength(2);
+        expect(reads.filter((statement) => statement.includes('"value"'))).toEqual([]);
+    });
+
     it('secrets reference their connection: orphans and duplicates are refused, a delete removes them, the relation loads', async () => {
         const ds = await create();
         const { connections } = servicesOf(ds, new ControllableClock());

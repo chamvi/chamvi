@@ -107,6 +107,24 @@ describe('defineSchema', () => {
         expect(Object.isFrozen(tagged.arrays)).toBe(true);
     });
 
+    it('refuses types naming a field outside its filters or an unknown type', () => {
+        expect(() => defineSchema({ filters: ['a'], types: { b: 'string' } } as never)).toThrow(InvalidAgentDefinitionError);
+        expect(() => defineSchema({ filters: ['a'], types: { a: 'text' } } as never)).toThrow(InvalidAgentDefinitionError);
+        expect(() => defineSchema({
+            filters: ['a'],
+            arrays: ['a'],
+            types: { a: 'string' },
+        } as never)).toThrow(InvalidAgentDefinitionError);
+    });
+
+    it('declares no type by default, read-only', () => {
+        const typed = defineSchema<Note>({ filters: ['title'], types: { title: 'string' } });
+
+        expect(defineSchema().types).toEqual({});
+        expect(typed.types).toEqual({ title: 'string' });
+        expect(Object.isFrozen(typed.types)).toBe(true);
+    });
+
     it('allows nothing by default: no filter, no sort, no relation, no field selection', () => {
         const empty = defineSchema();
 
@@ -158,6 +176,34 @@ describe('decodeQuery', () => {
         }]);
     });
 
+    describe('a typed filter field', () => {
+        const typed = defineSchema<Note>({ filters: ['title', 'count', 'parentId'], types: { title: 'string', count: 'integer' } });
+        const valueOf = (query: string) => (decode(query, typed).filters.value[0] as { value: unknown }).value;
+
+        it.each(['007', '42', 'true', '1e5'])('keeps %s of a string field as text, in both dialects', (text) => {
+            expect(valueOf(`filter[title]=${text}`)).toBe(text);
+            expect(valueOf(`filter=eq(title,'${text}')`)).toBe(text);
+            expect(valueOf(`filter[title]=a,${text}`)).toEqual(['a', text]);
+        });
+
+        it('reads null as the null check, and as text in quotes of the expression form', () => {
+            expect(valueOf('filter[title]=null')).toBeNull();
+            expect(valueOf('filter=eq(title,\'null\')')).toBe('null');
+        });
+
+        it('reads a number, and leaves an untyped field to the wire', () => {
+            expect(valueOf('filter[count]=>=7')).toBe(7);
+            expect(valueOf('filter[parentId]=007')).toBe(7);
+        });
+
+        it.each([MARKER, '1.5', 'true', `1,${MARKER}`])('refuses %s for an integer field, naming the key and no value', (value) => {
+            const error = refusal(() => decode(`filter[count]=${value}`, typed));
+
+            expect(error.message).toBe('filter[count]: The value of the key count does not match the type integer.');
+            expect(JSON.stringify(error.issues)).not.toContain(value);
+        });
+    });
+
     it('decodes a sort, a page, an include and a field selection', () => {
         const query = decode('sort=-count&page[limit]=2&page[offset]=4&include=parent');
 
@@ -182,6 +228,30 @@ describe('decodeQuery', () => {
 
         expect(error.message).toContain(key);
         expect(JSON.stringify({ message: error.message, issues: error.issues })).not.toContain(MARKER);
+    });
+
+    it('a refusal names the parameter and the key of every rejected part, and no value', () => {
+        const error = refusal(() => decode(`filter[secret]=${MARKER}&page[limit]=${MARKER}&sort=secret`));
+
+        expect(error.message).toBe([
+            'filter[secret]: The key secret is not permitted.',
+            'page[limit]: The value of the key limit is invalid.',
+            'sort: The key secret is not permitted.',
+        ].join('; '));
+        expect(error.issues).toHaveLength(3);
+        expect(JSON.stringify(error.issues)).not.toContain(MARKER);
+    });
+
+    it.each([
+        'filter[.title]=x',
+        'filter[title.]=x',
+        'filter[title..a]=x',
+        'filter[title\\.]=x',
+        'filter[title\\.a]=x',
+        'filter[]=x',
+    ])('a malformed filter path %s is refused, never read as another filter', (query) => {
+        refusal(() => decode(query));
+        refusal(() => decode(query, nestedSchema));
     });
 
     it.each([

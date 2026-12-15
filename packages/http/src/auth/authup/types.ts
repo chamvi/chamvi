@@ -32,6 +32,10 @@ export type AuthupOptions = {
      * definitions grant nothing. Called per login with grants; cache it.
      */
     client?: () => Promise<string>;
-    /** Receives catalog, realm, client and snapshot failures; the login then grants nothing. Default: `console.error`. */
+    /**
+     * Receives catalog, realm, client and snapshot failures; the login then
+     * grants nothing. Also what a refreshed catalog still lacks, once per
+     * catalog: only the grants naming it lose their effect then. Default: `console.error`.
+     */
     onError?: (error: unknown) => void;
 };

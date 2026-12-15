@@ -125,11 +125,14 @@ Every failed call rejects with an `ApiError` (an [ebec](https://github.com/tada5
 | the body's `code` | the HTTP status | A non-2xx answer with a chamvi error body; `message` and `issues` come from it |
 | `http_<status>` | the HTTP status | A non-2xx answer without one (a proxy page) |
 | `timeout` | `0` | No answer within the deadline |
-| `network_error` | `0` | No answer at all (DNS, connection refused, CORS) |
+| `network_error` | `0` | No answer at all (DNS, connection refused, CORS); the message is fixed, since the transport's own may name a header or the URL |
+| `redirect` | the HTTP status, `0` in a browser | The API answered with a redirect: it is refused, never followed, so a body or bearer goes nowhere else |
 | `invalid_response` | the HTTP status | A 2xx answer whose body is no JSON |
 | `empty_stream` | the HTTP status | A stream answered without a body |
 
 `retryAfter` holds `Retry-After` in seconds when the answer carried one. `retryDelayOf(error)` turns it into milliseconds for a 429 or 503, and gives a 429 without the header `RATE_LIMIT_BACKOFF_MS` (60 s). A caller's own abort rejects with the signal's `reason`, never with an `ApiError`.
+
+A raw call on the client (`client.get()`, `client.request()`) rejects with hapic's error instead, without the request's headers, body, query and cause. The response's headers and decoded data stay: do not log them unseen. An `errorTransform` option replaces this. Raw calls follow redirects unless they pass `redirect: 'manual'`.
 
 ## List queries
 
@@ -144,7 +147,7 @@ const failed = await client.run.getMany({
 // failed.meta: { total, limit, offset }
 ```
 
-The query is encoded in rapiq's bracket dialect, falling back to the expression dialect for what brackets cannot express. `run.getMany()` adds `sorts: '-createdAt'` (newest first) to a query object that names no order. `GET /runs` filters by `agent` and `status`, sorts by `createdAt` and caps `limit` at 100. `decodeRunListQuery(search)` parses a URL query string back against that schema (`RUN_LIST_QUERY_SCHEMA`); an invalid one decodes to the empty query. `buildQueryString(query)` gives the encoded `?...` string.
+The query is encoded in rapiq's bracket dialect, falling back to the expression dialect for what brackets cannot express. Filter values travel as text (`007`, `null` and `two words` arrive as written on a field the server types as a string). `run.getMany()` adds `sorts: '-createdAt'` (newest first) to a query object that names no order. `GET /runs` filters by `agent` and `status`, sorts by `createdAt` and caps `limit` at 100. `decodeRunListQuery(search)` parses a URL query string back against that schema (`RUN_LIST_QUERY_SCHEMA`); an invalid one decodes to the empty query. `buildQueryString(query)` gives the encoded `?...` string.
 
 ## Streams
 

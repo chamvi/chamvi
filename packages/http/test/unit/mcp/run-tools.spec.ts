@@ -30,6 +30,10 @@ import {
 import { textModel } from '../../utils/model.ts';
 import { callTool, connectMcp, textOf } from '../../utils/mcp.ts';
 import { createTestEngine } from '@chamvi/test-kit';
+import type { ToolResultFor } from '@modelcontextprotocol/server';
+import type { RUN_TOOL_OUTPUT } from '../../../src/mcp/helpers/index.ts';
+import { toolError, toolResult } from '../../../src/mcp/helpers/index.ts';
+import type { RunToolResult } from '../../../src/mcp/types.ts';
 
 type TreeNode = { name: string; children: TreeNode[] };
 
@@ -212,6 +216,44 @@ describe('mcp run_<agent>', () => {
             payload: { n: 1 },
         });
         await client.close();
+    });
+
+    it('advertises its output schema and answers the structured result as text too', async () => {
+        const { app } = createRunTestApp();
+        const client = await connectMcp(app, ADMIN_TOKEN);
+        const { tools } = await client.listTools();
+
+        expect(tools.find((tool) => tool.name === 'run_echo')?.outputSchema).toMatchObject({
+            type: 'object',
+            required: ['runId', 'status', 'deduplicated'],
+            properties: { waiting: { anyOf: expect.any(Array) } },
+        });
+
+        const started = await callTool(client, 'run_echo', {});
+
+        expect(started.content).toEqual([{ type: 'text', text: JSON.stringify(started.structuredContent) }]);
+
+        const read = await callTool(client, 'get_run', { runId: started.structuredContent!.runId });
+
+        expect(read.content).toEqual([{ type: 'text', text: JSON.stringify(read.structuredContent) }]);
+        expect(read.structuredContent!.createdAt).toEqual(expect.stringMatching(/Z$/));
+        await client.close();
+    });
+
+    it('checks a result against the output schema at compile time', () => {
+        const callback = (result: ToolResultFor<typeof RUN_TOOL_OUTPUT>) => result;
+
+        callback(toolResult<RunToolResult>({
+            runId: 'r1',
+            status: 'queued',
+            deduplicated: false,
+        }));
+        // a refusal carries no structured content
+        callback(toolError('refused'));
+        // @ts-expect-error no run id
+        callback(toolResult({ status: 'queued' as const, deduplicated: false }));
+
+        expect(callback(toolError('refused')).isError).toBe(true);
     });
 
     it('dedupes an idempotencyKey within mcp, not across transports', async () => {

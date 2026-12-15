@@ -44,9 +44,11 @@ describe('env readers', () => {
     it('envInteger accepts 3000', () => {
         expect(envInteger({ PORT: '3000' }, 'PORT')).toBe(3000);
         expect(envInteger({ PORT: '0' }, 'PORT')).toBe(0);
+        expect(envInteger({ PORT: '007' }, 'PORT')).toBe(7);
+        expect(envInteger({ PORT: '9007199254740991' }, 'PORT')).toBe(Number.MAX_SAFE_INTEGER);
     });
 
-    it.each(['3000abc', '-1', '1.5', ' 3', '3 ', '0x10', '1e3'])('envInteger rejects %j', (value) => {
+    it.each(['3000abc', '-1', '+1', '1.5', ' 3', '3 ', '0x10', '1e3', '9007199254740992', '9'.repeat(400)])('envInteger rejects %j', (value) => {
         const error = errorOf(() => envInteger({ PORT: value }, 'PORT'));
 
         expect(error).toBeInstanceOf(InvalidAgentDefinitionError);

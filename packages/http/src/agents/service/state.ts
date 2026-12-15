@@ -47,7 +47,7 @@ export class AgentStateService implements IAgentStateService {
         const docs = await this.ctx.stateService.getDocuments(
             name,
             collection,
-            () => parseCollectionQuery(query),
+            () => parseCollectionQuery(query, this.ctx.agents.get(name)?.definition.state?.[collection]),
             this.actor(principal),
             this.scope(),
         );

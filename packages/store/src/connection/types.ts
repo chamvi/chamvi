@@ -14,12 +14,29 @@ import type {
 import type { IEntityRepository } from '../entity/types.ts';
 
 /**
+ * One page of a connection's entry keys: at most `limit` keys starting with
+ * `prefix` (taken literally, no wildcard), strictly after the key `after`.
+ */
+export type ConnectionEntryKeyPage = {
+    prefix: string;
+    after?: string;
+    limit: number;
+};
+
+/**
  * The entries of connections: the generic entity port on
  * `ConnectionEntryRecord` (key `id`, `(connectionId, key)` unique; `upsert`
  * replaces by `(connectionId, key)` and keeps the stored id). An entry of
  * a missing connection is `EntityRelationError` naming `connection`.
  */
-export interface IConnectionEntryRepository extends IEntityRepository<ConnectionEntryRecord> {}
+export interface IConnectionEntryRepository extends IEntityRepository<ConnectionEntryRecord> {
+    /**
+     * The keys of one page, ordered by code point, without reading the
+     * values; no total. The next page starts after the last key returned. An
+     * unknown connection has none; no row is locked.
+     */
+    findKeys(connectionId: string, page: ConnectionEntryKeyPage): Promise<string[]>;
+}
 
 /**
  * The secrets of connections: the generic entity port on

@@ -93,6 +93,14 @@ async function leaseOf(session: IConnectionSession): Promise<WhatsAppAuthLease> 
                 return session.write({ set, delete: remove });
             },
             clear: () => session.write({ clear: true }),
+            // ids only: no value is opened
+            async* listIds<T extends keyof SignalDataTypeMap>(type: T) {
+                const prefix = keyEntryOf(type, '');
+
+                for await (const key of session.listKeys(prefix)) {
+                    yield key.slice(prefix.length);
+                }
+            },
         },
     };
 

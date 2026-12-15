@@ -64,6 +64,13 @@ describe('public api', () => {
         expectTypeOf<store.IConnectionRepository['entries']>().toEqualTypeOf<store.IConnectionEntryRepository>();
         expectTypeOf<store.IConnectionRepository['secrets']>().toEqualTypeOf<store.IConnectionSecretRepository>();
         expectTypeOf<store.IConnectionEntryRepository>().toExtend<store.IEntityRepository<kit.ConnectionEntryRecord>>();
+        expectTypeOf<store.IConnectionEntryRepository['findKeys']>()
+            .toEqualTypeOf<(connectionId: string, page: store.ConnectionEntryKeyPage) => Promise<string[]>>();
+        expectTypeOf<store.ConnectionEntryKeyPage>().toEqualTypeOf<{
+            prefix: string; 
+            after?: string; 
+            limit: number 
+        }>();
         expectTypeOf<store.IConnectionSecretRepository>().toExtend<store.IEntityRepository<kit.ConnectionSecretRecord>>();
         expectTypeOf<store.IConnectionRepository['findFence']>().toEqualTypeOf<(name: string) => Promise<kit.Lock | null>>();
     });

@@ -17,6 +17,7 @@ import * as core from '@chamvi/core';
 import type * as kit from '@chamvi/core-kit';
 import type * as sdk from 'ai';
 import type {
+    ConnectionEntryKeyPage,
     IAgentRevisionRepository,
     IArtifactRepository,
     ICheckpointRepository,
@@ -273,6 +274,7 @@ describe('public api', () => {
         'assertConnection',
         'assertConnectionConfigWrite',
         'assertConnectionEntryKey',
+        'assertConnectionEntryKeyPage',
         'assertConnectionEntryWrite',
         'assertConnectionName',
         'assertConnectionSettings',
@@ -698,6 +700,7 @@ describe('public api', () => {
 
     it('serves connections through a service over the repository port of @chamvi/store', () => {
         expect(core.CONNECTION_ENTRY_KEY_MAX_LENGTH).toBe(255);
+        expect(core.CONNECTION_ENTRY_KEYS_MAX).toBe(1_000);
         expect(core.CONNECTION_TYPE_MAX_LENGTH).toBe(64);
         expect(core.CONNECTION_SECRET_FIELD_MAX_LENGTH).toBe(64);
         expectTypeOf<core.EngineOptions['connectionService']>().toEqualTypeOf<core.IConnectionService | undefined>();
@@ -712,6 +715,9 @@ describe('public api', () => {
         expectTypeOf<core.ConnectionService['findEntry']>().toEqualTypeOf<(name: string, key: string) => Promise<Uint8Array | undefined>>();
         expectTypeOf<core.ConnectionService['findEntries']>()
             .toEqualTypeOf<(name: string, keys: readonly string[]) => Promise<Map<string, Uint8Array>>>();
+        expectTypeOf<core.ConnectionService['findEntryKeys']>()
+            .toEqualTypeOf<(name: string, page: ConnectionEntryKeyPage) => Promise<string[]>>();
+        expectTypeOf<core.IConnectionSession['listKeys']>().toEqualTypeOf<(prefix: string) => AsyncIterable<string>>();
         expectTypeOf<core.ConnectionService['writeEntries']>()
             .toEqualTypeOf<(name: string, write: core.ConnectionEntryWrite, fence: core.ConnectionFence) => Promise<void>>();
         expectTypeOf<core.ConnectionService['findConfig']>().toEqualTypeOf<(name: string) => Promise<core.ConnectionConfig | undefined>>();
@@ -827,7 +833,7 @@ describe('public api', () => {
         }>();
         expectTypeOf<Parameters<core.IConnectionVault['open']>[1]>().toEqualTypeOf<core.ConnectionOpenOptionsInput>();
         expectTypeOf<core.ConnectionVaultOptions>().toEqualTypeOf<{
-            connectionService: Pick<core.ConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'replace' | 'findEntries' | 'writeEntries'>;
+            connectionService: Pick<core.ConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'replace' | 'findEntries' | 'findEntryKeys' | 'writeEntries'>;
             lockService: Pick<core.LockService, 'acquire' | 'renew' | 'release'>;
             keyring: core.IKeyring;
             clock?: core.IClock

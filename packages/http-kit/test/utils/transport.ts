@@ -13,6 +13,7 @@ export type RecordedRequest = {
     headers: Headers;
     body?: string;
     signal?: AbortSignal | null;
+    redirect?: RequestRedirect;
 };
 
 export type FakeAnswer = Response | ((request: RecordedRequest) => Response | Promise<Response>);
@@ -30,6 +31,7 @@ export class FakeTransport implements ITransport {
             headers: new Headers(input.headers),
             body: typeof input.body === 'string' ? input.body : undefined,
             signal: input.signal,
+            redirect: input.redirect,
         };
 
         this.requests.push(request);
