@@ -5,79 +5,49 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { AuthorizationCatalogCache } from '@authup/access';
+import type { AuthorizationCatalog, IAuthorizationCatalogCache } from '@authup/access';
 import type { IClock } from '@chamvi/core';
 
 type CatalogCacheOptions = {
     clock: IClock;
-    /** How long a loaded catalog is served before the next get() loads again. */
+    /** How long a loaded catalog is served before the next login loads again. */
     maxAgeMs: number;
 };
 
-type CatalogCache = {
-    /** The cached catalog while younger than maxAgeMs, or the load in flight; loads otherwise. */
-    get(): Promise<object>;
-    /**
-     * Loads again, sharing a load in flight. With `stale`, the catalog the
-     * caller found stale, a newer catalog that already arrived is returned
-     * instead of loading once more.
-     */
-    refresh(stale?: object): Promise<object>;
-};
-
 /**
- * Holds authup's catalog in the process for at most `maxAgeMs` (on the
- * clock), so a policy edited in authup reaches chamvi. Concurrent callers
- * share one load; a failed load is forgotten, so the next caller loads again.
+ * Upstream's catalog cache (one shared load, one refetch on a stale grant,
+ * what that read still lacks remembered per read) with its age measured on
+ * the clock: upstream reads `Date.now()`, so it never expires there and is
+ * invalidated here.
  */
-export function createCatalogCache(load: () => Promise<object>, options: CatalogCacheOptions): CatalogCache {
-    let current: Promise<object> | undefined;
-    let pending = false;
-    let value: object | undefined;
-    let loadedAt = 0;
+export function createCatalogCache(
+    load: () => Promise<AuthorizationCatalog>,
+    options: CatalogCacheOptions,
+): Pick<IAuthorizationCatalogCache, 'withCatalog'> {
+    // undefined while a load is pending, which never expires
+    let loadedAt: number | undefined;
 
-    const start = (): Promise<object> => {
-        const promise = Promise.try(load);
+    const cache = new AuthorizationCatalogCache({
+        maxAge: Infinity,
+        read: async () => {
+            loadedAt = undefined;
 
-        current = promise;
-        pending = true;
+            const catalog = await load();
 
-        promise.then(
-            (result) => {
-                if (current !== promise) {
-                    return;
-                }
+            loadedAt = options.clock.now();
 
-                pending = false;
-                value = result;
-                loadedAt = options.clock.now();
-            },
-            () => {
-                if (current !== promise) {
-                    return;
-                }
-
-                pending = false;
-                current = undefined;
-            },
-        );
-
-        return promise;
-    };
+            return catalog;
+        },
+    });
 
     return {
-        get: () => {
-            if (current && (pending || options.clock.now() - loadedAt < options.maxAgeMs)) {
-                return current;
+        withCatalog: (use) => {
+            if (loadedAt !== undefined && options.clock.now() - loadedAt >= options.maxAgeMs) {
+                cache.invalidate();
             }
 
-            return start();
-        },
-        refresh: (stale?: object) => {
-            if (current && (pending || (typeof stale !== 'undefined' && value !== stale))) {
-                return current;
-            }
-
-            return start();
+            return cache.withCatalog(use);
         },
     };
 }

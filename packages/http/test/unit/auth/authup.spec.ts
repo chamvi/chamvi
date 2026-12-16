@@ -514,6 +514,35 @@ describe('authup', () => {
         expect(message).not.toContain('foreign_read');
     });
 
+    it('names the custom policy types it cannot evaluate once, and again only for a new one', async () => {
+        const clock = new ControllableClock(new Date('2026-11-11T10:00:00Z'));
+        const withTypes = (...policyTypes: string[]) => ({ ...CATALOG, meta: { policyTypes } });
+        const {
+            authenticate, 
+            errors, 
+            loads, 
+        } = setup({
+            // a built-in type among them is one chamvi evaluates
+            catalogs: [withTypes('attributes', 'ipRange'), withTypes('ipRange'), withTypes('ipRange', 'remote')],
+            clock,
+        });
+
+        expect(await granted(await authenticate(request('Bearer good')))).toBe(true);
+        expect(errors).toHaveLength(1);
+        expect((errors[0] as Error).message).toContain('policy types ipRange,');
+
+        clock.advance(60_000);
+        await authenticate(request('Bearer good'));
+        expect(loads()).toBe(2);
+        expect(errors).toHaveLength(1);
+
+        clock.advance(60_000);
+        await authenticate(request('Bearer good'));
+        expect(loads()).toBe(3);
+        expect(errors).toHaveLength(2);
+        expect((errors[1] as Error).message).toContain('policy types remote,');
+    });
+
     it('treats a body that is not a catalog as a failed load, reported once and read again', async () => {
         const {
             authenticate,

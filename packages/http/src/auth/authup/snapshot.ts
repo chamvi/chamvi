@@ -5,15 +5,21 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { AuthorizationGrant, AuthorizationSnapshot, PermissionPolicyBinding } from '@authup/access';
-import { buildAuthorizationSnapshot, buildPermissionKey, isAuthorizationCatalogStaleError } from '@authup/access';
+import type {
+    AuthorizationCatalog,
+    AuthorizationCatalogView,
+    AuthorizationGrant,
+    AuthorizationSnapshot,
+    PermissionPolicyBinding,
+} from '@authup/access';
+import { buildPermissionKey } from '@authup/access';
 import { PERMISSION_NAMES } from '@chamvi/access';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isObject } from 'smob';
 
 type SnapshotInput = {
-    /** authup's `GET /authorization` body. */
-    catalog: unknown;
+    /** The pinned read of authup's catalog; it throws when a grant names what the catalog may only lack as stale. */
+    view: AuthorizationCatalogView;
     /** The introspected grants (`permissions` of the token), as received. */
     grants: unknown;
     /** The realm chamvi's resources belong to. */
@@ -24,17 +30,11 @@ type SnapshotInput = {
     subjectKind?: 'user' | 'client';
     /** The client the token was issued to (`client_id`). */
     tokenClient?: string | null;
-    /**
-     * The references (`permission:<key>`, `policy:<id>`) a refreshed catalog
-     * was confirmed to lack: a grant of such a definition is dropped, such a
-     * policy is withheld on its grant (it can never be what lets it pass).
-     */
-    absent?: ReadonlySet<string>;
 };
 
-type ConfirmedSnapshot = {
+type PrincipalSnapshot = {
     snapshot: AuthorizationSnapshot;
-    /** The references `catalog` lacks beyond the given `absent`. */
+    /** The references (`permission:<key>`, `policy:<id>`) of the grants the catalog lacks. */
     missing: string[];
 };
 
@@ -56,18 +56,40 @@ function hasInvertedBinding(policy: unknown, inverted = false): boolean {
         (Array.isArray(policy.children) && policy.children.some((child) => hasInvertedBinding(child, invert)));
 }
 
-/** Whether `absent` drops one of the grants, which the catalog's schema already accepted. */
-function dropsGrant(grants: unknown, absent: ReadonlySet<string>): boolean {
-    return (grants as AuthorizationGrant[]).some((grant) => absent.has(`permission:${buildPermissionKey({
-        name: grant.name,
-        realmId: grant.realm_id ?? null,
-        clientId: grant.client_id ?? null,
-    })}`));
+/**
+ * What the grants name and the catalog lacks. The view built a snapshot of
+ * them, so the grants are well-formed and each of these is confirmed absent:
+ * a grant of such a definition was dropped, such a policy withheld.
+ */
+function findMissing(catalog: AuthorizationCatalog, grants: AuthorizationGrant[]): string[] {
+    const definitions = new Map(catalog.permissions.map((entry) => [buildPermissionKey(entry), entry]));
+    const missing = new Set<string>();
+
+    for (const grant of grants) {
+        const key = buildPermissionKey({
+            name: grant.name,
+            realmId: grant.realm_id ?? null,
+            clientId: grant.client_id ?? null,
+        });
+        const definition = definitions.get(key);
+
+        if (!definition) {
+            missing.add(`permission:${key}`);
+        } else if (definition.policies !== null) {
+            for (const id of grant.policies ?? []) {
+                if (!Object.hasOwn(catalog.policies, id)) {
+                    missing.add(`policy:${id}`);
+                }
+            }
+        }
+    }
+
+    return [...missing];
 }
 
 /**
- * The snapshot a principal carries: upstream's `buildAuthorizationSnapshot`
- * over the catalog and every grant as received (a malformed grant makes it
+ * The snapshot a principal carries: upstream's snapshot
+ * over the pinned catalog and every grant as received (a malformed grant makes it
  * throw: dropping one could turn an inverted binding check into a pass).
  * Of the reachable definitions it keeps the `chamvi_*` ones and those a grant
  * names: with `client`, those owned by that client in `realm`; without, those
@@ -77,17 +99,17 @@ function dropsGrant(grants: unknown, absent: ReadonlySet<string>): boolean {
  * definition reads them). A user's grant of a definition owned by a client
  * other than the token's is dropped first, as authup itself does (#3606; a
  * token issued to no client keeps them); a client identity is not narrowed. Throws `AuthorizationCatalogStaleError` when a
- * grant names a definition or policy the catalog lacks and `absent` does not list,
+ * grant names a definition or policy the catalog lacks and no refetch confirmed absent,
  * and `InvalidAgentDefinitionError` when a grant is dropped next to a kept
  * definition with an inverted binding check: the grant may be that
  * definition's under an earlier name or owner (introspected grants are
  * cached), and without it the check would pass.
  */
-export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<AuthorizationSnapshot> {
-    const snapshot = await buildAuthorizationSnapshot(
-        { catalog: input.catalog, grants: input.grants },
-        input.absent ? { catalogAbsent: input.absent } : {},
-    );
+export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<PrincipalSnapshot> {
+    // as received: the view refuses a malformed one
+    const received = input.grants as AuthorizationGrant[];
+    const snapshot = await input.view.buildSnapshot(received);
+    const missing = findMissing(input.view.catalog as AuthorizationCatalog, received);
     const tokenClient = input.tokenClient ?? null;
     // as authup: a user's grant owned by a client applies through a token of that client or of none
     const grants = (snapshot.grants ?? []).filter((grant) => input.subjectKind !== 'user' ||
@@ -111,41 +133,19 @@ export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<Auth
     const kept = new Set(definitions.map(keyOf));
     const inverted = definitions.find((definition) => (definition.policies ?? []).some((policy) => hasInvertedBinding(policy)));
 
-    if (inverted && input.absent && dropsGrant(input.grants, input.absent)) {
+    const dropped = missing.some((reference) => reference.startsWith('permission:'));
+
+    if (inverted && dropped) {
         throw new InvalidAgentDefinitionError(
             `authup: a grant names a definition the catalog lacks, and ${inverted.permission.name} passes for a login without its grant: this login gets no grants.`,
         );
     }
 
     return {
-        definitions,
-        grants: grants.filter((grant) => kept.has(keyOf(grant))),
+        snapshot: {
+            definitions,
+            grants: grants.filter((grant) => kept.has(keyOf(grant))),
+        },
+        missing,
     };
-}
-
-/**
- * The snapshot over a catalog read after the grants: what it lacks is gone,
- * not stale, so only the grants naming it lose their effect. Every round
- * adds one reference of the grants, so the rounds are bounded by them; any
- * other failure, and a reference reported twice or not at all, throws.
- */
-export async function buildConfirmedSnapshot(input: SnapshotInput): Promise<ConfirmedSnapshot> {
-    // a copy: concurrent logins must not see each other's references half-way
-    const absent = new Set(input.absent);
-    const missing: string[] = [];
-
-    for (;;) {
-        try {
-            return { snapshot: await buildPrincipalSnapshot({ ...input, absent }), missing };
-        } catch (error) {
-            const reference = isAuthorizationCatalogStaleError(error) ? error.reference : undefined;
-
-            if (reference === undefined || absent.has(reference)) {
-                throw error;
-            }
-
-            absent.add(reference);
-            missing.push(reference);
-        }
-    }
 }

@@ -11,6 +11,7 @@ import {
     it,
 } from 'vitest';
 import { Permission } from '@chamvi/access';
+import { ApprovalValidator } from '@chamvi/core-kit';
 import {
     ADMIN_TOKEN,
     approvalWaitOf,
@@ -111,6 +112,36 @@ describe('mcp approve_run', () => {
             approved: true,
             reason: 'r'.repeat(1_001),
         })).isError).toBe(true);
+
+        // refused by the input schema, as the REST body is: Postgres text columns refuse U+0000
+        const nul = await callTool(client, 'approve_run', {
+            runId: 'r',
+            approvalId: 'a',
+            approved: true,
+            reason: 'a\0b',
+        });
+
+        expect(nul.isError).toBe(true);
+        expect(textOf(nul)).toContain('reason');
+        await client.close();
+    });
+
+    it('advertises the rules of the REST answer body, plus the run id', async () => {
+        const client = await connectMcp(createRunTestApp().app, ADMIN_TOKEN);
+        const { inputSchema } = (await client.listTools()).tools.find((tool) => tool.name === 'approve_run')!;
+        const body = new ApprovalValidator().describe();
+
+        expect(inputSchema.properties).toMatchObject(body.properties as object);
+        expect(Object.keys(inputSchema.properties ?? {}).toSorted()).toEqual(['runId', ...Object.keys(body.properties as object)].toSorted());
+        expect(inputSchema.required?.toSorted()).toEqual(['approvalId', 'approved', 'runId']);
+        expect(inputSchema.additionalProperties).toBe(false);
+        // a literal, so a rule the validator stops describing fails here
+        expect(inputSchema.properties?.approvalId).toEqual({
+            type: 'string',
+            minLength: 1,
+            maxLength: 255,
+            pattern: '^[^\\u0000]*$',
+        });
         await client.close();
     });
 
