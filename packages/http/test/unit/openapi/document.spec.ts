@@ -336,10 +336,11 @@ function collectRefs(doc: Document, value: unknown, out: Set<string>): void {
     }
 }
 
+// Upstream: tada5hi/trapi#985 (the limits stay out until trapi reads them from a property)
 /**
  * Every difference between a documented schema and what the validator
- * describes: properties, `required` and the type. Not the limits: trapi
- * reads them from no property of a body type (an integer is a `number`).
+ * describes: properties, `required` and the type (an integer is documented
+ * as a `number`), not the limits.
  */
 function diffContract(doc: Document, documented: Schema, described: Schema, label: string): string[] {
     const schema = resolve(doc, documented);
