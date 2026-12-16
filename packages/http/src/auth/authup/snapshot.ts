@@ -59,10 +59,11 @@ function hasInvertedBinding(policy: unknown, inverted = false): boolean {
 /**
  * What the grants name and the catalog lacks. The view built a snapshot of
  * them, so the grants are well-formed and each of these is confirmed absent:
- * a grant of such a definition was dropped, such a policy withheld.
+ * a grant of such a definition was dropped, such a policy withheld. A policy
+ * counts only on a grant of `used`, the definitions the snapshot keeps grants of.
  */
-function findMissing(catalog: AuthorizationCatalog, grants: AuthorizationGrant[]): string[] {
-    const definitions = new Map(catalog.permissions.map((entry) => [buildPermissionKey(entry), entry]));
+function findMissing(catalog: AuthorizationCatalog, grants: AuthorizationGrant[], used: ReadonlySet<string>): string[] {
+    const definitions = new Set(catalog.permissions.map((entry) => buildPermissionKey(entry)));
     const missing = new Set<string>();
 
     for (const grant of grants) {
@@ -71,11 +72,10 @@ function findMissing(catalog: AuthorizationCatalog, grants: AuthorizationGrant[]
             realmId: grant.realm_id ?? null,
             clientId: grant.client_id ?? null,
         });
-        const definition = definitions.get(key);
 
-        if (!definition) {
+        if (!definitions.has(key)) {
             missing.add(`permission:${key}`);
-        } else if (definition.policies !== null) {
+        } else if (used.has(key)) {
             for (const id of grant.policies ?? []) {
                 if (!Object.hasOwn(catalog.policies, id)) {
                     missing.add(`policy:${id}`);
@@ -109,7 +109,6 @@ export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<Prin
     // as received: the view refuses a malformed one
     const received = input.grants as AuthorizationGrant[];
     const snapshot = await input.view.buildSnapshot(received);
-    const missing = findMissing(input.view.catalog as AuthorizationCatalog, received);
     const tokenClient = input.tokenClient ?? null;
     // as authup: a user's grant owned by a client applies through a token of that client or of none
     const grants = (snapshot.grants ?? []).filter((grant) => input.subjectKind !== 'user' ||
@@ -131,6 +130,8 @@ export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<Prin
     const definitions = snapshot.definitions.filter((definition) => reachable(definition) &&
         (names.includes(definition.permission.name) || granted.has(keyOf(definition))));
     const kept = new Set(definitions.map(keyOf));
+    const usable = grants.filter((grant) => kept.has(keyOf(grant)));
+    const missing = findMissing(input.view.catalog as AuthorizationCatalog, received, new Set(usable.map(keyOf)));
     const inverted = definitions.find((definition) => (definition.policies ?? []).some((policy) => hasInvertedBinding(policy)));
 
     const dropped = missing.some((reference) => reference.startsWith('permission:'));
@@ -144,7 +145,7 @@ export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<Prin
     return {
         snapshot: {
             definitions,
-            grants: grants.filter((grant) => kept.has(keyOf(grant))),
+            grants: usable,
         },
         missing,
     };

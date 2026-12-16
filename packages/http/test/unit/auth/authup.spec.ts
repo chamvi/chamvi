@@ -514,6 +514,26 @@ describe('authup', () => {
         expect(message).not.toContain('foreign_read');
     });
 
+    it('does not report a missing policy of a grant the login does not use', async () => {
+        const elsewhere = '0b6b5a8e-6d0a-4f4f-9d43-9f1f5a4b7c11';
+        const { authenticate, errors } = setup({
+            data: tokenData({
+                permissions: [...GRANTS as object[], {
+                    name: 'foreign_read',
+                    realm_id: elsewhere,
+                    policies: ['gone'],
+                }] as TokenVerificationData['permissions'],
+            }),
+            catalogs: [{
+                ...CATALOG,
+                permissions: [...CATALOG.permissions, { ...definition('foreign_read'), realmId: elsewhere }],
+            }],
+        });
+
+        expect(await granted(await authenticate(request('Bearer good')))).toBe(true);
+        expect(errors).toEqual([]);
+    });
+
     it('names the custom policy types it cannot evaluate once, and again only for a new one', async () => {
         const clock = new ControllableClock(new Date('2026-11-11T10:00:00Z'));
         const withTypes = (...policyTypes: string[]) => ({ ...CATALOG, meta: { policyTypes } });
