@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* never resend a mail on an unreadable answer, adopt validup and authup features ([#376](https://github.com/chamvi/chamvi/issues/376)) ([7cba4f1](https://github.com/chamvi/chamvi/commit/7cba4f1f3d23b0b6c0c80fc143bc96d835c9ac8a))
+
 ## [0.14.0](https://github.com/chamvi/chamvi/compare/v0.13.0...v0.14.0) (2026-12-15)
 
 
