@@ -363,6 +363,14 @@ describe('the write client: finding a sent mail', () => {
         expect(unfiled.imap.commands.some((command) => / (UID SEARCH|EXAMINE) /.test(command))).toBe(false);
     });
 
+    it.each([[false], [true]])('throws when the answer cannot be read: it is no proof the mail was not sent (gmail: %s)', async (gmail) => {
+        const { client } = await setupWrite(gmail, { fake: { search: () => 'garbage' } });
+        const error = await rejection(client.findSent('work', { key: KEY, messageId: MESSAGE_ID }));
+
+        expect(error.code).toBe(MAIL_REQUEST_ERROR_CODE);
+        expect(error.message).toBe('mail_send: work: request failed');
+    });
+
     it('throws when the search fails', async () => {
         const { client, imap } = await setupWrite(false);
 

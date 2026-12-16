@@ -7,6 +7,7 @@
 
 import { isObject } from 'smob';
 import { z } from 'zod';
+import { NO_NUL_PATTERN } from './constants.ts';
 import { reportInvalid } from './report.ts';
 
 /*
@@ -20,7 +21,7 @@ export function recordSchema() {
         if (!isObject(ctx.value)) {
             reportInvalid(ctx, 'must be an object', false);
         }
-    });
+    }).meta({ type: 'object' });
 }
 
 /** A string of 1 to `max` characters; without `allowNul` U+0000 is refused too, under the same message. */
@@ -31,6 +32,11 @@ export function opaqueStringSchema({ max, allowNul }: { max: number; allowNul: b
         if (typeof value !== 'string' || value.length === 0 || value.length > max || (!allowNul && value.includes('\0'))) {
             reportInvalid(ctx, `must be a string of 1 to ${max} characters`, false);
         }
+    }).meta({
+        type: 'string',
+        minLength: 1,
+        maxLength: max,
+        ...(!allowNul && { pattern: NO_NUL_PATTERN }),
     });
 }
 
@@ -40,7 +46,7 @@ export function revisionSchema() {
         if (!Number.isSafeInteger(ctx.value) || (ctx.value as number) < 0) {
             reportInvalid(ctx, 'must be a non-negative integer', false);
         }
-    });
+    }).meta({ type: 'integer', minimum: 0 });
 }
 
 /** `{ set?: { <field>: string }, clear?: string[] }` of a save; other keys are dropped. */
@@ -76,5 +82,11 @@ export function secretsWriteSchema() {
             ...(set !== undefined && { set: set as Record<string, string> }),
             ...(clear !== undefined && { clear: clear as string[] }),
         };
+    }).meta({
+        type: 'object',
+        properties: {
+            set: { type: 'object', additionalProperties: { type: ['string', 'null'] } },
+            clear: { type: 'array', items: { type: 'string' } },
+        },
     });
 }

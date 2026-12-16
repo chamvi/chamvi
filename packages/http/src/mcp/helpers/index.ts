@@ -6,6 +6,7 @@
  */
 
 export * from './extra.ts';
+export * from './input.ts';
 export * from './logger.ts';
 export * from './output.ts';
 export * from './result.ts';

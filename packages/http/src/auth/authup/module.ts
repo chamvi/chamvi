@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { authorizationCatalogSchema, isAuthorizationCatalogStaleError } from '@authup/access';
+import { PolicyDefaultValidators, authorizationCatalogSchema, isAuthorizationCatalogStaleError } from '@authup/access';
 import type { TokenVerificationData } from '@authup/server-adapter-kit';
 import { verifyRequest } from '@authup/server-adapter-web';
 import type { PermissionAuthorization, PermissionIdentity } from '@chamvi/access';
@@ -15,7 +15,7 @@ import { isObject } from 'smob';
 import type { Authenticator } from '../types.ts';
 import { createCatalogCache } from './catalog.ts';
 import { createSharedLookup } from './lookup.ts';
-import { buildConfirmedSnapshot, buildPrincipalSnapshot } from './snapshot.ts';
+import { buildPrincipalSnapshot } from './snapshot.ts';
 import type { AuthupOptions } from './types.ts';
 
 const CATALOG_MAX_AGE_MS = 60_000;
@@ -68,6 +68,8 @@ export function authup(options: AuthupOptions): Authenticator {
 
     // eslint-disable-next-line no-console
     const report = options.onError ?? ((error: unknown) => console.error('[chamvi]', error));
+    // the custom policy types named once: they are a property of the deployment, not of one load
+    const unsupported = new Set<string>();
     const catalog = createCatalogCache(async () => {
         try {
             const document = await options.catalog();
@@ -86,6 +88,17 @@ export function authup(options: AuthupOptions): Authenticator {
                 ));
             }
 
+            const types = (parsed.meta?.policyTypes ?? [])
+                .filter((type) => !Object.hasOwn(PolicyDefaultValidators, type) && !unsupported.has(type));
+
+            if (types.length > 0) {
+                types.forEach((type) => unsupported.add(type));
+                report(new InvalidAgentDefinitionError(
+                    `authup: the server registers the policy types ${types.join(', ')}, which chamvi cannot evaluate: ` +
+                    'a permission or grant restricted by a policy of such a type is denied here.',
+                ));
+            }
+
             // a fresh snapshot per load: a loader that updates and returns one object
             // must not meet the projection cached for that object's earlier content
             return parsed;
@@ -97,8 +110,21 @@ export function authup(options: AuthupOptions): Authenticator {
         }
     }, { clock: options.clock ?? systemClock, maxAgeMs });
 
-    // per loaded catalog, the references a login confirmed it lacks: later logins neither load nor report again
-    const absences = new WeakMap<object, ReadonlySet<string>>();
+    // per loaded catalog, the confirmed absent references already reported
+    const reported = new WeakMap<object, Set<string>>();
+    const reportMissing = (document: object, missing: string[]) => {
+        const known = reported.get(document) ?? new Set<string>();
+        const found = missing.filter((reference) => !known.has(reference));
+
+        if (!(found.length > 0)) {
+            return;
+        }
+
+        reported.set(document, new Set([...known, ...found]));
+        report(new InvalidAgentDefinitionError(
+            `authup: grants name ${found.join(', ')}, which the refreshed catalog lacks: a grant of such a definition is dropped, and such a policy never passes.`,
+        ));
+    };
 
     const realmOf = createSharedLookup(options.realm, 'realm', report);
     const clientOf = options.client ? createSharedLookup(options.client, 'client', report) : undefined;
@@ -118,61 +144,41 @@ export function authup(options: AuthupOptions): Authenticator {
             return undefined;
         }
 
-        const inputOf = (document: object) => ({
-            catalog: document,
-            grants: data.permissions,
-            realm,
-            ...(client ? { client } : {}),
-            subjectKind: identity.type,
-            tokenClient: identity.clientId ?? null,
-            absent: absences.get(document),
-        });
-        const authorize = (snapshot: PermissionAuthorization['snapshot']): PermissionAuthorization => ({
-            snapshot,
-            realm,
-            ...(client ? { client } : {}),
-        });
-
-        let document: object;
-
         try {
-            document = await catalog.get();
-        } catch {
-            return undefined;
-        }
+            return await catalog.withCatalog(async (view) => {
+                try {
+                    const { snapshot, missing } = await buildPrincipalSnapshot({
+                        view,
+                        grants: data.permissions,
+                        realm,
+                        ...(client ? { client } : {}),
+                        subjectKind: identity.type,
+                        tokenClient: identity.clientId ?? null,
+                    });
 
-        try {
-            return authorize(await buildPrincipalSnapshot(inputOf(document)));
+                    reportMissing(view.catalog as object, missing);
+
+                    return {
+                        snapshot,
+                        realm,
+                        ...(client ? { client } : {}),
+                    };
+                } catch (error) {
+                    // the cache reads the catalog again and calls back
+                    if (isAuthorizationCatalogStaleError(error)) {
+                        throw error;
+                    }
+
+                    report(error);
+
+                    return undefined;
+                }
+            });
         } catch (error) {
-            if (!isAuthorizationCatalogStaleError(error)) {
+            // anything else is a failed load, which the loader reported
+            if (isAuthorizationCatalogStaleError(error)) {
                 report(error);
-
-                return undefined;
             }
-        }
-
-        try {
-            document = await catalog.refresh(document);
-        } catch {
-            return undefined;
-        }
-
-        try {
-            const { snapshot, missing } = await buildConfirmedSnapshot(inputOf(document));
-            // a concurrent login may have confirmed and reported the same ones
-            const known = absences.get(document) ?? new Set<string>();
-            const found = missing.filter((reference) => !known.has(reference));
-
-            if (found.length > 0) {
-                absences.set(document, new Set([...known, ...found]));
-                report(new InvalidAgentDefinitionError(
-                    `authup: grants name ${found.join(', ')}, which the refreshed catalog lacks: a grant of such a definition is dropped, and such a policy never passes.`,
-                ));
-            }
-
-            return authorize(snapshot);
-        } catch (error) {
-            report(error);
 
             return undefined;
         }

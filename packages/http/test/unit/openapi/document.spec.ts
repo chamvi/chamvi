@@ -10,6 +10,15 @@ import { fileURLToPath } from 'node:url';
 import { isObject } from 'smob';
 import { describe, expect, it } from 'vitest';
 import type { IConnectionHandle } from '@chamvi/core';
+import {
+    ApprovalValidator,
+    AuthorizationValidator,
+    ConnectionValidator,
+    PeerStartValidator,
+    RunValidator,
+    StateValidator,
+    ValidatorGroup,
+} from '@chamvi/core-kit';
 import { parseCollectionQuery, parseKvListQuery } from '../../../src/agents/helpers/index.ts';
 import { parseRunListQuery } from '../../../src/runs/helpers/index.ts';
 import {
@@ -153,6 +162,16 @@ const OPEN_VALUES = new Set<string>([
     'ConnectionSaveBody.settings{}',
     'ConnectionSettingsView.settings{}',
 ]);
+
+/** Per body route what its validator describes; `required` is the plain start's, which a peer start extends. */
+const BODY_CONTRACTS: Record<string, { body: Schema; required?: unknown }> = {
+    'post /authorization/check': { body: new AuthorizationValidator().describe() },
+    'patch /agents/{name}/state/kv/{key}': { body: new StateValidator().describe() },
+    'post /agents/{name}/runs': { body: new PeerStartValidator().describe(), required: new RunValidator().describe().required },
+    'post /runs/{id}/approve': { body: new ApprovalValidator().describe() },
+    'post /connection-types/{type}/connections': { body: new ConnectionValidator().describe({ group: ValidatorGroup.CREATE }) },
+    'put /connections/{name}/config': { body: new ConnectionValidator().describe({ group: ValidatorGroup.UPDATE }) },
+};
 
 const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
 
@@ -317,6 +336,41 @@ function collectRefs(doc: Document, value: unknown, out: Set<string>): void {
     }
 }
 
+// Upstream: tada5hi/trapi#985 (the limits stay out until trapi reads them from a property)
+/**
+ * Every difference between a documented schema and what the validator
+ * describes: properties, `required` and the type (an integer is documented
+ * as a `number`), not the limits.
+ */
+function diffContract(doc: Document, documented: Schema, described: Schema, label: string): string[] {
+    const schema = resolve(doc, documented);
+    const output: string[] = [];
+    const compare = (what: string, actual: unknown, expected: unknown) => {
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+            output.push(`${label}: ${what} is ${JSON.stringify(actual)}, the validator says ${JSON.stringify(expected)}`);
+        }
+    };
+
+    if (described.type) {
+        compare('type', schema.type, described.type === 'integer' ? 'number' : described.type);
+    }
+
+    if (isObject(described.properties)) {
+        compare('properties', Object.keys(schema.properties ?? {}).toSorted(), Object.keys(described.properties).toSorted());
+        compare('required', (schema.required ?? []).toSorted(), (described.required ?? []).toSorted());
+
+        for (const [key, child] of Object.entries(described.properties)) {
+            output.push(...diffContract(doc, schema.properties?.[key] ?? {}, child as Schema, `${label}.${key}`));
+        }
+    }
+
+    if (isObject(described.items)) {
+        output.push(...diffContract(doc, schema.items ?? {}, described.items, `${label}[]`));
+    }
+
+    return output;
+}
+
 describe.skipIf(!document)('the generated openapi document', () => {
     const doc = document as Document;
 
@@ -349,6 +403,20 @@ describe.skipIf(!document)('the generated openapi document', () => {
             expect(schema, `${method.toUpperCase()} ${path} request body`).toBeDefined();
             expect(Object.keys(resolve(doc, schema as Schema).properties ?? {}).length, `${method.toUpperCase()} ${path}`).toBeGreaterThan(0);
         }
+    });
+
+    it('documents each request body as its validator checks it', () => {
+        expect(Object.keys(BODY_CONTRACTS).toSorted()).toEqual(BODY_ROUTES.map(([path, method]) => `${method} ${path}`).toSorted());
+
+        const differences = BODY_ROUTES.flatMap(([path, method]) => {
+            const label = `${method} ${path}`;
+            const { body, ...rest } = BODY_CONTRACTS[label]!;
+            const schema = doc.paths[path]?.[method]?.requestBody?.content?.['application/json']?.schema as Schema;
+
+            return diffContract(doc, schema, { ...body, ...rest }, label);
+        });
+
+        expect(differences).toEqual([]);
     });
 
     it('falls back to an open schema only where the value is open', () => {

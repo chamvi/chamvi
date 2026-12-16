@@ -7,9 +7,16 @@
 
 import { IssueCode } from '@ebec/core';
 import { z } from 'zod';
-import { AGENT_NAME_MAX_LENGTH } from '../../domains/agent/constants.ts';
+import { AGENT_NAME_MAX_LENGTH, AGENT_NAME_PATTERN } from '../../domains/agent/constants.ts';
 import { isAgentName } from '../../domains/agent/helpers.ts';
+import { NO_NUL_PATTERN } from './constants.ts';
 import { reportCode, reportInvalid } from './report.ts';
+
+/*
+ * A custom check has no JSON Schema form, so each schema states its own with
+ * `meta()` (read by `Container.describe()`): the last call, since a check
+ * added after it returns a schema without it. The check stays the rule.
+ */
 
 /** A string of `min` to `max` characters without U+0000 (which Postgres text columns refuse). */
 export function stringSchema({ min = 0, max }: { min?: number; max: number }) {
@@ -21,6 +28,11 @@ export function stringSchema({ min = 0, max }: { min?: number; max: number }) {
         } else if (value.includes('\0')) {
             reportInvalid(ctx, 'must not contain a NUL character');
         }
+    }).meta({
+        type: 'string',
+        ...(min > 0 && { minLength: min }),
+        maxLength: max,
+        pattern: NO_NUL_PATTERN,
     });
 }
 
@@ -29,7 +41,7 @@ export function booleanSchema() {
         if (typeof ctx.value !== 'boolean') {
             reportInvalid(ctx, 'must be a boolean');
         }
-    });
+    }).meta({ type: 'boolean' });
 }
 
 /** A name under the agent-name rule: agent, channel and role names. */
@@ -41,6 +53,10 @@ export function nameSchema() {
                 `must be lowercase letters and digits in words joined by single hyphens, at most ${AGENT_NAME_MAX_LENGTH} characters`,
             );
         }
+    }).meta({
+        type: 'string',
+        maxLength: AGENT_NAME_MAX_LENGTH,
+        pattern: AGENT_NAME_PATTERN.source,
     });
 }
 
@@ -52,6 +68,10 @@ export function integerSchema({ min, max }: { min: number; max: number }) {
         if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min || value > max) {
             reportInvalid(ctx, `must be an integer from ${min} to ${max}`);
         }
+    }).meta({
+        type: 'integer',
+        minimum: min,
+        maximum: max,
     });
 }
 

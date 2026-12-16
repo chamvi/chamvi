@@ -22,3 +22,6 @@ export const MCP_WAIT_POLL_MS = 1_000;
 
 /** Longest tool name the MCP spec allows (`run_<agent>` included). */
 export const MCP_TOOL_NAME_MAX_LENGTH = 64;
+
+/** A JSON Schema pattern: no U+0000, which Postgres text columns refuse. */
+export const NO_NUL = '^[^\\u0000]*$';

@@ -7,12 +7,7 @@
 
 import { InvalidAgentDefinitionError, agentResource, canReadAgentContent } from '@chamvi/core';
 import {
-    APPROVAL_ID_MAX_LENGTH,
-    APPROVAL_OPTIONS_MAX,
-    APPROVAL_OPTION_ID_MAX_LENGTH,
-    APPROVAL_REASON_MAX_LENGTH,
     RunStatus,
-    TRIGGER_KEY_MAX_LENGTH,
 } from '@chamvi/core-kit';
 import type { RunStatusLiteral } from '@chamvi/core-kit';
 import type { Agent } from '@chamvi/core';
@@ -33,9 +28,12 @@ import {
     DEFAULT_MCP_VERSION,
     MCP_TOOL_NAME_MAX_LENGTH,
     MCP_WAIT_POLL_MS,
+    NO_NUL,
 } from './constants.ts';
 import {
     RUN_TOOL_OUTPUT,
+    buildApproveRunSchema,
+    buildRunToolSchema,
     runTool,
     toJsonSchema,
     toRunToolResult,
@@ -59,9 +57,6 @@ import type {
 type AnyStructured = StandardSchemaWithJSON<object, object>;
 
 type GetRunArgs = { runId: string };
-
-/** No U+0000: Postgres text columns refuse it. */
-const NO_NUL = '^[^\\u0000]*$';
 
 type ApproveRunArgs = {
     runId: string;
@@ -113,36 +108,7 @@ const LIST_RUNS_INPUT = fromJsonSchema<ListRunsArgs>({
     additionalProperties: false,
 });
 
-const APPROVE_RUN_INPUT = fromJsonSchema<ApproveRunArgs>({
-    type: 'object',
-    properties: {
-        runId: {
-            type: 'string',
-            minLength: 1,
-            pattern: NO_NUL,
-        },
-        approvalId: {
-            type: 'string',
-            minLength: 1,
-            maxLength: APPROVAL_ID_MAX_LENGTH,
-            pattern: NO_NUL,
-        },
-        approved: { type: 'boolean' },
-        reason: { type: 'string', maxLength: APPROVAL_REASON_MAX_LENGTH },
-        selected: {
-            type: 'array',
-            maxItems: APPROVAL_OPTIONS_MAX,
-            items: {
-                type: 'string',
-                minLength: 1,
-                maxLength: APPROVAL_OPTION_ID_MAX_LENGTH,
-                pattern: NO_NUL,
-            },
-        },
-    },
-    required: ['runId', 'approvalId', 'approved'],
-    additionalProperties: false,
-});
+const APPROVE_RUN_INPUT = fromJsonSchema<ApproveRunArgs>(buildApproveRunSchema());
 
 function summarize(run: RunSummary): RunSummary {
     return {
@@ -222,31 +188,10 @@ export function buildRunTool(agent: Agent, options: McpEndpointOptions): McpRunT
     let inputSchema: McpRunTool['inputSchema'];
 
     try {
-        inputSchema = fromJsonSchema<RunAgentArgs>({
-            type: 'object',
-            properties: {
-                payload: toJsonSchema(schema, '#/properties/payload'),
-                idempotencyKey: {
-                    type: 'string',
-                    minLength: 1,
-                    maxLength: TRIGGER_KEY_MAX_LENGTH,
-                    pattern: NO_NUL,
-                    description: 'Dedupes starts over MCP; a key used over REST is a different scope.',
-                },
-                address: {
-                    type: 'string',
-                    minLength: 1,
-                    maxLength: TRIGGER_KEY_MAX_LENGTH,
-                    pattern: NO_NUL,
-                },
-                waitSeconds: {
-                    type: 'integer',
-                    minimum: 0,
-                    description: `Seconds to wait for the run to finish or pause for an approval, its own or a dispatched run's (at most ${options.maxWaitSeconds}). Default 0. A result waiting.kind approval names the run to answer with approve_run in waiting.runId; dispatch: the run still waits on its dispatched runs.`,
-                },
-            },
-            additionalProperties: false,
-        });
+        inputSchema = fromJsonSchema<RunAgentArgs>(buildRunToolSchema(
+            toJsonSchema(schema, '#/properties/payload'),
+            options.maxWaitSeconds,
+        ));
     } catch (error) {
         throw new InvalidAgentDefinitionError(
             `The payload schema of agent "${agent.name}" is no valid JSON Schema for MCP: ${Error.isError(error) ? error.message : String(error)}`,

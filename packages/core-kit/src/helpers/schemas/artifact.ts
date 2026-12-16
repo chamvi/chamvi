@@ -16,7 +16,7 @@ export function mediaTypeSchema() {
         if (!isArtifactMediaType(ctx.value)) {
             reportInvalid(ctx, 'must be a media type of the form type/subtype');
         }
-    });
+    }).meta({ type: 'string' });
 }
 
 /**
@@ -37,5 +37,5 @@ export function base64Schema() {
         if (typeof value !== 'string' || !BASE64_PATTERN.test(value) || !BASE64_CANONICAL_END_PATTERN.test(value)) {
             reportInvalid(ctx, 'must be strict base64', false);
         }
-    });
+    }).meta({ type: 'string', contentEncoding: 'base64' });
 }

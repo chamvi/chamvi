@@ -15,14 +15,16 @@ import { reportInvalid } from './report.ts';
  * issues carry the item's index in their path.
  */
 export function arraySchema<T extends z.ZodType>(item: T, { max, noun }: { max: number; noun: string }) {
-    return z
-        .custom<unknown[]>()
-        .check((ctx) => {
-            if (!Array.isArray(ctx.value) || ctx.value.length > max) {
-                reportInvalid(ctx, `must be an array of at most ${max} ${noun}`);
-            }
-        })
-        .pipe(z.array(item));
+    // a preprocess is described by the schema behind it, a custom check by nothing
+    return z.preprocess((value, ctx) => {
+        if (!Array.isArray(value) || value.length > max) {
+            reportInvalid(ctx, `must be an array of at most ${max} ${noun}`);
+
+            return z.NEVER;
+        }
+
+        return value;
+    }, z.array(item).meta({ maxItems: max }));
 }
 
 /** An object of `shape`, read as an empty one when it is none; unknown keys are dropped. */

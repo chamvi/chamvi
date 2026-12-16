@@ -72,7 +72,8 @@ export async function findSentMail(
             { or: [{ header: { [MAIL_EFFECT_HEADER]: lookup.key } }, { header: { 'Message-ID': lookup.messageId } }] };
 
         return openMailFolder(connection, sent, async () => {
-            const uids = await connection.search(criteria, { uid: true });
+            // strict: an answer read only in part must not pass for "not sent", which would send the mail again
+            const uids = await connection.search(criteria, { uid: true, strict: true });
 
             if (!Array.isArray(uids)) {
                 throw requestError('mail_send', account.id, 'request failed');
