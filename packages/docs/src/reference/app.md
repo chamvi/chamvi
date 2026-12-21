@@ -51,7 +51,7 @@ Configuration errors (a malformed or missing variable, a model string naming a p
 
 ## Environment
 
-Read by `readConfig(env, { mode, dev })` once per lifecycle; the optional module factories read their own variables when they are called. Empty string is unset, integers are `/^\d+$/` (every `*_MS` variable at most `TIMER_MAX_MS`, 2147483647, since a larger Node timer fires after 1 ms), booleans `true`, `false`, `1` or `0`.
+Read by `readConfig(env, { mode, dev })` once per lifecycle; the optional module factories read their own variables when they are called. `readConfig` reports every problem of the variables below at once, in one `InvalidAgentDefinitionError` with a line per variable (`- PORT / "http.port": is invalid (value_invalid).`), naming the variable and its config path, never the value. Empty string is unset, a whitespace-only value is an error, integers are `/^\d+$/` (every `*_MS` variable at most `TIMER_MAX_MS`, 2147483647, since a larger Node timer fires after 1 ms), booleans `true`, `false`, `1` or `0`.
 
 | Variable | Module | Type | Default | Required when |
 |---|---|---|---|---|

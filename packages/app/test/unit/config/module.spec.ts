@@ -20,6 +20,11 @@ function errorOf(fn: () => unknown): Error {
     throw new Error('expected a throw');
 }
 
+/** One line of confinity's ConfigError message, which the thrown error carries. */
+function issue(env: string, path: string, message = 'is invalid (value_invalid).'): string {
+    return `- ${env} / "${path}": ${message}`;
+}
+
 function start(env: Record<string, string | undefined>) {
     return readConfig({ ...env }, { mode: 'start' });
 }
@@ -111,7 +116,11 @@ describe('readConfig', () => {
         'CLOSE_TIMEOUT_MS',
         'PURGE_INTERVAL_MS',
     ])('%s above the timer limit throws (Node would fire it after 1 ms)', (name) => {
-        expect(() => start({ [name]: String(TIMER_MAX_MS + 1) })).toThrow(`${name} must be at most ${TIMER_MAX_MS}.`);
+        const error = errorOf(() => start({ [name]: String(TIMER_MAX_MS + 1) }));
+
+        expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(error.message).toContain(`- ${name} / "`);
+        expect(error.message).toContain('": is invalid (value_invalid).');
         expect(() => start({ [name]: String(TIMER_MAX_MS) })).not.toThrow();
     });
 
@@ -125,18 +134,58 @@ describe('readConfig', () => {
     });
 
     it('AGENTS refuses a path, naming the entry and never the value', () => {
-        expect(() => start({ AGENTS: 'ok,./secret-path' })).toThrow(
-            'AGENTS entry 2 is no bare package specifier (a package name such as @acme/agents, no path or URL).',
-        );
-        expect(() => start({ AGENTS: 'a,a' })).toThrow('AGENTS lists the package a twice.');
+        const path = errorOf(() => start({ AGENTS: 'ok,./secret-path' }));
+
+        expect(path).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(path.message).toContain(issue('AGENTS', 'agents.packages'));
+        expect(path.message).not.toContain('secret-path');
+        expect(() => start({ AGENTS: 'a,a' })).toThrow(issue('AGENTS', 'agents.packages'));
     });
 
     it('AGENTS_POLL_MS must be 1 to the timer limit', () => {
-        expect(() => start({ AGENTS_POLL_MS: '0' })).toThrow('AGENTS_POLL_MS must be at least 1.');
+        expect(() => start({ AGENTS_POLL_MS: '0' })).toThrow(issue('AGENTS_POLL_MS', 'agents.pollMs'));
         expect(() => start({ AGENTS_POLL_MS: String(TIMER_MAX_MS + 1) }))
-            .toThrow(`AGENTS_POLL_MS must be at most ${TIMER_MAX_MS}.`);
+            .toThrow(issue('AGENTS_POLL_MS', 'agents.pollMs'));
         expect(start({ AGENTS_POLL_MS: '1' }).agents.pollMs).toBe(1);
         expect(start({ AGENTS_POLL_MS: String(TIMER_MAX_MS) }).agents.pollMs).toBe(TIMER_MAX_MS);
+    });
+
+    it('reports every problem at once, naming each variable and never a value', () => {
+        const error = errorOf(() => readConfig({
+            PORT: '0',
+            LOG_LEVEL: 'verbose',
+            MIGRATE: 'yes',
+            DATABASE_URL: 'mysql://u:hunter2@db/chamvi',
+        }, { mode: 'migrate' }));
+
+        expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(error.message).toContain(issue('PORT', 'http.port'));
+        expect(error.message).toContain(issue('LOG_LEVEL', 'logLevel'));
+        expect(error.message).toContain(issue('MIGRATE', 'store.migrate', 'MIGRATE must be one of true, false, 1, 0.'));
+        expect(error.message).toContain(issue('DATABASE_URL', 'store.url'));
+        expect(error.message).not.toContain('hunter2');
+        expect(error.message).not.toContain('verbose');
+    });
+
+    it('an empty variable is unset, a whitespace-only one is an error', () => {
+        expect(start({
+            HOST: '', 
+            PORT: '', 
+            MIGRATE: '', 
+        }).http).toMatchObject({ host: '0.0.0.0', port: 3000 });
+        expect(() => start({ HOST: '  ' })).toThrow(issue('HOST', 'http.host', 'HOST must not be blank.'));
+        expect(() => start({ PORT: ' ' })).toThrow(issue('PORT', 'http.port', 'PORT must not be blank.'));
+        expect(() => start({ AGENTS: ' ' })).toThrow(issue('AGENTS', 'agents.packages', 'AGENTS must not be blank.'));
+    });
+
+    it('integers are plain non-negative decimals, booleans exactly true, false, 1, 0', () => {
+        for (const value of ['-1', '1e3', '0x10', '8080 ']) {
+            expect(() => start({ PORT: value })).toThrow(issue('PORT', 'http.port', 'PORT must be a non-negative integer.'));
+        }
+
+        for (const value of ['yes', 'TRUE', 'on']) {
+            expect(() => start({ SCHEDULER: value })).toThrow(issue('SCHEDULER', 'scheduler.enabled', 'SCHEDULER must be one of true, false, 1, 0.'));
+        }
     });
 
     it('PURGE_INTERVAL_MS 0 disables', () => {
@@ -160,8 +209,7 @@ describe('readConfig', () => {
             expect(start({ LOG_LEVEL: level }).logLevel).toBe(level);
         }
 
-        expect(() => start({ LOG_LEVEL: 'verbose' }))
-            .toThrow('LOG_LEVEL must be one of error, warn, info, debug.');
+        expect(() => start({ LOG_LEVEL: 'verbose' })).toThrow(issue('LOG_LEVEL', 'logLevel'));
     });
 
     it('PUBLIC_URL must be absolute http(s)', () => {
@@ -174,7 +222,7 @@ describe('readConfig', () => {
         const error = errorOf(() => readConfig({}, { mode: 'migrate' }));
 
         expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
-        expect(error.message).toContain('DATABASE_URL');
+        expect(error.message).toContain(issue('DATABASE_URL', 'store.url', 'is required but not set.'));
     });
 
     it('DATABASE_URL must be postgres:// or postgresql://', () => {
@@ -252,11 +300,11 @@ describe('readConfig', () => {
             const error = errorOf(() => start({ TOKENS: JSON.stringify([{ ...valid, permissions }]) }));
 
             expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
-            expect(error.message).toBe('TOKENS[0].permissions must be "*" or an array of permission bindings.');
+            expect(error.message).toContain(issue('TOKENS', 'tokens'));
         });
 
         it('rejects malformed JSON', () => {
-            expect(() => start({ TOKENS: '[{' })).toThrow('TOKENS must be valid JSON.');
+            expect(() => start({ TOKENS: '[{' })).toThrow(issue('TOKENS', 'tokens', 'TOKENS must be valid JSON.'));
         });
 
         it('TOKENS error names no token', () => {
@@ -269,11 +317,12 @@ describe('readConfig', () => {
                 }]),
             }));
 
-            expect(short.message).toBe('TOKENS[1].value must be at least 16 characters.');
+            expect(short.message).toContain(issue('TOKENS', 'tokens'));
+            expect(short.message).not.toContain(secret);
 
             const duplicate = errorOf(() => start({ TOKENS: JSON.stringify([valid, { ...valid, id: 'y' }]) }));
 
-            expect(duplicate.message).toBe('TOKENS[1].value is given more than once.');
+            expect(duplicate.message).toContain(issue('TOKENS', 'tokens'));
             expect(duplicate.message).not.toContain(valid.value);
         });
     });
