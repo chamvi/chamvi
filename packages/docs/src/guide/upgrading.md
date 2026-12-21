@@ -33,6 +33,10 @@ The memory repositories store in [`@repoly/memory`](https://www.npmjs.com/packag
 - Removing a row waits for an open transaction that wrote a row referencing it, as on PostgreSQL. The removal is then refused with `EntityRelationError`, where the other transaction's commit was.
 - `findMany` copies every matching row before it pages: about 8 ms for a page of an unfiltered list of 5,000 runs, under 1 ms before. A read by key takes about 0.03 ms at any size.
 
+### `readConfig()` errors
+
+`readConfig()` of `@chamvi/app` reports every invalid variable at once, one line each (`- PORT / "http.port": is invalid (value_invalid).`), instead of the first one with its rule. A value of only whitespace is refused for every variable; `AGENTS='  '` was unset before. An empty value stays unset.
+
 ### authup `1.0.0-beta.82`
 
 `@authup/*` peers move to `1.0.0-beta.82`: bump them together. authup renamed `PermissionPolicyBinding` to `Grant` and `isPermissionPolicyBinding()` to `isGrant()`; `PermissionBinding` of `@chamvi/access` keeps its name and shape. A catalog that lists one permission namespace twice is now refused when it loads, not at each login.
