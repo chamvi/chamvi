@@ -48,7 +48,7 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "@authup/access": "^1.0.0-beta.79",
+        "@authup/access": "^1.0.0-beta.80",
         "@chamvi/access": "^0.14.1",
         "@chamvi/core-kit": "^0.14.1",
         "@chamvi/errors": "^0.14.1",
