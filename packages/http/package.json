@@ -67,7 +67,7 @@
         "@chamvi/access": "^0.14.1",
         "@ebec/core": "^1.3.2",
         "@ebec/http": "^4.3.2",
-        "@modelcontextprotocol/server": "^2.5.0",
+        "@modelcontextprotocol/server": "^2.6.0",
         "@rapiq/codec-url": "^2.12.0",
         "@rapiq/core": "^2.12.0",
         "@rapiq/parser-expression": "^2.12.0",
