@@ -57,7 +57,7 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "just-bash": "3.6.4",
+        "just-bash": "3.6.5",
         "smob": "^1.6.2"
     },
     "devDependencies": {
