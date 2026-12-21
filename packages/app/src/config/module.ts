@@ -6,113 +6,51 @@
  */
 
 import { InvalidAgentDefinitionError } from '@chamvi/core';
+import { ConfigError } from 'confinity';
 import type { Env } from '../env/index.ts';
-import {
-    TIMER_MAX_MS,
-    envBoolean,
-    envInteger,
-    envList,
-    envOneOf,
-    envString,
-    envUrl,
-} from '../env/index.ts';
-import {
-    BASE_PATH_PATTERN,
-    DATABASE_URL_PROTOCOLS,
-    DEFAULT_AGENTS_POLL_MS,
-    DEFAULT_CLOSE_TIMEOUT_MS,
-    DEFAULT_DRAIN_TIMEOUT_MS,
-    DEFAULT_HOST,
-    DEFAULT_MAX_CONCURRENT_RUNS,
-    DEFAULT_PORT,
-    DEFAULT_PURGE_INTERVAL_MS,
-    DEFAULT_READINESS_DELAY_MS,
-    DEV_DRAIN_TIMEOUT_MS,
-    LOG_LEVELS,
-    PUBLIC_URL_PROTOCOLS,
-} from './constants.ts';
-import { assertPackageSpecifier, assertUniqueSpecifiers } from '../package/helpers/index.ts';
-import { readTokens } from './helpers.ts';
+import { createAppEnvConfig } from './schema.ts';
 import type { AppConfig, ReadConfigOptions } from './types.ts';
 
-function readBasePath(env: Env): string {
-    const value = envString(env, 'BASE_PATH', { default: '' });
-
-    if (value.length > 0 && !BASE_PATH_PATTERN.test(value)) {
-        throw new InvalidAgentDefinitionError(
-            'BASE_PATH must be a lower-case path such as /api, without a trailing slash.',
-        );
-    }
-
-    return value;
-}
-
-/** AGENTS: comma-separated bare package specifiers, each checked (an error names the entry, never its value). */
-function readAgentPackages(env: Env): string[] | undefined {
-    const list = envList(env, 'AGENTS');
-
-    if (list === undefined || list.length === 0) {
-        return undefined;
-    }
-
-    const packages = list.map((entry, index) => assertPackageSpecifier(entry, `AGENTS entry ${index + 1}`));
-
-    assertUniqueSpecifiers(packages, 'AGENTS');
-
-    return packages;
-}
-
 /**
- * The app config from env (C4). Pure: reads only the given env.
+ * The app config from env (C4). Pure: reads only the given env. Every
+ * problem is reported at once, as one InvalidAgentDefinitionError listing
+ * each variable (confinity's ConfigError message, which never holds a value).
  */
 export function readConfig(env: Env, options: ReadConfigOptions): AppConfig {
-    const dev = options.dev ?? false;
+    let data: Omit<AppConfig, 'dev'>;
 
-    const publicUrl = envUrl(env, 'PUBLIC_URL', { protocols: PUBLIC_URL_PROTOCOLS });
-    const url = envUrl(env, 'DATABASE_URL', {
-        protocols: DATABASE_URL_PROTOCOLS,
-        required: options.mode === 'migrate',
-    });
-    const tokens = readTokens(env);
-    const agentsDir = envString(env, 'AGENTS_DIR');
-    const packages = readAgentPackages(env);
+    try {
+        ({ data } = createAppEnvConfig(options).loadSync({ env }));
+    } catch (error) {
+        if (error instanceof ConfigError) {
+            throw new InvalidAgentDefinitionError(error.message);
+        }
+
+        throw error;
+    }
+
+    const {
+        http: { publicUrl, ...http },
+        store: { url, ...store },
+        agents: {
+            dir, 
+            packages, 
+            ...agents 
+        },
+        tokens,
+    } = data;
 
     return {
-        dev,
-        logLevel: envOneOf(env, 'LOG_LEVEL', LOG_LEVELS, { default: 'info' }),
-        http: {
-            port: envInteger(env, 'PORT', {
-                default: DEFAULT_PORT,
-                min: 1,
-                max: 65535,
-            }),
-            host: envString(env, 'HOST', { default: DEFAULT_HOST }),
-            basePath: readBasePath(env),
-            ...(typeof publicUrl === 'string' ? { publicUrl } : {}),
-            readinessDelayMs: envInteger(env, 'READINESS_DELAY_MS', { default: DEFAULT_READINESS_DELAY_MS, max: TIMER_MAX_MS }),
-            drainTimeoutMs: envInteger(env, 'DRAIN_TIMEOUT_MS', { default: dev ? DEV_DRAIN_TIMEOUT_MS : DEFAULT_DRAIN_TIMEOUT_MS, max: TIMER_MAX_MS }),
-            closeTimeoutMs: envInteger(env, 'CLOSE_TIMEOUT_MS', { default: DEFAULT_CLOSE_TIMEOUT_MS, max: TIMER_MAX_MS }),
-        },
-        store: {
-            ...(typeof url === 'string' ? { url } : {}),
-            migrate: envBoolean(env, 'MIGRATE', { default: true }),
-            purgeIntervalMs: envInteger(env, 'PURGE_INTERVAL_MS', { default: DEFAULT_PURGE_INTERVAL_MS, max: TIMER_MAX_MS }),
-        },
-        engine: {
-            concurrencyMaxRuns: envInteger(env, 'MAX_CONCURRENT_RUNS', {
-                default: DEFAULT_MAX_CONCURRENT_RUNS,
-                min: 1,
-            }),
-        },
-        scheduler: { enabled: envBoolean(env, 'SCHEDULER', { default: true }) },
+        dev: options.dev ?? false,
+        logLevel: data.logLevel,
+        http: { ...http, ...(typeof publicUrl === 'string' ? { publicUrl } : {}) },
+        store: { ...(typeof url === 'string' ? { url } : {}), ...store },
+        engine: data.engine,
+        scheduler: data.scheduler,
         agents: {
-            ...(typeof agentsDir === 'string' ? { dir: agentsDir } : {}),
+            ...(typeof dir === 'string' ? { dir } : {}),
             ...(packages !== undefined && { packages }),
-            pollMs: envInteger(env, 'AGENTS_POLL_MS', {
-                default: DEFAULT_AGENTS_POLL_MS,
-                min: 1,
-                max: TIMER_MAX_MS,
-            }),
+            ...agents,
         },
         ...(typeof tokens !== 'undefined' ? { tokens } : {}),
     };
