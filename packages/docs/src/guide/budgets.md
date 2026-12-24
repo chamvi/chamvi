@@ -31,7 +31,7 @@ A resumed approval gets exactly one step beyond `maxSteps`. An approval asked fo
 
 ## Token usage
 
-`run.usage` holds `{ inputTokens, outputTokens }` summed over every step of the run. Each `llm` step stores its own usage in `output.usage`, and so does a `compaction` step whose summary call reported one. A provider that reports no usage counts as zero.
+`run.usage` holds `{ inputTokens, outputTokens }` summed over every step of the run. Each `llm` step stores its own usage in `output.usage`, and so does a `compaction` step whose summary call reported one. A provider that reports no usage counts as zero. A crash between a summary call and its step leaves the call's tokens in `run.usage` without a step, so the total can then exceed the sum of the steps.
 
 ## Subtree tokens
 

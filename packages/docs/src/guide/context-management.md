@@ -53,7 +53,7 @@ Only model agents take `context` and `promptCache`; a simple or a remote agent r
 
 Before each model call after the first step, the engine takes the input tokens the last call reported and adds an estimate of what came since (characters / 4). An execution that resumes has no reported number yet and estimates the whole history, without the tool definitions. At `thresholdPercent` of the window it compacts, in two stages:
 
-1. **Trim.** Every tool result above 4000 characters outside the last `keepRecent` messages is cut to its first and last 1500 characters, with a marker naming the removed length between them. No model is called.
+1. **Trim.** Every tool result above 4000 characters outside the last `keepRecent` messages is cut to its first and last 1500 characters, with a marker naming the removed length between them. No model is called. In a result made of several content parts, the limit applies to each text part, so the whole can stay larger. The result of a tool the provider executed itself (such as Anthropic's web search) is not cut.
 2. **Summary**, when the history is still over the threshold. `summaryModel` summarizes the older part, an earlier summary included, in at most 4000 output tokens. The summary replaces that part as one user message.
 
 The summary is skipped when the new messages it would replace (an earlier summary does not count) are estimated below 8000 tokens or 25 % of the window, whichever is smaller: it would save too little for its price.
@@ -104,12 +104,12 @@ Each compaction is a step of kind `compaction`, shown in the dashboard's run tim
 }
 ```
 
-`engine.on('run.compacted', ({ runId, step }) => ...)` reports it as well, after the checkpoint is saved.
+`engine.on('run.compacted', ({ runId, step }) => ...)` reports it as well, after the checkpoint is saved. A failed summary that changed nothing saves no checkpoint and is reported as `step.appended` only.
 
 ## Costs and limits
 
 - **Tokens.** The summary call counts for `run.usage` and [`maxTokens`](/guide/budgets). A compaction step does not count for `maxSteps`.
-- **A failed summary does not fail the run.** An error, an empty answer or one cut at the output limit leaves the run on the trimmed history. The step is then a `trim` with an `error`, and what the call spent still counts if the model reported it.
+- **A failed summary does not fail the run.** An error, an empty answer, one cut at the output limit or one that is not smaller than what it replaces leaves the run on the trimmed history. The step is then a `trim` with an `error`, and what the call spent still counts if the model reported it.
 - **No compaction per call.** The next one waits until the estimate grew by 10 % of the window.
 - **The rest can still be too large.** When the parts that are never touched exceed the window, the provider's error fails the run.
 - **Detail is lost.** The model continues on the summary, not on the original messages. Raise `keepRecent` or `retain` a tool when it needs more.
@@ -118,7 +118,7 @@ Each compaction is a step of kind `compaction`, shown in the dashboard's run tim
 
 ## Prompt cache
 
-chamvi marks the last tool, the last system message and the last message of each call as cache breakpoints. The marks exist only in the request, never in a checkpoint.
+chamvi marks the last tool, the last system message and the last message of each call as cache breakpoints. On Amazon Bedrock the last tool gets none, because the provider package reads none there; the system message's covers the tools. The marks exist only in the request, never in a checkpoint.
 
 | `promptCache` | Effect |
 |---|---|
