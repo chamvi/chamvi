@@ -726,6 +726,15 @@ describe('public api', () => {
         expect(core).not.toHaveProperty('runConnectionTest');
     });
 
+    it('exports the stored state a connection view read', () => {
+        expectTypeOf<core.StoredConnectionState>().toEqualTypeOf<{
+            name: string;
+            type: string;
+            revision?: number;
+            generation?: string;
+        }>();
+    });
+
     it('exports the sandbox error code', () => {
         expect(ErrorCode.SANDBOX).toBe('sandbox_error');
     });

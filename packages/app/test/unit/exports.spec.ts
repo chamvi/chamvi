@@ -67,6 +67,7 @@ describe('public api', () => {
         'schedulerModule',
         'componentsModule',
         'connectionsModule',
+        'ConnectionsModule',
         'ComponentsModule',
         'httpModule',
         // a database for an app's own tables
