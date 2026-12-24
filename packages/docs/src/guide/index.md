@@ -9,7 +9,7 @@ This guide describes `@chamvi/core` as it is built today. Every sample on these 
 | **Agent** | `defineModelAgent()` | A model, instructions, channel subscriptions, tools, hooks, a budget and state |
 | **Channel** | `IChannel`, `ctx.channels` | Anything a run comes from or talks to (cron, HTTP, MCP, webhooks, GitHub, OpenClaw, the console). Intake is normalized into a `TriggerEnvelope`; tools send through it |
 | **Run** | `Run` | One execution of an agent for one envelope, with a status, usage and output |
-| **Step** | `Step` | An `llm`, `tool` or `wait` record, appended as the run progresses |
+| **Step** | `Step` | An `llm`, `tool`, `wait` or `compaction` record, appended as the run progresses |
 | **Checkpoint** | `Checkpoint` | The message history after a step; a resumed run continues from the latest one |
 | **Tool** | AI SDK `tool()`, `defineTool()`, `defineEffectTool()` | What the model can call. `defineTool()` tools read the run context; effect tools apply at most once per effect key |
 | **State** | `AgentState` | Per-agent key-value data and typed collections that outlive runs |

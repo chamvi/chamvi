@@ -25,6 +25,14 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 The protected method is removed. A subclass of `Engine` that called `this.dispatchContext()` reads the protected field `this.dispatchEngineContext`; an override has no replacement, the engine builds the context once.
 
+### Long runs are compacted
+
+- **A database migration.** `StepKindLength1798119362728` widens `chamvi_steps.kind` to 16 characters. It runs with the store's migrations (`MIGRATE`, or `chamvi migrate`). PostgreSQL refuses to revert it while a `compaction` step is stored; nothing changes then.
+- **A new warning at start.** An app warns once per model agent whose context window is unknown. Set `modelSettings["<provider>/<model id>"].contextWindow` in `chamvi.json` or `context.contextWindow` on the agent. Without one its runs are not compacted, as before. `context: false` silences the warning.
+- **Compaction is on once the window is known**, at 90 % of it. See [Context Window & Prompt Cache](/guide/context-management).
+- **`Step.kind` has a fourth value, `compaction`.** Code that switches over step kinds (over the API, the run stream or `step.appended`) and a custom store that constrains the column must accept it.
+- **Prompt-cache breakpoints are set by default** for Anthropic's provider and Anthropic models on Bedrock. `promptCache: false` on the agent turns them off.
+
 ## Upgrading to 0.14
 
 ### Dependency versions

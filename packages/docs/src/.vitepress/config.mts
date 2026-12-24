@@ -125,6 +125,7 @@ export default defineConfig({
                     items: [
                         { text: 'Execution & Checkpoints', link: '/guide/execution' },
                         { text: 'Budgets & Timeouts', link: '/guide/budgets' },
+                        { text: 'Context Window & Prompt Cache', link: '/guide/context-management' },
                         { text: 'Tools & Tool Errors', link: '/guide/tools' },
                         { text: 'Approved Local Skills', link: '/guide/skills' },
                         { text: 'Effect Tools & Reconciliation', link: '/guide/effect-tools' },

@@ -47,12 +47,13 @@ While a run executes, the engine appends `Step` records to the store:
 | `llm` | after every model call, a failed one included (finish reason `error`) | the model id | output: text, tool calls, finish reason, token usage |
 | `tool` | for every tool result or tool error of that step | the tool name | the tool input and its output, or `error: { code, message }` (`tool_not_allowed` for a call to a tool the [`toolPolicy`](/guide/tools#restricting-tools-per-invoker) refuses) |
 | `wait` | when an approval is answered, or the runs a dispatch wait lists settled | the tool name | approval: input `{ toolCallId, title, body? }`, output `{ approvalId, approved, reason, approver? }`; dispatch: input `{ toolCallId, runIds }`, output the outcomes without their `output` (`{ runId, agent, role, status, error? }[]`) |
+| `compaction` | when the run's history was [compacted](/guide/context-management), or a summary for it failed | the stage, `trim` or `summary` | output: messages and estimated tokens before and after, the summary call's usage; `error` when the summary failed |
 
 Steps are append-only and numbered per run (`index`). They are the run's audit log; the checkpoint, not the steps, is what a resumed run continues from.
 
 ## Watching runs
 
-`engine.on()` subscribes to `run.updated` (any status, usage or wait point change), `step.appended` and `run.delta` (model output while it streams, see [Streaming](/guide/execution#streaming)). It returns an unsubscribe function. A listener that throws is reported to `onError` and does not affect the run.
+`engine.on()` subscribes to `run.updated` (any status, usage or wait point change), `step.appended`, `run.compacted` (`{ runId, step }`, after a `compaction` step's `step.appended`) and `run.delta` (model output while it streams, see [Streaming](/guide/execution#streaming)). It returns an unsubscribe function. A listener that throws is reported to `onError` and does not affect the run.
 
 <<< @/snippets/lifecycle.ts#events
 

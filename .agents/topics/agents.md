@@ -1,6 +1,6 @@
 # Agents, Registry and Models
 
-Read before changing `defineModelAgent()`, `defineSimpleAgent()`, instructions, the tool context, the live agent registry or model resolution (`@chamvi/core`).
+Read before changing `defineModelAgent()`, `defineSimpleAgent()`, instructions, the tool context, compaction, prompt caching, the live agent registry or model resolution (`@chamvi/core`).
 
 ## Agents
 
@@ -25,6 +25,19 @@ Configured prefixes hydrate artifact markers before model/replay and on subseque
 ## Context
 
 `context/` (core): `defineContextKey<T>(name)` returns a frozen `ContextKey<T>`, unique per call (registered in a module-private `WeakSet`; the name is for messages only, an empty or non-string one is `InvalidAgentDefinitionError`). `engine.provide(key, value)` stores the value by reference in the engine's `Map` and refuses a foreign key, also one of another `@chamvi/core` copy a package resolved (`Context "<name>" has no key from defineContextKey() of the engine's @chamvi/core: ...`), `undefined` (`Context "<name>" needs a value.`) and a second value for one key (`Context "<name>" is already provided.`), each `InvalidAgentDefinitionError`; a value provided after `start()` reaches the next execution, since the map is read at call time. There is no `EngineOptions.context`. The engine passes the map as `ExecuteContext.provided`; `assembleTools` binds it to the execution's `ToolContext` through a module-private `WeakMap` (`bindProvided`, `context/helpers.ts`) right after building the context and **before** the tools factory runs, so `inject(ctx, key)` / `tryInject(ctx, key)` return the same object in the factory, in `execute` and in the effect hooks (`alreadyApplied`, `effectKey`). `ToolContext` is exactly `{ run, state, artifacts, channels }` (no own key for a provided value, string or symbol), and nothing provided is stored, cloned or serialized into steps, checkpoints or runs. A spread copy (`{ ...ctx }`) or a hand-built context has no binding: `inject` takes the context the engine passed. `inject` without a value throws `ContextNotProvidedError` (`context_not_provided`, naming the key only, never a value): a tool error in `execute` and in the effect hooks (they run inside the wrapped `execute` of `wrapToolsForRun`), a run failure before any model call in the factory (`assembleTools` rethrows it, `guardedExecute` settles the run `failed` and reports it to `onError`). Feature packages export a core-only pair per shared instance (`provide*Context(engine, value)`, `inject*Context(ctx)`) and keep the key internal. Channels need no pair: `ToolContext.channels` holds run-bound handles (see [Channels](channels.md)); tools never get the engine itself.
+
+## Compaction and prompt cache
+
+**Compaction** (#84, `engine/execute/compaction/`):
+
+- It runs in `prepareStep`, after the last step's writes landed, and rewrites the stored messages (`initial`, `responseMessages`), never the SDK's hydrated copy. The result replaces the checkpoint of the last completed step under the same index and finish reason, so an index keeps meaning "step N finished"; a compaction step takes no checkpoint index and never counts for `maxSteps`. Rejected: compacting only the model's view (checkpoints keep growing and every resume repeats the work). Before step 0 there is no checkpoint to replace, so nothing runs.
+- Write order: usage, step, checkpoint, then memory. A crash in between repeats the compaction; it never leaves one without a step. The writes are `pendingStepEnd`, so an abort settles the run only after them.
+- Untouched: configured instructions, the trigger message, open calls, results of `retain` tools, the last `keepRecent` messages. A call and its result are cut together: providers reject an orphan. The trigger is found as the last user message, or the first when a summary follows it, so a change that adds user messages to a run must revisit `triggerIndexOf()`.
+- A summary is a user message built from the older history, `Run.taint` stays. The call uses the execution's signal and its usage, also of a refused summary, counts for the run and `maxTokens`. A failed summary never fails the run.
+- After a change the kept messages of an Anthropic model lose all reasoning parts: the API rejects a thinking block whose earlier history changed, and removing only some is not valid. A Bedrock application inference profile ARN names no model and is not detected.
+- No known window means no compaction. Never add a built-in table of windows (stale with every new model).
+
+**Prompt cache** (#84, `engine/execute/prompt-cache/`): the marks go on copies and never reach a checkpoint. The SDK carries a call's messages over to the next one, so the earlier mark is taken off per call. At most 4 breakpoints, an author's count and are never changed, and none is set before an author's `ttl: '1h'` one. Provider facts: [ai-sdk.md](../references/ai-sdk.md).
 
 ## Live registry
 

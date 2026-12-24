@@ -21,7 +21,7 @@ Every agent has a budget. `defineModelAgent()` fills in the defaults, and your v
 
 The step budget counts checkpointed steps, so a run resumed after a crash or an approval continues with what is left. The token budget adds the usage of earlier executions (`run.usage`) to the current one. These are stop conditions checked after a step, not hard provider-side token ceilings.
 
-Step/token budgets and `run.usage` cover only the parent agent loop. Model calls made inside tools, including `extract()` and direct AI SDK calls using `resolveModel()`, are not included. Nested calls must pass `context.run.signal` to share the execution timeout; `extract()` does this automatically.
+Step/token budgets and `run.usage` cover the parent agent loop. The summary call of a [compaction](/guide/context-management) counts for `run.usage` and `maxTokens`, while its step does not count for `maxSteps`. `maxTokens` is checked after a step, so one more model call follows a summary that crosses it. Model calls made inside tools, including `extract()` and direct AI SDK calls using `resolveModel()`, are not included. Nested calls must pass `context.run.signal` to share the execution timeout; `extract()` does this automatically.
 
 The timeout restarts with every execution. A run that waits two days for an approval is not timed out by that wait; only the time spent executing counts, per execution. The timeout aborts the `run.signal` your tools receive, so pass it on to long-running work.
 
@@ -31,7 +31,7 @@ A resumed approval gets exactly one step beyond `maxSteps`. An approval asked fo
 
 ## Token usage
 
-`run.usage` holds `{ inputTokens, outputTokens }` summed over every step of the run. Each `llm` step stores its own usage in `output.usage`. A provider that reports no usage counts as zero.
+`run.usage` holds `{ inputTokens, outputTokens }` summed over every step of the run. Each `llm` step stores its own usage in `output.usage`, and so does a `compaction` step whose summary call reported one. A provider that reports no usage counts as zero.
 
 ## Subtree tokens
 

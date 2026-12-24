@@ -136,11 +136,14 @@ The model is then `stt/<id>` (for example `stt/whisper-1`). A provider without a
             "headers": { "x-team": "a" }
         },
         "team-a": { "type": "anthropic", "apiKey": { "file": "/run/secrets/team-a-key" } }
+    },
+    "modelSettings": {
+        "router/cc/claude-opus-4-6": { "contextWindow": 200000 }
     }
 }
 ```
 
-The file is meant to be committed, so it refuses a literal `apiKey` and a literal value for a credential header (a name containing `auth`, `token`, `secret` or `api-key`/`apikey`/`api_key`): use `{ "env": "VAR" }` or `{ "file": "path" }` for those. An unknown field, provider type or header name is an error naming the file and the field. `agents` lists [agent packages](/guide/agent-packages) by name (`"agents": ["@acme/review-agent"]`). `remotes` is reserved for remote agents.
+The file is meant to be committed, so it refuses a literal `apiKey` and a literal value for a credential header (a name containing `auth`, `token`, `secret` or `api-key`/`apikey`/`api_key`): use `{ "env": "VAR" }` or `{ "file": "path" }` for those. An unknown field, provider type or header name is an error naming the file and the field. `modelSettings` holds settings per model string: `contextWindow`, the model's context window in tokens, which turns on [compaction](/guide/context-management) for the agents that use it. It has no env variable. `agents` lists [agent packages](/guide/agent-packages) by name (`"agents": ["@acme/review-agent"]`). `remotes` is reserved for remote agents.
 
 ## Precedence
 

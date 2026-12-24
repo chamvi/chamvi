@@ -28,7 +28,7 @@ Each rule has its detail in a topic file; these are the ones a change outside th
 
 ## Run Lifecycle
 
-Run statuses are exactly `queued | running | waiting | completed | failed | cancelled | interrupted`. Steps are `llm | tool | wait`.
+Run statuses are exactly `queued | running | waiting | completed | failed | cancelled | interrupted`. Steps are `llm | tool | wait | compaction`.
 
 ```
 dispatch -> queued -> running -> completed | failed | cancelled

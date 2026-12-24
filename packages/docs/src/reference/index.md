@@ -111,7 +111,7 @@ class Engine {
 | `agentRevision` | The revision an agent was registered at; `undefined` for an agent without a revision | |
 | `dispatch` | Stores a `queued` run (and its attachments as artifacts); deduplicates by `idempotencyKey` under `<agent>:<channel>[:<kind>:<id>]` | [Channels](/guide/channels#idempotency-keys) |
 | `getRun` | Reads a run from the store | [Run Lifecycle](/guide/run-lifecycle) |
-| `on` | Subscribes to `run.updated`, `step.appended`, `run.delta`, `agents.changed` or `agents.cancelled` (`AgentRunsCancelled { name, reason: 'agent_replaced' \| 'agent_removed', revision?, runIds }`, the runs whose cancel went through: a run on another replica only gets a cancel request and may still complete); returns an unsubscribe function | [Run Lifecycle](/guide/run-lifecycle#watching-runs) |
+| `on` | Subscribes to `run.updated`, `step.appended`, `run.compacted`, `run.delta`, `agents.changed` or `agents.cancelled` (`AgentRunsCancelled { name, reason: 'agent_replaced' \| 'agent_removed', revision?, runIds }`, the runs whose cancel went through: a run on another replica only gets a cancel request and may still complete); returns an unsubscribe function | [Run Lifecycle](/guide/run-lifecycle#watching-runs) |
 | `start` | Recovers, starts every channel (unless `{ channels: false }`; a throwing `start` stops those already started and rejects), starts polling and starts queued runs: only runs of an agent it holds, a folder agent only at the stored revision (the others stay `queued`) | [Recovery](/guide/recovery) |
 | `stop` | Stops every channel, then polling only | [Recovery](/guide/recovery) |
 | `drain` | Stops every channel first (a throwing `stop` goes to `onError`), waits for in-flight runs (default 30 s), then marks the rest `interrupted` | [Recovery](/guide/recovery#drain) |
@@ -212,11 +212,14 @@ function injectClock(ctx: ToolContext): IClock;                               //
 ```ts
 function resolveModel<S extends StateSchema = StateSchema>(ctx: ToolContext<S>, ref?: ModelRef): LanguageModel;
 function checkAgentModel(agent: Agent, options: ModelCheckOptions): void;      // InvalidAgentDefinitionError
+function resolveContextWindow(agent: Agent, options: ModelCheckOptions): number | undefined;
 ```
 
 A `ModelRef` is a `'<provider>/<model id>'` string or an AI SDK `LanguageModel` object (used as is). An agent's `model` falls back to `EngineOptions.model`; the engine refuses an agent with neither, a ref of another shape, a string without `EngineOptions.models` (`IModelResolver`; pass a `LanguageModel` object then) and a string the resolver refuses, at construction and in `putAgent` (`checkAgentModel` is that check; a string default without a resolver is refused at construction too). Strings resolve through `models.resolve()` when an execution starts; the engine never hands the AI SDK a string. `@chamvi/app` passes both from its [model settings](/guide/models) (`MODEL`, `chamvi.json`, `createApp({ model, providers })`).
 
 `resolveModel(ctx, ref?)` gives tool code (`execute`, the tools factory, the effect hooks) a model: `ref`, else the run's agent model from the live registry, else the default. An object is returned as is; a string needs `models` (`resolveModel(): the model string "<ref>" needs a model resolver (EngineOptions.models).`) and a ref it cannot resolve is an `InvalidAgentDefinitionError` too, a tool error in `execute`. It reads the engine's models through the context mechanism, so `ToolContext` keeps its shape and a hand-built context throws `ContextNotProvidedError`.
+
+`resolveContextWindow(agent, options)` is the window [compaction](/guide/context-management) works with: the agent's `context.contextWindow`, else the optional `contextWindow?(ref)` of the resolver for its model string; undefined when neither knows one, for `context: false` and for an agent that is no model agent. `checkAgentModel` checks a string `context.summaryModel` like the model itself. The defaults are exported as `DEFAULT_CONTEXT_THRESHOLD_PERCENT` (`0.9`) and `DEFAULT_CONTEXT_KEEP_RECENT` (`10`).
 
 <<< ../../../core/src/model/types.ts#public{ts}
 
