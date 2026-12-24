@@ -449,7 +449,7 @@ describe('calendar_delete', () => {
         return {
             backup,
             record,
-            artifacts: await write.engine.artifactService.find(runId),
+            artifacts: () => write.engine.artifactService.find(runId),
             replay: () => callTool(tools, 'calendar_delete', { event: idOf(PAST) }, ctx, 'd1'),
         };
     }
@@ -467,7 +467,7 @@ describe('calendar_delete', () => {
             status: 'deleted',
             backup,
         });
-        expect(artifacts).toHaveLength(1);
+        expect(await artifacts()).toHaveLength(1);
     });
 
     it('answers deleted with the backup of a record without an account', async () => {
