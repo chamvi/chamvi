@@ -9,6 +9,7 @@ import {
     ConnectionNotConfiguredError,
     InvalidAgentDefinitionError,
     assertConnectionName,
+    declareConnection,
 } from '@chamvi/core';
 import type {
     ChannelSubscription,
@@ -52,7 +53,6 @@ import {
     presetOf,
 } from './helpers.ts';
 import {
-    declaredConnection,
     discordConnectionDefinition,
     isStoreMade,
     refusedField,
@@ -219,7 +219,7 @@ export class DiscordModule implements IModule {
         }
 
         this.declare(container, {
-            ...declaredConnection(this.connection, resolved, editable, row),
+            ...declareConnection(this.connection, resolved, row, { editable, deletable: false }),
             // the shared provider's type closes over the first module's options: this one tests its own
             test: this.definition().test,
         });

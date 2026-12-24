@@ -1,0 +1,100 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamvi/core-kit';
+import { connectionFieldSource } from './declared.ts';
+import { storedConnectionAccount } from '../../resolve.ts';
+import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
+import { isConnectionDeletable, isConnectionEditable } from './target.ts';
+import type { ConnectionTarget } from './types.ts';
+
+/** Read from the store on every call: a provider's snapshot is the state of the last start. */
+export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceContext, target: ConnectionTarget): Promise<ConnectionSettingsView> {
+    const {
+        definition,
+        declared,
+        name,
+    } = target;
+    const stored = await ctx.configs?.describe(name);
+    const loadedGeneration = declared?.loadedGeneration;
+    // a delete and create again restarts the revision count: only the row's generation tells them apart
+    const recreated = stored !== undefined && loadedGeneration !== undefined && stored.generation !== loadedGeneration;
+    const fields: ConnectionSettingsFieldView[] = [];
+    const settings: [string, unknown][] = [];
+
+    for (const field of definition.fields) {
+        const source = connectionFieldSource(declared, field, stored);
+
+        fields.push({
+            key: field.key,
+            source,
+            ...(field.kind === 'secret' && { set: source.kind !== 'unset' }),
+        });
+
+        if (field.kind !== 'secret' && source.kind === 'store') {
+            settings.push([field.key, stored?.settings[field.key]]);
+        }
+    }
+
+    const isSet = (key: string) => fields.some((field) => field.key === key && field.source.kind !== 'unset');
+    const hasValue = definition.fields.some((field) => isSet(field.key));
+    const missing = definition.fields.filter((field) => field.required && !isSet(field.key)).map((field) => field.label);
+    // a pinned connection never loads the store: a leftover row is no pending change
+    const restartRequired = declared?.editable !== false && (stored?.revision !== declared?.loadedRevision || recreated);
+    // what the last start refused stays true until a restart applied a save
+    const refused = !restartRequired && declared?.resolved.state === 'incomplete';
+    // so does a module that declared itself idle (a policy in code without its credentials)
+    const idle = !restartRequired && declared?.resolved.state === 'not_configured';
+    // and a stored row the last start could not read (its secrets did not open)
+    const failed = !restartRequired && declared?.resolved.state === 'failed';
+    let state: ConnectionSettingsView['state'] = 'not_configured';
+
+    if (failed) {
+        state = 'failed';
+    } else if (hasValue && !idle) {
+        state = missing.length === 0 && !refused ? 'configured' : 'incomplete';
+    }
+
+    return {
+        type: definition.type,
+        state,
+        ...(state === 'incomplete' && missing.length > 0 && { missing }),
+        ...((refused || failed) && declared?.resolved.reason !== undefined && { reason: declared.resolved.reason }),
+        settings: Object.fromEntries(settings),
+        fields,
+        revision: stored?.revision ?? 0,
+        ...(stored && { generation: stored.generation }),
+        restartRequired,
+        editable: isConnectionEditable(target, ctx.configs !== undefined),
+        deletable: isConnectionDeletable(target, ctx.configs !== undefined),
+    };
+}
+
+/** The target as plain data: never the target itself, whose declaration holds secrets. */
+export async function buildConnectionListEntry(ctx: ConnectionConfigServiceContext, target: ConnectionTarget): Promise<ConnectionListEntry> {
+    const { name, declared } = target;
+    const {
+        type,
+        state,
+        missing,
+        reason,
+        editable,
+        deletable,
+    } = await buildConnectionSettingsView(ctx, target);
+    const account = declared ? declared.account : storedConnectionAccount(type, name);
+
+    return {
+        name,
+        type,
+        ...(account !== undefined && { account }),
+        state,
+        ...(missing && { missing }),
+        ...(reason !== undefined && { reason }),
+        editable,
+        deletable,
+    };
+}

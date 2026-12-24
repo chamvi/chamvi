@@ -12,6 +12,7 @@ import {
     ConnectionNotConfiguredError,
     InvalidAgentDefinitionError,
     resolveConnection,
+    storedConnectionAccount,
     storedConnectionName,
 } from '@chamvi/core';
 import type { ConnectionTypeDefinition, ResolveConnectionInput } from '@chamvi/core';
@@ -458,5 +459,20 @@ describe('connection errors', () => {
             connection: 'mail-work',
         });
         expect(ErrorCode.CONNECTION_CHANGED).toBe('connection_changed');
+    });
+});
+
+describe('storedConnectionAccount()', () => {
+    it.each([
+        ['mail', 'mail-work', 'work'],
+        ['mail', 'mail-a-b', 'a-b'],
+        ['mail', 'calendar-work', undefined],
+        ['mail', 'mail', undefined],
+    ])('of %s %s is %s', (type, name, account) => {
+        expect(storedConnectionAccount(type, name)).toBe(account);
+    });
+
+    it('inverts storedConnectionName()', () => {
+        expect(storedConnectionAccount('mail', storedConnectionName('mail', 'a-b'))).toBe('a-b');
     });
 });

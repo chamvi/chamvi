@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ConnectionTypeDefinition, DeclaredConnection, IConnectionHandle } from '@chamvi/core';
+import type { IConnectionHandle } from '@chamvi/core';
 import type {
     ConnectionCreateBody,
     ConnectionDetailView,
@@ -19,36 +19,9 @@ import type {
 import type { HttpContext } from '../app/types.ts';
 import type { Principal } from '../auth/types.ts';
 
-
-
-
-
-
-
-
-
-
-
-// #region helpers
-/** What a configuration request addresses: a declared connection, or a stored account no process loaded yet. */
-export type ConfigTarget = {
-    name: string;
-    definition: ConnectionTypeDefinition;
-    declared?: DeclaredConnection;
-};
-
-/** A form `toConfigUpdate` turns into a store update. */
-export type FormInput = {
-    settings?: Record<string, unknown>;
-    set?: Record<string, unknown>;
-    clear?: readonly string[];
-};
-
-// #endregion helpers
-
 // #region services
 /** What `ConnectionHttpService` needs of the http context. */
-export type ConnectionHttpServiceContext = Pick<HttpContext, 'connections' | 'connectionTypes' | 'connectionConfigs' | 'connectionService' | 'clock' | 'onError'>;
+export type ConnectionHttpServiceContext = Pick<HttpContext, 'connections' | 'connectionConfigService' | 'clock' | 'onError'>;
 
 /**
  * The connection handles joined with what is declared and stored.
@@ -71,24 +44,21 @@ export interface IConnectionHttpService {
     reset(name: string, principal: Principal): Promise<ConnectionView>;
 }
 
-/** What `ConnectionConfigService` needs of the http context. */
-export type ConnectionConfigServiceContext = ConnectionHttpServiceContext & Pick<HttpContext, 'uiPages' | 'basePath'>;
+/** What `ConnectionConfigHttpService` needs of the http context. */
+export type ConnectionConfigHttpServiceContext = Pick<HttpContext, 'connectionTypes' | 'connectionConfigService' | 'clock' | 'uiPages' | 'basePath'>;
 
 /**
- * The configuration API. Editing, deleting and testing need
- * `chamvi_connection_write` for the connection's `{ name, type }`, checked
- * on the looked-up target before its 404; creating needs
- * `chamvi_connection_create` for `{ type }`. A secret never leaves:
- * responses carry its name and whether it is set, and every issue or
- * message is free of submitted values.
+ * The configuration API of a principal: core's `ConnectionConfigService`
+ * holds every rule, the permissions and the check order; the type listing
+ * and the UI pages are http's own.
  */
-export interface IConnectionConfigService {
+export interface IConnectionConfigHttpService {
     types(principal: Principal): Promise<{ data: ConnectionTypeView[] }>;
     uiPages(principal: Principal): Promise<{ data: UiPage[] }>;
-    /** `data` is untrusted, validated here. */
+    /** `data` is untrusted, validated by core after the access check. */
     create(type: string, data: ConnectionCreateBody, principal: Principal): Promise<ConnectionSettingsView & { name: string }>;
     read(name: string, principal: Principal): Promise<ConnectionSettingsView>;
-    /** `data` is untrusted, validated here. */
+    /** `data` is untrusted, validated by core after the access check. */
     update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView>;
     delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }>;
     /** Saved values only, bounded by `signal` and a deadline on the clock. */
@@ -97,11 +67,11 @@ export interface IConnectionConfigService {
 
 export type ConnectionControllerContext = {
     service: IConnectionHttpService;
-    config: IConnectionConfigService;
+    config: IConnectionConfigHttpService;
 };
 
 export type ConnectionConfigControllerContext = {
-    config: IConnectionConfigService;
+    config: IConnectionConfigHttpService;
 };
 
 // #endregion services

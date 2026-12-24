@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import type { ConnectionSettingsView, ConnectionTestView } from '@chamvi/core-kit';
+import type { ActorContext } from '../../actor/types.ts';
+import type { IClock } from '../../clock/types.ts';
+import type { IConnectionConfigStore, IConnectionService, IConnectionTypeProvider } from '../types.ts';
+
+export type ConnectionConfigServiceContext = {
+    /** Read per call: the providers' lists are the last start's. */
+    types: () => readonly IConnectionTypeProvider[];
+    /** Absent without a connection service: reads work, every write is a ConflictError. */
+    configs?: IConnectionConfigStore;
+    /** The stored connection rows. */
+    connectionService?: Pick<IConnectionService, 'findOne' | 'find'>;
+    clock: IClock;
+};
+
+/** A connection as `list()` shows it: what a listing needs, no setting, no field source, no secret name. */
+export type ConnectionListEntry = {
+    name: string;
+    /** The account id tools and variables use, for a multi-instance type. */
+    account?: string;
+} & Pick<ConnectionSettingsView, 'type' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>;
+
+/**
+ * The configuration of the app's connections: what is declared by its
+ * modules joined with what is stored. Reading needs `chamvi_connection_read`,
+ * saving, deleting and testing `chamvi_connection_write` for the connection's
+ * `{ name, type }`, checked on the looked-up connection before its
+ * NotFoundError, and before a lookup error, so a refusal says nothing about
+ * the name; creating needs `chamvi_connection_create` for `{ type }`. A secret never leaves: a view carries its name and whether it is
+ * set, and every issue or message is free of submitted values.
+ */
+export interface IConnectionConfigService {
+    /**
+     * The declared connections (minus deleted ones), then the stored accounts
+     * of a creatable type, their state read from the store on every call. No
+     * access check: the caller filters by what its principal may read. State
+     * only, never a value.
+     */
+    list(): Promise<ConnectionListEntry[]>;
+    /** Whether `create` accepts accounts of `type`, the actor's permission aside. */
+    isCreatable(type: string): boolean;
+    /**
+     * Adds an account of a type with several instances; the check runs
+     * before the type's NotFoundError. `data` is untrusted, a
+     * ConnectionCreateBody validated after the check. A row without config, as
+     * a crash leaves one, is filled instead of refused.
+     */
+    create(type: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView & { name: string }>;
+    getOne(name: string, actor: ActorContext): Promise<ConnectionSettingsView>;
+    /**
+     * `data` is untrusted, a ConnectionSaveBody validated after the access
+     * check. A ConnectionChangedError when its revision or generation is not
+     * the stored one.
+     */
+    save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView>;
+    /**
+     * Removes a stored account; `owner` is the prefix of the lease owner handed to
+     * `IConnectionConfigStore.delete`. `restartRequired` when the last start
+     * loaded it.
+     */
+    delete(name: string, actor: ActorContext, owner: string): Promise<{ restartRequired: boolean }>;
+    /**
+     * Runs the connection's test over its saved values, env and code winning,
+     * bounded by CONNECTION_TEST_TIMEOUT_MS on the clock. `signal` is handed
+     * to the test, which stops on it or not: a test that ignores it runs to
+     * the timeout. A failed test resolves with a message free of the secrets.
+     */
+    test(name: string, signal: AbortSignal, actor: ActorContext): Promise<ConnectionTestView>;
+}

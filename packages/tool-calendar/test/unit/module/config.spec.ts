@@ -51,17 +51,15 @@ import type { FakeCalDav } from '../../utils/caldav.ts';
 import { weeklyStandup } from '../../utils/ics.ts';
 
 /**
- * The registry the app's memory repositories share with the spec, whether
- * the app keeps connections (`connections: false` keeps none) and a
- * connection service on that registry, to seed and read the rows the app sees.
+ * The registry the app's memory repositories share with the spec and a
+ * connection service on it, to seed and read the rows the app sees.
  */
-function storeOf(options: { connections?: boolean } = {}) {
+function storeOf() {
     const registry = new MemoryRegistry();
     const connectionRepository = new MemoryConnectionRepository({ registry });
 
     return {
         registry,
-        connections: options.connections !== false,
         connectionRepository,
         connectionService: new ConnectionService({ repository: connectionRepository, clock: systemClock }),
     };
@@ -72,7 +70,7 @@ type TestStore = ReturnType<typeof storeOf>;
 /**
  * A module replacing the store module, as a third-party store would: the
  * memory store on the spec's registry with the spec's connection
- * repository (whose methods a spec replaces), or none.
+ * repository (whose methods a spec replaces).
  */
 function storeModuleOf(store: TestStore): IModule {
     return {
@@ -80,10 +78,7 @@ function storeModuleOf(store: TestStore): IModule {
         dependencies: [ModuleName.CONFIG],
         async setup(container) {
             await memoryStoreModule({ registry: store.registry, connections: false }).setup(container);
-
-            if (store.connections) {
-                container.register(AppToken.CONNECTION_REPOSITORY, { useValue: store.connectionRepository });
-            }
+            container.register(AppToken.CONNECTION_REPOSITORY, { useValue: store.connectionRepository });
         },
     };
 }
@@ -110,11 +105,6 @@ function fake(): FakeCalDav {
         name: 'Home',
         objects: [weeklyStandup()],
     }]);
-}
-
-/** What TypeORM throws for a table a migration has not created yet. */
-function behindSchemaError(): Error {
-    return Object.assign(new Error('relation "connection" does not exist'), { driverError: { code: '42P01' } });
 }
 
 function configsOf(store: TestStore) {
@@ -315,41 +305,9 @@ describe('toolCalendarModule() configuration', () => {
 
         expect(work.resolved.values.url).toBe(FAKE_CALDAV_URL);
         expect(work.resolved.sources.url).toEqual({ kind: 'env', variable: CALENDAR_ACCOUNTS_VARIABLE });
+        expect(work.resolved.sources.address).toEqual({ kind: 'env', variable: CALENDAR_ACCOUNTS_VARIABLE });
         expect(work.resolved.sources.user).toEqual({ kind: 'store' });
         expect(work.resolved.sources.password).toEqual({ kind: 'env', variable: 'CALENDAR_WORK_PASSWORD' });
-    });
-
-    it('an env-declared account is listed locked and not deletable', async () => {
-        const harness = await harnessOf({ store: storeOf(), options: { env: envOf() } });
-        const work = connectionOf(harness, 'calendar-work');
-
-        expect(work.account).toBe('work');
-        expect(work.deletable).toBe(false);
-        expect(work.editable).toBe(true);
-        expect(work.loadedRevision).toBeUndefined();
-        expect(work.resolved.state).toBe('configured');
-        expect(work.resolved.sources.url).toEqual({ kind: 'env', variable: CALENDAR_ACCOUNTS_VARIABLE });
-        expect(work.resolved.sources.address).toEqual({ kind: 'env', variable: CALENDAR_ACCOUNTS_VARIABLE });
-        expect(work.resolved.sources.password).toEqual({ kind: 'env', variable: 'CALENDAR_WORK_PASSWORD' });
-        expect(providerOf(harness).creatable()).toBe(true);
-    });
-
-    it('a stored account is listed under its account id, named calendar-<id>', async () => {
-        const store = storeOf();
-
-        await seed(store, 'home');
-
-        const { revision } = (await configsOf(store).describe('calendar-home'))!;
-        const harness = await harnessOf({ store, options: { env: {} } });
-        const home = connectionOf(harness, 'calendar-home');
-
-        expect(home.account).toBe('home');
-        expect(home.editable).toBe(true);
-        expect(home.deletable).toBe(true);
-        expect(home.loadedRevision).toBe(revision);
-        expect(home.loadedGeneration).toBe((await store.connectionService.findOneOrFail(home.name)).id);
-        expect(home.resolved.sources.password).toEqual({ kind: 'store' });
-        expect(home.resolved.state).toBe('configured');
     });
 
     it('a stored account with neither user nor address is listed incomplete and not used', async () => {
@@ -371,67 +329,6 @@ describe('toolCalendarModule() configuration', () => {
         const { step } = await runList(harness);
 
         expect(step?.error).toMatchObject({ code: 'connection_not_configured' });
-    });
-
-    it('a stored account ignores the variables named after it, with a warning', async () => {
-        const server = fake();
-        const store = storeOf();
-
-        await seed(store, 'home');
-
-        const harness = await harnessOf({
-            store,
-            agents: [listAgent()],
-            options: { fetch: server.fetch, env: { CALENDAR_HOME_USER: 'env-user', CALENDAR_HOME_PASSWORD: PASSWORD } },
-        });
-
-        await runList(harness);
-
-        expect(authorizationsOf(server)).toEqual(new Set([basic('home@icloud.com', STORED_PASSWORD)]));
-        expect(connectionOf(harness, 'calendar-home').resolved.sources).toMatchObject({ user: { kind: 'unset' }, password: { kind: 'store' } });
-        expect(logLines.join('\n')).toContain('CALENDAR_HOME_USER');
-        expect(logLines.join('\n')).toContain('CALENDAR_HOME_PASSWORD');
-        expect(logLines.join('\n')).not.toContain('env-user');
-        expect(logLines.join('\n')).not.toContain(PASSWORD);
-    });
-
-    it('a stored account without its password stays incomplete whatever its variables hold: the app starts', async () => {
-        const store = storeOf();
-
-        await configsOf(store).create('calendar-home', CALENDAR_CONNECTION_TYPE, { settings: { url: FAKE_CALDAV_URL } });
-
-        const harness = await harnessOf({
-            store,
-            options: { env: { CALENDAR_HOME_USER: 'env-user', CALENDAR_HOME_PASSWORD: PASSWORD } },
-        });
-
-        expect(connectionOf(harness, 'calendar-home').resolved).toMatchObject({ state: 'incomplete', missing: ['password'] });
-    });
-
-    it('an account whose stored name would exceed 64 characters is used but not listed', async () => {
-        const server = fake();
-        const id = `a${'-b'.repeat(31)}`;
-        const harness = await harnessOf({
-            store: storeOf(),
-            agents: [listAgent()],
-            options: {
-                fetch: server.fetch,
-                env: {
-                    [CALENDAR_ACCOUNTS_VARIABLE]: JSON.stringify([{
-                        id,
-                        url: FAKE_CALDAV_URL,
-                        address: 'long@icloud.com',
-                    }]),
-                    [`CALENDAR_${id.toUpperCase().replaceAll('-', '_')}_PASSWORD`]: PASSWORD,
-                },
-            },
-        });
-
-        expect(providerOf(harness).connections()).toEqual([]);
-
-        const { step } = await runList(harness);
-
-        expect((step?.output as CalendarListResult).calendars.map((calendar) => calendar.account)).toEqual([id]);
     });
 
     it('explicit accounts pin the set: store unread, creatable() false', async () => {
@@ -487,15 +384,26 @@ describe('toolCalendarModule() configuration', () => {
         expect(harness.reported).toEqual([]);
     });
 
-    it('a store without connections stays env-only: nothing creatable', async () => {
-        const store = storeOf({ connections: false });
+    it('a check contacts no server and writes nothing to the store', async () => {
+        const server = fake();
+        const store = storeOf();
 
-        const harness = await harnessOf({ store, options: { env: envOf() } });
-        const work = connectionOf(harness, 'calendar-work');
+        await seed(store, 'home');
 
-        expect(providerOf(harness).creatable()).toBe(false);
-        expect(work.editable).toBe(false);
-        expect(work.deletable).toBe(false);
+        const calls = spyConnections(store);
+        const harness = await harnessOf({
+            store,
+            check: true,
+            options: { env: envOf(), fetch: server.fetch },
+        });
+
+        expect(providerOf(harness).connections().map((entry) => [entry.name, entry.resolved.state])).toEqual([
+            ['calendar-work', 'configured'],
+            ['calendar-home', 'configured'],
+        ]);
+        expect(calls).toContain('findMany');
+        expect(calls.filter((name) => !name.startsWith('find'))).toEqual([]);
+        expect(server.requests).toEqual([]);
     });
 
     it('migrate mode reads nothing', async () => {
@@ -514,217 +422,6 @@ describe('toolCalendarModule() configuration', () => {
         expect(calls).toEqual([]);
         expect(harness.container.resolveAll(AppToken.CONNECTION_TYPES)).toEqual([]);
         expect(harness.container.resolveAll(AppToken.LIFECYCLE_HOOKS).filter((hook) => hook.name === TOOL_CALENDAR_MODULE_NAME)).toEqual([]);
-    });
-
-    it('a check reads and writes nothing to the store', async () => {
-        const server = fake();
-        const store = storeOf();
-
-        await seed(store, 'home');
-
-        const calls = spyConnections(store);
-        const harness = await harnessOf({
-            store,
-            check: true,
-            options: { env: envOf(), fetch: server.fetch },
-        });
-
-        // the read half: the stored account is seen
-        expect(calls).toContain('findMany');
-        expect(calls).toContain('findManyBy');
-        expect(providerOf(harness).connections().map((entry) => entry.name).sort()).toEqual(['calendar-home', 'calendar-work']);
-        // the write half: only reads reached the repository, and no server was contacted
-        expect(calls.filter((name) => !name.startsWith('find'))).toEqual([]);
-        expect(server.requests).toEqual([]);
-    });
-
-    it('a check lists an incomplete stored account as incomplete', async () => {
-        const store = storeOf();
-
-        await configsOf(store).create('calendar-home', CALENDAR_CONNECTION_TYPE, { settings: { url: FAKE_CALDAV_URL } });
-
-        const harness = await harnessOf({
-            store,
-            check: true,
-            options: { env: {} },
-        });
-
-        expect(connectionOf(harness, 'calendar-home').resolved.state).toBe('incomplete');
-    });
-
-    it('a check on a store behind its migrations warns and continues env-only', async () => {
-        const store = storeOf();
-
-        store.connectionRepository!.findMany = async () => {
-            throw behindSchemaError();
-        };
-
-        const harness = await harnessOf({
-            store,
-            check: true,
-            options: { env: envOf() },
-        });
-
-        expect(logLines.some((line) => line.includes('behind'))).toBe(true);
-        expect(providerOf(harness).connections().map((entry) => entry.name)).toEqual(['calendar-work']);
-    });
-
-    it('a check on a behind store still fails a declared account with no password in env', async () => {
-        const store = storeOf();
-
-        store.connectionRepository!.findMany = async () => {
-            throw behindSchemaError();
-        };
-
-        await expect(harnessOf({
-            store,
-            check: true,
-            options: { env: { ...envOf(), CALENDAR_WORK_PASSWORD: '' } },
-        })).rejects.toThrow(/CALENDAR_WORK_PASSWORD/);
-    });
-
-    it('an unreadable stored account is listed failed and not used; the app starts and the env account works', async () => {
-        const server = fake();
-        const store = storeOf();
-
-        await seed(store, 'home');
-
-        // the row was sealed under a key this keyring does not hold
-        const harness = await harnessOf({
-            store,
-            keyring: createKeyring([{ id: 'k1', key: randomBytes(32) }]),
-            agents: [listAgent()],
-            options: { env: envOf(), fetch: server.fetch },
-        });
-
-        expect(connectionOf(harness, 'calendar-home').resolved).toMatchObject({
-            state: 'failed',
-            reason: expect.stringContaining('decryption_failed'),
-        });
-
-        const { run, step } = await runList(harness);
-
-        expect(run?.status).toBe('completed');
-        expect((step?.output as CalendarListResult).calendars.map((calendar) => calendar.account)).toEqual(['work']);
-        expect(logLines.join('\n')).not.toContain(STORED_PASSWORD);
-    });
-
-    it('a declared account whose password only an unreadable row holds is listed failed and not used', async () => {
-        const store = storeOf();
-
-        await configsOf(store).create('calendar-work', CALENDAR_CONNECTION_TYPE, { secrets: { set: { password: STORED_PASSWORD } } });
-
-        const harness = await harnessOf({
-            store,
-            keyring: createKeyring([{ id: 'k1', key: randomBytes(32) }]),
-            agents: [listAgent()],
-            options: { env: { ...envOf(), CALENDAR_WORK_PASSWORD: '' } },
-        });
-
-        expect(connectionOf(harness, 'calendar-work').resolved.state).toBe('failed');
-
-        const { run, step } = await runList(harness);
-
-        expect(run?.status).toBe('completed');
-        expect(step?.error).toMatchObject({ code: 'connection_not_configured' });
-    });
-
-    it('an invalid stored value on a declared account is dropped and the account listed incomplete', async () => {
-        const store = storeOf();
-
-        await configsOf(store).create('calendar-work', CALENDAR_CONNECTION_TYPE, {
-            settings: { user: '' },
-            secrets: { set: { password: STORED_PASSWORD } },
-        });
-
-        const harness = await harnessOf({
-            store,
-            options: {
-                env: {
-                    [CALENDAR_ACCOUNTS_VARIABLE]: JSON.stringify([{
-                        id: 'work',
-                        url: FAKE_CALDAV_URL,
-                        address: 'work@icloud.com',
-                    }]),
-                },
-            },
-        });
-        const work = connectionOf(harness, 'calendar-work');
-
-        expect(work.resolved.state).toBe('incomplete');
-        expect(work.resolved.sources.user).toEqual({ kind: 'unset' });
-        expect(work.resolved.sources.password).toEqual({ kind: 'store' });
-        expect(work.deletable).toBe(false);
-        expect(logLines.some((line) => line.includes('user'))).toBe(true);
-        expect(logLines.join('\n')).not.toContain(STORED_PASSWORD);
-    });
-
-    it('a check still fails on a read error that is not a behind schema', async () => {
-        const store = storeOf();
-
-        store.connectionRepository!.findMany = async () => {
-            throw new Error('boom');
-        };
-
-        await expect(harnessOf({
-            store,
-            check: true,
-            options: { env: {} },
-        })).rejects.toThrow('boom');
-    });
-
-    it('a start fails on a behind schema: only a check tolerates it', async () => {
-        const store = storeOf();
-
-        store.connectionRepository!.findMany = async () => {
-            throw behindSchemaError();
-        };
-
-        await expect(harnessOf({ store, options: { env: {} } })).rejects.toThrow('does not exist');
-    });
-
-    it('a declared account takes a password missing from env from the store', async () => {
-        const server = fake();
-        const store = storeOf();
-
-        await configsOf(store).create('calendar-work', CALENDAR_CONNECTION_TYPE, { secrets: { set: { password: STORED_PASSWORD } } });
-
-        const harness = await harnessOf({
-            store,
-            agents: [listAgent()],
-            options: {
-                fetch: server.fetch,
-                env: {
-                    [CALENDAR_ACCOUNTS_VARIABLE]: JSON.stringify([{
-                        id: 'work',
-                        url: FAKE_CALDAV_URL,
-                        address: 'work@icloud.com',
-                    }]),
-                },
-            },
-        });
-        const work = connectionOf(harness, 'calendar-work');
-
-        expect(work.resolved.sources.password).toEqual({ kind: 'store' });
-        expect(work.deletable).toBe(false);
-
-        const { step } = await runList(harness);
-
-        expect(step?.error).toBeUndefined();
-        expect(authorizationsOf(server).has(basic('work@icloud.com', STORED_PASSWORD))).toBe(true);
-    });
-
-    it('a declared account with its password in neither env nor store fails in setup naming the variable', async () => {
-        const env = {
-            [CALENDAR_ACCOUNTS_VARIABLE]: JSON.stringify([{
-                id: 'work',
-                url: FAKE_CALDAV_URL,
-                address: 'work@icloud.com',
-            }]),
-        };
-
-        expect(() => toolCalendarModule({ env })).not.toThrow();
-        await expect(harnessOf({ store: storeOf(), options: { env } })).rejects.toThrow(/CALENDAR_WORK_PASSWORD/);
     });
 
     it('a declared account with no user and no address fails in setup naming the user variable', async () => {
@@ -753,6 +450,18 @@ describe('toolCalendarModule() configuration', () => {
         });
 
         expect(connectionOf(harness, 'calendar-work').resolved.sources.user).toEqual({ kind: 'store' });
+    });
+
+    it('a declared account with a stored row and no user anywhere fails naming the user variable, without a dropped warning', async () => {
+        const store = storeOf();
+
+        await configsOf(store).create('calendar-work', CALENDAR_CONNECTION_TYPE, { secrets: { set: { password: STORED_PASSWORD } } });
+
+        await expect(harnessOf({
+            store,
+            options: { env: { [CALENDAR_ACCOUNTS_VARIABLE]: JSON.stringify([{ id: 'work', url: FAKE_CALDAV_URL }]) } },
+        })).rejects.toThrow('CALENDAR_WORK_USER is required for the connection "calendar-work" (it has no address).');
+        expect(logLines.join('\n')).not.toContain('are dropped');
     });
 
     it('an invalid CALENDAR_ACCOUNTS still throws at the factory', () => {

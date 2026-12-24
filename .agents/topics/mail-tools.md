@@ -35,7 +35,7 @@ Read before changing `@chamvi/tool-mail`.
 | `errors/` | `MAIL_REQUEST_ERROR_CODE` |
 | `write-client/` | `createMailWriteClient()` (`module.ts`: `MailWriteClient`, IMAP over `MailConnectionPool`), `composeMail()` (`compose.ts`, nodemailer MailComposer), `sendMail()`, `verifySmtpLogin()` (`smtp.ts`), `findSentMail()`, `appendSentMail()` (`sent.ts`), `moveToTrash()` (`trash.ts`), `normalizeSmtp()` (`asserts.ts`), `createUnconfiguredMailWriteClient()`, `MAIL_EFFECT_HEADER`, `MAIL_SMTP_PORTS` |
 | `write-tools/` | `mailWriteTools()` (`module.ts`: `client`, else a client of `accounts`, else `injectMailWriteContext()`), `mail_send` (`send.ts`), `mail_delete` (`delete.ts`), `classifyMailDelete()` (`classify.ts`), `mailDeleteLimitOf()`, `limitListingCovers()` (`limit.ts`), `askMailApproval()`, `deleteApprovalOf()` (`approval.ts`), `mailSendKey()`, `mailDeleteKey()` (`keys.ts`), the caps (`constants.ts`) |
-| `module/` | `/module`: `toolMailModule()`/`ToolMailModule` (`module.ts`), `readMailAccountsFromEnv()`, `variableOf()` (`helpers.ts`), `mailConnectionDefinition()`, `loadMailAccounts()` (`type.ts`), `TOOL_MAIL_MODULE_NAME`, `MAIL_ACCOUNTS_VARIABLE`, `MAIL_CONNECTION_TYPE` (`constants.ts`) |
+| `module/` | `/module`: `toolMailModule()`/`ToolMailModule` (`module.ts`), `readMailAccountsFromEnv()`, `variableOf()` (`helpers.ts`), `mailConnectionDefinition()`, `mailAccountsSpec()` (`type.ts`), `TOOL_MAIL_MODULE_NAME`, `MAIL_ACCOUNTS_VARIABLE`, `MAIL_CONNECTION_TYPE` (`constants.ts`) |
 
 ## Testing
 

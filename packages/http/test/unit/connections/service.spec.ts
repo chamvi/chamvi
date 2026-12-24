@@ -12,6 +12,7 @@ import {
     vi,
 } from 'vitest';
 import { Permission } from '@chamvi/access';
+import { ConnectionConfigService } from '@chamvi/core';
 import type { IConnectionHandle } from '@chamvi/core';
 import type { ConnectionStatus } from '@chamvi/core-kit';
 import { ControllableClock } from '@chamvi/test-kit';
@@ -37,7 +38,7 @@ function setup(handles: IConnectionHandle[]) {
     const onError = vi.fn();
     const service = new ConnectionHttpService({
         connections: () => handles,
-        connectionTypes: () => [],
+        connectionConfigService: new ConnectionConfigService({ types: () => [], clock }),
         clock,
         onError,
     });

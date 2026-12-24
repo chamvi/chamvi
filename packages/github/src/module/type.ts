@@ -13,7 +13,6 @@ import type {
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
-    DeclaredConnection,
     ILogger,
     ResolvedConnection,
 } from '@chamvi/core';
@@ -243,21 +242,5 @@ export function pinnedConnection(name: string, definition: ConnectionTypeDefinit
         sources: Object.fromEntries(definition.fields.map((field) => [field.key, { kind: 'code' }])),
         missing: [],
         state: 'configured',
-    };
-}
-
-/** How an instance appears in the dashboard. */
-export function declaredConnection(
-    name: string,
-    resolved: ResolvedConnection,
-    editable: boolean,
-    row: StoredConnection | undefined,
-): DeclaredConnection {
-    return {
-        name,
-        editable,
-        deletable: false,
-        resolved,
-        ...(row && { loadedRevision: row.revision, loadedGeneration: row.id }),
     };
 }

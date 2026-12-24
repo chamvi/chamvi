@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AppToken, ModuleName, readStoredConnections } from '@chamvi/app';
+import { AppToken, ModuleName, loadConnectionAccounts } from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isObject } from 'smob';
@@ -20,7 +20,7 @@ import type { IMailWriteClient } from '../write-client/types.ts';
 import { createUnconfiguredMailWriteClient } from '../write-client/unconfigured.ts';
 import { MAIL_CONNECTION_TYPE, TOOL_MAIL_MODULE_NAME } from './constants.ts';
 import { readMailAccountsFromEnv } from './helpers.ts';
-import { loadMailAccounts, mailConnectionDefinition } from './type.ts';
+import { mailAccountsSpec } from './type.ts';
 import type { MailEnvAccount, ToolMailModuleOptions } from './types.ts';
 
 /**
@@ -88,32 +88,17 @@ export class ToolMailModule implements IModule {
             return;
         }
 
-        const editable = !this.pinned && container.has(AppToken.CONNECTION_SERVICE);
-        const definition = mailConnectionDefinition();
-        const loaded = await loadMailAccounts({
-            definition,
+        const accounts = await loadConnectionAccounts(container, mailAccountsSpec({
             declared: this.accounts ?? [],
             pinned: this.pinned,
             env: this.env,
-            logger: container.resolve(AppToken.LOGGER),
-            rows: this.pinned ? [] : await readStoredConnections(container, MAIL_CONNECTION_TYPE),
-            editable,
-        });
-
-        container.registerMany(AppToken.CONNECTION_TYPES, {
-            useValue: {
-                definition,
-                creatable: () => editable,
-                connections: () => loaded.connections,
-            },
-        });
-
-        const client = loaded.accounts.length > 0 ?
-            createMailClient(loaded.accounts, { clock: container.resolve(AppToken.CLOCK) }) :
+        }));
+        const client = accounts.length > 0 ?
+            createMailClient(accounts, { clock: container.resolve(AppToken.CLOCK) }) :
             createUnconfiguredMailClient(MAIL_CONNECTION_TYPE);
 
-        const writeClient = loaded.accounts.length > 0 ?
-            createMailWriteClient(loaded.accounts, { clock: container.resolve(AppToken.CLOCK) }) :
+        const writeClient = accounts.length > 0 ?
+            createMailWriteClient(accounts, { clock: container.resolve(AppToken.CLOCK) }) :
             createUnconfiguredMailWriteClient(MAIL_CONNECTION_TYPE);
 
         this.client = client;

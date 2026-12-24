@@ -16,7 +16,7 @@ import { registerChannelRoutes } from '../channels/module.ts';
 import { ComponentController } from '../components/controller.ts';
 import { ComponentService } from '../components/service.ts';
 import { ConnectionController, ConnectionTypeController, UiPageController } from '../connections/controller/index.ts';
-import { ConnectionConfigService, ConnectionHttpService } from '../connections/service/index.ts';
+import { ConnectionConfigHttpService, ConnectionHttpService } from '../connections/service/index.ts';
 import { registerControllers } from '../controllers/module.ts';
 import { HealthController } from '../health/controller.ts';
 import { HealthService } from '../health/service.ts';
@@ -55,7 +55,7 @@ export function createHttpApp(options: HttpAppOptions): App {
 
     const agentService = new AgentService(ctx);
     const runService = new RunHttpService(ctx);
-    const connectionConfigService = new ConnectionConfigService(ctx);
+    const connectionConfigService = new ConnectionConfigHttpService(ctx);
 
     app.use(decorators({
         controllers: [

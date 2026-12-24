@@ -6,15 +6,7 @@
  */
 
 import type { ChamviError } from '@chamvi/errors';
-import {
-    isChamviError,
-    isEntityConflictError,
-    isEntityDeadlockError,
-    isEntityInvalidError,
-    isEntityNotFoundError,
-    isEntityQueryError,
-    isEntityRelationError,
-} from '@chamvi/errors';
+import { isChamviError, isStorageError } from '@chamvi/errors';
 import { DecryptionFailedError, InvalidAgentDefinitionError, resolveConnection } from '@chamvi/core';
 import type { ConnectionValues, ResolveConnectionInput, ResolvedConnection } from '@chamvi/core';
 import type { AgentIssue } from '@chamvi/core-kit';
@@ -27,16 +19,6 @@ import type {
     StoredConnectionFailure,
 } from '../types.ts';
 import { isSchemaBehindError } from './schema.ts';
-
-/** A storage error names an entity, an operation or a column: read as a driver failure. */
-function isStorageError(error: unknown): boolean {
-    return isEntityNotFoundError(error) ||
-        isEntityConflictError(error) ||
-        isEntityRelationError(error) ||
-        isEntityInvalidError(error) ||
-        isEntityQueryError(error) ||
-        isEntityDeadlockError(error);
-}
 
 /** The `start --check` issues of the connections a module lists as incomplete or failed; field names and reasons only, never a value. */
 export function connectionIssuesOf(container: IContainer): AgentIssue[] {

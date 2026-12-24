@@ -213,6 +213,7 @@ describe('public api', () => {
         'defineRemoteAgent',
         'Engine',
         'formatRevision',
+        'ConnectionConfigService',
         'ConnectionService',
         'ConversationService',
         'AgentRevisionService',
@@ -285,6 +286,8 @@ describe('public api', () => {
         'ConnectionChangedError',
         'ConnectionNotConfiguredError',
         'resolveConnection',
+        'declareConnection',
+        'storedConnectionAccount',
         'storedConnectionName',
         'createSystemActor',
         'isSystemActor',
@@ -808,6 +811,28 @@ describe('public api', () => {
             settings?: Record<string, unknown>;
             secrets?: { set?: Record<string, string>; clear?: readonly string[] };
         }>();
+    });
+
+    it('exports the connection configuration service', () => {
+        expect(core.CONNECTION_TEST_TIMEOUT_MS).toBe(30_000);
+        expect(core.CONNECTION_TEST_MESSAGE_MAX_LENGTH).toBe(500);
+        expectTypeOf<core.ConnectionConfigService>().toExtend<core.IConnectionConfigService>();
+        expectTypeOf<ConstructorParameters<typeof core.ConnectionConfigService>>().toEqualTypeOf<[ctx: core.ConnectionConfigServiceContext]>();
+        expectTypeOf<core.IConnectionConfigService['getOne']>()
+            .toEqualTypeOf<(name: string, actor: core.ActorContext) => Promise<kit.ConnectionSettingsView>>();
+        // plain data only: a target holds env and code secrets, so no method hands one out
+        expectTypeOf<keyof core.IConnectionConfigService>()
+            .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'delete' | 'test'>();
+        expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<() => Promise<core.ConnectionListEntry[]>>();
+        expectTypeOf<keyof core.ConnectionListEntry>()
+            .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>();
+        // @ts-expect-error internal to the service
+        expectTypeOf<core.ConnectionTarget>().toBeAny();
+
+        // the rules' helpers stay inside the service
+        for (const name of ['findConnectionTarget', 'requireConnectionTarget', 'toConnectionConfigUpdate', 'isConnectionEditable']) {
+            expect(core).not.toHaveProperty(name);
+        }
     });
 
     it('exports the connection vault', () => {

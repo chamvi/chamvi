@@ -5,11 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { StoredConnection } from '@chamvi/app';
 import type {
     ConnectionField,
     ConnectionTypeDefinition,
-    DeclaredConnection,
     ResolvedConnection,
 } from '@chamvi/core';
 import { verifyDiscordToken } from '../discord/verify.ts';
@@ -88,20 +86,4 @@ export function refusedField(message: string): DiscordField | undefined {
 /** Whether the store holds every required field: a connection made in the dashboard, not by the deployment. */
 export function isStoreMade(definition: ConnectionTypeDefinition, resolved: ResolvedConnection): boolean {
     return definition.fields.every((field) => !field.required || resolved.sources[field.key]?.kind === 'store');
-}
-
-/** How an instance appears in the dashboard. */
-export function declaredConnection(
-    name: string,
-    resolved: ResolvedConnection,
-    editable: boolean,
-    row: StoredConnection | undefined,
-): DeclaredConnection {
-    return {
-        name,
-        editable,
-        deletable: false,
-        resolved,
-        ...(row && { loadedRevision: row.revision, loadedGeneration: row.id }),
-    };
 }

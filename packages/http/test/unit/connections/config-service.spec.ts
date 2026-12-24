@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { randomBytes } from 'node:crypto';
 import {
     describe,
     expect,
@@ -13,258 +12,99 @@ import {
     vi,
 } from 'vitest';
 import { Permission } from '@chamvi/access';
-import { ChamviError, ErrorCode } from '@chamvi/errors';
-import {
-    InvalidAgentDefinitionError,
-    createConnectionConfigStore,
-    createKeyring,
-    resolveConnection,
-} from '@chamvi/core';
-import type {
-    ConnectionTypeDefinition,
-    DeclaredConnection,
-    IConnectionConfigStore,
-    IConnectionTypeProvider,
-} from '@chamvi/core';
-import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
-import { ConnectionConfigService } from '../../../src/connections/service/index.ts';
-import type { IConnectionConfigService } from '../../../src/connections/types.ts';
+import { assertConnectionCreate, canWriteConnection, connectionResource } from '@chamvi/core';
+import type { ActorContext, IConnectionConfigService } from '@chamvi/core';
+import type { ConnectionSettingsView } from '@chamvi/core-kit';
+import { ForbiddenError } from '@chamvi/errors';
+import { ControllableClock } from '@chamvi/test-kit';
+import { ConnectionConfigHttpService } from '../../../src/connections/service/index.ts';
 import { principalOf } from '../../utils/principal.ts';
 
-const PASSWORD = 'hunter2-plaintext-secret';
-
-function mailDefinition(overrides: Partial<ConnectionTypeDefinition> = {}): ConnectionTypeDefinition {
-    return {
-        type: 'mail',
-        label: 'Mail',
-        multiple: true,
-        fields: [
-            {
-                key: 'host',
-                label: 'Host',
-                kind: 'string',
-                required: true,
-            },
-            {
-                key: 'password',
-                label: 'Password',
-                kind: 'secret',
-                required: true,
-            },
-        ],
-        ...overrides,
-    };
-}
-
-function declare(definition: ConnectionTypeDefinition, name: string, overrides: Partial<DeclaredConnection> = {}): DeclaredConnection {
-    return {
-        name,
-        editable: true,
-        deletable: false,
-        resolved: resolveConnection({
-            definition,
-            name,
-            readVariable: () => undefined,
-        }),
-        ...overrides,
-    };
-}
-
-type SetupOptions = {
-    definition?: ConnectionTypeDefinition;
-    declared?: (definition: ConnectionTypeDefinition) => DeclaredConnection[];
-    keyring?: () => ReturnType<typeof createKeyring>;
-    configs?: (real: IConnectionConfigStore) => IConnectionConfigStore;
+const VIEW: ConnectionSettingsView = {
+    type: 'mail',
+    state: 'configured',
+    settings: {},
+    fields: [],
+    revision: 1,
+    restartRequired: false,
+    editable: true,
+    deletable: true,
 };
-
-function setup(options: SetupOptions = {}) {
-    const clock = new ControllableClock(new Date(1_000_000));
-    const engine = createTestEngine({ agents: [], clock });
-    const connectionService = engine.connectionService!;
-    const { lockService } = engine;
-    const definition = options.definition ?? mailDefinition();
-    const declared = options.declared?.(definition) ?? [];
-    const provider: IConnectionTypeProvider = {
-        definition,
-        creatable: () => true,
-        connections: () => declared,
-    };
-    const key = randomBytes(32);
-    const real = createConnectionConfigStore({
-        connectionService,
-        lockService,
-        clock,
-        keyring: options.keyring ?? (() => createKeyring([{ id: 'k1', key }])),
-    });
-    const configs = options.configs ? options.configs(real) : real;
-    // through the contract: the controller passes the principal to every method
-    const service: IConnectionConfigService = new ConnectionConfigService({
-        connections: () => [],
-        connectionTypes: () => [provider],
-        connectionConfigs: configs,
-        connectionService,
-        clock,
-        onError: () => undefined,
-        uiPages: () => [{
-            slug: 'mail',
-            label: 'Mail',
-            types: ['mail'],
-            path: '/ext/mail',
-        }],
-        basePath: '/api',
-    });
-
-    return { service, configs };
-}
-
-const nobody = principalOf();
-const reader = principalOf(Permission.CONNECTION_READ);
 const writer = principalOf(Permission.CONNECTION_WRITE);
-const creator = principalOf(Permission.CONNECTION_CREATE, Permission.CONNECTION_WRITE);
-const createBody = {
-    account: 'work',
-    settings: { host: 'imap.example.org' },
-    secrets: { password: PASSWORD },
-};
 
-describe('ConnectionConfigService', () => {
-    it('lists the types and the ui pages under the base path', async () => {
-        const { service } = setup();
-
-        expect((await service.types(nobody)).data.map((view) => view.type)).toEqual(['mail']);
-        expect(await service.uiPages(nobody)).toEqual({
-            data: [{
-                slug: 'mail',
-                label: 'Mail',
-                types: ['mail'],
-                path: '/api/ext/mail',
-            }],
-        });
+/** The http service over a core service that answers with fixed values and records its calls. */
+function setup() {
+    const core = {
+        list: vi.fn<IConnectionConfigService['list']>(async () => []),
+        isCreatable: vi.fn<IConnectionConfigService['isCreatable']>(() => true),
+        create: vi.fn<IConnectionConfigService['create']>(async () => ({ name: 'mail-work', ...VIEW })),
+        getOne: vi.fn<IConnectionConfigService['getOne']>(async () => VIEW),
+        save: vi.fn<IConnectionConfigService['save']>(async () => VIEW),
+        delete: vi.fn<IConnectionConfigService['delete']>(async () => ({ restartRequired: true })),
+        test: vi.fn<IConnectionConfigService['test']>(async () => ({ ok: true })),
+    };
+    const service = new ConnectionConfigHttpService({
+        connectionTypes: () => [],
+        connectionConfigService: core,
+        clock: new ControllableClock(new Date(1_000_000)),
+        uiPages: () => [],
+        basePath: '',
     });
 
-    it('refuses a create without the grant (403) before the type lookup (404)', async () => {
-        const { service } = setup();
+    return { core, service };
+}
 
-        await expect(service.create('mail', createBody, writer)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.create('nope', createBody, writer)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.create('nope', createBody, creator)).rejects.toMatchObject({ code: 'not_found' });
+/** The actor stands for `writer`: it holds the write grant and no create grant. */
+async function expectWriter(actor: ActorContext | undefined): Promise<void> {
+    expect(await canWriteConnection(actor!, connectionResource('mail-work', 'mail'))).toBe(true);
+    await expect(assertConnectionCreate(actor!, 'mail')).rejects.toBeInstanceOf(ForbiddenError);
+    expect(actor!.identity).toMatchObject({ id: writer.id });
+}
+
+describe('ConnectionConfigHttpService', () => {
+    it('creates with the type, the body and the principal as actor', async () => {
+        const { core, service } = setup();
+        const body = { account: 'work', settings: {} };
+
+        expect(await service.create('mail', body, writer)).toEqual({ name: 'mail-work', ...VIEW });
+        expect(core.create).toHaveBeenCalledExactlyOnceWith('mail', body, expect.anything());
+        expect(core.create.mock.calls[0]![1]).toBe(body);
+        await expectWriter(core.create.mock.calls[0]![2]);
     });
 
-    it('refuses a create of a type without instances (409)', async () => {
-        const { service } = setup({ definition: mailDefinition({ multiple: false }) });
+    it('reads by name as the principal', async () => {
+        const { core, service } = setup();
 
-        await expect(service.create('mail', createBody, creator)).rejects.toMatchObject({ code: 'conflict' });
+        expect(await service.read('mail-work', writer)).toBe(VIEW);
+        expect(core.getOne).toHaveBeenCalledExactlyOnceWith('mail-work', expect.anything());
+        await expectWriter(core.getOne.mock.calls[0]![1]);
     });
 
-    it('creates an account and never returns its secret', async () => {
-        const { service } = setup();
-        const view = await service.create('mail', createBody, creator);
+    it('saves the body as it came', async () => {
+        const { core, service } = setup();
+        const body = { revision: 0, settings: { host: 'h' } };
 
-        expect(view).toMatchObject({
-            name: 'mail-work',
-            type: 'mail',
-            state: 'configured',
-        });
-        expect(JSON.stringify(view)).not.toContain(PASSWORD);
+        expect(await service.update('mail-work', body, writer)).toBe(VIEW);
+        expect(core.save).toHaveBeenCalledExactlyOnceWith('mail-work', body, expect.anything());
+        expect(core.save.mock.calls[0]![1]).toBe(body);
+        await expectWriter(core.save.mock.calls[0]![2]);
     });
 
-    it('reads a configuration: 403 without a grant, 404 for an unknown name only for a reader', async () => {
-        const { service } = setup({ declared: (definition) => [declare(definition, 'mail-work')] });
+    it('deletes under a lease owner naming the principal', async () => {
+        const { core, service } = setup();
 
-        await expect(service.read('mail-work', nobody)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.read('nope', nobody)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.read('nope', reader)).rejects.toMatchObject({ code: 'not_found' });
-        expect(await service.read('mail-work', reader)).toMatchObject({ type: 'mail', editable: true });
+        expect(await service.delete('mail-work', writer)).toEqual({ restartRequired: true });
+        expect(core.delete).toHaveBeenCalledExactlyOnceWith('mail-work', expect.anything(), `http:${writer.id}`);
+        await expectWriter(core.delete.mock.calls[0]![1]);
     });
 
-    it('holds a lookup error back until the check passed', async () => {
-        const { service } = setup();
-
-        await expect(service.read('NOT_VALID', nobody)).rejects.toMatchObject({ code: 'forbidden' });
-        // the error exists, deferred behind the check: a core ValidationError, rendered as a 400
-        await expect(service.read('NOT_VALID', reader)).rejects.toMatchObject({ code: ErrorCode.VALIDATION });
-    });
-
-    it('refuses an update without write (403) and of a connection set in code (409)', async () => {
-        const { service } = setup({ declared: (definition) => [declare(definition, 'mail-work', { editable: false })] });
-        const data = {
-            settings: { host: 'h' },
-            secrets: { set: { password: PASSWORD } },
-            revision: 0,
-        };
-
-        await expect(service.update('mail-work', data, reader)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.update('mail-work', data, writer)).rejects.toMatchObject({ code: 'conflict' });
-    });
-
-    it('refuses an update without the keyring as a 409 naming the variable', async () => {
-        const { service } = setup({
-            declared: (definition) => [declare(definition, 'mail-work')],
-            keyring: () => {
-                throw new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
-            },
-        });
-        const promise = service.update('mail-work', {
-            settings: { host: 'h' },
-            secrets: { set: { password: PASSWORD } },
-            revision: 0,
-        }, writer);
-
-        await expect(promise).rejects.toMatchObject({ code: 'conflict' });
-        await expect(promise).rejects.toThrow('ENCRYPTION_KEYS');
-    });
-
-    it('refuses deleting a declared connection (409) and deletes a stored account as the principal', async () => {
-        const deleted = vi.fn();
-        const { service } = setup({
-            declared: (definition) => [declare(definition, 'mail-env')],
-            configs: (real) => ({
-                ...real,
-                delete: async (name, owner) => {
-                    deleted(name, owner);
-
-                    return real.delete(name, owner);
-                },
-            }),
-        });
-
-        await expect(service.delete('mail-env', reader)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.delete('mail-env', writer)).rejects.toMatchObject({ code: 'conflict' });
-
-        await service.create('mail', createBody, creator);
-
-        expect(await service.delete('mail-work', writer)).toEqual({ restartRequired: false });
-        expect(deleted).toHaveBeenCalledWith('mail-work', 'http:p');
-    });
-
-    it('refuses a test without write (403) and with required fields missing (409)', async () => {
-        const test = vi.fn(async () => undefined);
-        const { service } = setup({
-            definition: mailDefinition({ test }),
-            declared: (definition) => [declare(definition, 'mail-work')],
-        });
+    it('tests with the very signal of the caller', async () => {
+        const { core, service } = setup();
         const { signal } = new AbortController();
 
-        await expect(service.test('mail-work', signal, reader)).rejects.toMatchObject({ code: 'forbidden' });
-        await expect(service.test('mail-work', signal, writer)).rejects.toMatchObject({ code: 'conflict', message: 'Save Host, Password first.' });
-        expect(test).not.toHaveBeenCalled();
-    });
-
-    it('tests saved values with the request signal and hides the secrets in a failure', async () => {
-        const test = vi.fn<NonNullable<ConnectionTypeDefinition['test']>>(async () => {
-            throw new ChamviError({ message: `login refused for ${PASSWORD}`, code: 'mail_request' });
-        });
-        const { service } = setup({ definition: mailDefinition({ test }) });
-        const controller = new AbortController();
-
-        await service.create('mail', createBody, creator);
-
-        expect(await service.test('mail-work', controller.signal, writer)).toEqual({ ok: false, message: 'login refused for [secret]' });
-
-        const [values, signal] = test.mock.calls[0] ?? [];
-
-        expect(values).toEqual({ host: 'imap.example.org', password: PASSWORD });
-        controller.abort();
-        expect(signal?.aborted).toBe(true);
+        expect(await service.test('mail-work', signal, writer)).toEqual({ ok: true });
+        expect(core.test).toHaveBeenCalledExactlyOnceWith('mail-work', signal, expect.anything());
+        expect(core.test.mock.calls[0]![1]).toBe(signal);
+        await expectWriter(core.test.mock.calls[0]![2]);
     });
 });

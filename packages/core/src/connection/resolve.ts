@@ -154,3 +154,10 @@ export function resolveConnection(input: ResolveConnectionInput): ResolvedConnec
 export function storedConnectionName(type: string, account: string): string {
     return `${type}-${account}`;
 }
+
+/** The account of a stored name, the inverse of `storedConnectionName()`; undefined for a name without the type's prefix. */
+export function storedConnectionAccount(type: string, name: string): string | undefined {
+    const prefix = `${type}-`;
+
+    return name.startsWith(prefix) ? name.slice(prefix.length) : undefined;
+}

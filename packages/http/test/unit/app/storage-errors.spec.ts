@@ -12,9 +12,11 @@ import {
     EntityNotFoundError,
     EntityQueryError,
     EntityRelationError,
+    STORAGE_ERROR_CODES,
 } from '@chamvi/errors';
 import { BaseError } from '@ebec/core';
 import { describe, expect, it } from 'vitest';
+import { STORAGE_ERRORS } from '../../../src/app/constants.ts';
 import { ADMIN_TOKEN, call, createTestApp } from '../../utils/app.ts';
 
 /** A value that must never leave the server: an entity label, a statement value, a credential. */
@@ -89,5 +91,9 @@ describe('storage errors', () => {
         expect(response.headers.values().toArray().join('\n')).not.toContain(MARKER);
         // a server failure reaches onError; a storage refusal of the request does not
         expect(reported).toEqual(status >= 500 ? [error] : []);
+    });
+
+    it('has a message for every storage error code, and for no other', () => {
+        expect(Object.keys(STORAGE_ERRORS).sort()).toEqual([...STORAGE_ERROR_CODES].sort());
     });
 });

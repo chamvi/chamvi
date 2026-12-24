@@ -20,14 +20,14 @@ import {
 import type { IAppEvent } from 'routup';
 import { usePrincipal } from '../../auth/helpers/index.ts';
 import { ForceLoggedInMiddleware, RequiredJsonBodyMiddleware } from '../../middleware/index.ts';
-import type { ConnectionConfigControllerContext, IConnectionConfigService } from '../types.ts';
+import type { ConnectionConfigControllerContext, IConnectionConfigHttpService } from '../types.ts';
 import type { ConnectionCreateBody, ConnectionSettingsView, ConnectionTypeView } from '@chamvi/core-kit';
 
 @DTags('connection-type')
 @DSecurity([], 'bearer')
 @DController('/connection-types')
 export class ConnectionTypeController {
-    protected config: IConnectionConfigService;
+    protected config: IConnectionConfigHttpService;
 
     constructor(ctx: ConnectionConfigControllerContext) {
         this.config = ctx.config;
