@@ -118,6 +118,9 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
     /** Each variable as first read: an env field keeps its value until a restart, also one from a `_FILE`. */
     protected variables = new Map<string, string | undefined>();
 
+    /** The warnings logged so far: a reload of the type repeats none. */
+    protected warnings = new Set<string>();
+
     constructor(container: IContainer, spec: ConnectionAccountsSpec<DECLARED, ACCOUNT>) {
         this.container = container;
         this.spec = spec;
@@ -335,7 +338,11 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         }, row);
     }
 
-    /** How a reload lists an account that failed with `error`, which would have failed a start. */
+    /**
+     * How a reload lists an account that failed with `error`, which would have
+     * failed a start: `incomplete` with the reason, since `failed` says that
+     * the stored secrets cannot be read, which it stays when they cannot.
+     */
     protected resolveRefused(
         id: string,
         row: StoredConnection | undefined,
@@ -345,23 +352,36 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         const { definition } = this.spec;
         const refusal = error instanceof InvalidAgentDefinitionError ? error : undefined;
         // another error's message may quote a value: only its class is shown
-        const reason = refusal?.message ?? `The account could not be loaded (${Error.isError(error) ? error.name : 'unknown error'}).`;
+        const reason = refusal?.message ?? `The account could not be loaded: an unexpected error (${Error.isError(error) ? error.name : 'unknown'}).`;
 
         this.warn(refusal ? `${reason} The account is not used.` : `${definition.label} account "${id}": ${reason} It is not used.`);
 
-        // nothing is required here: a gap beside env values, which resolving refuses, is what may have failed
-        const resolved = this.resolve(id, declared, row, {
-            ...definition,
-            fields: definition.fields.map((field) => ({ ...field, required: false })),
-        });
+        let resolved: ResolvedConnection;
+
+        try {
+            // nothing is required here: a gap beside env values, which resolving refuses, is what may have failed
+            resolved = this.resolve(id, declared, row, {
+                ...definition,
+                fields: definition.fields.map((field) => ({ ...field, required: false })),
+            });
+        } catch {
+            // resolving is what failed: listed without values, so the other accounts still reload
+            return {
+                name: storedConnectionName(definition.type, id),
+                values: {},
+                sources: Object.fromEntries(definition.fields.map((field) => [field.key, { kind: 'unset' }])),
+                missing: [],
+                state: 'incomplete',
+                reason,
+            };
+        }
 
         return {
             ...resolved,
             missing: definition.fields
                 .filter((field) => field.required && resolved.sources[field.key]?.kind === 'unset')
                 .map((field) => field.key),
-            state: refusal ? 'incomplete' : 'failed',
-            reason,
+            ...(resolved.state !== 'failed' && { state: 'incomplete', reason }),
         };
     }
 
@@ -374,6 +394,11 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
     }
 
     protected warn(message: string): void {
+        if (this.warnings.has(message)) {
+            return;
+        }
+
+        this.warnings.add(message);
         this.container.resolve(AppToken.LOGGER).warn(message);
     }
 }

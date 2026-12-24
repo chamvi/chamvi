@@ -162,6 +162,8 @@ type LoadInput = Omit<ModuleHarnessOptions, 'modules' | 'env'> & {
     apply?: (accounts: FakeAccount[]) => Promise<void>;
     /** Read per account: refuses it whatever its values. */
     refuse?: () => boolean;
+    /** Read per account: its preset throws, which resolving meets each time. */
+    breakPreset?: () => boolean;
 };
 
 type Loaded = {
@@ -184,6 +186,7 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
         optional = [SEND],
         apply,
         refuse,
+        breakPreset,
         ...rest
     } = input;
     const inputs: ConnectionAccountInput<FakeEntry>[] = [];
@@ -194,7 +197,13 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
         pinned,
         env,
         idOf: (entry) => entry.id,
-        preset: (entry) => ({ host: entry.host, password: pinned ? entry.password : undefined }),
+        preset: (entry) => {
+            if (breakPreset?.() && entry.id === 'work') {
+                throw new TypeError('broken preset');
+            }
+
+            return { host: entry.host, password: pinned ? entry.password : undefined };
+        },
         account: (entry) => {
             inputs.push(entry);
 
@@ -1103,7 +1112,7 @@ describe('the reload of loadConnectionAccounts()', () => {
     it.each([
         ['declared', [WORK]],
         ['stored', []],
-    ])('an unexpected error of account() lists that account failed, its message never shown (%s)', async (_, declared) => {
+    ])('an unexpected error of account() lists that account incomplete, never failed (unreadable secrets), its message never shown (%s)', async (_, declared) => {
         const store = createTestStore();
         let applied: FakeAccount[] = [];
 
@@ -1124,10 +1133,89 @@ describe('the reload of loadConnectionAccounts()', () => {
 
         expect(idsOf(applied)).toEqual(['home']);
         expect(loaded.connection('fake-work').resolved).toMatchObject({
-            state: 'failed',
-            reason: 'The account could not be loaded (TypeError).',
+            state: 'incomplete',
+            reason: 'The account could not be loaded: an unexpected error (TypeError).',
         });
         expect(logLines.join('\n')).not.toContain('broken region');
+    });
+
+    it('an account that cannot even be resolved for its listing degrades only itself', async () => {
+        const store = createTestStore();
+        let broken = false;
+        let applied: FakeAccount[] = [];
+        const loaded = await loadFake({
+            store,
+            declared: [WORK],
+            env: WORK_ENV,
+            breakPreset: () => broken,
+            apply: async (accounts) => {
+                applied = accounts;
+            },
+        });
+
+        broken = true;
+        await seedAccount(store, 'work');
+        await seedAccount(store, 'home');
+        await loaded.provider.reload!(live());
+
+        expect(idsOf(applied)).toEqual(['home']);
+        expect(loaded.connection('fake-work')).toMatchObject({
+            loadedRevision: 1,
+            resolved: {
+                values: {},
+                state: 'incomplete',
+                reason: 'The account could not be loaded: an unexpected error (TypeError).',
+            },
+        });
+        expect(logLines.join('\n')).not.toContain('broken preset');
+    });
+
+    it('an account the start would fail for whose stored secrets do not open stays failed with that reason', async () => {
+        const store = createTestStore();
+
+        await seedRow(store, 'fake-work', { secrets: { set: { password: STORED_PASSWORD } } });
+
+        const loaded = await loadFake({
+            store,
+            keyring: otherKeyring,
+            declared: [WORK],
+            definition: definitionOf([{
+                key: 'token',
+                label: 'Token',
+                kind: 'secret',
+            }]),
+            apply: async () => {},
+        });
+
+        // now the required password is nowhere, and another secret of the row does not open
+        await configsOf(store).update('fake-work', { secrets: { clear: ['password'], set: { token: STORED_PASSWORD } } });
+        await loaded.provider.reload!(live());
+
+        expect(loaded.connection('fake-work').resolved).toMatchObject({
+            state: 'failed',
+            missing: ['password'],
+            reason: expect.stringContaining('decryption_failed'),
+        });
+    });
+
+    it('warns once per message, however often it reloads', async () => {
+        const store = createTestStore();
+
+        await seedAccount(store, 'home');
+        await seedAccount(store, 'refused', { region: 'bad' });
+        await seedRow(store, 'fake-bare', { settings: { host: 'h' } });
+
+        const loaded = await loadFake({
+            store, 
+            env: { FAKE_HOME_PASSWORD: PASSWORD }, 
+            apply: async () => {}, 
+        });
+        const warned = messagesOf();
+
+        expect(warned).toHaveLength(3);
+        await loaded.provider.reload!(live());
+        await loaded.provider.reload!(live());
+        expect(messagesOf()).toEqual(warned);
     });
 
     it('reload rejects when the store read fails and when the signal is aborted, changing nothing', async () => {
