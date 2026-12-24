@@ -12,7 +12,7 @@ import { isObject } from 'smob';
 import { parseMailId } from '../client/ids.ts';
 import { deleteListingOf, lineOf } from './approval.ts';
 import {
-    MAIL_DELETE_ACCOUNT_ONCE,
+    MAIL_ACCOUNT_ONCE,
     MAIL_DELETE_LIMIT_BUCKET,
     MAIL_DELETE_LIMIT_MAX,
     MAIL_DELETE_LIMIT_WINDOW_MS,
@@ -32,28 +32,43 @@ function idsOf(input: unknown): string[] {
     return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
 }
 
-/** The address of the account `ids` name now; null for malformed ids, an unknown account or no client. */
-function deleteAddressOf(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): string | null {
+/** The address of `account` now; null for an unknown account or without a client. */
+function addressOf(source: MailWriteClientSource, ctx: ToolContext, account: string): string | null {
     try {
-        return source(ctx).account(parseMailId(ids[0]).account)?.address ?? null;
+        return source(ctx).account(account)?.address ?? null;
     } catch {
         return null;
     }
 }
 
-/** The address of the account this call was first asked to delete from, recorded before anything is shown to the owner. */
-async function recordedDeleteAddress(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<string | null> {
-    return once(ctx, MAIL_DELETE_ACCOUNT_ONCE, async () => deleteAddressOf(source, ctx, ids));
+/**
+ * Whether `account` has another address than when this call was first made: a stored account can be replaced while
+ * the owner decides. The first use in a call records the address (`once()`), so `alreadyApplied` calls it before any
+ * approval of `execute` or of a limit, the agent's own included.
+ */
+export async function isMailAccountReplaced(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
+    const recorded = await once(ctx, MAIL_ACCOUNT_ONCE, async () => addressOf(source, ctx, account));
+
+    return recorded !== addressOf(source, ctx, account);
+}
+
+/** The account the first of `ids` names (the client refuses ids of two accounts); '' for a malformed one. */
+export function deleteAccountOf(input: unknown): string {
+    try {
+        return parseMailId(idsOf(input)[0]).account;
+    } catch {
+        return '';
+    }
 }
 
 /**
- * Refuses (ValidationError) a delete whose account has another address than when the call was first asked: the
- * owner may have approved while the stored account was replaced. A client without accounts refuses by itself.
+ * Refuses (ValidationError) a delete whose account was replaced since the call was first made. A client without
+ * accounts refuses by itself.
  */
 export async function assertDeleteAccount(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<void> {
-    const recorded = await recordedDeleteAddress(source, ctx, ids);
+    const replaced = await isMailAccountReplaced(source, ctx, deleteAccountOf({ ids }));
 
-    if (source(ctx).configured !== false && recorded !== deleteAddressOf(source, ctx, ids)) {
+    if (replaced && source(ctx).configured !== false) {
         throw new ValidationError('mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +
             'Find the mails again with mail_search before you call mail_delete again.');
     }
@@ -89,9 +104,6 @@ export function mailDeleteLimitOf(source: MailWriteClientSource, settings: MailD
         // the approval's body: the listing, else what the ids alone tell; never a throw
         detail: async (input, ctx: ToolContext) => {
             const ids = idsOf(input);
-
-            await recordedDeleteAddress(source, ctx, ids);
-
             const shown = await once<MailDeleteShown | null>(ctx, MAIL_DELETE_LISTING_ONCE, async () => {
                 try {
                     const listing = await source(ctx).describe(ids, ctx.run.signal);
