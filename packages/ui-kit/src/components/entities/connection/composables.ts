@@ -58,6 +58,8 @@ export function useConnections(api: IConnectionAPI) {
  * (`writable`) only when the server also sent the writer-only `widgets`.
  * A stream that reaches a replica without the handle is no error: the
  * polling goes on and opens it again once a poll finds a handle.
+ * The shown widgets stay while the stream is down, until the reconnected
+ * stream (it opens with the current ones) or the next poll answers.
  * The reset asks for a confirmation in the page (`askReset`, then
  * `confirmReset`).
  */
@@ -94,13 +96,8 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
                     widgets.value = event.widgets;
                 }
             },
-            // the handle may rotate or drop the QR meanwhile: the reconnected stream opens with the current one
-            onDisconnect: () => {
-                widgets.value = [];
-            },
-            // no replica is asked again before the next poll is due
+            // no replica is asked again before the next poll is due, whose answer replaces the widgets
             onUnavailable: () => {
-                widgets.value = [];
                 following = false;
             },
             onError: (e) => {
@@ -134,11 +131,12 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
             return undefined;
         } catch (e) {
             error.value = asApiError(e);
+            // a QR kept since the stream ended may be stale by now, or the permission gone
+            widgets.value = [];
 
             if (error.value.status === 404) {
                 // deleted: nothing of it stays on the page
                 connection.value = undefined;
-                widgets.value = [];
             }
 
             return retryDelayOf(error.value);

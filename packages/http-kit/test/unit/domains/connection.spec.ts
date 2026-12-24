@@ -168,8 +168,6 @@ describe('openConnectionStream', () => {
         const events: ConnectionStreamEvent[] = [];
         const errors: ApiError[] = [];
         const delays: number[] = [];
-        /** The disconnects and waits in their order. */
-        const trace: string[] = [];
         let unavailable = 0;
         const { promise: finished, resolve: done } = Promise.withResolvers<void>();
         const stream = openConnectionStream({
@@ -182,16 +180,12 @@ describe('openConnectionStream', () => {
                 errors.push(error);
                 done();
             },
-            onDisconnect: () => {
-                trace.push('disconnect');
-            },
             onUnavailable: () => {
                 unavailable++;
                 done();
             },
             sleep: async (ms) => {
                 delays.push(ms);
-                trace.push('wait');
 
                 if (answers.length === 0) {
                     done();
@@ -208,7 +202,6 @@ describe('openConnectionStream', () => {
             events,
             errors,
             delays,
-            trace,
             unavailable: () => unavailable,
             finished,
         };
@@ -269,37 +262,11 @@ describe('openConnectionStream', () => {
         expect(errors[0]!.status).toBe(403);
     });
 
-    it('calls onDisconnect when the stream drops and before each reconnect, not on close()', async () => {
-        const { finished, trace } = follow([
-            sse([status('pairing')]),
-            new Response('down', { status: 502 }),
-            sse([status('connected')]),
-        ]);
-
-        await finished;
-        expect(trace).toEqual(['disconnect', 'wait', 'disconnect', 'wait', 'disconnect', 'wait']);
-
-        const { promise: opened, resolve } = Promise.withResolvers<void>();
-        const closed = follow([(request) => new Promise<Response>((_answer, reject) => {
-            request.signal!.addEventListener('abort', () => reject(request.signal!.reason));
-            resolve();
-        })]);
-
-        await opened;
-        closed.stream.close();
-        await new Promise((settled) => {
-            setImmediate(settled);
-        });
-        expect(closed.trace).toEqual([]);
-        expect(closed.errors).toEqual([]);
-    });
-
     it('a 404 calls onUnavailable, not onError, and opens no further request', async () => {
         const {
             errors,
             finished,
             requests,
-            trace,
             unavailable,
         } = follow([json({ status: 404, code: 'not_found' }, 404), sse([status('connected')])]);
 
@@ -309,7 +276,6 @@ describe('openConnectionStream', () => {
         });
         expect(unavailable()).toBe(1);
         expect(errors).toEqual([]);
-        expect(trace).toEqual([]);
         expect(requests).toHaveLength(1);
     });
 

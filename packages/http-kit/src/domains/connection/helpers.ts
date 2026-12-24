@@ -98,7 +98,6 @@ export function openConnectionStream(options: ConnectionStreamOptions): IConnect
                 return;
             }
 
-            options.onDisconnect?.();
             delay ??= RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)]!;
             attempt++;
             await wait(delay, signal);

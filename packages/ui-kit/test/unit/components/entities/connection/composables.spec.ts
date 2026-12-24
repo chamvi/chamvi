@@ -246,7 +246,7 @@ describe('useConnection', () => {
         }
     });
 
-    it('a 404 of the stream clears the widgets, sets no error and polls again until a replica with the handle answers', async () => {
+    it('a 404 of the stream keeps the shown widgets, sets no error and polls again until a replica with the handle answers', async () => {
         vi.useFakeTimers();
 
         try {
@@ -270,7 +270,7 @@ describe('useConnection', () => {
 
             await vi.advanceTimersByTimeAsync(0);
             expect(stream).toHaveBeenCalledTimes(1);
-            expect(state.widgets.value).toEqual([]);
+            expect(state.widgets.value).toEqual(DETAIL.widgets);
             expect(state.error.value).toBeUndefined();
             expect(state.connection.value?.status).toBe('pairing');
 
@@ -282,6 +282,8 @@ describe('useConnection', () => {
             expect(get).toHaveBeenCalledTimes(2);
             expect(stream).toHaveBeenCalledTimes(1);
             expect(state.connection.value?.status).toBe('disconnected');
+            // the polled read says what is held now
+            expect(state.widgets.value).toEqual([]);
 
             await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
             expect(get).toHaveBeenCalledTimes(3);
@@ -331,7 +333,10 @@ describe('useConnection', () => {
         }
     });
 
-    it('clears a shown QR when the stream disconnects and shows the one the reconnected stream sends', async () => {
+    it.each([
+        ['the current QR', [{ kind: 'qr' as const, value: 'second' }]],
+        ['no QR, which the handle dropped meanwhile', []],
+    ])('keeps a shown QR while the stream reconnects, then shows what it opens with: %s', async (_name, held) => {
         const first = liveStream();
         const second = liveStream();
         const reconnect = Promise.withResolvers<void>();
@@ -347,16 +352,77 @@ describe('useConnection', () => {
 
         first.end();
         await flush();
-        expect(state.widgets.value).toEqual([]);
+        expect(state.widgets.value).toEqual(DETAIL.widgets);
         expect(state.connection.value?.status).toBe('pairing');
         expect(state.error.value).toBeUndefined();
 
         reconnect.resolve();
         await flush();
-        second.send('widgets', { widgets: [{ kind: 'qr', value: 'second' }] });
+        second.send('status', { status: 'pairing' });
+        second.send('widgets', { widgets: held });
         await flush();
-        expect(state.widgets.value).toEqual([{ kind: 'qr', value: 'second' }]);
+        expect(state.widgets.value).toEqual(held);
         scope.stop();
+    });
+
+    it('drops a shown QR when the reconnect is refused: the write permission is gone', async () => {
+        const live = liveStream();
+        const stream = vi.fn(async () => {
+            if (stream.mock.calls.length > 1) {
+                throw apiError(403, 'forbidden');
+            }
+
+            return live.response.body!;
+        });
+        const scope = effectScope();
+        const state = scope.run(() => useConnection(fakeApi({
+            getOne: async () => DETAIL,
+            stream,
+        }), 'whatsapp', { write: true, sleep: async () => {} }))!;
+
+        await flush();
+        expect(state.widgets.value).toEqual(DETAIL.widgets);
+
+        live.end();
+        await flush();
+        await flush();
+        expect(state.error.value?.status).toBe(403);
+        expect(state.widgets.value).toEqual([]);
+        scope.stop();
+    });
+
+    it.each([
+        ['is answered without the writer-only part', async (): Promise<ConnectionDetailWire> => ({
+            name: 'whatsapp', 
+            type: 'whatsapp', 
+            status: 'pairing', 
+        })],
+        ['fails', async (): Promise<ConnectionDetailWire> => {
+            throw apiError(403, 'forbidden');
+        }],
+    ])('drops a QR kept after a 404 of the stream when the polled read %s', async (_name, answer) => {
+        vi.useFakeTimers();
+
+        try {
+            const get = vi.fn(async () => (get.mock.calls.length === 1 ? DETAIL : answer()));
+            const scope = effectScope();
+            const state = scope.run(() => useConnection(fakeApi({
+                getOne: get,
+                stream: async () => {
+                    throw apiError(404, 'not_found');
+                },
+            }), 'whatsapp', { write: true }))!;
+
+            await vi.advanceTimersByTimeAsync(0);
+            expect(state.widgets.value).toEqual(DETAIL.widgets);
+
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+            expect(get).toHaveBeenCalledTimes(2);
+            expect(state.widgets.value).toEqual([]);
+            scope.stop();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('a stream refused for good starts no polling', async () => {

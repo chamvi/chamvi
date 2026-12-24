@@ -55,8 +55,6 @@ export type ConnectionStreamOptions = {
     onEvent: (event: ConnectionStreamEvent) => void;
     /** A 400, 401 or 403: no reconnect. */
     onError?: (error: ApiError) => void;
-    /** An open stream ended or a request failed, and a reconnect follows; not on `close()`. */
-    onDisconnect?: () => void;
     /**
      * A 404: the replica that got the request holds no handle, or the
      * connection does not exist. The stream ends; `onError` is not called.
