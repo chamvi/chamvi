@@ -288,6 +288,7 @@ describe('public api', () => {
         'storedConnectionName',
         'createSystemActor',
         'isSystemActor',
+        'createHolderActor',
         'isActorGranted',
         'isActorGrantedSome',
         'forbidden',

@@ -6,5 +6,6 @@
  */
 
 export * from './helpers.ts';
+export * from './holder.ts';
 export * from './system.ts';
 export type * from './types.ts';
