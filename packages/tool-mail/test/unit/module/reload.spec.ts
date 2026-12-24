@@ -463,8 +463,8 @@ describe('a write client whose identity() does not tell the account', () => {
     it('an account the client does not know keeps its own refusal', async () => {
         const { client } = await setupWrite(false);
 
-        expect((await callOn(client, 'mail_send', { ...SEND_INPUT, account: 'home' })).step?.error?.message).not.toContain('did not identify');
-        expect((await callOn(client, 'mail_delete', deleteInput('home'))).step?.error?.message).toContain('names no mail account');
+        expect((await callOn(client, 'mail_send', { ...SEND_INPUT, account: 'home' })).step?.error).toMatchObject({ message: expect.stringMatching(/names no mail account|is unknown/) });
+        expect((await callOn(client, 'mail_delete', deleteInput('home'))).step?.error).toMatchObject({ message: expect.stringContaining('names no mail account') });
     });
 
     it('an account replaced while the send reads the answered mail is noticed', async () => {
@@ -489,7 +489,7 @@ describe('a write client whose identity() does not tell the account', () => {
         const { step } = await callOn(changing, 'mail_send', { ...SEND_INPUT, inReplyTo: deleteInput('work').ids[0] });
 
         expect(reads).toBe(2);
-        expect(step?.error?.message).toContain('the mail account was replaced');
+        expect(step?.error).toMatchObject({ message: expect.stringContaining('the mail account was replaced') });
         expect(relay.messages).toEqual([]);
     });
 });
