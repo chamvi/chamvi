@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { RUN_LIST_FILTER_FIELDS } from '@chamvi/core-kit';
+import type { RunListFilterField } from '@chamvi/core-kit';
 import { BadRequestError } from '@chamvi/errors';
 import {
     eq,
@@ -18,6 +20,22 @@ import { parseRunListQuery } from '../../../src/runs/helpers/index.ts';
 const parse = (query: string) => parseRunListQuery(new URLSearchParams(query));
 
 describe('parseRunListQuery', () => {
+    it('takes every filter field core-kit names and no other', () => {
+        const samples: Record<RunListFilterField, string> = {
+            agent: 'a',
+            createdAt: '>=2026-11-01T00:00:00Z',
+            parent: 'r1',
+            status: 'queued',
+            waiting: 'approval',
+        };
+
+        for (const field of RUN_LIST_FILTER_FIELDS) {
+            expect(() => parse(`filter[${field}]=${encodeURIComponent(samples[field])}`)).not.toThrow();
+        }
+
+        expect(() => parse('filter[waiting]=remote')).toThrow('filter[waiting] takes approval or dispatch.');
+    });
+
     it('defaults the page', () => {
         expect(parse('')).toEqual({
             filters: [],

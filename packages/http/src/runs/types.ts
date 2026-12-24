@@ -10,14 +10,13 @@ import type {
     ApproveBody,
     Artifact,
     ArtifactInput,
-    AttachmentRequestBody,
     PeerRunView,
-    PeerStartBody,
     Run,
+    RunDetailView,
+    RunListView,
+    RunListWaitKind,
     RunStatusLiteral,
-    RunView,
-    Step,
-    WaitPoint,
+    StartRunView,
 } from '@chamvi/core-kit';
 import type { HttpContext } from '../app/types.ts';
 import type { Principal } from '../auth/types.ts';
@@ -32,24 +31,11 @@ export type RunListQuery = {
     parent?: string;
     status?: RunStatusLiteral[];
     /** `filter[waiting]`: only the runs whose wait point is of this kind. */
-    waiting?: WaitPoint['kind'];
+    waiting?: RunListWaitKind;
     limit: number;
     offset: number;
     /** `sort=createdAt` (default) or `sort=-createdAt`. */
     order: 'asc' | 'desc';
-};
-
-/** The body of `POST /agents/{name}/runs`. */
-export type StartRunRequestBody = {
-    payload?: unknown;
-    idempotencyKey?: string;
-    /** Where the run came from on the http channel (a caller-defined thread or conversation). */
-    address?: string;
-    attachments?: AttachmentRequestBody[];
-    /** Peer starts only: the receiving `agent.on()` role. Any other principal sending it gets 400. */
-    role?: string;
-    /** Peer starts only: the caller's lineage. Any other principal sending it gets 400. */
-    peer?: PeerStartBody;
 };
 
 // #region services
@@ -79,22 +65,6 @@ export type DispatchRunInput = {
     attachments?: ArtifactInput[];
 };
 
-/** The started (or deduplicated) run. */
-export type StartRunView = {
-    runId: string;
-    deduplicated: boolean;
-};
-
-/** `GET /runs`: a page of runs. */
-export type RunListView = {
-    data: RunView[];
-    meta: {
-        total: number;
-        limit: number;
-        offset: number;
-    };
-};
-
 /** A run listing's filter and page: `GET /runs` (parsed) and MCP `list_runs`. */
 export type RunFindFilter = Pick<RunListQuery, 'agent' | 'parent' | 'status' | 'waiting' | 'limit' | 'offset'> &
     Partial<Pick<RunListQuery, 'order'>>;
@@ -104,9 +74,6 @@ export type RunFindView = {
     data: Run[];
     total: number;
 };
-
-/** `GET /runs/{id}`: the run with its steps. */
-export type RunDetailView = RunView & { steps: Step[] };
 
 /** `GET /runs/{id}`: the run with its steps, or for a peer the peer view of a run it started. */
 export type RunReadView = RunDetailView | PeerRunView;
