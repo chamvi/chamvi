@@ -23,6 +23,7 @@ import {
     restricted,
     saveAsForm,
 } from '../../../utils/connection-config.ts';
+import type { ConfigWorldOptions } from '../../../utils/connection-config.ts';
 
 const OWNER = 'cli:x';
 const STORED = { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } };
@@ -34,8 +35,9 @@ const ACCOUNT = {
 const creator = actorOf(Permission.CONNECTION_CREATE);
 
 /** The last start loaded the stored account `mail-work`. */
-function deletableWorld() {
+function deletableWorld(options: Pick<ConfigWorldOptions, 'reload' | 'isReloadAbandoned'> = {}) {
     return configWorld({
+        ...options,
         declared: (definition) => [declareMail(definition, 'mail-work', {}, {
             account: 'work',
             deletable: true,
@@ -90,6 +92,28 @@ describe('deleting', () => {
         expect(await service.delete('mail-work', actorOf(restricted(Permission.CONNECTION_WRITE, { name: 'mail-work' })), OWNER))
             .toEqual({ restartRequired: false });
         expect(await connections.findOne('mail-work')).toBeUndefined();
+    });
+
+    it('delete answers restartRequired false for a type whose provider has a hook', async () => {
+        const withHook = deletableWorld({ reload: () => Promise.resolve() });
+        const without = deletableWorld();
+
+        await withHook.real.create('mail-work', 'mail', STORED);
+        await without.real.create('mail-work', 'mail', STORED);
+
+        expect(await withHook.service.delete('mail-work', admin, OWNER)).toEqual({ restartRequired: false });
+        expect(await without.service.delete('mail-work', admin, OWNER)).toEqual({ restartRequired: true });
+    });
+
+    it('delete answers restartRequired true once the reload of its type was given up', async () => {
+        const isReloadAbandoned = vi.fn(() => true);
+        const { service, real } = deletableWorld({ reload: () => Promise.resolve(), isReloadAbandoned });
+
+        await real.create('mail-work', 'mail', STORED);
+
+        expect(await service.delete('mail-work', admin, OWNER)).toEqual({ restartRequired: true });
+        // asked for the state the delete left: no row
+        expect(isReloadAbandoned).toHaveBeenLastCalledWith({ name: 'mail-work', type: 'mail' });
     });
 
     it('treats a deleted account as gone, not as the snapshot of the last start', async () => {

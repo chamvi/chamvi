@@ -23,14 +23,20 @@ import {
     VCFormTextarea,
 } from '@vuecs/forms';
 import { CONNECTION_FORM_ACCOUNT_KEY } from '@chamvi/core-kit';
+import { asApiError, retryDelayOf } from '@chamvi/http-kit';
+import type { ConnectionSettingsWire } from '@chamvi/http-kit';
 import type { FormOption } from '@vuecs/forms';
 import {
     computed,
     nextTick,
+    onScopeDispose,
     ref,
+    shallowRef,
     watch,
 } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
+import { createPoller } from '../../../core/polling/module.ts';
+import { CONNECTIONS_POLL_MS } from './constants.ts';
 import { useConnectionForm } from './form.ts';
 import { connectionProblem } from './helpers.ts';
 import type { ConnectionCreated, ConnectionDeleted, ConnectionFormField } from './types.ts';
@@ -50,6 +56,8 @@ const translate = useTranslateSync();
 const connectionNamespace = TranslatorTranslationNamespace.CONNECTION;
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.SAVED },
+    { key: TranslatorTranslationConnectionKey.APPLYING },
+    { key: TranslatorTranslationConnectionKey.APPLIED },
     { key: TranslatorTranslationConnectionKey.ACCOUNT_ID_HINT },
     { key: TranslatorTranslationConnectionKey.VALUE_LOCKED },
     { key: TranslatorTranslationConnectionKey.VALUE_SET_IN_CODE },
@@ -110,6 +118,77 @@ const {
 
 const adding = computed(() => props.name === undefined);
 const problem = computed(() => (view.value ? connectionProblem(view.value, translate) : undefined));
+
+/** The view that ended a wait for the app to apply a change; a later save or reload replaces the view. */
+const applied = shallowRef<ConnectionSettingsWire>();
+const notice = computed(() => {
+    if (view.value?.restartRequired) {
+        return t.saved;
+    }
+
+    if (view.value?.applying) {
+        return t.applying;
+    }
+
+    // a change the app refused shows its problem instead
+    return view.value && view.value === applied.value && !problem.value ? t.applied : undefined;
+});
+
+/**
+ * Reads the connection again until its change is applied, also after a fallback to the restart notice, since the
+ * app goes on trying; the edits in the form stay.
+ */
+const applyingPoller = createPoller(async () => {
+    const before = view.value;
+
+    if (props.name === undefined || !before || busy.value) {
+        return undefined;
+    }
+
+    let next: ConnectionSettingsWire;
+
+    try {
+        next = await client.connection.getConfig(props.name);
+    } catch (e) {
+        return retryDelayOf(asApiError(e));
+    }
+
+    // a save or reload since the request has the newer view
+    if (busy.value || view.value !== before) {
+        return undefined;
+    }
+
+    const same = next.revision === before.revision && next.generation === before.generation;
+
+    // another save landed: the edits must not take on a version they never saw
+    if (!same) {
+        stale.value = true;
+    }
+
+    const applying = next.applying === true;
+
+    if (applying !== (before.applying === true) || next.restartRequired !== before.restartRequired) {
+        view.value = same ? next : {
+            ...before,
+            applying,
+            restartRequired: next.restartRequired,
+        };
+        applied.value = same ? next : undefined;
+    }
+
+    return undefined;
+}, CONNECTIONS_POLL_MS);
+
+watch(() => [view.value?.applying === true, view.value?.restartRequired === true], ([applying, restartRequired]) => {
+    if (applying) {
+        applyingPoller.start();
+    } else if (!restartRequired) {
+        // a restart notice alone starts nothing: a connection without a reload only ever shows that
+        applyingPoller.stop();
+    }
+});
+onScopeDispose(() => applyingPoller.stop());
+
 // adding: the create verdict was checked before the form opened; editing: an upper bound, a 403 shows inline
 const canWrite = computed(() => props.name === undefined || session.allowed(Permission.CONNECTION_WRITE));
 const canEdit = computed(() => canWrite.value && (view.value?.editable ?? true));
@@ -244,12 +323,12 @@ watch(confirmation, async (open, previous) => {
         </h1>
 
         <div
-            v-if="view?.restartRequired"
+            v-if="notice"
             class="ch-banner"
             role="status"
-            data-testid="connection-restart"
+            data-testid="connection-notice"
         >
-            {{ t.saved }}
+            {{ notice }}
         </div>
 
         <div

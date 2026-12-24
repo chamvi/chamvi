@@ -71,8 +71,18 @@ afterEach(() => {
     globalThis.history.replaceState({}, '', '/');
 });
 
-async function mountPage(allowed: readonly string[], world: { list?: unknown[]; search?: string } = {}) {
+async function mountPage(allowed: readonly string[], world: {
+    list?: unknown[]; 
+    search?: string; 
+    restartRequired?: boolean 
+} = {}) {
     const requests: string[] = [];
+    const { restartRequired = true } = world;
+    const created = {
+        ...CREATED, 
+        restartRequired, 
+        ...(!restartRequired && { applying: true }), 
+    };
     const principal: MeWire = {
         id: 'peter',
         kind: 'token',
@@ -83,7 +93,7 @@ async function mountPage(allowed: readonly string[], world: { list?: unknown[]; 
         requests.push(`${method} ${url}`);
 
         if (method === 'POST' && url === '/connection-types/mail/connections') {
-            return json(CREATED);
+            return json(created);
         }
 
         if (url === '/connections') {
@@ -91,7 +101,7 @@ async function mountPage(allowed: readonly string[], world: { list?: unknown[]; 
         }
 
         if (method === 'DELETE' && url.startsWith('/connections/')) {
-            return json({ restartRequired: true });
+            return json({ restartRequired });
         }
 
         if (url === '/ui-pages') {
@@ -105,7 +115,7 @@ async function mountPage(allowed: readonly string[], world: { list?: unknown[]; 
         const config = /^\/connections\/([a-z-]+)\/config$/.exec(url);
 
         if (config) {
-            return json({ ...CREATED, name: config[1] });
+            return json({ ...created, name: config[1] });
         }
 
         throw new Error(`unexpected ${method} ${url}`);
@@ -176,6 +186,41 @@ describe('ConnectionsPage', () => {
         expect(page.root.querySelector('[data-testid="connections-empty"]')).toBeNull();
     });
 
+    it('asks for no restart when the app applies the created account by itself', async () => {
+        const page = await mountPage([Permission.CONNECTION_CREATE], { restartRequired: false });
+
+        await page.add();
+
+        const notice = page.root.querySelector('[data-testid="connection-created"]')?.textContent;
+
+        expect(notice).toContain('Added mail-work.');
+        expect(notice).toContain('The change is being applied.');
+        expect(notice).not.toContain('Restart the app');
+    });
+
+    it('confirms a deleted account without asking for a restart it does not need', async () => {
+        const list = [{
+            name: 'mail-work', 
+            type: 'mail', 
+            status: 'disconnected', 
+        }];
+        const page = await mountPage(ALL, {
+            list, 
+            search: '', 
+            restartRequired: false, 
+        });
+        const button = (text: string) => Array.from(page.root.querySelectorAll('button')).find((entry) => entry.textContent?.trim() === text)!;
+
+        button('Delete').click();
+        await flush();
+        button('Delete account').click();
+        await flush();
+        await flush();
+        await nextTick();
+
+        expect(page.root.querySelector('[data-testid="connection-deleted"]')?.textContent?.trim()).toBe('Deleted.');
+    });
+
     it('opens the form of an account its creator may read', async () => {
         const page = await mountPage([Permission.CONNECTION_CREATE, Permission.CONNECTION_WRITE]);
 
@@ -210,6 +255,6 @@ describe('ConnectionsPage', () => {
         expect(page.root.querySelector('[data-account="mail-work"]')).toBeNull();
         expect(page.root.querySelector('[data-account="mail-home"]')).not.toBeNull();
         expect(page.requests).toContain('GET /connections/mail-home/config');
-        expect(page.root.querySelector('[data-testid="connection-deleted"]')).not.toBeNull();
+        expect(page.root.querySelector('[data-testid="connection-deleted"]')?.textContent?.trim()).toBe('Deleted. Restart the app to apply.');
     });
 });

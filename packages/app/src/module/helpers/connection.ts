@@ -20,6 +20,22 @@ import type {
 } from '../types.ts';
 import { isSchemaBehindError } from './schema.ts';
 
+/** The unreadable rows (name and generation) already warned about per app: a reload of the type reads them again. */
+const WARNED_UNREADABLE = new WeakMap<IContainer, Set<string>>();
+
+/**
+ * The fields a log line may show of an error met around a connection: the
+ * code and message of a ChamviError, whose messages hold no value, else the
+ * class name only (a client's or driver's message may name a host or a user).
+ */
+export function connectionErrorFields(error: unknown): Record<string, string> {
+    if (isChamviError(error)) {
+        return { code: String(error.code), reason: error.message };
+    }
+
+    return { reason: Error.isError(error) ? error.name : 'unknown error' };
+}
+
 /** The `start --check` issues of the connections a module lists as incomplete or failed; field names and reasons only, never a value. */
 export function connectionIssuesOf(container: IContainer): AgentIssue[] {
     const at = new Date(container.resolve(AppToken.CLOCK).now());
@@ -123,7 +139,15 @@ async function readStoredConnection(
         reason: `The stored secrets cannot be read (${failure.code}): ${failure.message}`,
     };
 
-    container.resolve(AppToken.LOGGER).warn(`The connection "${name}": ${unreadable.reason} Unless env or code set each of them, it is listed as failed until it is repaired.`);
+    const warned = WARNED_UNREADABLE.get(container) ?? new Set<string>();
+    const row = `${name}\0${view.generation}`;
+
+    WARNED_UNREADABLE.set(container, warned);
+
+    if (!warned.has(row)) {
+        warned.add(row);
+        container.resolve(AppToken.LOGGER).warn(`The connection "${name}": ${unreadable.reason} Unless env or code set each of them, it is listed as failed until it is repaired.`);
+    }
 
     return {
         // spread defines own properties: an assignment of `__proto__` would set the prototype instead
@@ -143,7 +167,9 @@ async function readStoredConnection(
  * connection, never a value; resolve it with `resolveStoredConnection()`. Any
  * other read failure throws InvalidAgentDefinitionError naming the
  * connection. With `name`, only that row is read: rows of other names are
- * skipped before decryption. A check never migrates: one that finds the
+ * skipped before decryption. With `signal`, as a reload hook passes it, it
+ * rejects once that aborts, so a store that never answers does not keep the
+ * hook from settling. A check never migrates: one that finds the
  * store behind its migrations warns and returns nothing.
  */
 export async function readStoredConnections(
@@ -151,6 +177,27 @@ export async function readStoredConnections(
     type: string,
     options: ReadStoredConnectionsOptions = {},
 ): Promise<StoredConnection[]> {
+    const { signal } = options;
+
+    if (!signal) {
+        return readStoredRows(container, type, options.name);
+    }
+
+    signal.throwIfAborted();
+
+    const aborted = Promise.withResolvers<never>();
+    const onAbort = () => aborted.reject(signal.reason);
+
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    try {
+        return await Promise.race([readStoredRows(container, type, options.name), aborted.promise]);
+    } finally {
+        signal.removeEventListener('abort', onAbort);
+    }
+}
+
+async function readStoredRows(container: IContainer, type: string, name: string | undefined): Promise<StoredConnection[]> {
     if (!container.has(AppToken.CONNECTION_SERVICE)) {
         return [];
     }
@@ -161,7 +208,7 @@ export async function readStoredConnections(
 
     try {
         for (const row of await connections.find()) {
-            const selected = row.type === type && (options.name === undefined || row.name === options.name);
+            const selected = row.type === type && (name === undefined || row.name === name);
             const config = selected ? await readStoredConnection(container, row.name) : undefined;
 
             if (config) {

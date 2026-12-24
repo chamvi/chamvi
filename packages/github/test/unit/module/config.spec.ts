@@ -418,7 +418,6 @@ describe('githubModule configuration', () => {
             state: 'failed',
             reason: expect.stringContaining('decryption_failed'),
         });
-        expect(harness.container.resolveAll(AppToken.GIT_CREDENTIALS)).toEqual([]);
         expect(logger.lines.join('\n')).not.toContain('stored-webhook-secret');
     });
 
@@ -747,10 +746,17 @@ describe('githubModule configuration', () => {
         expect(optedIn.container.resolveAll(AppToken.GIT_CREDENTIALS)).toHaveLength(1);
     });
 
-    it('an unconfigured module contributes no git credentials', async () => {
+    it('the git credentials of an unconfigured module answer nothing', async () => {
         const harness = await setup([githubModule({ env: {} })]);
+        const [source] = harness.container.resolveAll(AppToken.GIT_CREDENTIALS);
 
-        expect(harness.container.resolveAll(AppToken.GIT_CREDENTIALS)).toEqual([]);
+        await expect(source!.get({
+            url: 'https://github.com/octo/demo.git',
+            host: 'github.com',
+            path: 'octo/demo',
+            access: 'read',
+            runId: 'r1',
+        })).resolves.toBeUndefined();
     });
 
     it('migrate mode reads nothing and contributes nothing', async () => {

@@ -36,6 +36,7 @@ describe('public api', () => {
         'approvalUrlOf',
         'createLogger',
         'connectionDestinationGuard',
+        'connectionErrorFields',
         'loadConnectionAccounts',
         'readStoredConnections',
         'resolveStoredConnection',
@@ -65,6 +66,8 @@ describe('public api', () => {
         'agentsModule',
         'schedulerModule',
         'componentsModule',
+        'connectionsModule',
+        'ConnectionsModule',
         'ComponentsModule',
         'httpModule',
         // a database for an app's own tables
@@ -177,6 +180,10 @@ describe('public api', () => {
         expect(app.DEFAULT_AGENTS_POLL_MS).toBe(5_000);
     });
 
+    it('exports the default poll interval of the stored connections', () => {
+        expect(app.DEFAULT_CONNECTIONS_POLL_MS).toBe(5_000);
+    });
+
     it('exports the tokens', () => {
         expect(Object.keys(app.AppToken).sort()).toEqual([
             'AGENT_CHECKS',
@@ -248,6 +255,7 @@ describe('public api', () => {
             ENGINE: 'chamvi:engine',
             AGENTS: 'chamvi:agents',
             SCHEDULER: 'chamvi:scheduler',
+            CONNECTIONS: 'chamvi:connections',
             COMPONENTS: 'chamvi:components',
             HTTP: 'chamvi:http',
             CONSOLE: 'chamvi:console',
@@ -325,6 +333,7 @@ describe('public api', () => {
         'reportingModule',
         'createPurgeTimer',
         'createAgentsWatcher',
+        'createConnectionsWatcher',
         'createLazyProvider',
         'githubModule',
         'githubChannel',

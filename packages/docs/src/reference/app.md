@@ -98,6 +98,7 @@ Read by `readConfig(env, { mode, dev })` once per lifecycle; the optional module
 | `DEPLOYMENT` | `sandboxModule` | label value (at most 63 letters, digits, `-`, `_`, `.`) | the `deployment` option, else `default` | several apps share one Docker host or namespace (one value per app); only with a value are the workspaces of runs the store does not hold collected |
 | `KNOWLEDGE_MODEL` | `knowledgeModule` | `'<provider>/<model id>'` | the `embeddingModel` option, else none: creating a [managed collection](/guide/knowledge#managed-collections) answers 409 | never |
 | `CONNECTIONS_ALLOW_PRIVATE` | config | `true`, `false`, `1`, `0` | `false`: a mail, calendar or GitHub connection saved in the dashboard reaches public addresses over an encrypted transport only ([what the switch allows](/guide/ui#where-a-saved-connection-may-go)) | never |
+| `CONNECTIONS_POLL_MS` | connections | int 1..`TIMER_MAX_MS` | `5000` (`DEFAULT_CONNECTIONS_POLL_MS`): how often each replica looks for [saved connection changes](/guide/ui#when-a-saved-change-applies); checked in every mode, the watcher runs in start mode only, outside checks | never |
 | `ENCRYPTION_KEYS` | config (`AppToken.KEYRING`) | `<id>:<base64 of 32 bytes>[,<id>:<base64>...]`, ids by the agent-name rule, the first active | unset | a module resolves `AppToken.KEYRING` (e.g. [`whatsappModule()`](/deployment/whatsapp#with-chamvi-app)) or a [dashboard save](/guide/ui#connection-pages) stores a connection (plain settings too); read only then, so an env-only app needs no key. Rows wrapped under an older listed key stay readable ([rotation](/deployment/whatsapp#session-store)) |
 
 ```ts
@@ -137,6 +138,7 @@ function staticTokensModule(options?: StaticTokensModuleOptions): IModule; // 'c
 function engineModule(options?: EngineModuleOptions): IModule;            // 'chamvi:engine'
 function agentsModule(options?: AgentsModuleOptions): IModule;            // 'chamvi:agents'
 function schedulerModule(options?: SchedulerModuleOptions): IModule;      // 'chamvi:scheduler', the cron channel
+function connectionsModule(): IModule;                                    // 'chamvi:connections', the reload of stored connections
 function httpModule(options?: HttpModuleOptions): IModule;                // 'chamvi:http', the http, mcp and webhook channels
 function consoleChannelModule(options?: ConsoleChannelModuleOptions): IModule; // 'chamvi:console' ('chamvi:console:<name>' with a name)
 ```

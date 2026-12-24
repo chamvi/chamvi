@@ -202,7 +202,7 @@ describe('the Calendar page text, over the real module', () => {
           work
           + Add account
           Calendar account: work
-          Saved. Restart the app to apply.
+          Saved. The change is being applied.
           CalDAV URL
           *
           Address

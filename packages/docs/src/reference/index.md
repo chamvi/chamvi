@@ -252,6 +252,8 @@ See [Effect Tools & Reconciliation](/guide/effect-tools).
 ```ts
 function approve(ctx: ToolContext, request: ApprovalRequestInput): Promise<ApprovalDecision>; // inside a tool call only
 
+function answeredApproval(ctx: Pick<ToolContext, 'run'>): Promise<{ title: string; body?: string } | undefined>; // what the owner was shown
+
 const DEFAULT_APPROVAL_TIMEOUT_MS: 86_400_000; // 24 hours
 const APPROVAL_TIMEOUT_MAX_MS: 2_147_483_647;
 const APPROVAL_OPTIONS_MAX: 20; // @chamvi/core-kit
@@ -265,7 +267,7 @@ const APPROVAL_OPTIONS_DETAIL_MAX_LENGTH: 100_000; // all details of one request
 
 <<< ../../../core/src/approval/types.ts{ts}
 
-`approve()` outside a tool call, or in a streaming tool's body, throws `InvalidRunStateError`; a `timeoutMs` that is no positive integer up to `APPROVAL_TIMEOUT_MAX_MS` is a `ValidationError`, as are options outside the limits above (see [Offering options](/guide/approvals#offering-options)). `ChannelHandle.approve()` is the same with the request delivered through the channel. The agent hooks (`AgentHooks`, `ToolCallInfo`) are on `AgentDefinition` above. See [Approvals & Hooks](/guide/approvals).
+`approve()` outside a tool call, or in a streaming tool's body, throws `InvalidRunStateError`; a `timeoutMs` that is no positive integer up to `APPROVAL_TIMEOUT_MAX_MS` is a `ValidationError`, as are options outside the limits above (see [Offering options](/guide/approvals#offering-options)). `ChannelHandle.approve()` is the same with the request delivered through the channel. `answeredApproval()` returns the request behind the last answered `approve()` of the tool call, never one the outbound gate or a tool limit asked ([when to compare it](/guide/approvals#what-the-owner-was-shown)). The agent hooks (`AgentHooks`, `ToolCallInfo`) are on `AgentDefinition` above. See [Approvals & Hooks](/guide/approvals).
 
 ## Dispatch
 

@@ -15,5 +15,5 @@ export {
     APPROVAL_TIMEOUT_MAX_MS,
     DEFAULT_APPROVAL_TIMEOUT_MS,
 } from './constants.ts';
-export { approve, outboundApproved } from './request.ts';
+export { answeredApproval, approve, outboundApproved } from './request.ts';
 export type { ApprovalDecision, ApprovalRequestInput } from './types.ts';

@@ -7,6 +7,8 @@
 
 import type { Connection, ConnectionFieldSource } from '@chamvi/core-kit';
 import type { ConnectionConfigView, ConnectionField, DeclaredConnection } from '../../types.ts';
+import type { ConnectionConfigServiceContext } from '../types.ts';
+import type { ConnectionTarget } from './types.ts';
 
 /**
  * Whether a deletable declaration's row is gone, or was created again under
@@ -29,6 +31,28 @@ export function isDeclaredConnectionDeleted(
     const { loadedGeneration } = declared;
 
     return !row || (loadedGeneration !== undefined && row.id !== loadedGeneration);
+}
+
+/** Whether the process applies a stored change of `target` by itself: the connection, or a provider of its type, has a reload hook. */
+function isConnectionReloadable(ctx: ConnectionConfigServiceContext, target: ConnectionTarget): boolean {
+    return target.declared?.reload !== undefined ||
+        ctx.types().some((provider) => provider.definition.type === target.definition.type && provider.reload !== undefined);
+}
+
+/**
+ * Whether a hook still applies the stored state of `target` (`stored`; undefined without a row): it has one, and the
+ * hooks' caller did not give this state up. Else only a restart applies it.
+ */
+export function isConnectionReloadAwaited(
+    ctx: ConnectionConfigServiceContext,
+    target: ConnectionTarget,
+    stored: ConnectionConfigView | undefined,
+): boolean {
+    return isConnectionReloadable(ctx, target) && !ctx.isReloadAbandoned?.({
+        name: target.name,
+        type: target.definition.type,
+        ...(stored && { revision: stored.revision, generation: stored.generation }),
+    });
 }
 
 /** The env or code source of a field: never written through the store. */

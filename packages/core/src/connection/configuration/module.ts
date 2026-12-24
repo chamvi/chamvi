@@ -37,6 +37,7 @@ import {
     isConnectionDeletable,
     isConnectionEditable,
     isConnectionLoaded,
+    isConnectionReloadAwaited,
     listConnectionTargets,
     lockedConnectionValues,
     refuseWithoutKeyring,
@@ -184,7 +185,8 @@ export class ConnectionConfigService implements IConnectionConfigService {
 
         await configs.delete(target.name, owner);
 
-        return { restartRequired: isConnectionLoaded(this.ctx, target.name) };
+        // the state the delete left, as the view of a deleted row would ask: no row
+        return { restartRequired: isConnectionLoaded(this.ctx, target.name) && !isConnectionReloadAwaited(this.ctx, target, undefined) };
     }
 
     async test(name: string, signal: AbortSignal, actor: ActorContext): Promise<ConnectionTestView> {

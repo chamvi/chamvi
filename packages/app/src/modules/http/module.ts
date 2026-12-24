@@ -23,6 +23,7 @@ import { remainingDrainMs } from '../../module/drain.ts';
 import { runHooks, throwIfStopped } from '../../module/helpers/index.ts';
 import { registerStartStep } from '../../module/start.ts';
 import type { Server } from '../../module/types.ts';
+import { CONNECTIONS_WATCHER } from '../connections/constants.ts';
 import { assertUntrustedOptions, createDeferredAuthenticator, resolveAuthenticators } from './helpers.ts';
 import type { HttpModuleOptions } from './types.ts';
 
@@ -146,6 +147,8 @@ export class HttpModule implements IModule {
         }
 
         const connectionTypes = container.resolveAll(AppToken.CONNECTION_TYPES);
+        // registered by the connections module in start mode outside a check only
+        const watcher = container.has(CONNECTIONS_WATCHER) ? container.resolve(CONNECTIONS_WATCHER) : undefined;
         const uiPages = container.resolveAll(AppToken.UI_PAGES);
         // registered by the components module in start mode outside a check only
         const components = container.has(AppToken.COMPONENT_LIST) ?
@@ -173,6 +176,8 @@ export class HttpModule implements IModule {
             connectionTypes: () => connectionTypes,
             // a store without connections (a custom one) stays env-only: the engine has no connection service
             ...(engine.connectionService && { connectionConfigs: container.resolve(AppToken.CONNECTION_CONFIGS) }),
+            // a view of a stored change the watcher gave up asks for a restart
+            ...(watcher && { isConnectionReloadAbandoned: (connection) => watcher.isReloadAbandoned(connection) }),
             uiPages: () => uiPages,
             components: () => components,
             ...(container.has(AppToken.AGENT_ISSUES) && { agentIssues: container.resolve(AppToken.AGENT_ISSUES) }),

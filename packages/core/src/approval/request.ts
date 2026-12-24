@@ -195,6 +195,10 @@ export async function requestApproval(
     const recorded = await frame.effects.findOne(approvalDecisionKey(frame.runId, approvalId));
 
     if (recorded) {
+        if (!request.binding) {
+            frame.answered = approvalId;
+        }
+
         return fitRecordedDecision(toApprovalDecision(recorded.result), { approvalId, ...choice });
     }
 
@@ -262,4 +266,35 @@ export function outboundApproved<S extends StateSchema = StateSchema>(ctx: Pick<
     }
 
     return frame.outboundApproved === true;
+}
+
+/**
+ * The request behind the last `approve()` of this tool call that returned:
+ * what the owner was shown when they answered. Code before `approve()` runs
+ * again on resume and may build another request meanwhile (an account was
+ * changed); a tool compares the two before it acts. Undefined outside a tool
+ * call, before an answer and when the run's steps no longer hold it, which a
+ * careful caller treats as changed.
+ */
+export async function answeredApproval<S extends StateSchema = StateSchema>(
+    ctx: Pick<ToolContext<S>, 'run'>,
+): Promise<{ title: string; body?: string } | undefined> {
+    const frame = currentToolCall();
+
+    if (!frame?.steps || frame.answered === undefined || ctx?.run?.runId !== frame.runId) {
+        return undefined;
+    }
+
+    const { answered } = frame;
+    // the answer appends its `wait` step before the run may start again
+    const step = (await frame.steps.find(frame.runId))
+        .findLast((entry) => entry.kind === 'wait' && isObject(entry.output) && entry.output.approvalId === answered);
+
+    if (!isObject(step?.input) || typeof step.input.title !== 'string') {
+        return undefined;
+    }
+
+    const { title, body } = step.input;
+
+    return { title, ...(typeof body === 'string' && { body }) };
 }

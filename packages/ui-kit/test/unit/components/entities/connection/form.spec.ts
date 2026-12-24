@@ -26,6 +26,7 @@ import { isObject } from 'smob';
 import { ApiError } from '@chamvi/http-kit';
 import type { ConnectionSettingsWire, ConnectionTypeWire } from '@chamvi/http-kit';
 import ConnectionForm from '../../../../../src/components/entities/connection/ConnectionForm.vue';
+import { CONNECTIONS_POLL_MS } from '../../../../../src/components/entities/connection/constants.ts';
 import { APP_CONTEXT } from '../../../../../src/core/context/constants.ts';
 import type { AppContext } from '../../../../../src/core/context/types.ts';
 import { ME, routedClient } from '../../../../utils/client.ts';
@@ -112,6 +113,7 @@ let mounted: App | undefined;
 afterEach(() => {
     mounted?.unmount();
     mounted = undefined;
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -378,6 +380,217 @@ describe('ConnectionForm', () => {
         await form.submit();
 
         expect(form.root.textContent).toContain('Saved. Restart the app to apply.');
+    });
+
+    describe('a change the app applies by itself', () => {
+        const CONFIG = 'GET /connections/mail-work/config';
+        const APPLYING = 'Saved. The change is being applied.';
+        const APPLIED = 'Saved. The change is applied.';
+        const RESTART = 'Saved. Restart the app to apply.';
+
+        /** A form whose save answers applying, over a config route the test changes. */
+        async function mountApplying() {
+            // the clock also runs by itself, so `flush()` resolves
+            vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+
+            const saved = view({ revision: 4, applying: true });
+            const server = { current: view() };
+            const form = await mount({
+                routes: {
+                    [CONFIG]: () => server.current,
+                    'PUT /connections/mail-work/config': () => {
+                        server.current = saved;
+
+                        return saved;
+                    },
+                },
+            });
+
+            return {
+                form,
+                server,
+                saved,
+                notice: () => form.root.querySelector('[data-testid="connection-notice"]')?.textContent?.trim(),
+                reads: () => form.calls.filter((call) => `${call.method} ${call.url}` === CONFIG).length,
+                poll: async () => {
+                    await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+                    await flush();
+                },
+            };
+        }
+
+        it('says so after a save, until a later view says it is applied', async () => {
+            const {
+                form,
+                server,
+                saved,
+                notice,
+                reads,
+                poll,
+            } = await mountApplying();
+
+            expect(notice()).toBeUndefined();
+            await poll();
+            expect(reads()).toBe(1);
+
+            await form.submit();
+            expect(notice()).toBe(APPLYING);
+
+            await poll();
+            expect(notice()).toBe(APPLYING);
+
+            form.type(form.input('host')!, 'imap.typed');
+            server.current = { ...saved, applying: undefined };
+            await poll();
+            expect(notice()).toBe(APPLIED);
+            // an edit made while the change was on its way stays
+            expect(form.input('host')!.value).toBe('imap.typed');
+
+            const settled = reads();
+
+            await poll();
+            expect(reads()).toBe(settled);
+        });
+
+        it('falls back to the restart notice, and follows a later retry that applied the change', async () => {
+            const {
+                form,
+                server,
+                saved,
+                notice,
+                reads,
+                poll,
+            } = await mountApplying();
+
+            await form.submit();
+            server.current = {
+                ...saved, 
+                applying: undefined, 
+                restartRequired: true, 
+            };
+            await poll();
+
+            expect(notice()).toBe(RESTART);
+
+            form.type(form.input('host')!, 'imap.typed');
+            await poll();
+            expect(notice()).toBe(RESTART);
+
+            server.current = { ...saved, applying: undefined };
+            await poll();
+            expect(notice()).toBe(APPLIED);
+            expect(form.input('host')!.value).toBe('imap.typed');
+
+            const settled = reads();
+
+            await poll();
+            expect(reads()).toBe(settled);
+        });
+
+        it('never reads again for a change only a restart applies', async () => {
+            const {
+                form, 
+                server, 
+                saved, 
+                notice, 
+                reads, 
+                poll, 
+            } = await mountApplying();
+
+            Object.assign(saved, { applying: undefined, restartRequired: true });
+            await form.submit();
+            expect(server.current).toBe(saved);
+            expect(notice()).toBe(RESTART);
+
+            const before = reads();
+
+            await poll();
+            expect(reads()).toBe(before);
+        });
+
+        it('shows why the app refused the change instead of calling it applied', async () => {
+            const {
+                form,
+                server,
+                saved,
+                notice,
+                poll,
+            } = await mountApplying();
+
+            await form.submit();
+            server.current = {
+                ...saved,
+                applying: undefined,
+                state: 'incomplete',
+                reason: 'host refused',
+            };
+            await poll();
+
+            expect(notice()).toBeUndefined();
+            expect(form.root.querySelector('[data-testid="connection-state"]')?.textContent).toContain('host refused');
+        });
+
+        it('turns stale, and keeps the version it was opened with, when another save landed meanwhile', async () => {
+            const {
+                form,
+                server,
+                saved,
+                notice,
+                poll,
+            } = await mountApplying();
+
+            await form.submit();
+            server.current = {
+                ...saved, 
+                applying: undefined, 
+                revision: 5, 
+            };
+            await poll();
+
+            expect(notice()).toBeUndefined();
+            expect(form.root.querySelector('[data-testid="connection-stale"]')).not.toBeNull();
+            expect(form.button('Save')!.disabled).toBe(true);
+        });
+
+        it('drops a view read before a save that was answered first', async () => {
+            const {
+                form,
+                server,
+                notice,
+                poll,
+            } = await mountApplying();
+
+            await form.submit();
+            await poll();
+
+            const { promise, resolve: answer } = Promise.withResolvers<ConnectionSettingsWire>();
+
+            server.current = promise as never;
+            await poll();
+            await form.submit();
+            answer(view({ revision: 4 }));
+            await flush();
+
+            expect(notice()).toBe(APPLYING);
+            expect(form.root.querySelector('[data-testid="connection-stale"]')).toBeNull();
+        });
+
+        it('stops reading once the form is gone', async () => {
+            const {
+                form, 
+                reads, 
+                poll, 
+            } = await mountApplying();
+
+            await form.submit();
+            mounted?.unmount();
+            mounted = undefined;
+
+            const before = reads();
+
+            await poll();
+            expect(reads()).toBe(before);
+        });
     });
 
     it('reports a field issue at its field and keeps a typed secret for another try', async () => {

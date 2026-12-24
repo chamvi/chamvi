@@ -506,6 +506,8 @@ See the [instructions guide](https://chamvi.dev/guide/agents#instructions) for t
 | `EFFECT` | symbol | Marks a tool created by `defineEffectTool()` |
 | `wrapToolsForRun` | function | `wrapToolsForRun(tools, ctx, effects, { allow?, hooks? })` (`effects`: the effect service): applies effect recording and the agent hooks to a `ToolSet` outside the engine, with a `ToolContext`; an optional `allow(toolName)` re-checks each call (a refused call throws `ToolNotAllowedError`) |
 | `approve` | function | `approve(ctx, { title, body?, timeoutMs? })`: a durable approval from inside a tool call |
+| `answeredApproval` | function | `answeredApproval(ctx)`: `{ title, body? }` of the last answered `approve()` of this tool call, as the owner was shown it, to compare before acting; `undefined` when it cannot be read, and never a trust or limit approval |
+| `createSwappableClient` | function | `createSwappableClient(initial, { onError? })`: `{ client, swap, close }`, one stable reference whose client can be replaced; a tool call keeps the one it started with |
 | `DEFAULT_APPROVAL_TIMEOUT_MS`, `APPROVAL_TIMEOUT_MAX_MS` | constant | `86_400_000` (24 h), `2_147_483_647` |
 | `createAgentState`, `createStateTools` | function | State API over the state service, and `createStateTools(schema)`, the generated state tools (they read `context.state`) |
 | `requireToolPermission` | function | A `toolPolicy` that checks `chamvi_tool_use` with `{ agent, name }` on the invoker's bindings |

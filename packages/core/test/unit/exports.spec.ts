@@ -229,6 +229,7 @@ describe('public api', () => {
         'defineEffectTool',
         'defineTool',
         'effectMarker',
+        'answeredApproval',
         'approve',
         'outboundApproved',
         'once',
@@ -299,6 +300,7 @@ describe('public api', () => {
         'storedConnectionAccount',
         'storedConnectionFields',
         'storedConnectionName',
+        'createSwappableClient',
         'createSystemActor',
         'isSystemActor',
         'createHolderActor',
@@ -722,6 +724,15 @@ describe('public api', () => {
             .toEqualTypeOf<(values: core.ConnectionValues, signal: AbortSignal, context?: core.ConnectionTestContext) => Promise<void>>();
         expectTypeOf<core.DeclaredConnection['test']>().toEqualTypeOf<core.ConnectionTypeDefinition['test']>();
         expect(core).not.toHaveProperty('runConnectionTest');
+    });
+
+    it('exports the stored state a connection view read', () => {
+        expectTypeOf<core.StoredConnectionState>().toEqualTypeOf<{
+            name: string;
+            type: string;
+            revision?: number;
+            generation?: string;
+        }>();
     });
 
     it('exports the sandbox error code', () => {

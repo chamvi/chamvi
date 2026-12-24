@@ -40,6 +40,25 @@ Other rules:
 - **Streaming tools** (an `execute` returning an async iterable) cannot call `approve()` in their body (`InvalidRunStateError`); gate them in `beforeToolExecution`.
 - AI SDK tools that declare their own `needsApproval` are refused when the agent is defined (`InvalidAgentDefinitionError`; a tools factory fails the run), since nothing answers that request.
 
+## What the owner was shown
+
+The code before `approve()` runs again after the answer and may build another request by then: a connection saved in the dashboard while the owner decided changes the account behind the tool. `answeredApproval(ctx)` of `@chamvi/core` returns the request the owner answered, `{ title, body? }`, so the tool can compare it with the one it would ask now and refuse when they differ:
+
+```ts
+const request = { title: 'Send the report?', body: `From: ${account.address}` };
+const decision = await approve(ctx, request);
+
+if (!decision.approved) {
+    throw new ToolDeniedError('Not approved; nothing was sent.');
+}
+
+if ((await answeredApproval(ctx))?.body !== request.body) {
+    throw new ValidationError('The sender changed after the approval was asked; nothing was sent.');
+}
+```
+
+It reads the last `approve()` of this tool call that returned. It answers `undefined` outside a tool call, before an answer and when the run's steps do not hold the request (the app crashed while it recorded the answer): refuse then too. It never returns an approval the outbound gate or a tool limit asked for. `mail_send` compares the sender address this way, and `calendar_create` the organizer address.
+
 ## Offering options
 
 An approval can offer choices instead of a plain yes or no:

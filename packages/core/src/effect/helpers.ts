@@ -16,6 +16,10 @@ import type { EffectRecord } from '@chamvi/core-kit';
 import { describeIssues } from '../state/helpers.ts';
 import type { EffectResult } from './types.ts';
 
+export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
+    return isObject(value) && typeof value.then === 'function';
+}
+
 function canonical(value: unknown): unknown {
     if (isObject(value) && typeof value.toJSON === 'function') {
         return canonical(value.toJSON());

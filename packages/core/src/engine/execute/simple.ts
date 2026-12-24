@@ -8,7 +8,7 @@
 import { ValidationError } from '@chamvi/errors';
 import type { SimpleRunContext } from '../../agent/types.ts';
 import { bindRunSnapshot } from '../../dispatch/helpers/index.ts';
-import { runToolCall } from '../../effect/frame.ts';
+import { endExecution, endToolCall, runToolCall } from '../../effect/frame.ts';
 import type { ToolCallFrame } from '../../effect/types.ts';
 import { InvalidAgentDefinitionError } from '../../errors/index.ts';
 import { RunStatus } from '@chamvi/core-kit';
@@ -102,7 +102,7 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     bindRunSnapshot(runContext);
 
     // ended together with run()'s frame, before its steps and the settle
-    const gate: ExecutionGate = { ended: false };
+    const gate: ExecutionGate = { ended: false, releases: new Set() };
     const toolContext = createToolContext(ctx, runContext, gate);
     const frame: ToolCallFrame = {
         runId: run.id,
@@ -112,6 +112,7 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
         approvals: 0,
         effects: effectService,
         artifacts: toolContext.artifacts,
+        steps: stepService,
         fitsApproval: (request) => assertApprovalFits(ctx.engine, clock, runContext, request),
     };
     // one write at a time, so concurrent ctx.tools calls get distinct step indexes
@@ -190,8 +191,8 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
         await untilAborted(Promise.allSettled([...inflight]), signal).catch(() => {});
     }
 
-    frame.abandoned = true;
-    gate.ended = true;
+    endToolCall(frame);
+    endExecution(gate);
     local.abort();
     timeout?.clear();
 

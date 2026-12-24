@@ -13,6 +13,7 @@ import type {
 } from '@chamvi/core';
 import { isJsonMediaType, readRequestBody } from '@chamvi/http';
 import { NotFoundError, UnauthorizedError, UnsupportedMediaTypeError } from '@chamvi/errors';
+import { currentGithubApp, deliveryPayloadOf } from '../app/deferred.ts';
 import { isSameLogin } from '../app/helpers/index.ts';
 import type { IGithubApp } from '../app/types.ts';
 import type { ResolvedGithubChannelOptions } from '../channel/types.ts';
@@ -64,6 +65,8 @@ export async function receiveDelivery(
         throw new NotFoundError({ message: 'The GitHub channel takes deliveries at its own path only.' });
     }
 
+    // one App for the whole delivery: the one that checks the signature also knows its own login
+    const app = currentGithubApp(options.app);
     const signature = request.headers.get('x-hub-signature-256');
 
     if (signature === null) {
@@ -77,7 +80,7 @@ export async function receiveDelivery(
         throw new UnsupportedMediaTypeError({ message: 'The delivery must be application/json; set the App\'s webhook content type to JSON.' });
     }
 
-    if (!options.app.verifySignature(body, signature)) {
+    if (!app.verifySignature(body, signature)) {
         throw new UnauthorizedError({ message: 'The delivery signature does not match.' });
     }
 
@@ -120,7 +123,7 @@ export async function receiveDelivery(
     }
 
     // the loop guard: a delivery the App sent itself starts only subscriptions that opted in
-    const selfSent = matches.length > 0 && await isSelfSent(options.app, event);
+    const selfSent = matches.length > 0 && await isSelfSent(app, event);
     const envelopes: ChannelDispatchEnvelope[] = [];
 
     for (const match of matches) {
@@ -138,7 +141,7 @@ export async function receiveDelivery(
             envelopes.push({
                 agent: match.agent,
                 trigger: subscription.id,
-                payload: event,
+                payload: deliveryPayloadOf(event, options.app, app),
                 idempotencyKey: subscription.idempotencyKey?.(event) ?? delivery,
                 ...(concurrencyKey !== undefined ? { concurrencyKey } : {}),
                 ...(address !== undefined ? { address } : {}),

@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { Env } from '@chamvi/app';
+import type { Env, IContainer } from '@chamvi/app';
 import type { DeclaredConnection, IEngine } from '@chamvi/core';
-import type { GithubAppOptions, IGithubApp } from '../app/types.ts';
+import type { GithubAppOptions, IDeferredGithubApp, IGithubApp } from '../app/types.ts';
 import type { GithubChannelOptions } from '../channel/types.ts';
 import type { GithubAppCredentialsOptions } from '../credentials/types.ts';
 
@@ -37,8 +37,8 @@ export type GithubModuleOptions = Partial<GithubAppOptions> & {
     channel?: GithubModuleChannelOptions;
     /**
      * The App's git credentials (`githubAppCredentials()`), contributed to
-     * `AppToken.GIT_CREDENTIALS` for `sandboxModule()`'s workspaces once
-     * configured; `false` contributes none. Default on for the fallback
+     * `AppToken.GIT_CREDENTIALS` for `sandboxModule()`'s workspaces; they
+     * answer nothing while not configured. `false` contributes none. Default on for the fallback
      * module; a module with `agents` contributes only when this is set.
      */
     credentials?: false | GithubAppCredentialsOptions;
@@ -61,4 +61,16 @@ export type GithubInstance = {
 export type GithubInstances = {
     list: GithubInstance[];
     provided: WeakSet<IEngine>;
+};
+
+/** What a load of an instance's connection needs, at the start and per reload. */
+export type GithubInstanceInput = {
+    container: IContainer;
+    instance: GithubInstance;
+    deferred: IDeferredGithubApp;
+    /** The variables as the start read them (`snapshotGithubEnv()`), so an env field never changes live. */
+    env: Env;
+    options: Partial<GithubAppOptions>;
+    /** Whether the dashboard may change the connection, which then offers a reload. */
+    editable: boolean;
 };

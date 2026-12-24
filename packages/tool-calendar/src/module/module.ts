@@ -9,13 +9,15 @@ import {
     AppToken,
     ModuleName,
     connectionDestinationGuard,
+    connectionErrorFields,
     loadConnectionAccounts,
 } from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
-import { InvalidAgentDefinitionError } from '@chamvi/core';
+import { InvalidAgentDefinitionError, createSwappableClient } from '@chamvi/core';
+import type { SwappableClient } from '@chamvi/core';
 import { isObject } from 'smob';
 import { createCalendarClient } from '../client/module.ts';
-import type { ICalendarClient } from '../client/types.ts';
+import type { CalendarAccount, ICalendarClient } from '../client/types.ts';
 import { createUnconfiguredCalendarClient } from '../client/unconfigured.ts';
 import { provideCalendarContext, provideCalendarWriteContext } from '../context/module.ts';
 import { normalizeAccounts, normalizeClientOptions } from '../options/module.ts';
@@ -40,10 +42,12 @@ import type { CalendarEnvEntry, ToolCalendarModuleOptions } from './types.ts';
  * declared account whose user or password is in neither; the `accounts`
  * option pins the set, and a check that finds the store behind its migrations
  * warns and goes on with the env. The accounts are listed as connections of
- * the type `calendar`. Without any, tools report a not-configured tool error. The
- * lifecycle hook provides the client (`engineCreated`) and closes it once the
- * engine drained (`drained`), `teardown` closes it too. Migrate mode does
- * nothing.
+ * the type `calendar`. Without any, tools report a not-configured tool error. A
+ * stored account created, changed or deleted later applies without a restart:
+ * the clients are swapped behind the provided ones, and a tool call in flight
+ * finishes on the old one. The lifecycle hook provides both clients
+ * (`engineCreated`) and closes them once the engine drained (`drained`),
+ * `teardown` closes them too. Migrate mode does nothing.
  */
 export class ToolCalendarModule implements IModule {
     readonly name: string = TOOL_CALENDAR_MODULE_NAME;
@@ -61,9 +65,9 @@ export class ToolCalendarModule implements IModule {
 
     protected timezone: string | undefined;
 
-    protected client: ICalendarClient | undefined;
+    protected read: SwappableClient<ICalendarClient> | undefined;
 
-    protected writeClient: ICalendarWriteClient | undefined;
+    protected write: SwappableClient<ICalendarWriteClient> | undefined;
 
     constructor(options: ToolCalendarModuleOptions = {}) {
         if (!isObject(options)) {
@@ -96,8 +100,32 @@ export class ToolCalendarModule implements IModule {
             return;
         }
 
+        const logger = container.resolve(AppToken.LOGGER);
+        const onError = (error: unknown) => logger.error('calendar client close failed', undefined, connectionErrorFields(error));
+        const read = createSwappableClient<ICalendarClient>(this.unconfiguredClient(), { onError });
+        const write = createSwappableClient<ICalendarWriteClient>(this.unconfiguredWriteClient(), { onError });
+
+        this.read = read;
+        this.write = write;
+
         const destinationGuard = connectionDestinationGuard(container);
-        const accounts = await loadConnectionAccounts(container, {
+        const options = {
+            clock: container.resolve(AppToken.CLOCK),
+            ...(this.timezone !== undefined && { timezone: this.timezone }),
+            ...(this.options.fetch !== undefined && { fetch: this.options.fetch }),
+        };
+        const apply = async (accounts: CalendarAccount[]): Promise<void> => {
+            const configured = accounts.length > 0;
+            // the same accounts and options: the write client has its own sessions and guarded fetch
+            const client = configured ? createCalendarClient(accounts, options) : this.unconfiguredClient();
+            const writeClient = configured ? createCalendarWriteClient(accounts, options) : this.unconfiguredWriteClient();
+
+            // both are built first: a refusal leaves the pair as it was
+            read.swap(client);
+            write.swap(writeClient);
+        };
+
+        await apply(await loadConnectionAccounts(container, {
             definition: calendarConnectionDefinition({ ...(this.options.fetch && { fetch: this.options.fetch }), destinationGuard }),
             variable: CALENDAR_ACCOUNTS_VARIABLE,
             declared: this.accounts ?? [],
@@ -106,40 +134,33 @@ export class ToolCalendarModule implements IModule {
             idOf: (entry) => entry.account.id,
             preset: (entry) => calendarPresetOf(entry, this.pinned),
             account: (input) => calendarAccountOf(input, this.pinned, destinationGuard),
-        });
-        const options = {
-            clock: container.resolve(AppToken.CLOCK),
-            ...(this.timezone !== undefined && { timezone: this.timezone }),
-            ...(this.options.fetch !== undefined && { fetch: this.options.fetch }),
-        };
-        const configured = accounts.length > 0;
-        // the same accounts and options: the write client has its own sessions and guarded fetch
-        const client = configured ?
-            createCalendarClient(accounts, options) :
-            createUnconfiguredCalendarClient(CALENDAR_CONNECTION_TYPE);
-        const writeClient = configured ?
-            createCalendarWriteClient(accounts, options) :
-            createUnconfiguredCalendarWriteClient(CALENDAR_CONNECTION_TYPE, this.timezone ?? CALENDAR_DEFAULT_TIMEZONE);
-
-        this.client = client;
-        this.writeClient = writeClient;
+            apply,
+        }));
 
         container.registerMany(AppToken.LIFECYCLE_HOOKS, {
             useValue: {
                 name: this.name,
                 engineCreated: (engine) => {
-                    provideCalendarContext(engine, client);
-                    provideCalendarWriteContext(engine, writeClient);
+                    provideCalendarContext(engine, read.client);
+                    provideCalendarWriteContext(engine, write.client);
                 },
                 drained: async () => {
-                    await Promise.all([client.close(), writeClient.close()]);
+                    await Promise.all([read.close(), write.close()]);
                 },
             },
         });
     }
 
     async teardown(): Promise<void> {
-        await Promise.all([this.client?.close(), this.writeClient?.close()]);
+        await Promise.all([this.read?.close(), this.write?.close()]);
+    }
+
+    protected unconfiguredClient(): ICalendarClient {
+        return createUnconfiguredCalendarClient(CALENDAR_CONNECTION_TYPE);
+    }
+
+    protected unconfiguredWriteClient(): ICalendarWriteClient {
+        return createUnconfiguredCalendarWriteClient(CALENDAR_CONNECTION_TYPE, this.timezone ?? CALENDAR_DEFAULT_TIMEZONE);
     }
 }
 

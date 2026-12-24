@@ -45,6 +45,19 @@ export function variableOf(name: string, key: GithubEnvOption): string {
         `GITHUB_${name.toUpperCase().replaceAll('-', '_')}_${SUFFIXES[key]}`;
 }
 
+/**
+ * The instance's variables as they read now, a `_FILE` one as its content:
+ * a later load sees the same values, also after the file was rotated. One
+ * whose option is given in code is not read.
+ */
+export function snapshotGithubEnv(env: Env, name: string, options: Partial<GithubAppOptions>): Env {
+    const variables = (Object.keys(SUFFIXES) as GithubEnvOption[])
+        .filter((key) => options[key] === undefined)
+        .map((key) => variableOf(name, key));
+
+    return Object.fromEntries(variables.map((variable) => [variable, envSecret(env, variable)]));
+}
+
 /** Comma-separated webhook secrets (several during a rotation). */
 export function splitSecrets(value: unknown): string[] {
     if (Array.isArray(value)) {

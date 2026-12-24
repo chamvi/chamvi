@@ -44,7 +44,7 @@ describe('readConfig', () => {
             engine: { concurrencyMaxRuns: 4 },
             scheduler: { enabled: true },
             agents: { pollMs: 5_000 },
-            connections: { allowPrivate: false },
+            connections: { allowPrivate: false, pollMs: 5_000 },
         });
     });
 
@@ -66,6 +66,7 @@ describe('readConfig', () => {
             AGENTS_DIR: './agents',
             AGENTS_POLL_MS: '2000',
             CONNECTIONS_ALLOW_PRIVATE: '1',
+            CONNECTIONS_POLL_MS: '3000',
         }, { mode: 'start' });
 
         expect(config).toEqual({
@@ -88,7 +89,7 @@ describe('readConfig', () => {
             engine: { concurrencyMaxRuns: 8 },
             scheduler: { enabled: false },
             agents: { dir: './agents', pollMs: 2000 },
-            connections: { allowPrivate: true },
+            connections: { allowPrivate: true, pollMs: 3000 },
         });
     });
 
@@ -119,15 +120,24 @@ describe('readConfig', () => {
     });
 
     it('reads CONNECTIONS_ALLOW_PRIVATE (default false) and refuses a value that is no boolean, naming the variable', () => {
-        expect(start({}).connections).toEqual({ allowPrivate: false });
-        expect(start({ CONNECTIONS_ALLOW_PRIVATE: '' }).connections).toEqual({ allowPrivate: false });
-        expect(start({ CONNECTIONS_ALLOW_PRIVATE: 'true' }).connections).toEqual({ allowPrivate: true });
+        expect(start({}).connections.allowPrivate).toBe(false);
+        expect(start({ CONNECTIONS_ALLOW_PRIVATE: '' }).connections.allowPrivate).toBe(false);
+        expect(start({ CONNECTIONS_ALLOW_PRIVATE: 'true' }).connections.allowPrivate).toBe(true);
 
         const error = errorOf(() => start({ CONNECTIONS_ALLOW_PRIVATE: 'sometimes' }));
 
         expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
         expect(error.message).toContain('CONNECTIONS_ALLOW_PRIVATE');
         expect(error.message).not.toContain('sometimes');
+    });
+
+    it('reads CONNECTIONS_POLL_MS (default 5000) and refuses 0 and a value above TIMER_MAX_MS, naming the variable', () => {
+        expect(start({}).connections.pollMs).toBe(5_000);
+        expect(start({ CONNECTIONS_POLL_MS: '1' }).connections.pollMs).toBe(1);
+        expect(start({ CONNECTIONS_POLL_MS: String(TIMER_MAX_MS) }).connections.pollMs).toBe(TIMER_MAX_MS);
+        expect(() => start({ CONNECTIONS_POLL_MS: '0' })).toThrow('CONNECTIONS_POLL_MS must be at least 1.');
+        expect(() => start({ CONNECTIONS_POLL_MS: String(TIMER_MAX_MS + 1) }))
+            .toThrow(`CONNECTIONS_POLL_MS must be at most ${TIMER_MAX_MS}.`);
     });
 
     it('AGENTS_DIR empty is unset', () => {

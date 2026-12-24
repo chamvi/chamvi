@@ -11,7 +11,9 @@ import { ChamviError, ValidationError, isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError, effectMarker } from '@chamvi/core';
 import type { ChannelMessage, ChannelSendOptions } from '@chamvi/core';
 import type { TriggerEnvelope } from '@chamvi/core-kit';
+import { currentGithubApp, isDeliveryOfAnotherApp } from '../app/deferred.ts';
 import { isSameLogin } from '../app/helpers/index.ts';
+import type { IGithubApp } from '../app/types.ts';
 import { isPositiveInteger } from '../subscription/helpers.ts';
 import { GITHUB_REQUEST_ERROR_CODE } from '../tools/constants.ts';
 import { hasFooterMarker, untilAborted } from '../tools/helpers/index.ts';
@@ -42,18 +44,23 @@ function requestError(error: unknown): ChamviError {
  * The installation to comment as, the github tools' rule: the event's for a
  * run this channel started on the address's repository (no request), else
  * the App's installation on that repository, else the event's for a run
- * this channel started, else the app's `installationId`. Without any an
+ * this channel started, else the app's `installationId`. The event's counts
+ * only for the App that took the delivery, not for one that replaced it. Without any an
  * InvalidAgentDefinitionError, thrown before any comment request; a failed
  * lookup is a `github_request` ChamviError.
  */
 async function installationOf(
+    app: IGithubApp,
     target: { owner: string; repo: string },
     message: ChannelMessage,
     trigger: TriggerEnvelope,
     options: ResolvedGithubChannelOptions,
 ): Promise<number> {
     const { payload } = trigger;
-    const event = trigger.channel === options.name && isObject(payload) && isPositiveInteger(payload.installationId) ?
+    const event = trigger.channel === options.name &&
+        isObject(payload) &&
+        isPositiveInteger(payload.installationId) &&
+        !isDeliveryOfAnotherApp(payload, app) ?
         payload.installationId :
         undefined;
 
@@ -69,7 +76,7 @@ async function installationOf(
     let found: number | undefined;
 
     try {
-        found = await options.app.installationFor(target);
+        found = await app.installationFor(target);
     } catch (error) {
         throw requestError(error);
     }
@@ -82,8 +89,8 @@ async function installationOf(
         return event;
     }
 
-    if (options.app.installationId !== undefined) {
-        return options.app.installationId;
+    if (app.installationId !== undefined) {
+        return app.installationId;
     }
 
     throw new InvalidAgentDefinitionError(
@@ -112,7 +119,6 @@ async function installationOf(
  * abort reason when `opts.signal` aborts.
  */
 export function createCommentSender(options: ResolvedGithubChannelOptions) {
-    const { app } = options;
     // The slot releases in flight, by slot key: an entry is removed once its release settled.
     const releases = new Map<string, Promise<void>>();
 
@@ -129,6 +135,8 @@ export function createCommentSender(options: ResolvedGithubChannelOptions) {
 
         opts.signal?.throwIfAborted();
 
+        // one App for the whole send: another one knows neither its installation id nor its comments
+        const app = currentGithubApp(options.app);
         const controller = new AbortController();
         const timeout = new ChamviError({
             message: `GitHub did not answer within ${options.timeoutMs}ms.`,
@@ -200,7 +208,7 @@ export function createCommentSender(options: ResolvedGithubChannelOptions) {
                     }
                 }
 
-                const installationId = await untilAborted(installationOf(target, message, opts.trigger, options), signal);
+                const installationId = await untilAborted(installationOf(app, target, message, opts.trigger, options), signal);
                 const octokit = await app.octokit(installationId);
 
                 octokit.hook.before('request', (request) => {

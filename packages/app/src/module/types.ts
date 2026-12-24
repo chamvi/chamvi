@@ -126,6 +126,8 @@ export type GitCredentialSource = {
 export type ReadStoredConnectionsOptions = {
     /** Read only the row of this name; other rows are skipped before decryption. */
     name?: string;
+    /** Rejects with its reason as soon as it aborts, also while a read of the store does not answer. */
+    signal?: AbortSignal;
 };
 
 /** A stored connection as `readStoredConnections()` returns it. */
@@ -193,6 +195,14 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
     account(input: ConnectionAccountInput<DECLARED>): ACCOUNT;
     /** Tried in order: the first group whose removal makes the account pass is dropped. */
     optional?: readonly ConnectionAccountOptionalFields[];
+    /**
+     * Offered by a type that applies a stored change without a restart: the
+     * provider then has `reload`, which loads the accounts again and calls
+     * `apply` with them before `connections()` shows the new list. A rejection
+     * refuses the accounts: `apply` is called again with none, which it must
+     * take, and they are listed `incomplete`.
+     */
+    apply?(accounts: ACCOUNT[]): Promise<void>;
 };
 
 export interface ILifecycleHook {

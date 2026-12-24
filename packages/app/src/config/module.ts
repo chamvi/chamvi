@@ -21,6 +21,7 @@ import {
     DATABASE_URL_PROTOCOLS,
     DEFAULT_AGENTS_POLL_MS,
     DEFAULT_CLOSE_TIMEOUT_MS,
+    DEFAULT_CONNECTIONS_POLL_MS,
     DEFAULT_DRAIN_TIMEOUT_MS,
     DEFAULT_HOST,
     DEFAULT_MAX_CONCURRENT_RUNS,
@@ -114,7 +115,14 @@ export function readConfig(env: Env, options: ReadConfigOptions): AppConfig {
                 max: TIMER_MAX_MS,
             }),
         },
-        connections: { allowPrivate: envBoolean(env, 'CONNECTIONS_ALLOW_PRIVATE', { default: false }) },
+        connections: {
+            allowPrivate: envBoolean(env, 'CONNECTIONS_ALLOW_PRIVATE', { default: false }),
+            pollMs: envInteger(env, 'CONNECTIONS_POLL_MS', {
+                default: DEFAULT_CONNECTIONS_POLL_MS,
+                min: 1,
+                max: TIMER_MAX_MS,
+            }),
+        },
         ...(typeof tokens !== 'undefined' ? { tokens } : {}),
     };
 }
