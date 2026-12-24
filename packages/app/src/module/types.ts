@@ -193,6 +193,12 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
     account(input: ConnectionAccountInput<DECLARED>): ACCOUNT;
     /** Tried in order: the first group whose removal makes the account pass is dropped. */
     optional?: readonly ConnectionAccountOptionalFields[];
+    /**
+     * Offered by a type that applies a stored change without a restart: the
+     * provider then has `reload`, which loads the accounts again and calls
+     * `apply` with them before `connections()` shows the new list.
+     */
+    apply?(accounts: ACCOUNT[]): Promise<void>;
 };
 
 export interface ILifecycleHook {

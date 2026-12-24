@@ -25,6 +25,7 @@ import type {
     ConnectionValue,
     ConnectionValues,
     DeclaredConnection,
+    IConnectionConfigStore,
     IConnectionTypeProvider,
 } from '@chamvi/core';
 import {
@@ -158,6 +159,9 @@ type LoadInput = Omit<ModuleHarnessOptions, 'modules' | 'env'> & {
     pinned?: boolean;
     definition?: ConnectionTypeDefinition;
     optional?: readonly ConnectionAccountOptionalFields[];
+    apply?: (accounts: FakeAccount[]) => Promise<void>;
+    /** Read per account: refuses it whatever its values. */
+    refuse?: () => boolean;
 };
 
 type Loaded = {
@@ -178,6 +182,8 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
         pinned = false,
         definition = definitionOf(),
         optional = [SEND],
+        apply,
+        refuse,
         ...rest
     } = input;
     const inputs: ConnectionAccountInput<FakeEntry>[] = [];
@@ -192,9 +198,14 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
         account: (entry) => {
             inputs.push(entry);
 
+            if (refuse?.()) {
+                throw new InvalidAgentDefinitionError(`Fake account "${entry.id}" is refused.`);
+            }
+
             return accountOf(entry);
         },
         optional,
+        ...(apply && { apply }),
     };
     let accounts: FakeAccount[] = [];
     const harness = await createModuleHarness({
@@ -246,12 +257,16 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
     };
 }
 
-async function seedRow(store: TestStore, name: string, update: ConnectionConfigUpdate): Promise<void> {
-    await createConnectionConfigStore({
+function configsOf(store: TestStore): IConnectionConfigStore {
+    return createConnectionConfigStore({
         connectionService: store.connectionService,
         lockService: store.lockService,
         keyring: () => keyring,
-    }).create(name, 'fake', update);
+    });
+}
+
+async function seedRow(store: TestStore, name: string, update: ConnectionConfigUpdate): Promise<void> {
+    await configsOf(store).create(name, 'fake', update);
 }
 
 /** A row with a host and a password, `settings` on top. */
@@ -909,5 +924,269 @@ describe('loadConnectionAccounts()', () => {
         });
 
         expect(inputs.map(({ stored }) => stored)).toEqual([[]]);
+    });
+});
+
+describe('the reload of loadConnectionAccounts()', () => {
+    const live = () => new AbortController().signal;
+
+    it('offers no reload without apply, for a pinned set, and without a connection service', async () => {
+        const apply = async () => {};
+
+        expect((await loadFake({})).provider).not.toHaveProperty('reload');
+        expect((await loadFake({ apply, pinned: true })).provider).not.toHaveProperty('reload');
+        expect((await loadFake({ apply, store: { ...createTestStore(), connectionRepository: null } })).provider).not.toHaveProperty('reload');
+        expect((await loadFake({ apply })).provider.reload).toBeTypeOf('function');
+    });
+
+    it('reload hands apply the accounts of the store as it is now: a row created, changed and deleted since the start', async () => {
+        const store = createTestStore();
+        const applied: FakeAccount[][] = [];
+
+        await seedAccount(store, 'gone');
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store,
+            apply: async (accounts) => {
+                applied.push(accounts);
+            },
+        });
+
+        expect(idsOf(loaded.accounts)).toEqual(['gone', 'home']);
+        // the start returns its accounts, only a reload applies them
+        expect(applied).toEqual([]);
+
+        const configs = configsOf(store);
+
+        await configs.delete('fake-gone', 'test');
+        await configs.update('fake-home', { settings: { host: 'moved.test' }, secrets: { set: { password: 'rotated' } } });
+        await seedAccount(store, 'late');
+        await loaded.provider.reload!(live());
+
+        expect(applied).toEqual([[
+            {
+                id: 'home',
+                host: 'moved.test',
+                password: 'rotated',
+            },
+            {
+                id: 'late',
+                host: 'late.stored.test',
+                password: STORED_PASSWORD,
+            },
+        ]]);
+        expect(loaded.names()).toEqual(['fake-home', 'fake-late']);
+    });
+
+    it('connections() carries the stored revision and generation after reload, and shows the new list only after apply resolved', async () => {
+        const store = createTestStore();
+        const gate = Promise.withResolvers<void>();
+        const entered = Promise.withResolvers<void>();
+
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store,
+            apply: () => {
+                entered.resolve();
+
+                return gate.promise;
+            },
+        });
+
+        await configsOf(store).delete('fake-home', 'test');
+        await seedAccount(store, 'home');
+        await configsOf(store).update('fake-home', { settings: { host: 'moved.test' } });
+
+        const row = await store.connectionService.findOneOrFail('fake-home');
+        const before = loaded.connection('fake-home');
+        const reloading = loaded.provider.reload!(live());
+
+        await entered.promise;
+        expect(loaded.connection('fake-home')).toBe(before);
+        gate.resolve();
+        await reloading;
+        expect(loaded.connection('fake-home')).toMatchObject({ loadedRevision: 2, loadedGeneration: row.id });
+        expect(before.loadedGeneration).not.toBe(row.id);
+    });
+
+    it('an env field keeps its value when the row changes another field', async () => {
+        const store = createTestStore();
+        const env: Record<string, string> = { ...WORK_ENV };
+        let applied: FakeAccount[] = [];
+
+        await seedAccount(store, 'work', { region: 'one' });
+
+        const loaded = await loadFake({
+            store,
+            env,
+            declared: [WORK],
+            apply: async (accounts) => {
+                applied = accounts;
+            },
+        });
+
+        // the process read its environment once: a later value waits for a restart
+        env.FAKE_WORK_PASSWORD = 'changed-later';
+        await configsOf(store).update('fake-work', { settings: { host: 'other.test', region: 'two' } });
+        await loaded.provider.reload!(live());
+
+        expect(applied).toEqual([{
+            id: 'work',
+            host: 'work.env.test',
+            password: PASSWORD,
+            region: 'two',
+        }]);
+    });
+
+    it('a declared account the start would fail for is listed incomplete with the message and not used; the reload resolves and the other accounts stay', async () => {
+        const store = createTestStore();
+        let applied: FakeAccount[] = [];
+
+        // its password is in the store only
+        await seedAccount(store, 'work');
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store,
+            declared: [WORK, { id: 'side', host: 'side.env.test' }],
+            env: { FAKE_SIDE_PASSWORD: PASSWORD },
+            apply: async (accounts) => {
+                applied = accounts;
+            },
+        });
+
+        expect(idsOf(loaded.accounts)).toEqual(['work', 'side', 'home']);
+        await configsOf(store).delete('fake-work', 'test');
+        await loaded.provider.reload!(live());
+
+        const work = loaded.connection('fake-work');
+
+        expect(idsOf(applied)).toEqual(['side', 'home']);
+        expect(work).toMatchObject({
+            account: 'work',
+            editable: true,
+            deletable: false,
+            resolved: {
+                state: 'incomplete',
+                missing: ['password'],
+                reason: 'The connection "fake-work" is partly set from the environment but is missing FAKE_WORK_PASSWORD.',
+                sources: { host: HOST, password: { kind: 'unset' } },
+            },
+        });
+        expect(work).not.toHaveProperty('loadedRevision');
+        expect(messagesOf()).toEqual([`${work.resolved.reason} The account is not used.`]);
+    });
+
+    it('a declared account refused even without its stored settings is listed incomplete with the last refusal', async () => {
+        const store = createTestStore();
+        let refuse = false;
+        const loaded = await loadFake({
+            store,
+            declared: [WORK],
+            env: WORK_ENV,
+            apply: async () => {},
+            refuse: () => refuse,
+        });
+
+        await seedAccount(store, 'work', { region: 'bad' });
+        refuse = true;
+        await loaded.provider.reload!(live());
+
+        expect(loaded.connection('fake-work')).toMatchObject({
+            loadedRevision: 1,
+            resolved: { state: 'incomplete', reason: 'Fake account "work" is refused.' },
+        });
+    });
+
+    it.each([
+        ['declared', [WORK]],
+        ['stored', []],
+    ])('an unexpected error of account() lists that account failed, its message never shown (%s)', async (_, declared) => {
+        const store = createTestStore();
+        let applied: FakeAccount[] = [];
+
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store,
+            declared,
+            env: declared.length > 0 ? WORK_ENV : {},
+            apply: async (accounts) => {
+                applied = accounts;
+            },
+        });
+
+        // accountOf() throws a TypeError that is no refusal
+        await seedAccount(store, 'work', { region: 'boom' });
+        await loaded.provider.reload!(live());
+
+        expect(idsOf(applied)).toEqual(['home']);
+        expect(loaded.connection('fake-work').resolved).toMatchObject({
+            state: 'failed',
+            reason: 'The account could not be loaded (TypeError).',
+        });
+        expect(logLines.join('\n')).not.toContain('broken region');
+    });
+
+    it('reload rejects when the store read fails and when the signal is aborted, changing nothing', async () => {
+        const store = createTestStore();
+        const applied: FakeAccount[][] = [];
+
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store,
+            apply: async (accounts) => {
+                applied.push(accounts);
+            },
+        });
+        const before = loaded.provider.connections();
+        const find = store.connectionRepository.findMany;
+
+        await configsOf(store).update('fake-home', { settings: { host: 'moved.test' } });
+
+        const reason = new Error('stopped');
+
+        await expect(loaded.provider.reload!(AbortSignal.abort(reason))).rejects.toBe(reason);
+
+        // aborted while the rows are read
+        const controller = new AbortController();
+
+        store.connectionRepository.findMany = async function aborting(this: typeof store.connectionRepository, ...args) {
+            controller.abort(reason);
+
+            return Reflect.apply(find, this, args);
+        };
+        await expect(loaded.provider.reload!(controller.signal)).rejects.toBe(reason);
+
+        failReads(store, () => new Error('store down'));
+        await expect(loaded.provider.reload!(live())).rejects.toThrow('store down');
+
+        expect(applied).toEqual([]);
+        expect(loaded.provider.connections()).toBe(before);
+
+        store.connectionRepository.findMany = find;
+        await loaded.provider.reload!(live());
+        expect(applied).toHaveLength(1);
+    });
+
+    it('a rejecting apply keeps the listed connections and rejects', async () => {
+        const store = createTestStore();
+        const loaded = await loadFake({ store, apply: () => Promise.reject(new Error('not applied')) });
+
+        await seedAccount(store, 'home');
+        await expect(loaded.provider.reload!(live())).rejects.toThrow('not applied');
+        expect(loaded.names()).toEqual([]);
+    });
+
+    it('registers the connection type once, however often it reloads', async () => {
+        const loaded = await loadFake({ apply: async () => {} });
+
+        await loaded.provider.reload!(live());
+        await loaded.provider.reload!(live());
+
+        expect(harnesses.at(-1)!.container.resolveAll(AppToken.CONNECTION_TYPES)).toEqual([loaded.provider]);
     });
 });

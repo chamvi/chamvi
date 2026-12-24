@@ -277,4 +277,104 @@ describe('the settings view', () => {
             expect(after.reason).toBeUndefined();
         });
     });
+
+    describe('a connection that applies a stored change by itself', () => {
+        const STORED = { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } };
+        const reload = () => Promise.resolve();
+
+        it('a differing revision of a connection with a hook is applying, not restartRequired, and hides the stale state and reason', async () => {
+            const definition = mailDefinition();
+            const entry = declareMail(definition, 'mail-work', {}, { loadedRevision: 1, reload });
+
+            entry.resolved = {
+                ...entry.resolved,
+                state: 'incomplete',
+                reason: 'refused by the last load',
+            };
+
+            const { service, real } = configWorld({ definition, declared: () => [entry] });
+
+            await real.create('mail-work', 'mail', STORED);
+
+            const before = await describeOnly(service);
+
+            expect(before).toMatchObject({
+                state: 'incomplete',
+                reason: 'refused by the last load',
+                restartRequired: false,
+            });
+            expect(before).not.toHaveProperty('applying');
+
+            await real.update('mail-work', { settings: { host: 'h2' } });
+
+            const after = await describeOnly(service);
+
+            expect(after).toMatchObject({
+                state: 'configured',
+                applying: true,
+                restartRequired: false,
+            });
+            expect(after).not.toHaveProperty('reason');
+        });
+
+        it('a recreated row (another generation) of a type whose provider has a hook is applying', async () => {
+            const {
+                service,
+                real,
+                connections,
+                declared,
+            } = configWorld({
+                reload,
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })],
+            });
+
+            await real.create('mail-work', 'mail', STORED);
+            declared[0]!.loadedGeneration = (await connections.findOneOrFail('mail-work')).id;
+            expect(await describeOnly(service)).not.toHaveProperty('applying');
+
+            await real.delete('mail-work', 'test');
+            await real.create('mail-work', 'mail', STORED);
+
+            expect(await describeOnly(service)).toMatchObject({
+                revision: 1,
+                applying: true,
+                restartRequired: false,
+            });
+        });
+
+        it('a connection without a hook keeps restartRequired and has no applying', async () => {
+            const { service, real } = configWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })] });
+
+            await real.create('mail-work', 'mail', STORED);
+            await real.update('mail-work', { settings: { host: 'h2' } });
+
+            const view = await describeOnly(service);
+
+            expect(view.restartRequired).toBe(true);
+            expect(view).not.toHaveProperty('applying');
+        });
+
+        it('a stored account no process loaded is applying when its type\'s provider has a hook', async () => {
+            const { service, real } = configWorld({ reload });
+
+            await real.create('mail-late', 'mail', STORED);
+
+            expect(await describeOnly(service)).toMatchObject({
+                state: 'configured',
+                applying: true,
+                restartRequired: false,
+            });
+        });
+
+        it('a pinned connection is never applying: its leftover row is no pending change', async () => {
+            const { service, real } = configWorld({ reload, declared: (definition) => [declareMail(definition, 'mail-work', {}, { editable: false })] });
+
+            await real.create('mail-work', 'mail', STORED);
+
+            const view = await describeOnly(service);
+
+            expect(view.restartRequired).toBe(false);
+            expect(view).not.toHaveProperty('applying');
+        });
+    });
 });

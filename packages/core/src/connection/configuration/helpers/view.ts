@@ -6,13 +6,13 @@
  */
 
 import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamvi/core-kit';
-import { connectionFieldSource } from './declared.ts';
+import { connectionFieldSource, isConnectionReloadable } from './declared.ts';
 import { storedConnectionAccount } from '../../resolve.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
 import { isConnectionDeletable, isConnectionEditable } from './target.ts';
 import type { ConnectionTarget } from './types.ts';
 
-/** Read from the store on every call: a provider's snapshot is the state of the last start. */
+/** Read from the store on every call: a provider's snapshot is the state of its last load. */
 export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceContext, target: ConnectionTarget): Promise<ConnectionSettingsView> {
     const {
         definition,
@@ -44,13 +44,14 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
     const hasValue = definition.fields.some((field) => isSet(field.key));
     const missing = definition.fields.filter((field) => field.required && !isSet(field.key)).map((field) => field.label);
     // a pinned connection never loads the store: a leftover row is no pending change
-    const restartRequired = declared?.editable !== false && (stored?.revision !== declared?.loadedRevision || recreated);
-    // what the last start refused stays true until a restart applied a save
-    const refused = !restartRequired && declared?.resolved.state === 'incomplete';
+    const pending = declared?.editable !== false && (stored?.revision !== declared?.loadedRevision || recreated);
+    const applying = pending && isConnectionReloadable(ctx, target);
+    // what the last load refused stays true until a reload or a restart applied a save
+    const refused = !pending && declared?.resolved.state === 'incomplete';
     // so does a module that declared itself idle (a policy in code without its credentials)
-    const idle = !restartRequired && declared?.resolved.state === 'not_configured';
-    // and a stored row the last start could not read (its secrets did not open)
-    const failed = !restartRequired && declared?.resolved.state === 'failed';
+    const idle = !pending && declared?.resolved.state === 'not_configured';
+    // and a stored row the last load could not read (its secrets did not open)
+    const failed = !pending && declared?.resolved.state === 'failed';
     let state: ConnectionSettingsView['state'] = 'not_configured';
 
     if (failed) {
@@ -68,7 +69,8 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
         fields,
         revision: stored?.revision ?? 0,
         ...(stored && { generation: stored.generation }),
-        restartRequired,
+        restartRequired: pending && !applying,
+        ...(applying && { applying }),
         editable: isConnectionEditable(target, ctx.configs !== undefined),
         deletable: isConnectionDeletable(target, ctx.configs !== undefined),
     };

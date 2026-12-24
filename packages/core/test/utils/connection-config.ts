@@ -20,6 +20,7 @@ import {
 } from '@chamvi/core';
 import type {
     ActorContext,
+    ConnectionReload,
     ConnectionTypeDefinition,
     DeclaredConnection,
     IConnectionConfigStore,
@@ -110,6 +111,8 @@ export function declareMail(
 export type ConfigWorldOptions = {
     definition?: ConnectionTypeDefinition;
     creatable?: boolean;
+    /** The provider's reload hook. */
+    reload?: ConnectionReload;
     declared?: (definition: ConnectionTypeDefinition) => DeclaredConnection[];
     /** Wraps the config store the service gets. */
     configs?: (real: IConnectionConfigStore) => IConnectionConfigStore;
@@ -140,6 +143,7 @@ export function configWorld(options: ConfigWorldOptions = {}): ConfigWorld {
         definition,
         creatable: () => options.creatable ?? true,
         connections: () => declared,
+        ...(options.reload && { reload: options.reload }),
     };
     const key = randomBytes(32);
     const real = createConnectionConfigStore({

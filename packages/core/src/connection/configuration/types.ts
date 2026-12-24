@@ -62,8 +62,8 @@ export interface IConnectionConfigService {
     save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView>;
     /**
      * Removes a stored account; `owner` is the prefix of the lease owner handed to
-     * `IConnectionConfigStore.delete`. `restartRequired` when the last start
-     * loaded it.
+     * `IConnectionConfigStore.delete`. `restartRequired` when the process
+     * loaded it and has no reload hook that drops it.
      */
     delete(name: string, actor: ActorContext, owner: string): Promise<{ restartRequired: boolean }>;
     /**

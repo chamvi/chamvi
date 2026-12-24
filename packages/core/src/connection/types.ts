@@ -337,6 +337,19 @@ export type ResolvedConnection = {
     reason?: string;
 };
 
+/**
+ * Reads the stored rows again and applies them, called by the app when the
+ * stored revision or generation is not the loaded one. Calls for one
+ * connection never overlap. Once it resolves, the provider's `connections()`
+ * carries `resolved`, `loadedRevision` and `loadedGeneration` of the row it
+ * read (both undefined when the row is gone). Refused stored values never
+ * reject: the connection becomes `incomplete` or `failed` with its `reason`
+ * and the provider goes idle. It rejects only when the store cannot be read
+ * or `signal` aborted, and is then called again. Env and code fields keep
+ * their value.
+ */
+export type ConnectionReload = (signal: AbortSignal) => Promise<void>;
+
 /** One connection a module declares, resolved for the API. */
 export type DeclaredConnection = {
     name: string;
@@ -345,7 +358,7 @@ export type DeclaredConnection = {
     editable: boolean;
     deletable: boolean;
     resolved: ResolvedConnection;
-    /** The stored revision this process loaded; a newer one means "restart to apply". */
+    /** The stored revision this process loaded; another one is a change waiting for `reload`, else for a restart. */
     loadedRevision?: number;
     /** The row's generation (its id) this process loaded; another one means the account was deleted and created again. */
     loadedGeneration?: string;
@@ -354,6 +367,8 @@ export type DeclaredConnection = {
      * serves modules with their own endpoint or fetch); else the type's.
      */
     test?: ConnectionTypeDefinition['test'];
+    /** Offered by a connection that applies a stored change without a restart; never by one that is not `editable`. */
+    reload?: ConnectionReload;
 };
 
 /** The stored row a process loaded: what a module's row carries at least. */
@@ -376,6 +391,8 @@ export interface IConnectionTypeProvider {
     /** Whether the dashboard may create accounts of this type. */
     creatable(): boolean;
     connections(): readonly DeclaredConnection[];
+    /** A `multiple` type: reloads the whole account set (a row appeared, changed or disappeared). */
+    reload?: ConnectionReload;
 }
 
 export type ResolveConnectionInput = {

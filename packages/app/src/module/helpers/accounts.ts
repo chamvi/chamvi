@@ -19,6 +19,7 @@ import type {
     ConnectionValue,
     ConnectionValues,
     DeclaredConnection,
+    IConnectionTypeProvider,
     ResolveConnectionInput,
     ResolvedConnection,
 } from '@chamvi/core';
@@ -100,6 +101,283 @@ function firstAccepted<T>(
     return result;
 }
 
+type LoadedAccounts<ACCOUNT> = { accounts: ACCOUNT[]; connections: DeclaredConnection[] };
+
+/** An account as one load found it: how it is listed, and `built` when it is used. */
+type LoadedAccount<ACCOUNT> = { resolved: ResolvedConnection; built?: ACCOUNT };
+
+/** The loads of one connection type: the start's, then one per reload. */
+class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
+    /** Whether the dashboard may change the accounts. */
+    readonly editable: boolean;
+
+    protected container: IContainer;
+
+    protected spec: ConnectionAccountsSpec<DECLARED, ACCOUNT>;
+
+    /** Each variable as first read: an env field keeps its value until a restart, also one from a `_FILE`. */
+    protected variables = new Map<string, string | undefined>();
+
+    constructor(container: IContainer, spec: ConnectionAccountsSpec<DECLARED, ACCOUNT>) {
+        this.container = container;
+        this.spec = spec;
+        this.editable = !spec.pinned && container.has(AppToken.CONNECTION_SERVICE);
+    }
+
+    /**
+     * Without `signal` the start's load, which a declared account may fail.
+     * With it a reload: an account the start would fail for is listed and
+     * not used, only a failed store read or the aborted signal rejects.
+     */
+    async load(signal?: AbortSignal): Promise<LoadedAccounts<ACCOUNT>> {
+        const { spec } = this;
+        const { definition, pinned } = spec;
+
+        signal?.throwIfAborted();
+
+        const rows = pinned ? [] : await readStoredConnections(this.container, definition.type);
+
+        signal?.throwIfAborted();
+
+        const stored = new Map(rows.flatMap((row) => {
+            const id = storedConnectionAccount(definition.type, row.name);
+
+            return id === undefined ? [] : [[id, row] as const];
+        }));
+        const loaded: LoadedAccounts<ACCOUNT> = { accounts: [], connections: [] };
+        const add = (id: string, row: StoredConnection | undefined, declared: DECLARED | undefined) => {
+            const { resolved, built } = this.loadAccount(id, row, declared, signal !== undefined);
+            const name = storedConnectionName(definition.type, id);
+            const flags = { editable: this.editable, deletable: declared === undefined };
+
+            if (built !== undefined) {
+                loaded.accounts.push(built);
+            }
+
+            // a longer name (a long env-only id) breaks the connection name rule: used, not listed
+            if (name.length > AGENT_NAME_MAX_LENGTH) {
+                return;
+            }
+
+            loaded.connections.push({ ...declareConnection(name, resolved, row, flags), account: id });
+        };
+        const declaredIds = new Set<string>();
+
+        for (const declared of spec.declared) {
+            const id = spec.idOf(declared);
+
+            declaredIds.add(id);
+            add(id, stored.get(id), declared);
+        }
+
+        for (const [id, row] of stored) {
+            if (!declaredIds.has(id)) {
+                add(id, row, undefined);
+            }
+        }
+
+        return loaded;
+    }
+
+    protected loadAccount(
+        id: string,
+        row: StoredConnection | undefined,
+        declared: DECLARED | undefined,
+        reloading: boolean,
+    ): LoadedAccount<ACCOUNT> {
+        try {
+            // without a declaration the account comes from its row
+            return declared === undefined ? this.loadStored(id, row!) : this.loadDeclared(id, row, declared);
+        } catch (error) {
+            if (!reloading) {
+                throw error;
+            }
+
+            return { resolved: this.resolveRefused(id, row, declared, error) };
+        }
+    }
+
+    protected loadDeclared(id: string, row: StoredConnection | undefined, declared: DECLARED): LoadedAccount<ACCOUNT> {
+        const { definition, optional = [] } = this.spec;
+        const build = (resolved: ResolvedConnection) => this.spec.account({
+            id,
+            ...accountValuesOf(resolved),
+            declared,
+        });
+        const resolved = this.resolve(id, declared, row);
+
+        if (resolved.state === 'failed') {
+            // its stored secrets did not open: listed for repair, not used
+            return { resolved };
+        }
+
+        const first = attemptAccount(() => build(resolved));
+
+        if ('built' in first) {
+            return { resolved, built: first.built };
+        }
+
+        const { refusal } = first;
+
+        if (!row) {
+            throw refusal;
+        }
+
+        // a stored setting the type refuses must not stop the app whose dashboard repairs it: a refused
+        // optional group drops that group only, anything else every stored setting
+        const recovered = firstAccepted([
+            ...optional.map((group) => ({ values: valuesWithout(row.values, group.keys), dropped: group.label })),
+            { values: storedSecretsOf(definition, row.values), dropped: 'settings' },
+        ].map(({ values, dropped }) => () => {
+            const rest = this.resolve(id, declared, { values });
+
+            return {
+                dropped,
+                resolved: rest,
+                account: build(rest),
+            };
+        }), refusal);
+
+        if ('refusal' in recovered) {
+            // refused without any stored setting: the deployment's own values are to blame
+            throw recovered.refusal;
+        }
+
+        this.warn(`${refusal.message} The stored ${recovered.built.dropped} are dropped.`);
+
+        return {
+            resolved: {
+                ...recovered.built.resolved,
+                state: 'incomplete',
+                reason: refusal.message,
+            },
+            built: recovered.built.account,
+        };
+    }
+
+    protected loadStored(id: string, row: StoredConnection): LoadedAccount<ACCOUNT> {
+        const {
+            definition,
+            env,
+            optional = [],
+            variable: listVariable,
+        } = this.spec;
+        const { label } = definition;
+
+        for (const variable of setVariablesOf(env, definition, row.name)) {
+            // the name only: the variable may hold the secret of an account that left the list
+            this.warn(`The variable ${variable} is ignored: the ${label.toLowerCase()} account "${id}" is not listed in ${listVariable} and takes its values from the store.`);
+        }
+
+        const resolved = this.resolve(id, undefined, row);
+
+        if (resolved.state !== 'configured') {
+            this.warn(`${label} account "${id}" is ${resolved.state.replace('_', ' ')} and is not used.`);
+
+            return { resolved };
+        }
+
+        const first = attemptAccount(() => this.spec.account({ id, ...accountValuesOf(resolved) }));
+
+        if ('built' in first) {
+            return { resolved, built: first.built };
+        }
+
+        // the message names the field, never a value
+        const reason = first.refusal.message;
+        const recovered = firstAccepted(optional.map((group) => () => ({
+            group,
+            account: this.spec.account({ id, ...accountValuesOf(resolved, valuesWithout(resolved.values, group.keys)) }),
+        })), first.refusal);
+        // the stored values as they are, for the repair
+        const listed: ResolvedConnection = {
+            ...resolved,
+            state: 'incomplete',
+            reason,
+        };
+
+        if ('refusal' in recovered) {
+            this.warn(`${reason} The account is not used.`);
+
+            return { resolved: listed };
+        }
+
+        const { account, group } = recovered.built;
+
+        this.warn(`${reason} The ${group.label} are dropped; ${group.consequence}.`);
+
+        return { resolved: listed, built: account };
+    }
+
+    /** The account's values: declared, its preset and variables before the row; stored, the row alone (#197). */
+    protected resolve(
+        id: string,
+        declared: DECLARED | undefined,
+        row: Pick<StoredConnection, 'values' | 'unreadable'> | undefined,
+        definition: ConnectionTypeDefinition = this.spec.definition,
+    ): ResolvedConnection {
+        const { pinned, variable } = this.spec;
+        const name = storedConnectionName(definition.type, id);
+
+        if (declared === undefined) {
+            return resolveStoredConnection({
+                definition,
+                name,
+                readVariable: () => undefined,
+            }, row);
+        }
+
+        return resolveStoredConnection({
+            definition,
+            name,
+            readVariable: (key) => this.readVariable(key),
+            preset: presetFrom(this.spec.preset(declared), pinned ? { kind: 'code' } : { kind: 'env', variable }),
+        }, row);
+    }
+
+    /** How a reload lists an account that failed with `error`, which would have failed a start. */
+    protected resolveRefused(
+        id: string,
+        row: StoredConnection | undefined,
+        declared: DECLARED | undefined,
+        error: unknown,
+    ): ResolvedConnection {
+        const { definition } = this.spec;
+        const refusal = error instanceof InvalidAgentDefinitionError ? error : undefined;
+        // another error's message may quote a value: only its class is shown
+        const reason = refusal?.message ?? `The account could not be loaded (${Error.isError(error) ? error.name : 'unknown error'}).`;
+
+        this.warn(refusal ? `${reason} The account is not used.` : `${definition.label} account "${id}": ${reason} It is not used.`);
+
+        // nothing is required here: a gap beside env values, which resolving refuses, is what may have failed
+        const resolved = this.resolve(id, declared, row, {
+            ...definition,
+            fields: definition.fields.map((field) => ({ ...field, required: false })),
+        });
+
+        return {
+            ...resolved,
+            missing: definition.fields
+                .filter((field) => field.required && resolved.sources[field.key]?.kind === 'unset')
+                .map((field) => field.key),
+            state: refusal ? 'incomplete' : 'failed',
+            reason,
+        };
+    }
+
+    protected readVariable(name: string): string | undefined {
+        if (!this.variables.has(name)) {
+            this.variables.set(name, envSecret(this.spec.env, name));
+        }
+
+        return this.variables.get(name);
+    }
+
+    protected warn(message: string): void {
+        this.container.resolve(AppToken.LOGGER).warn(message);
+    }
+}
+
 /**
  * Loads the accounts of a multi-instance connection type in a module's
  * `setup` (list `ModuleName.STORE` in `dependencies`), registers the type
@@ -116,177 +394,34 @@ function firstAccepted<T>(
  * only for what stays refused or missing without them. A refused optional
  * group alone costs either account only that group. Pinned accounts leave the
  * store unread.
+ *
+ * With `spec.apply` and accounts the dashboard may change, the provider's
+ * `reload` runs the same load again; an account that would have failed the
+ * start is then listed `incomplete` and not used.
  */
 export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
     container: IContainer,
     spec: ConnectionAccountsSpec<DECLARED, ACCOUNT>,
 ): Promise<ACCOUNT[]> {
-    const {
-        definition,
-        env,
-        pinned,
-    } = spec;
-    const { type, label } = definition;
-    const optional = spec.optional ?? [];
-    const logger = container.resolve(AppToken.LOGGER);
-    const editable = !pinned && container.has(AppToken.CONNECTION_SERVICE);
-    const rows = pinned ? [] : await readStoredConnections(container, type);
-    const stored = new Map(rows.flatMap((row) => {
-        const id = storedConnectionAccount(type, row.name);
-
-        return id === undefined ? [] : [[id, row] as const];
-    }));
-    const accounts: ACCOUNT[] = [];
-    const connections: DeclaredConnection[] = [];
-    const list = (id: string, resolved: ResolvedConnection, deletable: boolean, row: StoredConnection | undefined) => {
-        const name = storedConnectionName(type, id);
-
-        // a longer name (a long env-only id) breaks the connection name rule: used, not listed
-        if (name.length <= AGENT_NAME_MAX_LENGTH) {
-            connections.push({ ...declareConnection(name, resolved, row, { editable, deletable }), account: id });
-        }
+    const loader = new ConnectionAccountsLoader(container, spec);
+    const { accounts, connections } = await loader.load();
+    let listed = connections;
+    const provider: IConnectionTypeProvider = {
+        definition: spec.definition,
+        creatable: () => loader.editable,
+        connections: () => listed,
     };
-    const source: ConnectionFieldSource = pinned ? { kind: 'code' } : { kind: 'env', variable: spec.variable };
-    const declaredIds = new Set<string>();
 
-    for (const declared of spec.declared) {
-        const id = spec.idOf(declared);
-        const row = stored.get(id);
-        const preset = presetFrom(spec.preset(declared), source);
-        const resolve = (input: Pick<StoredConnection, 'values' | 'unreadable'> | undefined) => resolveStoredConnection({
-            definition,
-            name: storedConnectionName(type, id),
-            readVariable: (variable) => envSecret(env, variable),
-            preset,
-        }, input);
-        const resolved = resolve(row);
+    if (spec.apply && loader.editable) {
+        provider.reload = async (signal) => {
+            const loaded = await loader.load(signal);
 
-        declaredIds.add(id);
-
-        if (resolved.state === 'failed') {
-            // its stored secrets did not open: listed for repair, not used
-            list(id, resolved, false, row);
-
-            continue;
-        }
-
-        const first = attemptAccount(() => spec.account({
-            id,
-            ...accountValuesOf(resolved),
-            declared,
-        }));
-
-        if ('built' in first) {
-            accounts.push(first.built);
-            list(id, resolved, false, row);
-
-            continue;
-        }
-
-        const { refusal } = first;
-
-        if (!row) {
-            throw refusal;
-        }
-
-        // a stored setting the type refuses must not stop the app whose dashboard repairs it: a refused
-        // optional group drops that group only, anything else every stored setting
-        const recovered = firstAccepted([
-            ...optional.map((group) => ({ values: valuesWithout(row.values, group.keys), dropped: group.label })),
-            { values: storedSecretsOf(definition, row.values), dropped: 'settings' },
-        ].map(({ values, dropped }) => () => {
-            const rest = resolve({ values });
-
-            return {
-                dropped,
-                resolved: rest,
-                account: spec.account({
-                    id,
-                    ...accountValuesOf(rest),
-                    declared,
-                }),
-            };
-        }), refusal);
-
-        if ('refusal' in recovered) {
-            // refused without any stored setting: the deployment's own values are to blame
-            throw recovered.refusal;
-        }
-
-        logger.warn(`${refusal.message} The stored ${recovered.built.dropped} are dropped.`);
-        accounts.push(recovered.built.account);
-        list(id, {
-            ...recovered.built.resolved,
-            state: 'incomplete',
-            reason: refusal.message,
-        }, false, row);
+            await spec.apply?.(loaded.accounts);
+            listed = loaded.connections;
+        };
     }
 
-    for (const [id, row] of stored) {
-        if (declaredIds.has(id)) {
-            continue;
-        }
-
-        const name = storedConnectionName(type, id);
-
-        for (const variable of setVariablesOf(env, definition, name)) {
-            // the name only: the variable may hold the secret of an account that left the list
-            logger.warn(`The variable ${variable} is ignored: the ${label.toLowerCase()} account "${id}" is not listed in ${spec.variable} and takes its values from the store.`);
-        }
-
-        const resolved = resolveStoredConnection({
-            definition,
-            name,
-            readVariable: () => undefined,
-        }, row);
-
-        if (resolved.state !== 'configured') {
-            logger.warn(`${label} account "${id}" is ${resolved.state.replace('_', ' ')} and is not used.`);
-            list(id, resolved, true, row);
-
-            continue;
-        }
-
-        const first = attemptAccount(() => spec.account({ id, ...accountValuesOf(resolved) }));
-
-        if ('built' in first) {
-            accounts.push(first.built);
-            list(id, resolved, true, row);
-
-            continue;
-        }
-
-        // the message names the field, never a value
-        const reason = first.refusal.message;
-        const recovered = firstAccepted(optional.map((group) => () => ({
-            group,
-            account: spec.account({ id, ...accountValuesOf(resolved, valuesWithout(resolved.values, group.keys)) }),
-        })), first.refusal);
-
-        if ('built' in recovered) {
-            const { account, group } = recovered.built;
-
-            logger.warn(`${reason} The ${group.label} are dropped; ${group.consequence}.`);
-            accounts.push(account);
-        } else {
-            logger.warn(`${reason} The account is not used.`);
-        }
-
-        // the stored values as they are, for the repair
-        list(id, {
-            ...resolved,
-            state: 'incomplete',
-            reason,
-        }, true, row);
-    }
-
-    container.registerMany(AppToken.CONNECTION_TYPES, {
-        useValue: {
-            definition,
-            creatable: () => editable,
-            connections: () => connections,
-        },
-    });
+    container.registerMany(AppToken.CONNECTION_TYPES, { useValue: provider });
 
     return accounts;
 }

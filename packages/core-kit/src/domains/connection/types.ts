@@ -168,7 +168,7 @@ export type ConnectionSettingsView = {
     state: ConnectionState;
     /** The labels of the required fields without a value, when `state` is `incomplete`. */
     missing?: string[];
-    /** Why the last start could not use it, when known and no save is waiting for a restart. */
+    /** Why the last load could not use it, when known and no save is waiting to be applied. */
     reason?: string;
     settings: Record<string, unknown>;
     fields: ConnectionSettingsFieldView[];
@@ -176,8 +176,10 @@ export type ConnectionSettingsView = {
     revision: number;
     /** The row's generation, absent without a row: a save sends it back. */
     generation?: string;
-    /** The stored revision or generation is not the one this process loaded. */
+    /** The stored revision or generation is not the one this process loaded, and only a restart applies it. */
     restartRequired: boolean;
+    /** A stored change this process applies by itself within a poll; `restartRequired` is then false. */
+    applying?: boolean;
     editable: boolean;
     deletable: boolean;
 };
