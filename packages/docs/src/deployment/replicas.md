@@ -24,6 +24,7 @@ With a shared, durable store such as the [database store](/repositories/database
 - **Graceful drain.** A terminating pod marks its unfinished runs `interrupted` and another replica picks them up.
 - **Cross-replica cancel.** `cancel()` on any replica reaches the run's owner on its next poll.
 - **One approval message.** A store lock per approval plus the message key (`<runId>:<approvalId>`) the channel dedupes on; a tool's `emit()` is recorded as an effect, so a redone step sends once.
+- **Saved connections everywhere.** Each replica polls the stored connections (`CONNECTIONS_POLL_MS`) and applies a mail, calendar or GitHub change by itself, so for about one poll two replicas can use different values. See [When a saved change applies](/guide/ui#when-a-saved-change-applies).
 - **Cron once per tick.** The cron channel ([`@chamvi/channel-cron`](/guide/scheduler)) takes a store lock per subscription and scheduled time (never released, so a late replica cannot fire the same tick again) and dispatches with an idempotency key built from the same pair. `engine.drain()` stops it before draining the runs.
 
 Give each replica a distinct `owner` (the default `<hostname>-<pid>` already is in Kubernetes). See [Concurrency, Leases & Multi-Replica](/guide/concurrency).

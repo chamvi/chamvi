@@ -191,3 +191,7 @@ Checked 2026-11-19 against this file's contract map, not a template checkout: no
 ## Env variable names (#302, 0.12)
 
 Every chamvi-owned `CHAMVI_*` name lost its prefix (see the 0.12 table in `guide/upgrading.md`). The template names them in `.env.example`, `README.md`, `deploy/flux/*`, `scripts/image-smoke.sh`, the CI workflow, the comments in `src/modules.ts` and its specs (`test/unit/{app,cli,deploy,entry,env-example,example}.spec.ts`); all move together with the `@chamvi/*` bump to `^0.12.0`.
+
+## Stored connections: destination check and live reload (#239, #200, unreleased)
+
+Checked 2026-12-24 against this file's contract map, not a template checkout: no CLI, route or existing env name changes. Two new optional variables, `CONNECTIONS_ALLOW_PRIVATE` (default `false`) and `CONNECTIONS_POLL_MS` (default 5000), which `.env.example` may list. `@chamvi/app` only adds exports (`connectionsModule()`, `ModuleName.CONNECTIONS`, `DEFAULT_CONNECTIONS_POLL_MS`). No template change.

@@ -55,7 +55,17 @@ What else changes:
 - Without the switch, a saved calendar or GitHub URL no longer follows a redirect from `https:` to `http:`, and its requests go over `node:http(s)`, not undici, so a dispatcher set with `setGlobalDispatcher()` and undici mocks or tracing do not see them.
 - **Test** checks more, also for a connection set from env or code. GitHub also needs a webhook secret set on the App and, when an installation ID is configured, an installation of this App with that ID. Discord also compares the configured application ID with the one of the bot token.
 - `ConnectionTypeDefinition.test` gets a third argument, `{ stored }`: the keys of the values that came from the store. The `account` callback of `loadConnectionAccounts()` gets the same list as `stored`. An own connection type that connects to a saved host checks it with `connectionDestinationGuard(container)` of `@chamvi/app`.
-- An `AppConfig` built by hand needs `connections: { allowPrivate: false }`; `readConfig()` sets it.
+- An `AppConfig` built by hand needs `connections: { allowPrivate: false, pollMs: 5000 }`; `readConfig()` sets both.
+
+### Saved connection changes apply without a restart
+
+A change saved in the dashboard to a mail, calendar or GitHub connection applies on every replica within about one poll, also an account added or deleted. A Discord connection still needs a restart. See [When a saved change applies](/guide/ui#when-a-saved-change-applies).
+
+- **New variable `CONNECTIONS_POLL_MS`** (default `5000`): how often each replica looks for saved changes. The built-in module `chamvi:connections` runs the polling as the component `connections-watcher`, a new entry of `GET /components`.
+- **`ConnectionSettingsView` has an optional `applying`.** While a change is on its way it is `true` and `restartRequired` is `false`, so a client that reads `restartRequired` alone takes the change as applied too early. Deleting an account of such a type answers `restartRequired: false`.
+- **An approved `mail_send`, or a `calendar_create` with attendees, fails** (`validation_error`) when the sender or organizer address of the account changed after the approval was asked. Nothing is sent or created; the agent asks again.
+- **`githubModule()` contributes its git credentials also while it is not configured.** They answer nothing until it is, so a clone goes on to the next source or stays anonymous, as before.
+- **New for a connection type of your own**: a [reload hook](/guide/app#connections-that-reload), `createSwappableClient()` and `answeredApproval(ctx)` of `@chamvi/core`, and `apply` in the spec of `loadConnectionAccounts()`. Without a hook a type keeps `restartRequired`.
 
 ### `web_fetch` connects to the address it checked
 

@@ -47,7 +47,7 @@ An agent's `model` is optional: without one it uses the app's default (`MODEL`, 
 
 ## Modules
 
-Modules are [orkos](https://github.com/tada5hi/orkos) `IModule`s on an [eldin](https://github.com/tada5hi/eldin) container, unwrapped. Eight built-in modules are always there; listing a module with a built-in's name (`ModuleName`) replaces it, which is also how you configure one (`storeModule({ dataSource })`, `httpModule({ cors })`). Two modules of one name, a built-in's included, throw `InvalidAgentDefinitionError` from `createApp`.
+Modules are [orkos](https://github.com/tada5hi/orkos) `IModule`s on an [eldin](https://github.com/tada5hi/eldin) container, unwrapped. Nine built-in modules are always there; listing a module with a built-in's name (`ModuleName`) replaces it, which is also how you configure one (`storeModule({ dataSource })`, `httpModule({ cors })`). Two modules of one name, a built-in's included, throw `InvalidAgentDefinitionError` from `createApp`.
 
 | Module | Does |
 |---|---|
@@ -56,6 +56,7 @@ Modules are [orkos](https://github.com/tada5hi/orkos) `IModule`s on an [eldin](h
 | `staticTokensModule()` | The `staticTokens()` authenticator from `TOKENS` |
 | `engineModule()` | Reads the [model settings](/guide/models) (env, `chamvi.json`, code) into the default model and the provider resolver, builds the `Engine` (which checks every agent's model) with every contributed channel (`AppToken.CHANNELS`) and starts it, which starts the channels |
 | `agentsModule()` | Loads the [agent packages](/guide/agent-packages) (createApp's specifiers, `chamvi.json`, `AGENTS`) and the [agent folders](/guide/agent-folders) of `AGENTS_DIR` (else `./agents` when it exists) before the engine starts and watches the folders (the `agents-watcher` component; a package whose skill preparation failed retries in `agents-packages`); an app with no agent at all starts with a warning |
+| `connectionsModule()` | Polls the stored [connections](/guide/ui#when-a-saved-change-applies) every `CONNECTIONS_POLL_MS` and calls the reload hook of the ones that changed (the `connections-watcher` component, in start mode only) |
 | `componentsModule()` | Runs every [component](#background-components) (`AppToken.COMPONENTS`) in start mode, after the engine and before the server listens, and stops them in the `stopping` phase, before the drain |
 | `schedulerModule()` | The `cron` channel (`cronChannel()` from `@chamvi/channel-cron`); `SCHEDULER=false` leaves firing to Kubernetes CronJobs and `chamvi run-job` (`cron.on()` subscriptions still validate) |
 | `httpModule()` | The `http`, `mcp` and `webhook` channels, `createHttpApp()` with every contributed route and authenticator, mounting every contributed channel with an `in` at `/channels/<name>`, the graceful shutdown, `serve()` on `HOST`:`PORT` |
@@ -102,7 +103,7 @@ So a contribution never depends on module order. A module that resolves `ENGINE`
 2. store (and the migrations, advisory-locked, so every replica may run them)
 3. every `onReady`: the engine is built with every contributed channel, the [agent folders](/guide/agent-folders) are loaded into it, the HTTP app is built, nothing runs yet
 4. `engine.start()`: recovery, then every channel's `start()` (the cron schedule among them)
-5. the [components](#background-components) (the store purge, the agents dir watcher, the knowledge poll, your own), then the `started` hooks
+5. the [components](#background-components) (the store purge, the agents dir watcher, the connections watcher, the knowledge poll, your own), then the `started` hooks
 6. `serve()` on `HOST`:`PORT`, listening last
 
 `app.stop()` is memoized and also stops a start still setting up (which then never listens):
@@ -140,6 +141,25 @@ The module contract comes from the main entry of `@chamvi/app`: `AppToken`, `Mod
 - **Modes:** `AppToken.CONTEXT` holds the `mode`: `start` builds everything, `job` (`runJob`) config, store and engine, `migrate` only config, store and the database modules. A module that resolves `ENGINE` in `onReady` returns early in `migrate` mode, as the sample does, or `chamvi migrate` fails.
 - **Testing:** `createModuleHarness({ modules, env?, agents?, clock? })` from `@chamvi/app/testing` runs the real module lifecycle (setup, `onReady`, the start steps) of the modules you list, built-ins included, without `start()` and a port: `harness.container` resolves what a module contributed, `harness.reported` holds every `context.report()` call, `harness.stop()` tears down. Components run only when the harness lists `componentsModule()` (a module whose work is a component, such as knowledge indexing, does nothing without it). The feature packages test their own modules with it.
 - **Dependencies:** `dependencies` name modules the app registers (`{ name, optional: true }` for one it may lack). A missing one, a cycle or a version mismatch throws `InvalidAgentDefinitionError` from `start`, `runJob` and `migrate` before any module set up (the CLI exits 2).
+
+## Connections that reload
+
+A module that takes a connection from the store can apply a saved change without a restart. It offers a hook, `ConnectionReload` of `@chamvi/core` (`(signal: AbortSignal) => Promise<void>`), and the connections module calls it when the stored row is not the loaded one:
+
+- **One connection**: `reload` on the declared connection, beside its `test`. Leave it out when the connection is not `editable`.
+- **A type with several accounts** (`multiple`): `reload` on the `IConnectionTypeProvider`, for the whole account set. `loadConnectionAccounts()` of `@chamvi/app` builds it when its spec has `apply(accounts)`: it loads the accounts again and hands over the usable ones. When `apply` rejects, it is called again with an empty list, which it must accept, and the accounts are listed `incomplete`.
+
+What the hook promises:
+
+- Calls for one connection (or one account set) never overlap. A change saved during a reload is found by a later poll.
+- Once it resolves, `connections()` returns `resolved`, `loadedRevision` and `loadedGeneration` of the row it read, both unset when the row is gone. A hook that resolves without that is given up until the next save, and the connection says `restartRequired`.
+- **A refused value does not reject.** List the connection as `incomplete` or `failed` with a `reason` that holds no value, and stop using the old values.
+- **A rejection means the store could not be read or `signal` aborted.** The hook is called again on the next poll. The signal aborts after 60 seconds and when the app stops.
+- Values from env and code keep what they were at the start.
+
+Put the client behind `createSwappableClient(initial, { onError? })` of `@chamvi/core` and provide its `client` on the engine: tools keep one reference while `swap(next)` replaces what is behind it. `swap()` returns at once and closes the old client when its last call settled. A tool call uses one client for everything it does; a call that outlives its execution and touches a replaced client gets `invalid_run_state`. Outside a tool call only the promise a method returned keeps its client open. `close()` closes the current client and the retiring ones without waiting for calls in flight.
+
+A tool that asks an [approval](/guide/approvals#what-the-owner-was-shown) naming the account compares it with the account it finds after the answer.
 
 ## Testing an app
 

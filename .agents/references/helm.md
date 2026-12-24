@@ -196,3 +196,7 @@ Every chamvi-owned `CHAMVI_*` name lost its prefix (`MODEL`, `PROVIDER_<NAME>_*`
 ## Destinations of stored connections (#239, unreleased)
 
 Checked 2026-12-24 against this file's contract map, not a chart checkout: no CLI argument, exit code, signal, route, port, probe, image or sandbox RBAC changes and no existing env name or default, so the chart needs no change. One new optional variable, `CONNECTIONS_ALLOW_PRIVATE` (`readConfig`, `true`/`1`/`false`/`0`, default `false`), not secret and not owned by the chart: it passes through `env`. A deployment whose dashboard-saved mail, calendar or GitHub connection points at an in-cluster server sets it before upgrading.
+
+## Live reload of stored connections (#200, unreleased)
+
+Checked 2026-12-24 against this file's contract map, not a chart checkout: no CLI argument, exit code, signal, route, port, probe, image or sandbox RBAC changes and no existing env name or default, so the chart needs no change. One new optional variable, `CONNECTIONS_POLL_MS` (`readConfig`, 1 to `TIMER_MAX_MS`, default 5000), not secret and not owned by the chart: it passes through `env`. A saved mail, calendar or GitHub change applies without a rollout; a Discord one still takes effect at the next pod start. Optional chart follow-up: any README or NOTES sentence that says a saved connection needs a new pod.
