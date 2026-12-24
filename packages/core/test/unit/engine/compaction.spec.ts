@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { defineTool } from '@chamvi/core';
 import type { EngineEvent, IEngine, ModelAgentDefinition } from '@chamvi/core';
-import { COMPACTION_SUMMARY_PREFIX } from '../../../src/engine/execute/compaction/index.ts';
+import { COMPACTION_SUMMARY_PREFIX, COMPACTION_SUMMARY_TASK_LABEL } from '../../../src/engine/execute/compaction/index.ts';
 import {
     SUMMARY_CONTEXT,
     TRIM_CONTEXT,
@@ -115,8 +115,8 @@ describe('compaction, stage 1', () => {
 
     it('leaves the trigger message in place, however large', async () => {
         const text = 'p'.repeat(40_000);
-        const model = mockModel([callTurn('big', 100), callTurn('small', 950), textTurn('done')]);
-        const { steps, checkpoint } = await runWorker({ model, context: { contextWindow: 1000, keepRecent: 2 } }, {}, { text });
+        const model = mockModel([callTurn('big', 100), callTurn('small', 9500), textTurn('done')]);
+        const { steps, checkpoint } = await runWorker({ model, context: { contextWindow: 10_000, keepRecent: 2 } }, {}, { text });
 
         expect(compactionSteps(steps).map((step) => step.name)).toEqual(['trim']);
         expect(transcriptText(checkpoint.messages.slice(0, 1))).toContain(text);
@@ -192,7 +192,36 @@ describe('compaction, stage 2', () => {
 
         expect(system).toMatchObject({ role: 'system', content: 'Work.' });
         expect(JSON.stringify(trigger)).toContain('go');
+        // the summarizer reads the task as context
+        expect(JSON.stringify(model.doGenerateCalls[0]?.prompt)).toContain(COMPACTION_SUMMARY_TASK_LABEL);
+        expect(JSON.stringify(model.doGenerateCalls[0]?.prompt)).toMatch(/task\W+go/);
         expect(JSON.stringify(summary)).toContain('[chamvi: summary of the earlier part of this run]');
+    });
+
+    it.each<[string, number, number, string[]]>([
+        ['below 25 % of a small window', 10_000, 9000, []],
+        ['above 25 % of a small window', 10_000, 10_000, ['summary']],
+        ['below twice the output cap in a large window', 100_000, 31_000, []],
+        ['above twice the output cap in a large window', 100_000, 32_000, ['summary']],
+    ])('needs enough to replace: %s', async (_name, contextWindow, chars, names) => {
+        const summaryModel = mockModel([textTurn('S')]);
+        const response = callTurn('small', 100);
+        const { run, steps } = await runWorker({
+            model: mockModel([
+                { ...response, parts: [{ type: 'text', text: 'n'.repeat(chars) }, ...response.parts] },
+                callTurn('small', contextWindow * 0.95),
+                textTurn('done'),
+            ]),
+            context: {
+                contextWindow,
+                keepRecent: 2,
+                summaryModel,
+            },
+        });
+
+        expect(run.status).toBe('completed');
+        expect(compactionSteps(steps).map((step) => step.name)).toEqual(names);
+        expect(summaryModel.doGenerateCalls).toHaveLength(names.length);
     });
 
     it('counts the summary tokens for maxTokens', async () => {

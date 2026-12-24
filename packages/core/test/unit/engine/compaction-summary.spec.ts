@@ -17,6 +17,8 @@ import {
     COMPACTION_SUMMARY_INSTRUCTIONS,
     COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
     COMPACTION_SUMMARY_PREFIX,
+    COMPACTION_SUMMARY_TASK_LABEL,
+    COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
     renderCompactionTranscript,
     summarizeTranscript,
     toSummaryMessage,
@@ -94,6 +96,35 @@ describe('summarizeTranscript', () => {
         expect(request?.maxOutputTokens).toBe(COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS);
         expect(request?.prompt[0]).toMatchObject({ role: 'system', content: COMPACTION_SUMMARY_INSTRUCTIONS });
         expect(JSON.stringify(request?.prompt)).toContain(renderCompactionTranscript(messages).slice(0, 50));
+    });
+
+    it('gets the task as labelled context before the transcript, a file as its placeholder', async () => {
+        const model = mockModel([{ parts: [{ type: 'text', text: 'facts' }] }]);
+
+        await summarizeTranscript({
+            model,
+            messages,
+            task: {
+                role: 'user',
+                content: [
+                    { type: 'text', text: 'Review the contract.' },
+                    {
+                        type: 'file',
+                        mediaType: 'application/pdf',
+                        filename: 'contract.pdf',
+                        data: BYTES,
+                    },
+                ],
+            },
+            signal,
+        });
+
+        const user = model.doGenerateCalls[0]?.prompt.find((message) => message.role === 'user');
+
+        expect(user?.content).toMatchObject([{
+            type: 'text',
+            text: `${COMPACTION_SUMMARY_TASK_LABEL}\nReview the contract.\n[file application/pdf contract.pdf]\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${renderCompactionTranscript(messages)}`,
+        }]);
     });
 
     it('rejects an empty summary and one cut by length, and still reports what they spent', async () => {

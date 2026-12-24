@@ -56,6 +56,8 @@ export type CompactionSummary = {
 export type CompactionSummaryInput = {
     model: LanguageModel;
     messages: readonly ModelMessage[];
+    /** The run's trigger message, given to the summarizer as context. */
+    task?: ModelMessage;
     signal: AbortSignal;
     /** What the call spent, reported once it answered: also when the answer is then refused. */
     onUsage?: (usage: Usage) => void;

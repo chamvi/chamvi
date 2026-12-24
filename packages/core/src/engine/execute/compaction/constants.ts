@@ -27,8 +27,19 @@ export const COMPACTION_SUMMARY_PREFIX = '[chamvi: summary of the earlier part o
 /** Reasoning tokens count too, for a model that reports them as output. */
 export const COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS = 4000;
 
-/** The estimated tokens stage 2 needs to replace: below it a summary saves too little for its price. */
+/**
+ * Stage 2 needs this many estimated tokens to replace, or the given fraction
+ * of the context window when that is less: below it a summary saves too
+ * little for its price.
+ */
 export const COMPACTION_SUMMARY_MIN_INPUT_TOKENS = 2 * COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS;
+
+export const COMPACTION_SUMMARY_MIN_WINDOW_PERCENT = 0.25;
+
+/** Heads the run's trigger message in the summary call: context, not part of what is summarized. */
+export const COMPACTION_SUMMARY_TASK_LABEL = 'The task the run is working on (context only, it stays in the history, do not summarize it):';
+
+export const COMPACTION_SUMMARY_TRANSCRIPT_LABEL = 'The transcript to summarize:';
 
 export const COMPACTION_SUMMARY_INSTRUCTIONS = `You compress the earlier part of an AI agent's working transcript so the agent can continue its task.
 Write a factual summary that keeps: the task and its constraints, decisions taken and their reasons,

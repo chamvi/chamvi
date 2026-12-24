@@ -22,6 +22,11 @@ function triggerIndexOf(messages: readonly ModelMessage[]): number {
     return last === 1 && messages[0]!.role === 'user' && isSummaryMessage(messages[1]!) ? 0 : last;
 }
 
+/** The run's trigger message, wherever the boundary is. */
+export function triggerMessageOf(messages: readonly ModelMessage[]): ModelMessage | undefined {
+    return messages[triggerIndexOf(messages)];
+}
+
 function boundaryOf(pairs: readonly ToolCallPair[], length: number, keepRecent: number): number {
     let boundary = Math.max(0, length - keepRecent);
 

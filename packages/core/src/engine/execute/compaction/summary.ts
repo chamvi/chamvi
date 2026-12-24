@@ -14,6 +14,8 @@ import {
     COMPACTION_SUMMARY_INSTRUCTIONS,
     COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
     COMPACTION_SUMMARY_PREFIX,
+    COMPACTION_SUMMARY_TASK_LABEL,
+    COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
 } from './constants.ts';
 import type { CompactionSummary, CompactionSummaryInput } from './types.ts';
 
@@ -65,15 +67,25 @@ function renderMessagePart(part: MessagePart): string | undefined {
     }
 }
 
+/** A message's content as text, without its role. */
+function renderMessageContent({ content }: ModelMessage): string {
+    return typeof content === 'string' ?
+        content :
+        content.map((part) => renderMessagePart(part)).filter((line) => line !== undefined).join('\n');
+}
+
 /** The messages as one text: a `role:` line per message, tool calls and results as JSON, a file part as `[file <mediaType> <filename>]`. */
 export function renderCompactionTranscript(messages: readonly ModelMessage[]): string {
-    return messages.map(({ role, content }) => {
-        const lines = typeof content === 'string' ?
-            [content] :
-            content.map((part) => renderMessagePart(part)).filter((line) => line !== undefined);
+    return messages.map((message) => `${message.role}: ${renderMessageContent(message)}`).join('\n');
+}
 
-        return `${role}: ${lines.join('\n')}`;
-    }).join('\n');
+/** The transcript to summarize, after the task it belongs to. */
+function renderSummaryPrompt({ messages, task }: Pick<CompactionSummaryInput, 'messages' | 'task'>): string {
+    const transcript = renderCompactionTranscript(messages);
+
+    return task ?
+        `${COMPACTION_SUMMARY_TASK_LABEL}\n${renderMessageContent(task)}\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${transcript}` :
+        transcript;
 }
 
 /** One tool-less model call. Rejects on a model error, an abort, an empty text or finish reason `length`. */
@@ -86,7 +98,7 @@ export async function summarizeTranscript(input: CompactionSummaryInput): Promis
     const result = await untilAborted(generateText({
         model: input.model,
         instructions: COMPACTION_SUMMARY_INSTRUCTIONS,
-        prompt: renderCompactionTranscript(input.messages),
+        prompt: renderSummaryPrompt(input),
         abortSignal: signal,
         maxOutputTokens: COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
     }), signal);

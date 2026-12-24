@@ -13,8 +13,12 @@ import { resolveContextWindow } from '../../../model/module.ts';
 import { retainedToolNames } from '../../../tool/helpers.ts';
 import { toRunError } from '../helpers/index.ts';
 import type { RunExecution } from '../run/module.ts';
-import { splitCompactionTranscript } from './boundary.ts';
-import { COMPACTION_GROWTH_PERCENT, COMPACTION_SUMMARY_MIN_INPUT_TOKENS } from './constants.ts';
+import { splitCompactionTranscript, triggerMessageOf } from './boundary.ts';
+import {
+    COMPACTION_GROWTH_PERCENT,
+    COMPACTION_SUMMARY_MIN_INPUT_TOKENS,
+    COMPACTION_SUMMARY_MIN_WINDOW_PERCENT,
+} from './constants.ts';
 import { estimateMessageTokens } from './estimate.ts';
 import { summarizeTranscript, toSummaryMessage } from './summary.ts';
 import { trimToolResults } from './trim.ts';
@@ -124,7 +128,9 @@ export class ExecutionCompaction {
             tail,
         } = splitCompactionTranscript(trimmed, settings);
 
-        if (estimateMessageTokens(compactable) < COMPACTION_SUMMARY_MIN_INPUT_TOKENS) {
+        const minimum = Math.min(COMPACTION_SUMMARY_MIN_INPUT_TOKENS, COMPACTION_SUMMARY_MIN_WINDOW_PERCENT * settings.contextWindow);
+
+        if (estimateMessageTokens(compactable) < minimum) {
             return trimOnly;
         }
 
@@ -134,6 +140,7 @@ export class ExecutionCompaction {
             const summary = await summarizeTranscript({
                 model: settings.summaryModel,
                 messages: compactable,
+                task: triggerMessageOf(trimmed),
                 signal: execution.signal,
                 onUsage: (spent) => {
                     usage = spent;
