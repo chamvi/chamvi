@@ -14,6 +14,8 @@
     .ch-connection-action-buttons { display: flex; gap: 8px; }
     /* the schema form of a connection */
     .ch-connection-form { display: grid; gap: 14px; max-width: 560px; }
+    /* under a connection's panel, whose last card has no margin */
+    .ch-card + .ch-connection-form { margin-top: 16px; }
     .ch-banner { padding: 9px 13px; border-radius: var(--ch-radius); background: var(--ch-wait-tint); color: var(--ch-wait); font-size: 13.5px; }
     .ch-connection-fields { display: grid; gap: 15px; padding: 18px; }
     .ch-field-value { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; padding: 4px 11px; border: 1px solid var(--ch-line); border-radius: var(--ch-radius); font-size: 13.5px; }
