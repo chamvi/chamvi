@@ -118,7 +118,7 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
             const view = client.account(mail.account);
 
             // replaced while the owner decided: execute reads the answer first, and refuses an approved send
-            if (await isMailAccountReplaced(source, ctx, mail.account)) {
+            if (await isMailAccountReplaced(source, ctx, mail.account, 'send')) {
                 return undefined;
             }
 
@@ -167,7 +167,7 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
             }
 
             // the same address on another server or user is another account: its Sent folder was not searched either
-            if (await isMailAccountReplaced(source, context, mail.account)) {
+            if (await isMailAccountReplaced(source, context, mail.account, 'send')) {
                 throw new ValidationError('mail_send: the mail account was replaced after this mail was asked; nothing was sent. ' +
                     'Call mail_send again to ask with the current account.');
             }

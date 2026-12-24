@@ -31,7 +31,7 @@ import {
 } from '@chamvi/app';
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
-import { mockModel } from '@chamvi/test-kit';
+import { createTestEngine, mockModel } from '@chamvi/test-kit';
 import {
     createMailWriteClient,
     encodeMailId,
@@ -39,6 +39,7 @@ import {
     injectMailWriteContext,
     mailTools,
     mailWriteTools,
+    provideMailWriteContext,
 } from '@chamvi/tool-mail';
 import type {
     IMailClient,
@@ -59,6 +60,13 @@ import { setupWrite } from '../../utils/write.ts';
 
 const OLD_PASSWORD = 'old-stored-password';
 const NEW_PASSWORD = 'new-stored-password';
+
+const SEND_INPUT = {
+    account: 'work',
+    to: ['alice@x.test'],
+    subject: 'Hello',
+    text: 'Hi Alice',
+};
 
 const keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
 const harnesses: ModuleHarness[] = [];
@@ -282,10 +290,114 @@ describe('mail_delete after an agent limit of its own, which shows no account', 
         expect(createMailWriteClient([account]).identity('home')).toBeUndefined();
     });
 
+    it('the identity of a send also tells SMTP servers apart, the one of a delete does not', () => {
+        const account = accountOf(1, 'work', { address: 'bob@y.test' });
+        const identityOf = (action: 'send' | 'delete', host: string, port = 465) => createMailWriteClient([{ ...account, smtp: { host, port } }])
+            .identity('work', action);
+
+        expect(identityOf('send', 'relay.test')).not.toBe(identityOf('send', 'other.test'));
+        expect(identityOf('send', 'relay.test', 2465)).toBe(identityOf('send', 'RELAY.test'));
+        expect(identityOf('delete', 'relay.test')).toBe(identityOf('delete', 'other.test'));
+    });
+
+    it('moves the mail when only the SMTP server changed, which a delete never uses', async () => {
+        const { step, ids } = await approveAfter({ smtp: { host: 'localhost', security: 'plain' } });
+
+        expect(step?.output).toMatchObject({ moved: ids });
+    });
+
     it('moves the mail when only the password changed', async () => {
         const { step, ids } = await approveAfter({ password: NEW_PASSWORD });
 
         expect(step?.output).toMatchObject({ moved: ids });
+    });
+});
+
+describe('mail_send approved after its SMTP server changed', () => {
+    it('sends nothing: the same address now sends through another server', async () => {
+        const { account, smtp: relay } = await setupWrite(false);
+        const swappable = createSwappableClient(createMailWriteClient([account]));
+        const write = createWriteEngine({
+            client: swappable.client,
+            model: mockModel([
+                {
+                    parts: [{
+                        type: 'tool-call',
+                        toolName: 'mail_send',
+                        input: SEND_INPUT,
+                        toolCallId: 's1',
+                    }],
+                },
+                { parts: [{ type: 'text', text: 'Done.' }] },
+            ]),
+        });
+        const runId = await write.dispatch();
+
+        swappable.swap(createMailWriteClient([{ ...account, smtp: { ...account.smtp!, host: 'localhost' } }]));
+        await write.answer(runId, true);
+        await swappable.close();
+
+        expect((await write.steps(runId, 'mail_send'))[0]?.error).toMatchObject({
+            code: 'validation_error',
+            message: expect.stringContaining('the mail account was replaced'),
+        });
+        expect(relay.messages).toEqual([]);
+    });
+});
+
+describe('a write client without identity()', () => {
+    const withoutIdentity = (client: IMailWriteClient) => Object.assign(Object.create(client) as IMailWriteClient, { identity: undefined });
+
+    it.each([
+        ['mail_send', SEND_INPUT],
+        ['mail_delete', {
+            ids: [encodeMailId({
+                account: 'work',
+                folder: 'INBOX',
+                uidValidity: '42',
+                uid: 1,
+            })],
+        }],
+    ])('provided on the engine fails %s before any request, naming the method', async (tool, input) => {
+        const {
+            client, 
+            imap: server, 
+            smtp: relay, 
+        } = await setupWrite(false);
+        const engine = createTestEngine({
+            agents: [defineSimpleAgent({
+                name: 'assistant',
+                tools: mailWriteTools(),
+                run: async (_payload, ctx) => ctx.tools[tool]!(input),
+            })],
+        });
+
+        provideMailWriteContext(engine, withoutIdentity(client) as IMailWriteClient);
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch({
+            agent: 'assistant',
+            trigger: 'http',
+            channel: 'http',
+            payload: {},
+        });
+
+        await engine.idle();
+
+        const run = await engine.runService.findOneOrFail(runId);
+
+        await engine.stop();
+        expect(run.status).toBe('failed');
+        expect(run.error?.message).toContain('has no identity(account) method');
+        expect(server.commands).toEqual([]);
+        expect(relay.messages).toEqual([]);
+    });
+
+    it('is refused by the factory, naming the method', async () => {
+        const { client } = await setupWrite(false);
+
+        expect(() => mailWriteTools({ client: withoutIdentity(client) as IMailWriteClient })).toThrow(/identity\(\)/);
     });
 });
 

@@ -88,7 +88,7 @@ export function mailDeleteTool(source: MailWriteClientSource, options: MailDelet
         ...(options.limit !== false && { limit: mailDeleteLimitOf(source, options.limit) }),
         // runs before every limit, so the account is recorded before any approval; it finds nothing itself
         alreadyApplied: async (_key, input, ctx) => {
-            await isMailAccountReplaced(source, ctx, deleteAccountOf(input));
+            await isMailAccountReplaced(source, ctx, deleteAccountOf(input), 'delete');
 
             return undefined;
         },

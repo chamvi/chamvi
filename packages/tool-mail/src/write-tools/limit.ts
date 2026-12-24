@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { once } from '@chamvi/core';
+import { InvalidAgentDefinitionError, once } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
@@ -32,24 +32,35 @@ function idsOf(input: unknown): string[] {
     return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
 }
 
-/** The identity of `account` now; null for an unknown account or without a client. */
-function identityOf(source: MailWriteClientSource, ctx: ToolContext, account: string): string | null {
-    try {
-        return source(ctx).identity(account) ?? null;
-    } catch {
-        return null;
+/**
+ * The identity of `account` now, null for an unknown one. A client without the method (one provided on the engine is not
+ * checked before) fails the call: without it an approval would be bound to no account.
+ */
+function identityOf(source: MailWriteClientSource, ctx: ToolContext, account: string, action: 'send' | 'delete'): string | null {
+    const client = source(ctx);
+
+    if (typeof client.identity !== 'function') {
+        throw new InvalidAgentDefinitionError('The mail write client has no identity(account) method, so an approval cannot be bound ' +
+            'to its account; nothing was sent or moved.');
     }
+
+    return client.identity(account, action) ?? null;
 }
 
 /**
- * Whether `account` is another server, user or address than when this call was first made: a stored account can be replaced while
- * the owner decides. The first use in a call records the identity (`once()`), so `alreadyApplied` calls it before any
- * approval of `execute` or of a limit, the agent's own included.
+ * Whether `account` is another server, user or address (for a `send` also another SMTP server) than when this call was
+ * first made: a stored account can be replaced while the owner decides. The first use in a call records the identity
+ * (`once()`), so `alreadyApplied` calls it before any approval of `execute` or of a limit, the agent's own included.
  */
-export async function isMailAccountReplaced(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
-    const recorded = await once(ctx, MAIL_ACCOUNT_ONCE, async () => identityOf(source, ctx, account));
+export async function isMailAccountReplaced(
+    source: MailWriteClientSource,
+    ctx: ToolContext,
+    account: string,
+    action: 'send' | 'delete',
+): Promise<boolean> {
+    const current = identityOf(source, ctx, account, action);
 
-    return recorded !== identityOf(source, ctx, account);
+    return await once(ctx, MAIL_ACCOUNT_ONCE, async () => current) !== current;
 }
 
 /** The account the first of `ids` names (the client refuses ids of two accounts); '' for a malformed one. */
@@ -66,7 +77,7 @@ export function deleteAccountOf(input: unknown): string {
  * accounts refuses by itself.
  */
 export async function assertDeleteAccount(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<void> {
-    const replaced = await isMailAccountReplaced(source, ctx, deleteAccountOf({ ids }));
+    const replaced = await isMailAccountReplaced(source, ctx, deleteAccountOf({ ids }), 'delete');
 
     if (replaced && source(ctx).configured !== false) {
         throw new ValidationError('mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +

@@ -22,8 +22,13 @@ const CALLER = 'mailWriteTools()';
 
 const CLIENT_METHODS = ['account', 'identity', 'send', 'findSent', 'describe', 'trash', 'replyHeaders', 'close'] as const;
 
-function isMailWriteClient(value: unknown): value is IMailWriteClient {
-    return isObject(value) && CLIENT_METHODS.every((name) => typeof value[name] === 'function');
+function assertMailWriteClient(value: unknown): asserts value is IMailWriteClient {
+    const missing = isObject(value) ? CLIENT_METHODS.filter((name) => typeof value[name] !== 'function') : CLIENT_METHODS;
+
+    if (missing.length > 0) {
+        throw new InvalidAgentDefinitionError(`${CALLER} client must be a mail write client (createMailWriteClient()); ` +
+            `it lacks ${missing.map((name) => `${name}()`).join(', ')}.`);
+    }
 }
 
 function sourceOf(options: MailWriteToolsOptions, timing: { clock: IClock; timeoutMs: number }): MailWriteClientSource {
@@ -32,11 +37,9 @@ function sourceOf(options: MailWriteToolsOptions, timing: { clock: IClock; timeo
     }
 
     if (options.client !== undefined) {
-        if (!isMailWriteClient(options.client)) {
-            throw new InvalidAgentDefinitionError(`${CALLER} client must be a mail write client (createMailWriteClient()).`);
-        }
-
         const { client } = options;
+
+        assertMailWriteClient(client);
 
         return () => client;
     }

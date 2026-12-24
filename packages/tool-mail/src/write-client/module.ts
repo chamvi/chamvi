@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { hash } from 'node:crypto';
 import type { IClock } from '@chamvi/core';
 import { ValidationError, isChamviError } from '@chamvi/errors';
 import { requestError } from '../client/asserts.ts';
@@ -21,7 +22,6 @@ import {
 import { MailConnectionPool } from '../client/pool.ts';
 import type { MailClientOptions } from '../client/types.ts';
 import { normalizeAccounts, normalizeTiming } from '../options/module.ts';
-import { sha256Hex } from '../write-tools/keys.ts';
 import { normalizeSmtp } from './asserts.ts';
 import { composeMail, withoutBcc } from './compose.ts';
 import { appendSent, findSentMail } from './sent.ts';
@@ -46,7 +46,7 @@ const CALLER = 'createMailWriteClient()';
 class MailWriteClient implements IMailWriteClient {
     private readonly accountsById: Map<string, MailWriteAccountNormalized>;
 
-    private readonly identities: Map<string, string>;
+    private readonly identities: Map<string, { send: string; delete: string }>;
 
     private readonly timing: { clock: IClock; timeoutMs: number };
 
@@ -54,10 +54,15 @@ class MailWriteClient implements IMailWriteClient {
 
     constructor(accounts: MailWriteAccountNormalized[], timing: { clock: IClock; timeoutMs: number }) {
         this.accountsById = new Map(accounts.map((account) => [account.id, account]));
-        this.identities = new Map(accounts.map((account) => [
-            account.id,
-            sha256Hex(JSON.stringify([account.host.toLowerCase(), account.user, account.address])),
-        ]));
+        this.identities = new Map(accounts.map((account) => {
+            const parts = [account.host.toLowerCase(), account.user, account.address];
+
+            return [account.id, {
+                // `user` logs in to SMTP too
+                send: hash('sha256', JSON.stringify([...parts, account.smtp?.host.toLowerCase() ?? null])),
+                delete: hash('sha256', JSON.stringify(parts)),
+            }];
+        }));
         this.timing = timing;
         this.pool = new MailConnectionPool(timing);
     }
@@ -77,8 +82,8 @@ class MailWriteClient implements IMailWriteClient {
         };
     }
 
-    identity(account: string): string | undefined {
-        return this.identities.get(account);
+    identity(account: string, action: 'send' | 'delete' = 'delete'): string | undefined {
+        return this.identities.get(account)?.[action];
     }
 
     async send(request: MailSendRequest, signal?: AbortSignal): Promise<MailSendResult> {
