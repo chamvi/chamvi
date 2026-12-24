@@ -88,12 +88,18 @@ The refusal is a fixed sentence (`The destination is not a public address.`) tha
 |---|---|---|
 | Private, loopback and link-local addresses | Refused | Allowed |
 | Mail security `plain` (IMAP, SMTP), an `http:` calendar URL | Refused | Allowed: the password is sent in cleartext |
-| An `http:` GitHub API URL | Refused | Still not used: the App calls `api.github.com` |
+| An `http:` GitHub API URL | Refused: the connection is `incomplete` and idle | Still refused |
 | Calendar credentials sent to another site | Refused | Still refused |
 
-The connection goes to the address that was checked, so a name that answers differently a moment later gains nothing; TLS still verifies the host name. HTTP redirects are checked the same way, hop by hop. Two cases are not covered: an app that passes its own `fetch` to the calendar or GitHub module (the URL is checked, but that `fetch` resolves the name again), and HTTP requests through a proxy (`NODE_USE_ENV_PROXY`), where the proxy resolves and connects. Limit the app's outbound network where that matters.
+The connection goes to the address that was checked, so a name that answers differently a moment later gains nothing; TLS still verifies the host name. HTTP redirects are checked the same way, hop by hop, and one from `https:` to `http:` is refused. In these cases the URL is checked, but the name is resolved again to connect:
 
-The credentials of a saved calendar URL go only to the same origin or, over https, to hosts of the same site: `caldav.icloud.com` may hand over to `p12-caldav.icloud.com`, not to another domain. **Test** does not open the calendars, so an account whose server keeps them on another site passes the test and fails in the tools.
+- a `fetch` passed to the calendar or GitHub module in code
+- a global `fetch` replaced after `@chamvi/core` was loaded
+- HTTP requests through a proxy (`NODE_USE_ENV_PROXY`), where the proxy resolves and connects
+
+The check keeps a saved connection out of private networks, and does no more than that. It restricts no ports, and whoever may edit connections can still point one at any public host. A saved mail host with `plain` set from env is not refused either: only a saved `plain` is. Limit the app's outbound network where that matters.
+
+The credentials of a saved calendar URL go only to the same origin or, over https, to hosts of the same site: `caldav.icloud.com` may hand over to `p12-caldav.icloud.com`, not to another domain. The rule uses no public suffix list: for an account on a shared suffix, such as `user.github.io`, every host under `github.io` counts as the same site. **Test** does not open the calendars, so an account whose server keeps them on another site passes the test and fails in the tools.
 
 ## Sign-in
 
