@@ -5,11 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ArtifactInput } from '@chamvi/core-kit';
-import type { AttachmentWire } from '@chamvi/http-kit';
+import type { ArtifactInput, AttachmentRequestBody } from '@chamvi/core-kit';
 
 /** An attachment in the start route's format: the bytes in base64. */
-export function toAttachmentWire(input: ArtifactInput): AttachmentWire {
+export function toAttachmentWire(input: ArtifactInput): AttachmentRequestBody {
     return {
         mediaType: input.mediaType,
         ...(input.filename !== undefined ? { filename: input.filename } : {}),

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { ApproveBody, RunListFields } from '@chamvi/core-kit';
 import { isQuery } from '@rapiq/core';
 import { ApiError } from '../../error/module.ts';
 import { path } from '../../helpers/path.ts';
@@ -12,11 +13,9 @@ import { buildQueryString } from '../../helpers/query.ts';
 import { BaseAPI } from '../base.ts';
 import type { APIRequestOptions } from '../types.ts';
 import type {
-    ApproveBody,
     IRunAPI,
     PeerRunViewWire,
     RunDetail,
-    RunListFields,
     RunListQuery,
     RunPage,
     RunStreamQuery,

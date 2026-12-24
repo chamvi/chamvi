@@ -6,7 +6,7 @@
  */
 
 import { defineSchema } from '@rapiq/core';
-import type { RunListFields } from './types.ts';
+import type { RunListFields } from '@chamvi/core-kit';
 
 /** The run list query a caller may hold: agent, status and createdAt filters, the creation order, a page of at most 100. */
 export const RUN_LIST_QUERY_SCHEMA = defineSchema<RunListFields>({

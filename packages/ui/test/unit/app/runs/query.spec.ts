@@ -6,7 +6,7 @@
  */
 
 import { buildQueryString } from '@chamvi/http-kit';
-import type { RunListFields } from '@chamvi/http-kit';
+import type { RunListFields } from '@chamvi/core-kit';
 import {
     and,
     eq,

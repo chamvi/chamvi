@@ -12,6 +12,7 @@ import {
     watch,
 } from 'vue';
 import type { Ref } from 'vue';
+import type { StartRunView } from '@chamvi/core-kit';
 import type {
     AgentIssueWire,
     AgentWire,
@@ -19,7 +20,6 @@ import type {
     IClient,
     RunWire,
     ScheduleWire,
-    StartRunResult,
 } from '@chamvi/http-kit';
 import { createPoller } from '@chamvi/ui-kit';
 import { asApiError, retryDelayOf } from '@chamvi/http-kit';
@@ -263,7 +263,7 @@ export function useAgentDetail(client: IClient, name: Ref<string>) {
         loaded,
         notFound: computed(() => loaded.value && !error.value && !agent.value),
         refresh: () => poller.refresh(),
-        async start(payload: unknown, idempotencyKey?: string): Promise<StartRunResult> {
+        async start(payload: unknown, idempotencyKey?: string): Promise<StartRunView> {
             const result = await client.agent.startRun(name.value, idempotencyKey === undefined ? { payload } : { payload, idempotencyKey });
 
             await poller.refresh();

@@ -18,7 +18,8 @@ import {
     buildQueryString,
     decodeRunListQuery,
 } from '@chamvi/http-kit';
-import type { PeerRunViewWire, RunListFields } from '@chamvi/http-kit';
+import type { RunListFields } from '@chamvi/core-kit';
+import type { PeerRunViewWire } from '@chamvi/http-kit';
 import { json, sse } from '../../utils/responses.ts';
 import { KIT_API, createKitClient, linesOf } from '../../utils/kit.ts';
 import { SilentTransport } from '../../utils/silent-transport.ts';

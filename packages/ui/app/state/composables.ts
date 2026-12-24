@@ -7,11 +7,11 @@
 
 import { shallowRef, watch } from 'vue';
 import type { Ref } from 'vue';
+import type { KvEntry } from '@chamvi/core-kit';
 import type {
     ApiError,
     DocEntry,
     IClient,
-    KvEntry,
 } from '@chamvi/http-kit';
 import { asApiError } from '@chamvi/http-kit';
 import { DOC_PAGE_SIZE, KV_PAGE_SIZE } from './constants.ts';

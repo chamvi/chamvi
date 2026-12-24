@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { StartRunRequestBody, StartRunView } from '@chamvi/core-kit';
 import { isObject } from 'smob';
 import { path } from '../../helpers/path.ts';
 import { BaseAPI } from '../base.ts';
@@ -15,8 +16,6 @@ import type {
     AgentList,
     AgentWire,
     IAgentAPI,
-    StartRunBody,
-    StartRunResult,
 } from './types.ts';
 
 export class AgentAPI extends BaseAPI implements IAgentAPI {
@@ -29,8 +28,8 @@ export class AgentAPI extends BaseAPI implements IAgentAPI {
         };
     }
 
-    async startRun(name: string, body: StartRunBody, options?: APIRequestOptions): Promise<StartRunResult> {
-        return this.request<StartRunResult>({
+    async startRun(name: string, body: StartRunRequestBody, options?: APIRequestOptions): Promise<StartRunView> {
+        return this.request<StartRunView>({
             url: `${path('agents', name)}/runs`, 
             method: 'POST', 
             body, 

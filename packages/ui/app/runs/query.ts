@@ -6,8 +6,8 @@
  */
 
 import { buildQueryString, decodeRunListQuery } from '@chamvi/http-kit';
-import type { RunListFields, RunListQuery } from '@chamvi/http-kit';
-import type { RunStatusLiteral } from '@chamvi/core-kit';
+import type { RunListQuery } from '@chamvi/http-kit';
+import type { RunListFields, RunStatusLiteral } from '@chamvi/core-kit';
 import {
     and,
     eq,

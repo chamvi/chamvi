@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { effectScope } from 'vue';
-import type { ApproveBody } from '@chamvi/http-kit';
+import type { ApproveBody } from '@chamvi/core-kit';
 import type { RunListFilter } from '../../../../app/runs/types.ts';
 import { useApprovals } from '../../../../app/approvals/composables.ts';
 import { apiError, fakeClient } from '../../../utils/client.ts';

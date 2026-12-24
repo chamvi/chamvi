@@ -5,10 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { KvEntry } from '@chamvi/core-kit';
 import type { EntityQueryInput } from '../../helpers/types.ts';
 import type { APIRequestOptions } from '../types.ts';
-
-export type KvEntry = { key: string; value: unknown };
 
 export type DocEntry = { id: string } & Record<string, unknown>;
 

@@ -6,14 +6,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { PeerStartWire } from '@chamvi/http-kit';
+import type { PeerStartBody } from '@chamvi/core-kit';
 import { json } from '../../utils/responses.ts';
 import { createKitClient, linesOf } from '../../utils/kit.ts';
 
 describe('AgentAPI', () => {
     it('posts a peer start with its role and peer fields unchanged', async () => {
         const { client, requests } = createKitClient([json({ runId: 'r', deduplicated: false }, 202)]);
-        const peer: PeerStartWire = {
+        const peer: PeerStartBody = {
             standIn: 's1',
             parent: {
                 runId: 'p1',
@@ -38,5 +38,13 @@ describe('AgentAPI', () => {
             role: 'review',
             peer,
         });
+    });
+
+    it('sends the address of a start', async () => {
+        const { client, requests } = createKitClient([json({ runId: 'r', deduplicated: false }, 202)]);
+
+        await client.agent.startRun('deploy', { payload: { env: 'prod' }, address: 'thread-7' });
+
+        expect(JSON.parse(requests[0]!.body!)).toEqual({ payload: { env: 'prod' }, address: 'thread-7' });
     });
 });
