@@ -65,8 +65,10 @@ export type FakeGithub = {
     installations: Map<string, number>;
     /** The `GET /repos/:owner/:repo` body per `owner/repo`; a missing one answers a synthesized public repository (default branch `main`). */
     repositories: Map<string, Record<string, unknown>>;
-    /** The `GET /app/installations` items by installation id (App JWT). */
+    /** The `GET /app/installations` items by installation id (App JWT), also `GET /app/installations/:id`; 404 when missing. */
     appInstallations: Map<number, Record<string, unknown>>;
+    /** The `GET /app/hook/config` body (App JWT); as on GitHub, `secret` is masked, and absent when none is set. */
+    hookConfig: Record<string, unknown>;
     /** Check runs per `owner/repo@<sha>` (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
     checkRuns: Map<string, Array<Record<string, unknown>>>;
     /** Commit statuses per `owner/repo@<sha>`, latest per context (`GET /repos/:owner/:repo/commits/:ref/status`, the combined state derived). */

@@ -5,9 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isIP } from 'node:net';
+import { isBlockedAddress, resolveHostAddresses } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
-import { isBlockedAddress } from '../address/module.ts';
 import type { WebToolsOptionsNormalized } from '../options/types.ts';
 import { messageOf, requestError } from '../request/asserts.ts';
 
@@ -35,9 +34,9 @@ export function parseWebUrl(input: string | URL): URL {
 /**
  * Refuses `url` when `allowUrl` says so, or (unless it allows the URL) when
  * its host is or resolves to an address that is not public (loopback,
- * private, link-local, metadata, ...). The request resolves the name again,
- * so a host answering differently the second time (DNS rebinding) is not
- * covered; `allowUrl` and a network policy are the operator's tools for that.
+ * private, link-local, metadata, ...). The default client checks again and
+ * connects to what it checked; a `client` of the app's own resolves the name
+ * itself, so DNS rebinding is that client's to prevent.
  */
 export async function checkUrl(url: URL, options: WebToolsOptionsNormalized, signal: AbortSignal): Promise<void> {
     const decision = options.allowUrl?.(url);
@@ -53,22 +52,18 @@ export async function checkUrl(url: URL, options: WebToolsOptionsNormalized, sig
     const host = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
     let addresses: string[];
 
-    if (isIP(host) !== 0) {
-        addresses = [host];
-    } else {
-        try {
-            addresses = (await options.lookup(host, signal)).map((entry) => entry.address);
-        } catch (error) {
-            if (signal.aborted) {
-                throw error;
-            }
-
-            throw requestError(`${host} could not be resolved: ${messageOf(error)}`);
+    try {
+        addresses = await resolveHostAddresses(host, options.lookup, signal);
+    } catch (error) {
+        if (signal.aborted) {
+            throw error;
         }
 
-        if (addresses.length === 0) {
-            throw requestError(`${host} has no address.`);
-        }
+        throw requestError(`${host} could not be resolved: ${messageOf(error)}`);
+    }
+
+    if (addresses.length === 0) {
+        throw requestError(`${host} has no address.`);
     }
 
     const hasBlockedAddress = addresses.some((address) => isBlockedAddress(address));

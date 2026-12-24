@@ -44,6 +44,7 @@ describe('readConfig', () => {
             engine: { concurrencyMaxRuns: 4 },
             scheduler: { enabled: true },
             agents: { pollMs: 5_000 },
+            connections: { allowPrivate: false },
         });
     });
 
@@ -64,6 +65,7 @@ describe('readConfig', () => {
             CLOSE_TIMEOUT_MS: '2000',
             AGENTS_DIR: './agents',
             AGENTS_POLL_MS: '2000',
+            CONNECTIONS_ALLOW_PRIVATE: '1',
         }, { mode: 'start' });
 
         expect(config).toEqual({
@@ -86,6 +88,7 @@ describe('readConfig', () => {
             engine: { concurrencyMaxRuns: 8 },
             scheduler: { enabled: false },
             agents: { dir: './agents', pollMs: 2000 },
+            connections: { allowPrivate: true },
         });
     });
 
@@ -113,6 +116,18 @@ describe('readConfig', () => {
     ])('%s above the timer limit throws (Node would fire it after 1 ms)', (name) => {
         expect(() => start({ [name]: String(TIMER_MAX_MS + 1) })).toThrow(`${name} must be at most ${TIMER_MAX_MS}.`);
         expect(() => start({ [name]: String(TIMER_MAX_MS) })).not.toThrow();
+    });
+
+    it('reads CONNECTIONS_ALLOW_PRIVATE (default false) and refuses a value that is no boolean, naming the variable', () => {
+        expect(start({}).connections).toEqual({ allowPrivate: false });
+        expect(start({ CONNECTIONS_ALLOW_PRIVATE: '' }).connections).toEqual({ allowPrivate: false });
+        expect(start({ CONNECTIONS_ALLOW_PRIVATE: 'true' }).connections).toEqual({ allowPrivate: true });
+
+        const error = errorOf(() => start({ CONNECTIONS_ALLOW_PRIVATE: 'sometimes' }));
+
+        expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(error.message).toContain('CONNECTIONS_ALLOW_PRIVATE');
+        expect(error.message).not.toContain('sometimes');
     });
 
     it('AGENTS_DIR empty is unset', () => {

@@ -7,13 +7,42 @@
 
 import type { ToolSet } from 'ai';
 import { afterEach } from 'vitest';
-import type { IClock } from '@chamvi/core';
+import { DestinationRefusedError } from '@chamvi/core';
+import type { IClock, IDestinationGuard } from '@chamvi/core';
 import { createMailClient, mailTools } from '@chamvi/tool-mail';
 import type { IMailClient, MailAccount } from '@chamvi/tool-mail';
 import { callTool, toolContext } from './context.ts';
 import { createFakeImap } from './imap.ts';
 import type { FakeImap, FakeImapOptions } from './imap.ts';
 import { accountOf, fakeOptions } from './mail.ts';
+
+/** The app env of the specs that store accounts on the fake servers (127.0.0.1, `plain`). */
+export const ALLOW_PRIVATE_ENV = { CONNECTIONS_ALLOW_PRIVATE: 'true' };
+
+export type RecordingGuard = IDestinationGuard & {
+    /** Every host asked for, in order. */
+    hosts: string[];
+};
+
+/** A guard refusing the hosts of `refused` as private; any other name resolves to `addresses`. */
+export function createRecordingGuard(refused: readonly string[] = [], addresses: readonly string[] = ['127.0.0.1']): RecordingGuard {
+    const hosts: string[] = [];
+    const assertHost = async (host: string): Promise<string[]> => {
+        hosts.push(host);
+
+        if (refused.includes(host)) {
+            throw new DestinationRefusedError('private');
+        }
+
+        return [...addresses];
+    };
+
+    return {
+        hosts,
+        assertHost,
+        assertUrl: (url) => assertHost(new URL(url).hostname),
+    };
+}
 
 export type Setup = {
     imap: FakeImap;

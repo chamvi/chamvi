@@ -26,13 +26,15 @@ Throws `InvalidAgentDefinitionError` for options that are no object, a `client` 
 |---|---|---|
 | `web_fetch` | `url`, `format?` (`markdown` default, `text`, `raw`), `offset?` | `WebFetchResult`: at most 65 536 characters from `offset`; an HTML page converted by mdream (main content, links absolute) unless `raw`, other text as is; `nextOffset` while more follows, `truncated` when the body passed `maxBytes` |
 
-Every URL and every redirect target (at most 5) is resolved and refused (`ValidationError`) when an address is loopback, private, link-local or metadata, CGNAT, multicast or reserved, unless `allowUrl(url)` answers `true`; `false` refuses a URL outright. The request resolves the name again (DNS rebinding is not covered), and behind a proxy the proxy connects. An error status, a network failure, a binary response and the timeout are `ChamviError`s with code `web_request`, tool errors the model reads.
+Every URL and every redirect target (at most 5) is resolved and refused (`ValidationError`) when an address is loopback, private, link-local (also an IPv6 address with a zone) or metadata, CGNAT, multicast or reserved, unless `allowUrl(url)` answers `true`; `false` refuses a URL outright. The default client connects to the addresses it checked, so DNS rebinding gains nothing. Not covered: a `client` of your own, a global `fetch` replaced after `@chamvi/core` was loaded and a URL `allowUrl` allows, which resolve the name themselves, and a proxy, which connects itself. A redirect from https to http is followed: the request carries no credentials and no body. An error status, a network failure, a binary response and the timeout are `ChamviError`s with code `web_request`, tool errors the model reads.
+
+The default client asks for `gzip`, `deflate`, `br` and `zstd` and decodes them, and closes the connection after each request. It uses one proxy for http and https pages alike, the first set of `https_proxy`, `http_proxy`, `HTTPS_PROXY` and `HTTP_PROXY`. `no_proxy` or `NO_PROXY` lists the hosts to reach without it, separated by commas without spaces: a full host name, or an ending with a leading dot (`.example.com`); `*`, ports and address ranges are not supported.
 
 ## Types
 
 ```ts
 type WebToolsOptions = {
-    client?: IClient;          // hapic; default createClient(), proxy from HTTP_PROXY / HTTPS_PROXY / NO_PROXY
+    client?: IClient;          // hapic; default a client pinned to the checked addresses, proxy from HTTP_PROXY / HTTPS_PROXY / NO_PROXY
     lookup?: WebLookup;        // default dns.lookup, every address
     allowUrl?: WebUrlPolicy;
     maxBytes?: number;         // default 5 MiB

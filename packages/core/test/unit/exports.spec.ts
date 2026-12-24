@@ -286,9 +286,18 @@ describe('public api', () => {
         'ConnectionHeldError',
         'ConnectionChangedError',
         'ConnectionNotConfiguredError',
+        'DestinationRefusedError',
+        'createDestinationGuard',
+        'createGuardedFetch',
+        'isBlockedAddress',
+        'lookupHostAddresses',
+        'parseAddress',
+        'pinnedLookup',
+        'resolveHostAddresses',
         'resolveConnection',
         'declareConnection',
         'storedConnectionAccount',
+        'storedConnectionFields',
         'storedConnectionName',
         'createSystemActor',
         'isSystemActor',
@@ -692,6 +701,27 @@ describe('public api', () => {
         expectTypeOf<core.RunFindOptions['parentRunId']>().toEqualTypeOf<string | undefined>();
         expectTypeOf<core.RunUpdateOptions['expectWaitId']>().toEqualTypeOf<string | undefined>();
         expectTypeOf<core.ConsoleChannelOptions>().toHaveProperty('name').toEqualTypeOf<string | undefined>();
+    });
+
+    it('exports the destination guard contract', () => {
+        expect(ErrorCode.DESTINATION_REFUSED).toBe('destination_refused');
+        expect(core.DESTINATION_MAX_REDIRECTS).toBe(5);
+        expect(core).not.toHaveProperty('BLOCKED_IPV4');
+        expect(core).not.toHaveProperty('BLOCKED_IPV6');
+        expectTypeOf<core.AddressLookup>().toEqualTypeOf<(hostname: string, signal: AbortSignal) => Promise<core.HostAddress[]>>();
+        expectTypeOf<core.DestinationRefusal>().toEqualTypeOf<'private' | 'unresolved' | 'cleartext' | 'unsupported' | 'redirect'>();
+        expectTypeOf<core.IDestinationGuard>().toEqualTypeOf<{
+            assertHost(host: string, signal: AbortSignal): Promise<string[]>;
+            assertUrl(url: string | URL, signal: AbortSignal): Promise<string[]>;
+        }>();
+    });
+
+    it('hands a connection test the stored field keys', () => {
+        expectTypeOf<core.ConnectionTestContext>().toEqualTypeOf<{ stored: readonly string[] }>();
+        expectTypeOf<NonNullable<core.ConnectionTypeDefinition['test']>>()
+            .toEqualTypeOf<(values: core.ConnectionValues, signal: AbortSignal, context?: core.ConnectionTestContext) => Promise<void>>();
+        expectTypeOf<core.DeclaredConnection['test']>().toEqualTypeOf<core.ConnectionTypeDefinition['test']>();
+        expect(core).not.toHaveProperty('runConnectionTest');
     });
 
     it('exports the sandbox error code', () => {

@@ -40,7 +40,9 @@ export function normalizeAccounts(accounts: unknown): CalendarAccount[] {
             url,
             user,
             password,
-        } = account;
+            sameSiteCredentials,
+            destinationGuard,
+        } = account as Partial<CalendarAccount>;
 
         if (typeof id !== 'string' || id.length > 64 || !ACCOUNT_ID.test(id)) {
             throw new InvalidAgentDefinitionError(`calendar account ${index}: id must match ${ACCOUNT_ID.source} (at most 64).`);
@@ -69,6 +71,8 @@ export function normalizeAccounts(accounts: unknown): CalendarAccount[] {
             url,
             user,
             password,
+            ...(sameSiteCredentials && { sameSiteCredentials }),
+            ...(destinationGuard && { destinationGuard }),
         };
     });
 }

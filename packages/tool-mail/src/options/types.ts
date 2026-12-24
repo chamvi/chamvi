@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IClock } from '@chamvi/core';
+import type { IClock, IDestinationGuard } from '@chamvi/core';
 import type { IMailClient, MailAccount } from '../client/types.ts';
 
 export type MailToolsOptions = {
@@ -30,4 +30,5 @@ export type MailAccountNormalized = {
     address: string;
     folders?: string[];
     gmail: boolean;
+    destinationGuard?: IDestinationGuard;
 };

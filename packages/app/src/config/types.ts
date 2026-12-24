@@ -42,6 +42,13 @@ export type AppConfig = {
         /** AGENTS_POLL_MS: how often the agents dir is checked for changes. */
         pollMs: number;
     };
+    connections: {
+        /**
+         * CONNECTIONS_ALLOW_PRIVATE: whether a connection saved in the dashboard
+         * may point at a private address or use an unencrypted transport.
+         */
+        allowPrivate: boolean;
+    };
     /** TOKENS */
     tokens?: StaticToken[];
 };

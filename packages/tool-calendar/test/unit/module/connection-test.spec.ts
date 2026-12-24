@@ -27,8 +27,10 @@ import { createModuleHarness } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { toolCalendarModule } from '@chamvi/tool-calendar/module';
 import { verifyCalendarLogin } from '../../../src/client/login.ts';
+import { calendarConnectionDefinition } from '../../../src/module/type.ts';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import type { FakeCalDav } from '../../utils/caldav.ts';
+import { ALLOW_PRIVATE_ENV, createLookupGuard } from '../../utils/tools.ts';
 
 const PASSWORD = 'app-specific-secret';
 const TOKEN = 'a-static-token-of-length';
@@ -69,6 +71,7 @@ async function serve(dav: FakeCalDav): Promise<(method: string, path: string, bo
             }]),
             HOST: '127.0.0.1',
             PORT: String(port),
+            ...ALLOW_PRIVATE_ENV,
         },
         keyring,
         agents: [defineModelAgent({
@@ -195,5 +198,81 @@ describe('the calendar connection test', () => {
         controller.abort(reason);
 
         await expect(pending).rejects.toBe(reason);
+    });
+});
+
+describe('the destination check of the calendar connection test', () => {
+    const { signal } = new AbortController();
+    const valuesOf = (url: string) => ({
+        url,
+        user: 'bob@icloud.test',
+        password: PASSWORD,
+    });
+
+    it('refuses a stored URL the guard refuses before any request', async () => {
+        const dav = createFakeCalDav();
+        const { test } = calendarConnectionDefinition({ fetch: dav.fetch, destinationGuard: createLookupGuard(['caldav.icloud.com']) });
+
+        await expect(test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: ['url', 'password'] }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(dav.requests).toEqual([]);
+    });
+
+    it('refuses a redirect hop to a private address', async () => {
+        const urls: string[] = [];
+        const { test } = calendarConnectionDefinition({
+            destinationGuard: createLookupGuard(),
+            fetch: async (input) => {
+                const { href, pathname } = new URL(input instanceof Request ? input.url : input);
+
+                urls.push(href);
+
+                return pathname.startsWith('/.well-known/') ?
+                    new Response('', { status: 404 }) :
+                    new Response('', { status: 302, headers: { location: 'https://169.254.169.254/' } });
+            },
+        });
+
+        await expect(test!(valuesOf('https://dav.example.org/'), signal, { stored: ['url'] }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(urls.length).toBeGreaterThan(0);
+        expect(urls.every((url) => url.startsWith('https://dav.example.org/'))).toBe(true);
+    });
+
+    it('refuses a stored http: URL as cleartext before any request', async () => {
+        const dav = createFakeCalDav();
+        const { test } = calendarConnectionDefinition({ fetch: dav.fetch, destinationGuard: createLookupGuard() });
+
+        await expect(test!(valuesOf('http://dav.example.org/'), signal, { stored: ['url'] }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'cleartext' });
+        expect(dav.requests).toEqual([]);
+    });
+
+    it('leaves an env URL on a private address alone', async () => {
+        const dav = createFakeCalDav();
+        const destinationGuard = createLookupGuard(['caldav.icloud.com', 'p42-caldav.icloud.com']);
+        const { test } = calendarConnectionDefinition({ fetch: dav.fetch, destinationGuard });
+
+        await expect(test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: ['password'] })).resolves.toBeUndefined();
+        expect(destinationGuard.hosts).toEqual([]);
+    });
+
+    it('takes the URL as stored when no context says whether it is', async () => {
+        const dav = createFakeCalDav();
+        const { test } = calendarConnectionDefinition({ fetch: dav.fetch, destinationGuard: createLookupGuard(['caldav.icloud.com']) });
+
+        await expect(test!(valuesOf(FAKE_CALDAV_URL), signal)).rejects.toMatchObject({ reason: 'private' });
+        await expect(test!(valuesOf('http://dav.example.org/'), signal)).rejects.toMatchObject({ reason: 'cleartext' });
+        expect(dav.requests).toEqual([]);
+    });
+
+    it('reports a redirect to another site without its address, its credentials kept back', async () => {
+        const dav = createFakeCalDav();
+        const { test } = calendarConnectionDefinition({ fetch: dav.fetch });
+
+        dav.redirectTo = 'https://evil.example/';
+
+        await expect(test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: ['url'] })).rejects.not.toThrow(/evil/);
+        expect(dav.requests.filter((request) => request.url.includes('evil') && request.authorization !== null)).toEqual([]);
     });
 });

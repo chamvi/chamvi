@@ -17,6 +17,7 @@ import { calendarResourceOf } from '../../../src/write-client/create.ts';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import { weeklyStandup } from '../../utils/ics.ts';
 import type { FakeRequest } from '../../utils/caldav.ts';
+import { createLookupGuard } from '../../utils/tools.ts';
 
 const ACCOUNT = {
     id: 'icloud',
@@ -38,6 +39,38 @@ describe('write client methods', () => {
         expect(all.length).toBeGreaterThan(0);
         expect(all.every((request) => ['PROPFIND', 'GET', 'PUT', 'DELETE'].includes(request.method))).toBe(true);
         expect(all.some((request) => request.method === 'REPORT')).toBe(false);
+    });
+
+    it('refuses a private address of a guarded account, and checks every request of an accepted one', async () => {
+        const server = createFakeCalDav([{
+            slug: 'home',
+            name: 'Home',
+            objects: [],
+        }]);
+        const { uid, name } = calendarResourceOf('run-1:calendar_create:guarded');
+        const request = {
+            calendar: 'icloud:home',
+            uid,
+            name,
+            title: 'Planning',
+            start: { kind: 'instant' as const, instant: Temporal.Instant.from('2026-11-05T08:00:00Z') },
+            end: { kind: 'instant' as const, instant: Temporal.Instant.from('2026-11-05T09:00:00Z') },
+            attendees: [],
+        };
+
+        await expect(createCalendarWriteClient([{
+            ...ACCOUNT,
+            destinationGuard: createLookupGuard(['caldav.icloud.com']),
+        }], { fetch: server.fetch }).create(request)).rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(server.requests).toEqual([]);
+
+        const destinationGuard = createLookupGuard();
+
+        await createCalendarWriteClient([{ ...ACCOUNT, destinationGuard }], { fetch: server.fetch }).create(request);
+
+        expect(server.requests.some((entry) => entry.method === 'PUT')).toBe(true);
+        expect(destinationGuard.hosts).toHaveLength(server.requests.length);
+        all.push(...server.requests);
     });
 
     it('creates with PROPFIND, GET and PUT only, each PUT a guarded create of a child of the calendar', async () => {

@@ -10,6 +10,7 @@ import { isObject } from 'smob';
 import { DAVClient } from 'tsdav';
 import type { DAVCalendar } from 'tsdav';
 import { calendarError } from '../client/asserts.ts';
+import { calendarAccountFetch } from '../client/origin.ts';
 import type { CalendarAccount } from '../client/types.ts';
 import type { CalendarClientOptionsNormalized } from '../options/types.ts';
 import { CALENDAR_UNKNOWN_MESSAGE } from './constants.ts';
@@ -26,6 +27,8 @@ type Session = {
 
 type AccountState = {
     account: CalendarAccount;
+    /** Every request of the account goes through it: the write, credential and destination guards. */
+    fetch: typeof fetch;
     session?: Promise<Session>;
     /** The session while its login is still running. */
     login?: Promise<Session>;
@@ -99,15 +102,14 @@ function sharedOf(resourcetype: string[], owner: unknown, principal: string | un
 export class CalendarWriteSessions {
     readonly options: CalendarClientOptionsNormalized;
 
-    /** The given fetch behind the write guard; every request of the write client goes through it. */
-    readonly fetch: typeof fetch;
-
     protected states: Map<string, AccountState>;
 
     constructor(accounts: CalendarAccount[], options: CalendarClientOptionsNormalized) {
         this.options = options;
-        this.fetch = writeGuardedFetch(options.fetch);
-        this.states = new Map(accounts.map((account) => [account.id, { account }]));
+        this.states = new Map(accounts.map((account) => [account.id, {
+            account,
+            fetch: writeGuardedFetch(calendarAccountFetch(options.fetch, account)),
+        }]));
     }
 
     /** The account `id`; a ValidationError (`CALENDAR_UNKNOWN_MESSAGE`) for an unknown one. */
@@ -119,6 +121,11 @@ export class CalendarWriteSessions {
         }
 
         return state.account;
+    }
+
+    /** The fetch every request of `account` goes through, behind the write guard. */
+    fetchOf(account: string): typeof fetch {
+        return this.stateOf(account).fetch;
     }
 
     /** The listed VEVENT calendars of `account`, once per session. Call inside `run`. */
@@ -290,7 +297,7 @@ export class CalendarWriteSessions {
                 credentials: { username: account.user, password: account.password },
                 authMethod: 'Basic',
                 defaultAccountType: 'caldav',
-                fetch: this.fetch,
+                fetch: state.fetch,
                 fetchOptions: { signal },
             });
             const session = dav.login().then((): Session => ({ dav }));

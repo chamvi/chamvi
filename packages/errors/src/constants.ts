@@ -19,6 +19,7 @@ export const ErrorCode = {
     CONNECTION_NOT_CONFIGURED: 'connection_not_configured',
     CONTEXT_NOT_PROVIDED: 'context_not_provided',
     DECRYPTION_FAILED: 'decryption_failed',
+    DESTINATION_REFUSED: 'destination_refused',
     ENTITY_CONFLICT: 'entity_conflict',
     ENTITY_DEADLOCK: 'entity_deadlock',
     ENTITY_INVALID: 'entity_invalid',

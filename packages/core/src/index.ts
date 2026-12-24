@@ -6,6 +6,7 @@
  */
 
 export * from './actor/index.ts';
+export * from './address/index.ts';
 export * from './agent/index.ts';
 export * from './agent-revision/index.ts';
 export * from './approval/index.ts';

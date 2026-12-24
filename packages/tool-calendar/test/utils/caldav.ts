@@ -57,6 +57,8 @@ export type FakeCalDav = {
     calendars: FakeCalendar[];
     /** Answer every request with this status (401: wrong credentials). */
     status?: number;
+    /** Where `/.well-known/caldav` and the account's URL redirect to (default the partition host). */
+    redirectTo?: string;
     /** Never answer until the request's signal aborts. */
     hang: boolean;
     /** The principal's `calendar-user-address-set` (default none). */
@@ -235,7 +237,7 @@ export function createFakeCalDav(calendars: FakeCalendar[] = []): FakeCalDav {
             const path = url.pathname;
 
             if (path === '/.well-known/caldav' || (url.origin === FAKE_CALDAV_URL && path === '/')) {
-                return new Response(null, { status: 301, headers: { location: `${PARTITION}/` } });
+                return new Response(null, { status: 301, headers: { location: fake.redirectTo ?? `${PARTITION}/` } });
             }
 
             if (url.origin !== PARTITION) {

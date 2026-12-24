@@ -7,6 +7,7 @@
 
 import type { ConnectionAccountInput } from '@chamvi/app';
 import {
+    DestinationRefusedError,
     InvalidAgentDefinitionError,
     storedConnectionAccount,
     storedConnectionName,
@@ -16,6 +17,7 @@ import type {
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
+    IDestinationGuard,
 } from '@chamvi/core';
 import type { CalendarAccount } from '../client/types.ts';
 import { verifyCalendarLogin } from '../client/login.ts';
@@ -38,8 +40,18 @@ function credentialField(key: string, label: string, variable: string, extra: Pa
     };
 }
 
-/** The calendar connection type: one account per `calendar-<id>`, one URL and user once. */
-export function calendarConnectionDefinition(options: { fetch?: typeof fetch } = {}): ConnectionTypeDefinition {
+/**
+ * The calendar connection type: one account per `calendar-<id>`, one URL and
+ * user once. Its test keeps the credentials of a stored URL on its site; with
+ * `destinationGuard` it refuses a stored URL the guard refuses, on every
+ * redirect hop, and a stored `http:` one.
+ */
+export function calendarConnectionDefinition(options: {
+    fetch?: typeof fetch;
+    destinationGuard?: IDestinationGuard;
+} = {}): ConnectionTypeDefinition {
+    const { destinationGuard, ...login } = options;
+
     return {
         type: CALENDAR_CONNECTION_TYPE,
         label: 'Calendar',
@@ -63,10 +75,16 @@ export function calendarConnectionDefinition(options: { fetch?: typeof fetch } =
         // one CalDAV URL can serve many users (iCloud)
         uniqueId: (values) => `${String(values.url ?? '').toLowerCase()}\n${String(values.user ?? values.address ?? '').toLowerCase()}`,
         // saved values only; the account id is not part of a login
-        test: (values, signal) => {
+        test: async (values, signal, context) => {
             const [account] = normalizeAccounts([toAccount('test', values)]);
+            // without a context nothing says where the URL comes from: it is checked
+            const isStored = context?.stored.includes('url') ?? true;
 
-            return verifyCalendarLogin(account!, { signal, ...options });
+            if (isStored && destinationGuard && isCleartextUrl(account!.url)) {
+                throw new DestinationRefusedError('cleartext');
+            }
+
+            await verifyCalendarLogin(isStored ? withStoredUrl(account!, destinationGuard) : account!, { signal, ...login });
         },
     };
 }
@@ -83,6 +101,19 @@ export function calendarPresetOf(entry: CalendarEnvEntry, pinned: boolean): Reco
     };
 }
 
+/** `account` with the checks of a URL the store set; one from env or code is the operator's choice (#239). */
+function withStoredUrl(account: CalendarAccount, destinationGuard: IDestinationGuard | undefined): CalendarAccount {
+    return {
+        ...account, 
+        sameSiteCredentials: true, 
+        ...(destinationGuard && { destinationGuard }), 
+    };
+}
+
+function isCleartextUrl(url: string): boolean {
+    return URL.parse(url)?.protocol === 'http:';
+}
+
 function toAccount(id: string, values: ConnectionValues): CalendarAccount {
     return {
         id,
@@ -95,15 +126,19 @@ function toAccount(id: string, values: ConnectionValues): CalendarAccount {
 /**
  * One account checked for the client (InvalidAgentDefinitionError naming the
  * field, never a value); an account given in code is taken as is. A declared
- * account without a user or address is refused naming its user variable.
+ * account without a user or address is refused naming its user variable. A
+ * stored URL keeps the credentials on its site, and with `destinationGuard`
+ * carries the guard and must be https.
  */
 export function calendarAccountOf(
     input: ConnectionAccountInput<CalendarEnvEntry>,
     pinned: boolean,
+    destinationGuard?: IDestinationGuard,
 ): CalendarAccount {
     const {
         id,
         values,
+        stored,
         declared,
     } = input;
     const account = pinned && declared ? declared.account as CalendarAccount : toAccount(id, values);
@@ -114,5 +149,13 @@ export function calendarAccountOf(
 
     normalizeAccounts([account]);
 
-    return account;
+    if (!stored.includes('url')) {
+        return account;
+    }
+
+    if (destinationGuard && isCleartextUrl(account.url)) {
+        throw new InvalidAgentDefinitionError(`Calendar account "${id}" url: ${new DestinationRefusedError('cleartext').message}`);
+    }
+
+    return withStoredUrl(account, destinationGuard);
 }

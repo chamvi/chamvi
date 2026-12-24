@@ -27,10 +27,12 @@ import { createModuleHarness } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { toolMailModule } from '@chamvi/tool-mail/module';
 import { verifyMailLogin } from '../../../src/client/login.ts';
+import { mailConnectionDefinition } from '../../../src/module/type.ts';
 import type { MailAccountNormalized } from '../../../src/options/types.ts';
 import { createFakeImap } from '../../utils/imap.ts';
 import type { FakeImap, FakeImapOptions } from '../../utils/imap.ts';
 import { PASSWORD, fakeOptions } from '../../utils/mail.ts';
+import { ALLOW_PRIVATE_ENV, createRecordingGuard } from '../../utils/setup.ts';
 import { SMTP_SERVER_TEXT, createFakeSmtp } from '../../utils/smtp.ts';
 import type { FakeSmtp, FakeSmtpOptions } from '../../utils/smtp.ts';
 
@@ -93,6 +95,7 @@ async function serve(): Promise<(method: string, path: string, body?: unknown) =
             }]),
             HOST: '127.0.0.1',
             PORT: String(port),
+            ...ALLOW_PRIVATE_ENV,
         },
         keyring,
         agents: [defineModelAgent({
@@ -277,6 +280,18 @@ describe('the mail connection test', () => {
         await expect.poll(() => imap.closed()).toBeGreaterThan(0);
     });
 
+    it('does not connect when the signal aborts while the connection is prepared', async () => {
+        const imap = await fake({ hold: /LOGIN/ });
+        const controller = new AbortController();
+        const reason = new Error('stop');
+        const pending = verifyMailLogin(account(imap.port), controller.signal);
+
+        queueMicrotask(() => controller.abort(reason));
+
+        await expect(pending).rejects.toBe(reason);
+        expect(imap.commands).toEqual([]);
+    }, 2000);
+
     it('answers from the login: a logout the server never answers does not hold the result', async () => {
         const imap = await fake({ hold: /LOGOUT/ });
         const controller = new AbortController();
@@ -294,6 +309,139 @@ describe('the mail connection test', () => {
         const imap = await fake();
 
         await expect(verifyMailLogin(account(imap.port), AbortSignal.abort())).rejects.toBeDefined();
+        expect(imap.commands).toEqual([]);
+    });
+});
+
+describe('the destination check of the mail connection test', () => {
+    const { signal } = new AbortController();
+
+    /** The values of an account whose names only the guard resolves (to 127.0.0.1). */
+    function valuesOf(port: number, extra: Record<string, string | number> = {}) {
+        return {
+            address: 'bob@y.test',
+            host: 'imap.example.test',
+            port,
+            security: 'plain',
+            password: PASSWORD,
+            ...extra,
+        };
+    }
+
+    it('refuses a stored host the guard refuses before any socket opens', async () => {
+        const imap = await fake();
+        const destinationGuard = createRecordingGuard(['127.0.0.1']);
+        const { test } = mailConnectionDefinition({ destinationGuard });
+
+        await expect(test!(valuesOf(imap.port, { host: '127.0.0.1' }), signal, { stored: ['host', 'password'] }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(destinationGuard.hosts).toEqual(['127.0.0.1']);
+        expect(imap.commands).toEqual([]);
+        expect(imap.closed()).toBe(0);
+    });
+
+    it('connects to the address the guard checked, never resolving the name again', async () => {
+        const imap = await fake();
+        const smtp = await fakeSmtp();
+        const destinationGuard = createRecordingGuard();
+        const { test } = mailConnectionDefinition({ destinationGuard });
+
+        await test!(valuesOf(imap.port, {
+            smtpHost: 'smtp.example.test',
+            smtpPort: smtp.port,
+            smtpSecurity: 'plain',
+        }), signal, { stored: ['host', 'smtpHost', 'password'] });
+
+        expect(destinationGuard.hosts).toEqual(['imap.example.test', 'smtp.example.test']);
+        expect(smtp.commands).toContain('AUTH PLAIN');
+    });
+
+    it('falls back to the next checked address of the IMAP and the SMTP host', async () => {
+        const imap = await fake();
+        const smtp = await fakeSmtp();
+        const { test } = mailConnectionDefinition({ destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']) });
+
+        await test!(valuesOf(imap.port, {
+            smtpHost: 'smtp.example.test',
+            smtpPort: smtp.port,
+            smtpSecurity: 'plain',
+        }), signal, { stored: ['host', 'smtpHost'] });
+
+        expect(smtp.commands).toContain('AUTH PLAIN');
+        await expect.poll(() => smtp.connections()).toBe(0);
+    });
+
+    it('answers with the fixed sentence when no checked address of the SMTP host accepts a connection', async () => {
+        const imap = await fake();
+        const { test } = mailConnectionDefinition({ destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']) });
+
+        await expect(test!(valuesOf(imap.port, {
+            smtpHost: 'smtp.example.test',
+            smtpPort: await freePort(),
+            smtpSecurity: 'plain',
+        }), signal, { stored: ['host', 'smtpHost'] })).rejects.toMatchObject({
+            code: 'mail_request',
+            message: 'The SMTP server cannot be reached.',
+        });
+    });
+
+    it.each(['security', 'smtpSecurity'])('refuses a stored %s plain as cleartext before any socket opens', async (field) => {
+        const imap = await fake();
+        const smtp = await fakeSmtp();
+        const destinationGuard = createRecordingGuard();
+        const { test } = mailConnectionDefinition({ destinationGuard });
+
+        await expect(test!(valuesOf(imap.port, {
+            smtpHost: 'smtp.example.test',
+            smtpPort: smtp.port,
+            smtpSecurity: 'plain',
+        }), signal, { stored: [field] })).rejects.toMatchObject({ code: 'destination_refused', reason: 'cleartext' });
+        expect(imap.commands).toEqual([]);
+        expect(smtp.commands).toEqual([]);
+    });
+
+    it('checks the stored SMTP host too', async () => {
+        const imap = await fake();
+        const smtp = await fakeSmtp();
+        const destinationGuard = createRecordingGuard(['smtp.example.test']);
+        const { test } = mailConnectionDefinition({ destinationGuard });
+
+        await expect(test!(valuesOf(imap.port, {
+            host: '127.0.0.1',
+            smtpHost: 'smtp.example.test',
+            smtpPort: smtp.port,
+            smtpSecurity: 'plain',
+        }), signal, { stored: ['smtpHost'] })).rejects.toMatchObject({ reason: 'private' });
+        expect(destinationGuard.hosts).toEqual(['smtp.example.test']);
+        expect(imap.commands.some((line) => / LOGIN /.test(line))).toBe(true);
+        expect(smtp.commands).toEqual([]);
+        expect(smtp.connections()).toBe(0);
+    });
+
+    it('tests an env host on a private address as before', async () => {
+        const imap = await fake();
+        const destinationGuard = createRecordingGuard(['127.0.0.1']);
+        const { test } = mailConnectionDefinition({ destinationGuard });
+
+        await test!(valuesOf(imap.port, { host: '127.0.0.1' }), signal, { stored: ['password'] });
+
+        expect(destinationGuard.hosts).toEqual([]);
+    });
+
+    it('tests a private stored host without a guard (CONNECTIONS_ALLOW_PRIVATE)', async () => {
+        const imap = await fake();
+
+        await expect(mailConnectionDefinition().test!(valuesOf(imap.port, { host: '127.0.0.1' }), signal, { stored: ['host', 'security', 'password'] }))
+            .resolves.toBeUndefined();
+    });
+
+    it('takes every field as stored when no context says which are', async () => {
+        const imap = await fake();
+        const destinationGuard = createRecordingGuard(['127.0.0.1']);
+        const { test } = mailConnectionDefinition({ destinationGuard });
+
+        await expect(test!(valuesOf(imap.port), signal)).rejects.toMatchObject({ reason: 'cleartext' });
+        await expect(test!(valuesOf(imap.port, { host: '127.0.0.1', security: 'tls' }), signal)).rejects.toMatchObject({ reason: 'private' });
         expect(imap.commands).toEqual([]);
     });
 });

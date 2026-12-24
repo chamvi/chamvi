@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { AddressInfo } from 'node:net';
+import { createServer } from 'node:tls';
 import { createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -47,7 +49,9 @@ import { GITHUB_CONNECTION_TYPE, githubModule } from '@chamvi/github/module';
 import { githubConnectionDefinition, loadGithubConnection } from '../../../src/module/type.ts';
 import { mockModel, textModel } from '../../utils/model.ts';
 import {
+    ALLOW_PRIVATE_ENV,
     TOKENS,
+    createLookupGuard,
     createRecordingLogger,
     freePort,
 } from '../../utils/module.ts';
@@ -110,6 +114,7 @@ async function serve(modules: IModule[], agents: Agent[]): Promise<{ harness: Mo
             TOKENS,
             HOST: '127.0.0.1',
             PORT: String(port),
+            ...ALLOW_PRIVATE_ENV,
         },
         keyring,
         agents,
@@ -146,11 +151,12 @@ async function setup(
     input: {
         agents?: Agent[];
         store?: TestStore;
-        logger?: RecordingLogger
+        logger?: RecordingLogger;
+        env?: Record<string, string>;
     } = {},
 ): Promise<ModuleHarness> {
     const harness = await createModuleHarness({
-        env: {},
+        env: input.env ?? ALLOW_PRIVATE_ENV,
         keyring,
         agents: input.agents ?? [],
         modules: [
@@ -496,7 +502,7 @@ describe('githubModule configuration', () => {
             settings: {
                 appId: '7',
                 slug: 'Not A Slug',
-                baseUrl: 'http://plain.example',
+                baseUrl: 'https://ghe.example.com?tenant=1',
             },
             secrets: { set: { privateKey: fake.privateKey, webhookSecret: 'stored' } },
         });
@@ -777,5 +783,144 @@ describe('githubModule configuration', () => {
         expect(providers).toHaveLength(1);
         expect(providers[0]!.definition.multiple).toBe(false);
         expect(connectionsOf(harness).map((connection) => connection.name)).toEqual(['github', 'acme']);
+    });
+});
+
+describe('the API URL of a GitHub App (#239)', () => {
+    const GHE = 'https://ghe.example.com/api/v3';
+
+    async function seeded(baseUrl: string): Promise<TestStore> {
+        const store = storeOf();
+
+        await createConnectionConfigStore({
+            connectionService: store.connectionService,
+            lockService: createTestEngine({ agents: [] }).lockService,
+            keyring: () => keyring,
+        }).create('github', GITHUB_CONNECTION_TYPE, {
+            settings: { appId: '1', baseUrl },
+            secrets: { set: { privateKey: fake.privateKey, webhookSecret: 'stored' } },
+        });
+
+        return store;
+    }
+
+    /** One start with the default switch and the guard of `privateHosts`, the module's requests recorded by URL. */
+    async function start(baseUrl: string, env: Record<string, string>, privateHosts: string[] = [], appEnv: Record<string, string> = {}) {
+        const urls: string[] = [];
+        const guard = createLookupGuard(privateHosts);
+        const module = githubModule({
+            env,
+            clock,
+            fetch: async (input, init) => {
+                urls.push(String(input));
+
+                return fake.fetch(String(input).replace(GHE, 'https://api.github.com'), init);
+            },
+        });
+        const harness = await setup([
+            {
+                name: 'test:guard',
+                setup: async (container) => {
+                    container.register(AppToken.DESTINATION_GUARD, { useValue: guard });
+                },
+            },
+            module,
+        ], { store: await seeded(baseUrl), env: appEnv });
+
+        return {
+            guard,
+            module,
+            urls,
+            resolved: connectionsOf(harness)[0]!.resolved,
+        };
+    }
+
+    it('guards the fetch of an App whose baseUrl came from the store, and not one from GITHUB_API_URL', async () => {
+        const stored = await start(GHE, {}, ['ghe.example.com']);
+
+        // what every repository tool asks first
+        await expect(stored.module.app.repositoryInstallation({ owner: 'octo', repo: 'demo' }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        await expect(stored.module.app.botLogin()).rejects.toThrow('The destination is not a public address.');
+        expect(stored.urls).toEqual([]);
+
+        const fromEnv = await start('https://other.example.com', { GITHUB_API_URL: GHE }, ['ghe.example.com']);
+
+        await expect(fromEnv.module.app.botLogin()).resolves.toBe('chamvi-test[bot]');
+        expect(fromEnv.urls).toEqual([`${GHE}/app`]);
+        expect(fromEnv.guard.hosts).toEqual([]);
+    });
+
+    it('connects the App and its connection test to the checked address over the global fetch', async () => {
+        const names: string[] = [];
+        // no certificate: the handshake ends after the server saw which name the client asked for
+        const server = createServer({
+            SNICallback: (name, callback) => {
+                names.push(name);
+                callback(new Error('no certificate'));
+            },
+        });
+
+        server.on('tlsClientError', () => undefined);
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        const destinationGuard = {
+            assertHost: async () => ['127.0.0.1'],
+            assertUrl: async () => ['127.0.0.1'],
+        };
+        const values = {
+            appId: '1',
+            privateKey: fake.privateKey,
+            webhookSecret: ['stored'],
+            // a name nothing resolves: only a connection to the guard's address arrives
+            baseUrl: `https://ghe.example.test:${(server.address() as AddressInfo).port}/api/v3`,
+        };
+        const definition = githubConnectionDefinition({ destinationGuard });
+        const { app } = loadGithubConnection({
+            name: GITHUB_CONNECTION_TYPE,
+            definition,
+            env: {},
+            logger: createRecordingLogger(),
+            row: {
+                name: GITHUB_CONNECTION_TYPE,
+                values,
+                revision: 1,
+                id: 'row-1',
+            },
+            options: {},
+            destinationGuard,
+        });
+
+        try {
+            await expect(app!.botLogin()).rejects.toThrow();
+            expect(names).toEqual(['ghe.example.test']);
+
+            await expect(definition.test!(values, new AbortController().signal, { stored: ['baseUrl'] })).rejects.toThrow();
+            expect(names).toEqual(['ghe.example.test', 'ghe.example.test']);
+        } finally {
+            server.close();
+        }
+    });
+
+    it.each([
+        ['every value stored', {}, {}],
+        ['the rest from a complete env', envOf('GITHUB_'), {}],
+        ['every value stored, private destinations allowed', {}, ALLOW_PRIVATE_ENV],
+        ['the rest from a complete env, private destinations allowed', envOf('GITHUB_'), ALLOW_PRIVATE_ENV],
+    ])('leaves a connection with a stored http: baseUrl idle and incomplete with the cleartext sentence (%s)', async (_, env, appEnv) => {
+        const {
+            module, 
+            resolved, 
+            urls, 
+        } = await start('http://ghe.example.com/api/v3', env, [], appEnv);
+
+        expect(resolved).toMatchObject({
+            state: 'incomplete',
+            reason: 'baseUrl: A connection saved in the dashboard must use an encrypted transport.',
+        });
+        expect(() => module.app.appId).toThrow(ConnectionNotConfiguredError);
+        expect(urls).toEqual([]);
     });
 });

@@ -6,13 +6,14 @@
  */
 
 import net from 'node:net';
+import tls from 'node:tls';
 import { describe, expect, it } from 'vitest';
-import { encodeMailId } from '@chamvi/tool-mail';
+import { createMailClient, encodeMailId } from '@chamvi/tool-mail';
 import type { MailAttachmentText, MailSearchResult } from '@chamvi/tool-mail';
 import { createFakeImap } from '../../utils/imap.ts';
 import type { FakeFolder } from '../../utils/imap.ts';
-import { genericFolders, gmailFolders } from '../../utils/mail.ts';
-import { setup } from '../../utils/setup.ts';
+import { accountOf, genericFolders, gmailFolders } from '../../utils/mail.ts';
+import { createRecordingGuard, setup } from '../../utils/setup.ts';
 
 /** Every command a read-only client may send; anything else fails the proof. */
 const ALLOWED = new Set([
@@ -185,5 +186,104 @@ describe('read-only on the wire', () => {
             'INBOX:2': true,
             'INBOX:3': true,
         });
+    });
+});
+
+describe('the destination of the read client', () => {
+    it('mail_search on an account whose guard refuses its host is a destination_refused tool error and opens no socket', async () => {
+        const destinationGuard = createRecordingGuard(['127.0.0.1']);
+        const { call, imap } = await setup(false, { account: { destinationGuard } });
+
+        await expect(call('mail_search', { account: 'work' })).rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(destinationGuard.hosts).toEqual(['127.0.0.1']);
+        expect(imap.commands).toEqual([]);
+        expect(imap.closed()).toBe(0);
+    });
+
+    it('connects to the address the guard returned, asking once per connection', async () => {
+        const destinationGuard = createRecordingGuard();
+        const { call } = await setup(false, { account: { host: 'imap.example.test', destinationGuard } });
+
+        await call('mail_accounts');
+        await call('mail_search', { account: 'work' });
+
+        expect(destinationGuard.hosts).toEqual(['imap.example.test']);
+    });
+
+    it('falls back to the next checked address when the first refuses the connection', async () => {
+        // the fake listens on 127.0.0.1 only
+        const { call, imap } = await setup(false, {
+            account: {
+                host: 'imap.example.test',
+                destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']),
+            },
+        });
+
+        await call('mail_accounts');
+
+        expect(imap.commands.some((command) => nameOf(command) === 'LOGIN')).toBe(true);
+    });
+
+    it('presents the name of the account to TLS at the checked address', async () => {
+        const names: string[] = [];
+        const server = tls.createServer({
+            SNICallback: (name, callback) => {
+                names.push(name);
+                callback(new Error('no certificate'));
+            },
+        });
+
+        server.on('tlsClientError', () => undefined);
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        const { port } = server.address() as net.AddressInfo;
+        const client = createMailClient([accountOf(port, 'work', {
+            host: 'imap.example.test',
+            security: 'tls',
+            destinationGuard: createRecordingGuard(),
+        })]);
+
+        try {
+            await expect(client.accounts()).rejects.toMatchObject({ code: 'mail_request' });
+        } finally {
+            await client.close();
+            server.close();
+        }
+
+        expect(names).toEqual(['imap.example.test']);
+    });
+
+    it('opens nothing once the call was cancelled during the check', async () => {
+        const controller = new AbortController();
+        const reason = new Error('stop');
+        const { client, imap } = await setup(false, {
+            account: {
+                destinationGuard: {
+                    ...createRecordingGuard(),
+                    assertHost: async () => {
+                        controller.abort(reason);
+
+                        return ['127.0.0.1'];
+                    },
+                },
+            },
+        });
+
+        await expect(client.accounts(controller.signal)).rejects.toBe(reason);
+        // a later call is served by a connection of its own
+        await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+        });
+        expect(imap.commands).toEqual([]);
+    });
+
+    it('an account without destinationGuard connects to 127.0.0.1 as before', async () => {
+        const { call, imap } = await setup(false);
+
+        await call('mail_search', { account: 'work' });
+
+        expect(imap.commands.some((command) => nameOf(command) === 'LOGIN')).toBe(true);
     });
 });

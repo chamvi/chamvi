@@ -13,7 +13,7 @@ import {
 } from 'vitest';
 import { Permission } from '@chamvi/access';
 import { ConflictError, ForbiddenError, NotFoundError } from '@chamvi/errors';
-import { CONNECTION_TEST_TIMEOUT_MS } from '@chamvi/core';
+import { CONNECTION_TEST_TIMEOUT_MS, resolveConnection } from '@chamvi/core';
 import type { ConnectionTypeDefinition } from '@chamvi/core';
 import {
     PASSWORD,
@@ -93,6 +93,74 @@ describe('testing', () => {
             port: 1,
             password: 'env-secret',
         });
+    });
+
+    it('passes the stored field keys to the test, without the keys env or code lock', async () => {
+        const test = passingTest();
+        const { service, real } = configWorld({
+            definition: mailDefinition({ test }),
+            declared: (definition) => [declareMail(definition, 'mail-work', {}, {
+                resolved: resolveConnection({
+                    definition,
+                    name: 'mail-work',
+                    readVariable: (variable) => (variable === 'MAIL_HOST' ? 'env-host' : undefined),
+                    stored: { host: 'h', password: PASSWORD },
+                }),
+            })],
+        });
+
+        await real.create('mail-work', 'mail', STORED);
+        await service.test('mail-work', signal, admin);
+
+        expect(test.mock.calls[0]?.[0]).toEqual({ host: 'env-host', password: PASSWORD });
+        expect(test.mock.calls[0]?.[2]).toEqual({ stored: ['password'] });
+    });
+
+    it('passes the stored field keys to the test a declared connection brings itself', async () => {
+        const test = passingTest();
+        const { service, real } = configWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { test })] });
+
+        await real.create('mail-work', 'mail', STORED);
+        await service.test('mail-work', signal, admin);
+
+        expect(test.mock.calls[0]?.[2]?.stored.toSorted()).toEqual(['host', 'password']);
+    });
+
+    it('passes every stored key for an account no process loaded', async () => {
+        const test = passingTest();
+        const { service, real } = configWorld({ definition: mailDefinition({ test }) });
+
+        await real.create('mail-work', 'mail', { settings: { host: 'h', port: 1 }, secrets: { set: { password: PASSWORD } } });
+        await service.test('mail-work', signal, admin);
+
+        expect(test.mock.calls[0]?.[2]?.stored.toSorted()).toEqual(['host', 'password', 'port']);
+    });
+
+    it('passes an empty list for a connection set in code', async () => {
+        const test = passingTest();
+        const definition = mailDefinition({ test });
+        const { service, real } = configWorld({
+            definition,
+            declared: (types) => [declareMail(types, 'mail-work', {}, {
+                editable: false,
+                resolved: resolveConnection({
+                    definition: types,
+                    name: 'mail-work',
+                    readVariable: () => undefined,
+                    preset: {
+                        host: { value: 'code-host', source: { kind: 'code' } },
+                        password: { value: 'code-secret', source: { kind: 'code' } },
+                    },
+                }),
+            })],
+        });
+
+        // a row an earlier deployment left does not count
+        await real.create('mail-work', 'mail', STORED);
+        await service.test('mail-work', signal, admin);
+
+        expect(test.mock.calls[0]?.[0]).toEqual({ host: 'code-host', password: 'code-secret' });
+        expect(test.mock.calls[0]?.[2]).toEqual({ stored: [] });
     });
 
     it('hides the message of an error it does not know', async () => {

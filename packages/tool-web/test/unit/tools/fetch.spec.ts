@@ -6,11 +6,18 @@
  */
 
 import {
+    afterEach,
     describe,
     expect,
     it,
     vi,
 } from 'vitest';
+import { createServer } from 'node:http';
+import type { RequestListener, Server } from 'node:http';
+import { Socket } from 'node:net';
+import type { AddressInfo, LookupFunction } from 'node:net';
+import { Readable } from 'node:stream';
+import { deflateSync } from 'node:zlib';
 import type { Tool } from 'ai';
 import type { ChamviError } from '@chamvi/errors';
 import type { ToolTrust } from '@chamvi/core';
@@ -194,6 +201,15 @@ describe('web_fetch', () => {
         expect(web.lookups).toEqual(['example.com', 'example.com', 'other.example']);
     });
 
+    it('follows a redirect from https to http: the request carries no credentials and no body', async () => {
+        const { web, fetchPage } = setup();
+
+        web.routes.set('https://example.com/a', redirect('http://example.com/b'));
+        web.routes.set('http://example.com/b', text('done'));
+
+        expect(await fetchPage({ url: 'https://example.com/a' })).toMatchObject({ url: 'http://example.com/b', content: 'done' });
+    });
+
     it('answers a malformed redirect target as a web_request tool error', async () => {
         const { web, fetchPage } = setup();
 
@@ -272,5 +288,268 @@ describe('web_fetch', () => {
         await expect(fetchPage({ url: 'https://example.com', format: 'pdf' })).rejects.toThrow(ValidationError);
         await expect(fetchPage({ url: 'https://example.com', offset: -1 })).rejects.toThrow(ValidationError);
         await expect(fetchPage('https://example.com')).rejects.toThrow(ValidationError);
+    });
+});
+
+describe('the default client', () => {
+    const PUBLIC_ADDRESS = '93.184.215.14';
+
+    it('connects to a checked address, never to what the name answers later', async () => {
+        const answers = [PUBLIC_ADDRESS, PUBLIC_ADDRESS, '127.0.0.1'];
+        const lookup = vi.fn(async () => [{ address: answers.shift() ?? '127.0.0.1', family: 4 }]);
+        const connected: string[] = [];
+        const connect = vi.spyOn(Socket.prototype, 'connect').mockImplementation(function record(this: Socket, ...args: unknown[]) {
+            const [options] = args.flat() as { host: string; lookup: LookupFunction }[];
+
+            options!.lookup(options!.host, { all: true }, (_error, addresses) => {
+                connected.push(...(addresses as { address: string }[]).map((entry) => entry.address));
+            });
+            this.destroy(new Error('not connected in a test'));
+
+            return this;
+        });
+
+        try {
+            const { fetchPage } = setup({ client: undefined, lookup });
+            const first = await fetchPage({ url: 'http://rebind.invalid/' }).catch((error: unknown) => error);
+
+            expect(codeOf(first)).toBe(WEB_REQUEST_ERROR_CODE);
+            expect(connected).toEqual([PUBLIC_ADDRESS]);
+
+            // public to checkUrl(), private to the client's own check
+            answers.splice(0, answers.length, PUBLIC_ADDRESS);
+
+            const second = await fetchPage({ url: 'http://rebind.invalid/' }).catch((error: unknown) => error);
+
+            expect(codeOf(second)).toBe(WEB_REQUEST_ERROR_CODE);
+            expect(connected).toEqual([PUBLIC_ADDRESS]);
+        } finally {
+            connect.mockRestore();
+        }
+    });
+
+    it('reaches a private address allowUrl allows', async () => {
+        const server = createServer((_request, response) => {
+            response.writeHead(200, { 'content-type': 'text/plain' }).end('intranet');
+        });
+
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        try {
+            const { port } = server.address() as AddressInfo;
+            const { fetchPage } = setup({ client: undefined, allowUrl: () => true });
+
+            expect((await fetchPage({ url: `http://127.0.0.1:${port}/` })).content).toBe('intranet');
+        } finally {
+            server.close();
+        }
+    });
+
+    describe('behind a proxy of the environment', () => {
+        const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'no_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'];
+        const proxies: Server[] = [];
+
+        afterEach(() => {
+            vi.unstubAllEnvs();
+
+            for (const proxy of proxies.splice(0)) {
+                proxy.close();
+            }
+        });
+
+        /** Only `env` of the proxy variables is set. */
+        function stubProxyEnv(env: Record<string, string>) {
+            for (const name of PROXY_VARIABLES) {
+                vi.stubEnv(name, env[name]);
+            }
+        }
+
+        /** A proxy that answers http requests with `listener` and refuses tunnels, with what it was asked for. */
+        async function startProxy(listener: RequestListener = (_request, response) => {
+            response.writeHead(200, { 'content-type': 'text/plain' }).end('proxied');
+        }) {
+            const asked: string[] = [];
+            const proxy = createServer((request, response) => {
+                asked.push(`${request.method} ${request.url}`);
+                listener(request, response);
+            });
+
+            proxy.on('connect', (request, socket) => {
+                asked.push(`CONNECT ${request.url}`);
+                socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n');
+            });
+            proxies.push(proxy);
+            await new Promise<void>((resolve) => {
+                proxy.listen(0, '127.0.0.1', resolve);
+            });
+
+            return { asked, url: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}` };
+        }
+
+        /** Where sockets would go, none of them opened. */
+        function recordConnects(): string[] {
+            const hosts: string[] = [];
+
+            vi.spyOn(Socket.prototype, 'connect').mockImplementation(function record(this: Socket, ...args: unknown[]) {
+                hosts.push((args.flat() as { host: string }[])[0]!.host);
+                this.destroy(new Error('not connected in a test'));
+
+                return this;
+            });
+
+            return hosts;
+        }
+
+        const fetchDefault = (url: string) => setup({ client: undefined }).fetchPage({ url });
+
+        it('sends an https page through a proxy only HTTP_PROXY names', async () => {
+            const proxy = await startProxy();
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url });
+
+            await expect(fetchDefault('https://page.invalid/')).rejects.toMatchObject({ code: WEB_REQUEST_ERROR_CODE });
+            expect(proxy.asked).toEqual(['CONNECT page.invalid:443']);
+        });
+
+        it('sends an http page through a proxy only HTTPS_PROXY names', async () => {
+            const proxy = await startProxy();
+
+            stubProxyEnv({ HTTPS_PROXY: proxy.url });
+
+            expect((await fetchDefault('http://page.invalid/a')).content).toBe('proxied');
+            expect(proxy.asked).toEqual(['GET http://page.invalid/a']);
+        });
+
+        it('prefers https_proxy, http_proxy, HTTPS_PROXY, HTTP_PROXY in this order for either scheme', async () => {
+            const [first, other] = [await startProxy(), await startProxy()];
+
+            stubProxyEnv({
+                http_proxy: first.url,
+                HTTPS_PROXY: other.url,
+                HTTP_PROXY: other.url,
+            });
+            await fetchDefault('http://page.invalid/');
+            stubProxyEnv({ https_proxy: first.url, http_proxy: other.url });
+            await fetchDefault('http://page.invalid/');
+
+            expect(first.asked).toHaveLength(2);
+            expect(other.asked).toEqual([]);
+        });
+
+        it.each([
+            [{}],
+            [{ HTTP_PROXY: 'http://proxy.invalid', NO_PROXY: 'other.invalid,page.invalid' }],
+            [{ HTTP_PROXY: 'http://proxy.invalid', NO_PROXY: '.invalid' }],
+        ])('connects directly with %j', async (env) => {
+            stubProxyEnv(env);
+
+            const hosts = recordConnects();
+
+            try {
+                await expect(fetchDefault('http://page.invalid/')).rejects.toMatchObject({ code: WEB_REQUEST_ERROR_CODE });
+                await expect(fetchDefault('https://page.invalid/')).rejects.toMatchObject({ code: WEB_REQUEST_ERROR_CODE });
+                expect(hosts).toEqual(['page.invalid', 'page.invalid']);
+            } finally {
+                vi.restoreAllMocks();
+            }
+        });
+
+        it('sends a URL allowUrl allows through the proxy, without resolving it', async () => {
+            const proxy = await startProxy();
+            const lookup = vi.fn(async () => []);
+
+            stubProxyEnv({ HTTPS_PROXY: proxy.url });
+
+            const { fetchPage } = setup({
+                client: undefined, 
+                lookup, 
+                allowUrl: () => true, 
+            });
+
+            expect((await fetchPage({ url: 'http://wiki.invalid/a' })).content).toBe('proxied');
+            await expect(fetchPage({ url: 'https://wiki.invalid/' })).rejects.toMatchObject({ code: WEB_REQUEST_ERROR_CODE });
+            expect(proxy.asked).toEqual(['GET http://wiki.invalid/a', 'CONNECT wiki.invalid:443']);
+            expect(lookup).not.toHaveBeenCalled();
+        });
+
+        it('reaches a URL allowUrl allows directly when NO_PROXY lists its host', async () => {
+            const proxy = await startProxy();
+            // answers as a plain server here: the path it is asked for is no absolute URL
+            const wiki = await startProxy();
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url, NO_PROXY: '127.0.0.1' });
+
+            const { fetchPage } = setup({ client: undefined, allowUrl: () => true });
+
+            await fetchPage({ url: `${wiki.url}/a` });
+            expect(wiki.asked).toEqual(['GET /a']);
+            expect(proxy.asked).toEqual([]);
+        });
+
+        it('refuses a proxy it cannot use instead of connecting directly, without quoting it', async () => {
+            stubProxyEnv({ HTTP_PROXY: 'socks5://user:secret@proxy.invalid' });
+
+            const error = await fetchDefault('http://page.invalid/').catch((e: unknown) => e) as ChamviError;
+
+            expect(error.code).toBe(WEB_REQUEST_ERROR_CODE);
+            expect(error.message).toMatch(/Invalid URL protocol/);
+            expect(error.message).not.toContain('secret');
+        });
+
+        it('reports a status outside the range of a Response with the page', async () => {
+            const proxy = await startProxy((_request, response) => {
+                response.writeHead(999, { 'content-type': 'text/plain' }).end('blocked');
+            });
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url });
+
+            expect(await fetchDefault('http://page.invalid/')).toMatchObject({ status: 999, content: 'blocked' });
+        });
+
+        it.each([
+            ['deflate', (body: Buffer) => deflateSync(body)],
+            ['deflate, deflate', (body: Buffer) => deflateSync(deflateSync(body))],
+        ])('stops decoding a compression bomb (%s) soon after maxBytes', async (encoding, compress) => {
+            const bomb = compress(Buffer.alloc(64 * 1_048_576, 'a'));
+            const proxy = await startProxy((_request, response) => {
+                response.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': encoding }).end(bomb);
+            });
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url });
+
+            const { push } = Readable.prototype;
+            let decoded = 0;
+
+            // what the streams of node:zlib hand out, over every stage
+            vi.spyOn(Readable.prototype, 'push').mockImplementation(function count(this: Readable, ...args: Parameters<typeof push>) {
+                if ('bytesWritten' in this && '_handle' in this && !(this instanceof Socket)) {
+                    decoded += (args[0] as Buffer | null)?.byteLength ?? 0;
+                }
+
+                return push.apply(this, args);
+            });
+
+            try {
+                const { fetchPage } = setup({ client: undefined, maxBytes: 65_536 });
+
+                expect(await fetchPage({ url: 'http://page.invalid/' })).toMatchObject({ truncated: true, totalChars: 65_536 });
+                expect(decoded).toBeGreaterThanOrEqual(65_536);
+                expect(decoded).toBeLessThan(1_048_576);
+            } finally {
+                vi.restoreAllMocks();
+            }
+        });
+
+        it('returns a body in an encoding nothing decodes as it came', async () => {
+            const proxy = await startProxy((_request, response) => {
+                response.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': 'utf-8' }).end('plain');
+            });
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url });
+
+            expect((await fetchDefault('http://page.invalid/')).content).toBe('plain');
+        });
     });
 });

@@ -7,12 +7,18 @@
 
 import { envSecret, resolveStoredConnection } from '@chamvi/app';
 import type { Env, StoredConnection } from '@chamvi/app';
-import { InvalidAgentDefinitionError } from '@chamvi/core';
+import {
+    DestinationRefusedError,
+    InvalidAgentDefinitionError,
+    createGuardedFetch,
+    storedConnectionFields,
+} from '@chamvi/core';
 import type {
     ConnectionField,
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
+    IDestinationGuard,
     ILogger,
     ResolvedConnection,
 } from '@chamvi/core';
@@ -32,8 +38,31 @@ function fieldOf(key: GithubEnvOption, field: Omit<ConnectionField, 'key' | 'env
     };
 }
 
-/** The GitHub connection type: one App per module, its name the module's. */
-export function githubConnectionDefinition(options: Pick<GithubAppOptions, 'fetch' | 'clock'> = {}): ConnectionTypeDefinition {
+/** The guard for `baseUrl`: only one the store set is checked, one from env or code is the operator's choice (#239). */
+function baseUrlGuardOf(stored: readonly string[], guard: IDestinationGuard | undefined): IDestinationGuard | undefined {
+    return stored.includes('baseUrl') ? guard : undefined;
+}
+
+/** A stored `http:` API URL, refused with or without a guard: dropped, the App would send its JWT to github.com. */
+function hasCleartextBaseUrl(stored: readonly string[], values: ConnectionValues): boolean {
+    return stored.includes('baseUrl') && URL.parse(String(values.baseUrl))?.protocol === 'http:';
+}
+
+/** `options` with its fetch checked by `guard` on every request and redirect hop, none of which leaves https. */
+function withGuardedFetch<T extends Pick<GithubAppOptions, 'fetch'>>(options: T, guard: IDestinationGuard | undefined): T {
+    return guard ? { ...options, fetch: createGuardedFetch(options.fetch ?? fetch, guard, { refuseCleartextRedirects: true }) } : options;
+}
+
+/**
+ * The GitHub connection type: one App per module, its name the module's. With
+ * `destinationGuard` its test refuses a stored API URL the guard refuses; it
+ * always refuses a stored `http:` one.
+ */
+export function githubConnectionDefinition(
+    options: Pick<GithubAppOptions, 'fetch' | 'clock'> & { destinationGuard?: IDestinationGuard } = {},
+): ConnectionTypeDefinition {
+    const { destinationGuard, ...appOptions } = options;
+
     return {
         type: GITHUB_CONNECTION_TYPE,
         label: 'GitHub',
@@ -75,9 +104,17 @@ export function githubConnectionDefinition(options: Pick<GithubAppOptions, 'fetc
             }),
         ],
         // saved values only; a normalizer's message may quote the value
-        test: async (values, signal) => {
+        test: async (values, signal, context) => {
+            // without a context nothing says where the API URL comes from: it is checked
+            const stored = context?.stored ?? Object.keys(values);
+            const guard = baseUrlGuardOf(stored, destinationGuard);
+
+            if (hasCleartextBaseUrl(stored, values)) {
+                throw new DestinationRefusedError('cleartext');
+            }
+
             try {
-                await verifyGithubApp({ ...options, ...appOptionsOf(values) }, signal);
+                await verifyGithubApp(withGuardedFetch({ ...appOptions, ...appOptionsOf(values) }, guard), signal);
             } catch (error) {
                 throw error instanceof InvalidAgentDefinitionError ? new InvalidAgentDefinitionError(withoutValue(error.message)) : error;
             }
@@ -161,6 +198,8 @@ type LoadInput = {
     row: StoredConnection | undefined;
     /** The code options (`clock`, `fetch`, `proposals`) and the preset values. */
     options: Partial<GithubAppOptions>;
+    /** Asked for an API URL the store set (`connectionDestinationGuard()`). */
+    destinationGuard?: IDestinationGuard;
 };
 
 /**
@@ -170,7 +209,9 @@ type LoadInput = {
  * `incomplete`, so the dashboard can repair it. A required field missing from
  * env and store while another comes from env throws naming the variable
  * (`resolveConnection`), as does a refused value that is not stored or a
- * refusal that names no field.
+ * refusal that names no field. With `destinationGuard` a stored API URL is
+ * checked on every request; a stored `http:` one leaves the connection idle
+ * with or without it.
  */
 export function loadGithubConnection(input: LoadInput): { resolved: ResolvedConnection; app?: IGithubApp } {
     const {
@@ -180,8 +221,12 @@ export function loadGithubConnection(input: LoadInput): { resolved: ResolvedConn
         logger,
         row,
         options,
+        destinationGuard,
     } = input;
-    const build = (resolved: ResolvedConnection) => createGithubApp({ ...options, ...appOptionsOf(resolved.values) });
+    const storedOf = (resolved: ResolvedConnection) => storedConnectionFields(resolved, ['baseUrl']);
+    const build = (resolved: ResolvedConnection) => createGithubApp(
+        withGuardedFetch({ ...options, ...appOptionsOf(resolved.values) }, baseUrlGuardOf(storedOf(resolved), destinationGuard)),
+    );
 
     const resolved = resolveStoredConnection({
         definition,
@@ -194,6 +239,21 @@ export function loadGithubConnection(input: LoadInput): { resolved: ResolvedConn
         logger.warn(`The GitHub connection "${name}" is ${resolved.state.replace('_', ' ')}; it stays idle until it is configured.`);
 
         return { resolved };
+    }
+
+    if (hasCleartextBaseUrl(storedOf(resolved), resolved.values)) {
+        // the stored values as they are, for the repair
+        const reason = `baseUrl: ${new DestinationRefusedError('cleartext').message}`;
+
+        logger.warn(`The GitHub connection "${name}" is incomplete (${reason}); it stays idle until it is repaired.`);
+
+        return {
+            resolved: {
+                ...resolved, 
+                state: 'incomplete', 
+                reason, 
+            }, 
+        };
     }
 
     /**

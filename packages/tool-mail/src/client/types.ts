@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IClock } from '@chamvi/core';
+import type { IClock, IDestinationGuard } from '@chamvi/core';
 import type { MessageStructureObject } from 'imapflow';
 
 /** One IMAP account the mail tools read. */
@@ -25,6 +25,11 @@ export type MailAccount = {
     folders?: string[];
     /** Gmail extensions: X-GM-RAW search and X-GM-THRID threads (default: `host === 'imap.gmail.com'`). */
     gmail?: boolean;
+    /**
+     * Asked for `host` before each connection, which then goes to an address
+     * it returned; without it any host is reached.
+     */
+    destinationGuard?: IDestinationGuard;
 };
 
 export type MailClientOptions = {

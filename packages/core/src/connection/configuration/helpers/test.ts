@@ -12,7 +12,7 @@ import {
     isStorageError,
 } from '@chamvi/errors';
 import type { ClockTimer, IClock } from '../../../clock/types.ts';
-import type { ConnectionTypeDefinition, ConnectionValues } from '../../types.ts';
+import type { ConnectionTestContext, ConnectionTypeDefinition, ConnectionValues } from '../../types.ts';
 import { CONNECTION_TEST_MESSAGE_MAX_LENGTH, CONNECTION_TEST_TIMEOUT_MS } from '../constants.ts';
 
 /**
@@ -24,6 +24,7 @@ export async function runConnectionTest(
     test: NonNullable<ConnectionTypeDefinition['test']>,
     values: ConnectionValues,
     outer: AbortSignal,
+    context: ConnectionTestContext,
 ): Promise<void> {
     const controller = new AbortController();
     let timer: ClockTimer | undefined;
@@ -38,7 +39,7 @@ export async function runConnectionTest(
     });
 
     try {
-        await Promise.race([test(values, AbortSignal.any([outer, controller.signal])), deadline]);
+        await Promise.race([test(values, AbortSignal.any([outer, controller.signal]), context), deadline]);
     } finally {
         timer?.clear();
     }

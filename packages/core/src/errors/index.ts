@@ -16,6 +16,7 @@ export * from './connection-held.ts';
 export * from './connection-not-configured.ts';
 export * from './context-not-provided.ts';
 export * from './decryption-failed.ts';
+export * from './destination-refused.ts';
 export * from './fatal-tool.ts';
 export * from './incomplete-response.ts';
 export * from './lease-lost.ts';

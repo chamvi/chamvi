@@ -9,6 +9,7 @@ import {
     AppToken,
     ModuleName,
     approvalUrlOf,
+    connectionDestinationGuard,
     readStoredConnections,
 } from '@chamvi/app';
 import type {
@@ -219,6 +220,7 @@ export class GithubModule implements IModule {
         }
 
         const logger = container.resolve(AppToken.LOGGER);
+        const destinationGuard = connectionDestinationGuard(container);
         const instances = instancesOf(container);
         const channelName = this.channelOptions.name ?? this.connection;
         const instance: GithubInstance = {
@@ -235,7 +237,7 @@ export class GithubModule implements IModule {
             // one provider for every instance, whichever is set up first
             container.registerMany(AppToken.CONNECTION_TYPES, {
                 useValue: {
-                    definition: githubConnectionDefinition(this.appOptions),
+                    definition: githubConnectionDefinition({ ...this.appOptions, destinationGuard }),
                     creatable: () => false,
                     connections: () => instances.list.flatMap((entry) => (entry.connection ? [entry.connection] : [])),
                 },
@@ -265,13 +267,13 @@ export class GithubModule implements IModule {
                 logger,
                 row,
                 options: this.appOptions,
+                destinationGuard,
             });
 
             resolved = loaded.resolved;
 
-            if (loaded.app) {
-                this.deferred.bind(loaded.app);
-            }
+            // without one also the App a complete environment bound at the factory: the listed connection is idle
+            this.deferred.bind(loaded.app);
         } else {
             resolved = pinnedConnection(this.connection, definition, this.app);
         }
@@ -279,7 +281,7 @@ export class GithubModule implements IModule {
         instance.connection = {
             ...declareConnection(this.connection, resolved, row, { editable, deletable: false }),
             // the shared provider's type closes over the first module's fetch and clock: this one tests with its own
-            test: githubConnectionDefinition(this.appOptions).test,
+            test: githubConnectionDefinition({ ...this.appOptions, destinationGuard }).test,
         };
 
         const config = container.resolve(AppToken.CONFIG);

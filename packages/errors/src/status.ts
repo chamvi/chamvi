@@ -29,6 +29,7 @@ export const ERROR_CODE_TO_STATUS: Readonly<Partial<Record<ErrorCode, number>>> 
     // 400
     [ErrorCode.VALIDATION]: 400,
     [ErrorCode.BAD_REQUEST]: 400,
+    [ErrorCode.DESTINATION_REFUSED]: 400,
     [ErrorCode.ENTITY_INVALID]: 400,
     [ErrorCode.ENTITY_QUERY_INVALID]: 400,
     [ErrorCode.ENTITY_RELATION_INVALID]: 400,

@@ -35,7 +35,7 @@ import {
     engineModule,
     loadConnectionAccounts,
 } from '@chamvi/app';
-import type { ConnectionAccountOptionalFields, ConnectionAccountsSpec } from '@chamvi/app';
+import type { ConnectionAccountInput, ConnectionAccountOptionalFields, ConnectionAccountsSpec } from '@chamvi/app';
 import { createModuleHarness } from '@chamvi/app/testing';
 import type { ModuleHarness, ModuleHarnessOptions } from '@chamvi/app/testing';
 import { createTestStore, storeModuleOf } from '../../utils/store.ts';
@@ -162,6 +162,8 @@ type LoadInput = Omit<ModuleHarnessOptions, 'modules' | 'env'> & {
 
 type Loaded = {
     accounts: FakeAccount[];
+    /** Every input `account()` was called with, refused ones too. */
+    inputs: ConnectionAccountInput<FakeEntry>[];
     provider: IConnectionTypeProvider;
     names(): string[];
     connection(name: string): DeclaredConnection;
@@ -178,6 +180,7 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
         optional = [SEND],
         ...rest
     } = input;
+    const inputs: ConnectionAccountInput<FakeEntry>[] = [];
     const spec: ConnectionAccountsSpec<FakeEntry, FakeAccount> = {
         definition,
         variable: ACCOUNTS_VARIABLE,
@@ -186,7 +189,11 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
         env,
         idOf: (entry) => entry.id,
         preset: (entry) => ({ host: entry.host, password: pinned ? entry.password : undefined }),
-        account: accountOf,
+        account: (entry) => {
+            inputs.push(entry);
+
+            return accountOf(entry);
+        },
         optional,
     };
     let accounts: FakeAccount[] = [];
@@ -224,6 +231,7 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
 
     return {
         accounts,
+        inputs,
         provider,
         names: () => provider.connections().map((entry) => entry.name),
         connection: (name) => {
@@ -838,5 +846,68 @@ describe('loadConnectionAccounts()', () => {
             `Fake account "work".${dropped} must be a reachable host. The stored ${group.label} are dropped.`,
             `Fake account "home".${dropped} must be a reachable host. The ${group.label} are dropped; ${group.consequence}.`,
         ]);
+    });
+
+    it('hands a stored account every key of its values as stored', async () => {
+        const store = createTestStore();
+
+        await seedAccount(store, 'home', { region: 'stored-region' });
+
+        const { inputs } = await loadFake({ store });
+
+        expect(inputs).toHaveLength(1);
+        expect(inputs[0]?.stored.toSorted()).toEqual(['host', 'password', 'region']);
+        expect(inputs[0]?.stored.toSorted()).toEqual(Object.keys(inputs[0]!.values).toSorted());
+    });
+
+    it('hands a declared account only the keys its row won', async () => {
+        const store = createTestStore();
+
+        await seedAccount(store, 'work', { region: 'stored-region' });
+
+        const { inputs } = await loadFake({
+            store,
+            declared: [WORK, { id: 'side', host: 'side.env.test' }],
+            env: { ...WORK_ENV, FAKE_SIDE_PASSWORD: PASSWORD },
+        });
+
+        // the row's host and password lose to the variables, and an account without a row has none
+        expect(inputs.map(({ id, stored }) => [id, stored])).toEqual([['work', ['region']], ['side', []]]);
+    });
+
+    it('hands the recovery attempts the stored keys of the values they carry', async () => {
+        const store = createTestStore();
+
+        await seedAccount(store, 'home', { region: 'stored-region', sendHost: 'bad' });
+        await seedAccount(store, 'work', { region: 'bad', sendHost: 'send.test' });
+
+        const { inputs } = await loadFake({ store, declared: [WORK] });
+
+        expect(inputs.map(({ id, stored }) => [id, stored.toSorted()])).toEqual([
+            ['work', ['password', 'region', 'sendHost']],
+            // without the optional group, then without every stored setting
+            ['work', ['password', 'region']],
+            ['work', ['password']],
+            ['home', ['host', 'password', 'region', 'sendHost']],
+            ['home', ['host', 'password', 'region']],
+        ]);
+    });
+
+    it('hands a pinned account an empty stored list', async () => {
+        const store = createTestStore();
+
+        await seedAccount(store, 'code');
+
+        const { inputs } = await loadFake({
+            store,
+            pinned: true,
+            declared: [{
+                id: 'code',
+                host: 'code.test',
+                password: PASSWORD,
+            }],
+        });
+
+        expect(inputs.map(({ stored }) => stored)).toEqual([[]]);
     });
 });

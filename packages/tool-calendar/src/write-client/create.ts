@@ -152,7 +152,7 @@ async function readStored(
     signal: AbortSignal,
 ): Promise<{ event: StoredEvent | undefined; etag: string | null } | undefined> {
     const { account } = entry.view;
-    const response = await resourceRequest(sessions.fetch, sessions.account(account), {
+    const response = await resourceRequest(sessions.fetchOf(account), sessions.account(account), {
         method: 'GET',
         url: resourceUrlOf(entry.view, name),
         headers: {},
@@ -234,7 +234,7 @@ export async function createCalendarEvent(
 
     const { entry, etag } = await sessions.run(TOOL, account, signal, async (inner) => {
         const found = await sessions.calendar(account, request.calendar, inner);
-        const response = await resourceRequest(sessions.fetch, sessions.account(account), {
+        const response = await resourceRequest(sessions.fetchOf(account), sessions.account(account), {
             method: 'PUT',
             url: resourceUrlOf(found.view, request.name),
             headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'If-None-Match': '*' },

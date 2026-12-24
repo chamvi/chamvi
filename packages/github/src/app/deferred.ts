@@ -54,7 +54,7 @@ export function createDeferredGithubApp(options: DeferredGithubAppOptions): IDef
         get configured() {
             return target !== undefined;
         },
-        bind(value: IGithubApp) {
+        bind(value: IGithubApp | undefined) {
             target = value;
         },
         async octokit(id: number): Promise<GithubOctokit> {

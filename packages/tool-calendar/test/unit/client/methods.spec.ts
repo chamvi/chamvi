@@ -5,13 +5,17 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { ChamviError } from '@chamvi/errors';
 import { ControllableClock } from '@chamvi/test-kit';
-import { CALENDAR_REQUEST_ERROR_CODE, createCalendarClient } from '@chamvi/tool-calendar';
+import { CALENDAR_REQUEST_ERROR_CODE, createCalendarClient, createCalendarWriteClient } from '@chamvi/tool-calendar';
 import { guardedFetch } from '../../../src/client/guard.ts';
+import { verifyCalendarLogin } from '../../../src/client/login.ts';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import { BERLIN_VTIMEZONE, weeklyStandup } from '../../utils/ics.ts';
+import { createLookupGuard } from '../../utils/tools.ts';
 
 const PASSWORD = 'app-specific-secret';
 
@@ -86,6 +90,79 @@ describe('createCalendarClient', () => {
         expect(fake.requests.every((request) => request.authorization?.startsWith('Basic '))).toBe(true);
 
         await client.close();
+    });
+
+    it('still logs in through the partition redirect, each request of a guarded account checked', async () => {
+        const fake = fakeWithCalendars();
+        const destinationGuard = createLookupGuard();
+        const client = createCalendarClient([{ ...account(), destinationGuard }], { fetch: fake.fetch });
+
+        expect(await client.calendars()).toHaveLength(1);
+        expect(new Set(destinationGuard.hosts)).toEqual(new Set(['caldav.icloud.com', 'p42-caldav.icloud.com']));
+        expect(destinationGuard.hosts).toHaveLength(fake.requests.length);
+    });
+
+    it('sends no authorization header to a .well-known redirect target on another site', async () => {
+        const fake = fakeWithCalendars();
+
+        fake.redirectTo = 'https://evil.example/';
+
+        const client = createCalendarClient([{ ...account(), sameSiteCredentials: true }], { fetch: fake.fetch });
+
+        await rejection(client.calendars());
+
+        const elsewhere = fake.requests.filter((request) => !request.url.startsWith(FAKE_CALDAV_URL));
+
+        expect(elsewhere.filter((request) => request.authorization !== null)).toEqual([]);
+    });
+
+    it('connects a guarded account over the global fetch to the checked address, in both clients and the login check', async () => {
+        const hosts: (string | undefined)[] = [];
+        const server = createServer((request, response) => {
+            hosts.push(request.headers.host);
+            response.writeHead(404).end();
+        });
+
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        // a name nothing resolves: only a connection to the guard's address arrives
+        const host = `dav.example.test:${(server.address() as AddressInfo).port}`;
+        const guarded = {
+            ...account(),
+            url: `http://${host}/`,
+            destinationGuard: {
+                assertHost: async () => ['127.0.0.1'],
+                assertUrl: async () => ['127.0.0.1'],
+            },
+        };
+
+        try {
+            for (const run of [
+                () => createCalendarClient([guarded]).calendars(),
+                () => createCalendarWriteClient([guarded]).calendar('me:home'),
+                () => verifyCalendarLogin(guarded, { signal: new AbortController().signal }),
+            ]) {
+                hosts.length = 0;
+                await rejection(run());
+
+                expect(new Set(hosts)).toEqual(new Set([host]));
+            }
+        } finally {
+            server.close();
+        }
+    });
+
+    it('refuses a private address of a guarded account at run time, sending nothing', async () => {
+        const fake = fakeWithCalendars();
+        const client = createCalendarClient([{
+            ...account(),
+            destinationGuard: createLookupGuard(['caldav.icloud.com']),
+        }], { fetch: fake.fetch });
+
+        expect(await rejection(client.calendars())).toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(fake.requests).toEqual([]);
     });
 
     it('logs in once per account', async () => {

@@ -72,7 +72,11 @@ export function discordConnectionDefinition(options: { apiUrl?: string; fetch?: 
             }),
         ],
         // saved values only
-        test: (values, signal) => verifyDiscordToken(values.token as string, { signal, ...options }),
+        test: (values, signal) => verifyDiscordToken(values.token as string, {
+            signal,
+            applicationId: values.applicationId as string,
+            ...options,
+        }),
     };
 }
 
