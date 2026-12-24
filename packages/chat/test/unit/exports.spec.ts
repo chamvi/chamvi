@@ -18,6 +18,7 @@ import type { Attachment } from 'chat';
 import type {
     ChatAnswerOptions,
     ChatAudioAttachment,
+    ChatChannel,
     ChatChannelOptions,
     ChatPayload,
     ChatPlatformPost,
@@ -25,6 +26,8 @@ import type {
     ChatVoiceOptions,
     ChatVoicePayload,
     IChatPlatform,
+    IReloadableChatChannel,
+    ReloadableChatChannelOptions,
 } from '@chamvi/chat';
 
 describe('public api', () => {
@@ -57,6 +60,7 @@ describe('public api', () => {
             'chatChannel',
             'createChatIngressAdapter',
             'createChatSubscription',
+            'createReloadableChatChannel',
         ]);
     });
 
@@ -114,6 +118,12 @@ describe('public api', () => {
             seconds?: number
         }>();
         expectTypeOf<ChatPayload['voice']>().toEqualTypeOf<ChatVoicePayload | undefined>();
+    });
+
+    it('exports the reloadable channel', () => {
+        expectTypeOf(pkg.createReloadableChatChannel).toEqualTypeOf<(options: ReloadableChatChannelOptions) => IReloadableChatChannel>();
+        expectTypeOf<IReloadableChatChannel>().toExtend<ChatChannel>();
+        expectTypeOf<IReloadableChatChannel['replace']>().toEqualTypeOf<(next: ChatChannel | undefined) => Promise<void>>();
     });
 
     it.each([
