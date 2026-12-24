@@ -124,7 +124,7 @@ async function mount(options: {
     /** The names the session's check allowed. */
     allowed?: readonly string[];
     type?: ConnectionTypeWire;
-    embedded?: boolean;
+    embedded?: { title: string; unconfiguredText: string };
 }) {
     const name = 'name' in options ? options.name : 'mail-work';
     const calls: Call[] = [];
@@ -170,7 +170,7 @@ async function mount(options: {
     const app = createApp(defineComponent(() => () => h(ConnectionForm, {
         type: 'mail',
         ...(name === undefined ? {} : { name }),
-        ...(options.embedded === undefined ? {} : { embedded: options.embedded }),
+        ...(options.embedded && { embedded: true, ...options.embedded }),
         onChanged: () => {
             emitted.changed++;
         },
@@ -1407,19 +1407,27 @@ describe('ConnectionForm', () => {
     });
 
     it('embedded renders no heading', async () => {
-        const current = view({ state: 'incomplete', reason: 'The host is refused.' });
+        const embedded = { title: 'Access policy', unconfiguredText: 'Nobody can start a run.' };
+        const current = view({ state: 'not_configured' });
+        const state = (root: HTMLElement) => root.querySelector('[data-testid="connection-state"]')?.textContent?.trim();
         const page = await mount({ current });
 
         expect(page.root.querySelectorAll('h1')).toHaveLength(1);
-        expect(page.root.querySelector('[data-testid="connection-state"]')).not.toBeNull();
+        expect(page.root.querySelector('h2')).toBeNull();
+        expect(state(page.root)).toBe('Not configured yet.');
         mounted?.unmount();
 
-        // the panel above it has the heading and names the problem
-        const form = await mount({ current, embedded: true });
+        // the page's heading is the panel's: the form is a section of it, and says what the missing configuration means
+        const form = await mount({ current, embedded });
 
         expect(form.root.querySelector('h1')).toBeNull();
-        expect(form.root.querySelector('[data-testid="connection-state"]')).toBeNull();
-        expect(form.field('host')).not.toBeNull();
+        expect(form.root.querySelector('h2')?.textContent?.trim()).toBe('Access policy');
+        expect(state(form.root)).toBe('Nobody can start a run.');
+        mounted?.unmount();
+
+        const refused = await mount({ current: view({ state: 'incomplete', reason: 'The host is refused.' }), embedded });
+
+        expect(state(refused.root)).toBe('Incomplete: The host is refused.');
     });
 
     it('emits changed when a save answered, not for the first load', async () => {

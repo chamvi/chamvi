@@ -74,5 +74,7 @@ export enum TranslatorTranslationConnectionKey {
     VALUE_SET_FROM = 'valueSetFrom',
     VALUE_SET_IN_CODE = 'valueSetInCode',
     WHATSAPP_EMPTY = 'whatsappEmpty',
+    WHATSAPP_POLICY_EMPTY = 'whatsappPolicyEmpty',
+    WHATSAPP_POLICY_TITLE = 'whatsappPolicyTitle',
     WRITE_FORBIDDEN = 'writeForbidden',
 }

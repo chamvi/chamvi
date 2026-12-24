@@ -47,8 +47,12 @@ const props = defineProps<{
     /** The connection to edit; absent adds an account of the type. */
     name?: string;
     type: string;
-    /** Under the connection's `ConnectionPanel`, which has the page's heading and names what keeps it from working. */
+    /** A section under the connection's `ConnectionPanel`, which has the page's heading. */
     embedded?: boolean;
+    /** The section's title, with `embedded`. */
+    title?: string;
+    /** What a connection without any configuration cannot do; default the generic notice. */
+    unconfiguredText?: string;
 }>();
 
 const emit = defineEmits<{
@@ -124,7 +128,13 @@ const {
 } = form;
 
 const adding = computed(() => props.name === undefined);
-const problem = computed(() => (view.value ? connectionProblem(view.value, translate) : undefined));
+const problem = computed(() => {
+    if (!view.value) {
+        return undefined;
+    }
+
+    return (view.value.state === 'not_configured' ? props.unconfiguredText : undefined) ?? connectionProblem(view.value, translate);
+});
 
 watch(view, (_next, previous) => {
     if (previous) {
@@ -329,7 +339,7 @@ watch(confirmation, async (open, previous) => {
     <div
         v-else-if="loaded"
         ref="root"
-        class="ch-connection-form"
+        :class="['ch-connection-form', { 'ch-connection-form-embedded': embedded }]"
     >
         <h1
             v-if="!embedded"
@@ -337,6 +347,14 @@ watch(confirmation, async (open, previous) => {
         >
             {{ heading }}
         </h1>
+        <div
+            v-else-if="title"
+            class="ch-section-head"
+        >
+            <h2 class="ch-display">
+                {{ title }}
+            </h2>
+        </div>
 
         <div
             v-if="notice"
@@ -348,7 +366,7 @@ watch(confirmation, async (open, previous) => {
         </div>
 
         <div
-            v-if="problem && !embedded"
+            v-if="problem"
             class="ch-card ch-notice"
             role="status"
             data-testid="connection-state"

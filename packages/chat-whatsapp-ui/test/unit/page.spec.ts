@@ -223,9 +223,9 @@ describe('the WhatsApp page', () => {
 
     it('opens no QR stream for the reader view a name-level writer gets for this session', async () => {
         const {
-            root, 
+            root,
             calls, 
-            testId, 
+            testId,
         } = await mount({ permissions: ['chamvi_connection_write'], readerView: true });
 
         expect(testId('connection-qr')).toBeNull();
@@ -305,7 +305,11 @@ describe('the WhatsApp page', () => {
             .toEqual(['senders', 'groups', 'requireGroupMention']);
         expect(form.querySelector('input[type="password"]')).toBeNull();
         expect(root.querySelectorAll('h1')).toHaveLength(1);
-        expect(root.querySelectorAll('[data-testid="connection-state"]')).toHaveLength(1);
+        expect(root.querySelector('h2')?.textContent?.trim()).toBe('Access policy');
+        // the chip follows the session; the missing policy is said once, at the form
+        expect(testId('connection-status')?.textContent).toBe('pairing');
+        expect(Array.from(root.querySelectorAll('[data-testid="connection-state"]')).map((note) => note.textContent?.trim()))
+            .toEqual(['No policy saved yet: nobody can start a run.']);
         // under the panel
         expect(testId('connection-status')!.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
@@ -330,7 +334,11 @@ describe('the WhatsApp page', () => {
     });
 
     it('renders the QR for a connection listed not_configured', async () => {
-        const { root, testId } = await mount({
+        const {
+            emit,
+            root,
+            testId,
+        } = await mount({
             permissions: ALL,
             connections: [{
                 name: 'wa',
@@ -343,10 +351,15 @@ describe('the WhatsApp page', () => {
         });
 
         expect(testId('connection-qr')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
+
+        await emit('status', { status: 'connected' });
+        await emit('widgets', { widgets: [] });
+        expect(testId('connection-status')?.textContent).toBe('connected');
+        expect(testId('connection-qr')).toBeNull();
         expect(root.innerHTML).not.toContain('secret-pairing-material');
     });
 
-    it('a save reads the list again, so the panel follows the new configuration', async () => {
+    it('a save reads the list again, so the accounts column follows the new configuration', async () => {
         const { calls, root } = await mount({
             permissions: ALL,
             connections: [{

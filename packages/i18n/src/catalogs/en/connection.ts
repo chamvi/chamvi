@@ -79,5 +79,7 @@ export const TranslatorTranslationConnectionEnglish : NamespaceTranslations<`${T
     [TranslatorTranslationConnectionKey.VALUE_SET_FROM]: 'Set from {variable}',
     [TranslatorTranslationConnectionKey.VALUE_SET_IN_CODE]: 'Set in code',
     [TranslatorTranslationConnectionKey.WHATSAPP_EMPTY]: 'No WhatsApp session in this app.',
+    [TranslatorTranslationConnectionKey.WHATSAPP_POLICY_EMPTY]: 'No policy saved yet: nobody can start a run.',
+    [TranslatorTranslationConnectionKey.WHATSAPP_POLICY_TITLE]: 'Access policy',
     [TranslatorTranslationConnectionKey.WRITE_FORBIDDEN]: 'Changing this connection needs {permission} for {name}.',
 };

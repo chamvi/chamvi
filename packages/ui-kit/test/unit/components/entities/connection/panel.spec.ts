@@ -18,7 +18,6 @@ import { installTranslator } from '../../../../../src/core/translator/install.ts
 import type {
     ConnectionDetailWire,
     ConnectionWidgetWire,
-    ConnectionWire,
     IConnectionAPI,
 } from '@chamvi/http-kit';
 import { fakeClient } from '../../../../utils/client.ts';
@@ -49,14 +48,14 @@ function fakeApi(detail: ConnectionDetailWire = DETAIL): IConnectionAPI {
 async function mount(
     slots: Record<string, (props: { widgets: ConnectionWidgetWire[] }) => unknown>,
     detail: ConnectionDetailWire = DETAIL,
-    listed?: ConnectionWire,
+    sessionOnly = false,
 ) {
     const root = document.createElement('div');
     const app = createApp(defineComponent(() => () => h(ConnectionPanel, {
         api: fakeApi(detail),
         name: 'whatsapp',
         write: true,
-        ...(listed && { listed }),
+        sessionOnly,
     }, slots)));
 
     installTranslator(app);
@@ -105,33 +104,23 @@ describe('ConnectionPanel', () => {
         unmount();
     });
 
-    it('takes the configuration from the listed connection, which the event stream does not carry', async () => {
+    it('sessionOnly shows the status of the session and leaves the configuration to the form below', async () => {
         const detail = {
             ...DETAIL,
-            status: 'connected',
+            status: 'pairing',
             state: 'not_configured',
         } as ConnectionDetailWire;
-        const { root, unmount } = await mount({}, detail, {
-            name: 'whatsapp',
-            type: 'whatsapp',
-            status: 'disconnected',
-            state: 'configured',
-        });
+        const chip = (root: HTMLElement) => root.querySelector('[data-testid="connection-status"]')?.textContent;
+        const page = await mount({}, detail);
 
-        expect(root.querySelector('[data-testid="connection-status"]')?.textContent).toContain('connected');
-        expect(root.querySelector('[data-testid="connection-status"]')?.textContent).not.toContain('disconnected');
-        expect(root.querySelector('[data-testid="connection-state"]')).toBeNull();
-        unmount();
+        expect(chip(page.root)).toBe('not configured');
+        expect(page.root.querySelector('[data-testid="connection-state"]')).not.toBeNull();
+        page.unmount();
 
-        const refused = await mount({}, detail, {
-            name: 'whatsapp',
-            type: 'whatsapp',
-            status: 'connected',
-            state: 'incomplete',
-            reason: 'policy.senders[0] is refused.',
-        });
+        const session = await mount({}, detail, true);
 
-        expect(refused.root.querySelector('[data-testid="connection-state"]')?.textContent).toContain('policy.senders[0] is refused.');
-        refused.unmount();
+        expect(chip(session.root)).toBe('pairing');
+        expect(session.root.querySelector('[data-testid="connection-state"]')).toBeNull();
+        session.unmount();
     });
 });
