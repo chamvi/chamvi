@@ -186,7 +186,7 @@ With your own provider, `chatModule()` contributes a `createWhatsAppChat()` chan
 
 Leave `policy` out of `whatsappModule()` to manage who may start runs on the WhatsApp page (`chatWhatsappUiModule()`): **Senders**, **Groups** and **Require mention**, with the rules of the [sender policy](#sender-policy).
 
-- **A saved change applies to the next message**, within about one poll (`CONNECTIONS_POLL_MS`), without a restart. The session stays connected and does not pair again. Removing a sender is therefore not instant.
+- **A saved change applies to the next message**, within about one poll (`CONNECTIONS_POLL_MS`), without a restart. The session stays connected and does not pair again. Removing a sender is therefore not instant, and while the app cannot read the connection store the old policy stays in force.
 - **Without senders nobody can start a run**, also when groups are saved. The connection is listed `not configured`, and the session can still be paired.
 - **A refused policy admits nobody**, not the people of the previous one. The connection is `incomplete` with the reason, and `chamvi start --check` reports it as an issue.
 - **A policy given in code cannot be edited on the dashboard.** `{ open: true }` exists in code only.

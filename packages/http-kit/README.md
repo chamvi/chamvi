@@ -168,7 +168,7 @@ for await (const event of parseEventStream(body)) {
 
 The events are `run.updated`, `step.appended` (`id` = step index), `delta` (live model output, no `id`) and `ping`; the stream ends once the run settled. To resume after a drop, pass the last `id` you saw as `lastEventId`. The run stream does not reconnect by itself.
 
-`openConnectionStream({ api: client.connection, name, onEvent, onError? })` follows `GET /connections/:name/events` and does reconnect: `status` and `widgets` events go to `onEvent` (pings are skipped), a drop reconnects after `RECONNECT_DELAYS_MS` (1, 2, 5, then every 10 s), a 429 or 503 waits its `Retry-After`. A 400, 401, 403 or 404 stops it and goes to `onError`. Each connect opens with the current state, so nothing is missed. `close()` stops it.
+`openConnectionStream({ api: client.connection, name, onEvent, onError?, onUnavailable? })` follows `GET /connections/:name/events` and does reconnect: `status` and `widgets` events go to `onEvent` (pings are skipped), a drop reconnects after `RECONNECT_DELAYS_MS` (1, 2, 5, then every 10 s), a 429 or 503 waits its `Retry-After`. A 400, 401 or 403 stops it and goes to `onError`. A 404 (the replica that answered does not run the connection, or it does not exist) stops it too and calls `onUnavailable` only, never `onError`: read the connection with `client.connection.getOne(name)` and open a new stream later. Each connect opens with the current state, so nothing is missed. `close()` stops it.
 
 ## Options
 
