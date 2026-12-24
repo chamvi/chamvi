@@ -32,24 +32,24 @@ function idsOf(input: unknown): string[] {
     return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
 }
 
-/** The address of `account` now; null for an unknown account or without a client. */
-function addressOf(source: MailWriteClientSource, ctx: ToolContext, account: string): string | null {
+/** The identity of `account` now; null for an unknown account or without a client. */
+function identityOf(source: MailWriteClientSource, ctx: ToolContext, account: string): string | null {
     try {
-        return source(ctx).account(account)?.address ?? null;
+        return source(ctx).identity(account) ?? null;
     } catch {
         return null;
     }
 }
 
 /**
- * Whether `account` has another address than when this call was first made: a stored account can be replaced while
- * the owner decides. The first use in a call records the address (`once()`), so `alreadyApplied` calls it before any
+ * Whether `account` is another server, user or address than when this call was first made: a stored account can be replaced while
+ * the owner decides. The first use in a call records the identity (`once()`), so `alreadyApplied` calls it before any
  * approval of `execute` or of a limit, the agent's own included.
  */
 export async function isMailAccountReplaced(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
-    const recorded = await once(ctx, MAIL_ACCOUNT_ONCE, async () => addressOf(source, ctx, account));
+    const recorded = await once(ctx, MAIL_ACCOUNT_ONCE, async () => identityOf(source, ctx, account));
 
-    return recorded !== addressOf(source, ctx, account);
+    return recorded !== identityOf(source, ctx, account);
 }
 
 /** The account the first of `ids` names (the client refuses ids of two accounts); '' for a malformed one. */

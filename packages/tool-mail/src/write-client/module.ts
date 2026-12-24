@@ -21,6 +21,7 @@ import {
 import { MailConnectionPool } from '../client/pool.ts';
 import type { MailClientOptions } from '../client/types.ts';
 import { normalizeAccounts, normalizeTiming } from '../options/module.ts';
+import { sha256Hex } from '../write-tools/keys.ts';
 import { normalizeSmtp } from './asserts.ts';
 import { composeMail, withoutBcc } from './compose.ts';
 import { appendSent, findSentMail } from './sent.ts';
@@ -45,12 +46,18 @@ const CALLER = 'createMailWriteClient()';
 class MailWriteClient implements IMailWriteClient {
     private readonly accountsById: Map<string, MailWriteAccountNormalized>;
 
+    private readonly identities: Map<string, string>;
+
     private readonly timing: { clock: IClock; timeoutMs: number };
 
     private readonly pool: MailConnectionPool;
 
     constructor(accounts: MailWriteAccountNormalized[], timing: { clock: IClock; timeoutMs: number }) {
         this.accountsById = new Map(accounts.map((account) => [account.id, account]));
+        this.identities = new Map(accounts.map((account) => [
+            account.id,
+            sha256Hex(JSON.stringify([account.host.toLowerCase(), account.user, account.address])),
+        ]));
         this.timing = timing;
         this.pool = new MailConnectionPool(timing);
     }
@@ -68,6 +75,10 @@ class MailWriteClient implements IMailWriteClient {
             gmail: account.gmail,
             smtp: account.smtp !== undefined,
         };
+    }
+
+    identity(account: string): string | undefined {
+        return this.identities.get(account);
     }
 
     async send(request: MailSendRequest, signal?: AbortSignal): Promise<MailSendResult> {

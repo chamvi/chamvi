@@ -18,6 +18,7 @@ export function createUnconfiguredMailWriteClient(connection: string): IMailWrit
         // nothing is ever sent or read
         configured: false,
         account: () => undefined,
+        identity: () => undefined,
         send: refuse,
         findSent: refuse,
         describe: refuse,

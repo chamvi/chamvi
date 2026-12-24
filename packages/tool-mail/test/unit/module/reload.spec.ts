@@ -265,6 +265,23 @@ describe('mail_delete after an agent limit of its own, which shows no account', 
         expect(server.commands).toEqual([]);
     });
 
+    it('moves nothing when the same address is on another server', async () => {
+        const { step, server } = await approveAfter({ host: 'localhost' });
+
+        expect(step?.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
+        expect(server.commands).toEqual([]);
+    });
+
+    it('the identity of an account is a hash of its server, user and address, without its password', () => {
+        const account = accountOf(1, 'work', { address: 'bob@y.test' });
+        const identityOf = (next: Partial<MailWriteAccount> = {}) => createMailWriteClient([{ ...account, ...next }]).identity('work');
+
+        expect(identityOf()).toMatch(/^[0-9a-f]{64}$/);
+        expect(identityOf({ password: NEW_PASSWORD, port: 2 })).toBe(identityOf());
+        expect(new Set([identityOf(), identityOf({ host: 'other.test' }), identityOf({ user: 'other' }), identityOf({ address: 'other@y.test' })]).size).toBe(4);
+        expect(createMailWriteClient([account]).identity('home')).toBeUndefined();
+    });
+
     it('moves the mail when only the password changed', async () => {
         const { step, ids } = await approveAfter({ password: NEW_PASSWORD });
 
@@ -469,7 +486,7 @@ describe('a stored mail account changed while the app runs', () => {
         };
 
         /** Asks for a send of `work`, saves `change`, then approves; the settled run. */
-        async function approveAfter(change: Record<string, string | number>, approved = true) {
+        async function approveAfter(change: Record<string, string | number>, approved = true, password?: string) {
             const server = await imap();
             const sender = await smtp();
             const app = await start();
@@ -485,7 +502,7 @@ describe('a stored mail account changed while the app runs', () => {
             const { id, waiting } = await app.call('mail_send', MAIL);
 
             expect(waiting).toMatchObject({ body: expect.stringContaining('From: bob@y.test') });
-            await app.update('work', { settings: { ...settings, ...change } });
+            await app.update('work', { settings: { ...settings, ...change }, ...(password && { secrets: { set: { password } } }) });
             await app.reload();
             await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved });
             await app.engine.idle();
@@ -540,8 +557,21 @@ describe('a stored mail account changed while the app runs', () => {
             expect(sender.commands).toEqual([]);
         });
 
-        it('sends when only other settings changed', async () => {
-            const { run, sender } = await approveAfter({ user: 'other-user' });
+        it.each([
+            ['server', { host: 'localhost' }],
+            ['user', { user: 'other-user' }],
+        ])('sends nothing when the same address is on another %s', async (_name, change) => {
+            const { run, sender } = await approveAfter(change);
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'mail_send: the mail account was replaced after this mail was asked; nothing was sent. Call mail_send again to ask with the current account.',
+            });
+            expect(sender.commands).toEqual([]);
+        });
+
+        it('sends when only the password changed', async () => {
+            const { run, sender } = await approveAfter({}, true, NEW_PASSWORD);
 
             expect(run.error).toBeUndefined();
             expect(sender.messages).toMatchObject([{ from: 'bob@y.test' }]);
@@ -588,6 +618,13 @@ describe('a stored mail account changed while the app runs', () => {
                     'Find the mails again with mail_search before you call mail_delete again.',
             });
             // the replaced account is not even signed in to
+            expect(server.commands).toEqual([]);
+        });
+
+        it('moves nothing when the same address is on another server', async () => {
+            const { run, server } = await answerAfter((port) => ({ settings: settingsOf(port, { host: 'localhost' }) }));
+
+            expect(run.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
             expect(server.commands).toEqual([]);
         });
 

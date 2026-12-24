@@ -20,7 +20,7 @@ import type { MailWriteClientSource, MailWriteToolsOptions } from './types.ts';
 
 const CALLER = 'mailWriteTools()';
 
-const CLIENT_METHODS = ['account', 'send', 'findSent', 'describe', 'trash', 'replyHeaders', 'close'] as const;
+const CLIENT_METHODS = ['account', 'identity', 'send', 'findSent', 'describe', 'trash', 'replyHeaders', 'close'] as const;
 
 function isMailWriteClient(value: unknown): value is IMailWriteClient {
     return isObject(value) && CLIENT_METHODS.every((name) => typeof value[name] === 'function');

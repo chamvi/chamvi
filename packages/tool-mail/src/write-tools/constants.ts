@@ -38,7 +38,7 @@ export const MAIL_DELETE_LIMIT_BUCKET = 'deletes';
 /** The once() name under which a delete records what its limit approval showed (internal). */
 export const MAIL_DELETE_LISTING_ONCE = 'mail_delete:limit-listing';
 
-/** The once() name under which a write call records the address of the account it was first made for (internal). */
+/** The once() name under which a write call records the identity of the account it was first made for (internal). */
 export const MAIL_ACCOUNT_ONCE = 'mail:account';
 
 /** The once() name under which a delete records what it asks the owner, a `MailDeletePlan` (internal). */

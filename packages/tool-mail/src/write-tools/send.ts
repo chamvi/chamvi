@@ -166,6 +166,12 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                     'Call mail_send again to ask with the new sender.');
             }
 
+            // the same address on another server or user is another account: its Sent folder was not searched either
+            if (await isMailAccountReplaced(source, context, mail.account)) {
+                throw new ValidationError('mail_send: the mail account was replaced after this mail was asked; nothing was sent. ' +
+                    'Call mail_send again to ask with the current account.');
+            }
+
             const reply = await replyOf();
             const key = mailSendKey(input, context);
 

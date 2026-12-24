@@ -48,6 +48,7 @@ function flakyDescribe(client: IMailWriteClient): IMailWriteClient {
 
     return {
         account: (id) => client.account(id),
+        identity: (id) => client.identity(id),
         send: (request, signal) => client.send(request, signal),
         findSent: (account, lookup, signal) => client.findSent(account, lookup, signal),
         describe: async (ids, signal) => {
