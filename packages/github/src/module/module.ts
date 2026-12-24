@@ -17,7 +17,7 @@ import type {
     IModule,
     StoredConnection,
 } from '@chamvi/app';
-import { InvalidAgentDefinitionError, assertConnectionName } from '@chamvi/core';
+import { InvalidAgentDefinitionError, assertConnectionName, declareConnection } from '@chamvi/core';
 import type { Agent, IEngine } from '@chamvi/core';
 import { createDeferredGithubApp } from '../app/deferred.ts';
 import { createGithubApp } from '../app/module.ts';
@@ -30,7 +30,6 @@ import type { IGithubGitCredentials } from '../credentials/types.ts';
 import { GITHUB_CONNECTION_TYPE, GITHUB_MODULE_NAME } from './constants.ts';
 import { isComplete, readGithubOptions } from './helpers.ts';
 import {
-    declaredConnection,
     githubConnectionDefinition,
     loadGithubConnection,
     pinnedConnection,
@@ -278,7 +277,7 @@ export class GithubModule implements IModule {
         }
 
         instance.connection = {
-            ...declaredConnection(this.connection, resolved, editable, row),
+            ...declareConnection(this.connection, resolved, row, { editable, deletable: false }),
             // the shared provider's type closes over the first module's fetch and clock: this one tests with its own
             test: githubConnectionDefinition(this.appOptions).test,
         };

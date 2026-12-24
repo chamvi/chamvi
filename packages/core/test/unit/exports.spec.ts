@@ -285,6 +285,8 @@ describe('public api', () => {
         'ConnectionChangedError',
         'ConnectionNotConfiguredError',
         'resolveConnection',
+        'declareConnection',
+        'storedConnectionAccount',
         'storedConnectionName',
         'createSystemActor',
         'isSystemActor',

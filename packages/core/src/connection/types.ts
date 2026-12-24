@@ -347,6 +347,20 @@ export type DeclaredConnection = {
     test?: ConnectionTypeDefinition['test'];
 };
 
+/** The stored row a process loaded: what a module's row carries at least. */
+export type LoadedConnectionRow = {
+    /** The config revision read; the connection's `loadedRevision`. */
+    revision: number;
+    /** The row's id (its generation); the connection's `loadedGeneration`. */
+    id: string;
+};
+
+/** What the dashboard may do with a declared connection. */
+export type DeclareConnectionFlags = {
+    editable: boolean;
+    deletable: boolean;
+};
+
 /** What a package registers for each connection type it configures. */
 export interface IConnectionTypeProvider {
     readonly definition: ConnectionTypeDefinition;
