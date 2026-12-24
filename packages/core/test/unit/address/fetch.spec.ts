@@ -16,7 +16,13 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener } from 'node:http';
 import { Socket, createServer as createSocketServer } from 'node:net';
 import type { AddressInfo, LookupFunction, Server } from 'node:net';
-import { gzipSync } from 'node:zlib';
+import {
+    brotliCompressSync,
+    deflateRawSync,
+    deflateSync,
+    gzipSync,
+    zstdCompressSync,
+} from 'node:zlib';
 import type { IDestinationGuard } from '@chamvi/core';
 import {
     DESTINATION_MAX_REDIRECTS,
@@ -153,6 +159,31 @@ describe('createGuardedFetch', () => {
 
         expect(calls[1]).toMatchObject({ method: expected, body: isKept ? body : undefined });
         expect(calls[1]?.headers.get('content-type')).toBe(isKept ? 'text/plain' : null);
+    });
+
+    it.each([
+        ['http://b.example/', 302],
+        ['http://a.example/', 307],
+        ['http://a.example/', 308],
+    ])('refuses to leave https for %s (%i) with refuseCleartextRedirects', async (location, status) => {
+        const { inner, calls } = world(redirectTo(location, status), ok());
+        const guarded = createGuardedFetch(inner, guardAt(PUBLIC.address), { refuseCleartextRedirects: true });
+
+        await expect(guarded('https://a.example/', { method: 'POST', body: 'secret' })).rejects.toMatchObject({ reason: 'cleartext' });
+        expect(calls).toHaveLength(1);
+    });
+
+    it('follows http to https with refuseCleartextRedirects, and https to http without it', async () => {
+        const strict = world(redirectTo('http://b.example/'), redirectTo('https://b.example/'), ok());
+        const guarded = createGuardedFetch(strict.inner, guardAt(PUBLIC.address), { refuseCleartextRedirects: true });
+
+        expect((await guarded('http://a.example/')).status).toBe(200);
+        expect(strict.calls).toHaveLength(3);
+
+        const open = world(redirectTo('http://b.example/'), ok());
+
+        expect((await open.guarded('https://a.example/')).status).toBe(200);
+        expect(open.calls.map(({ url }) => url)).toEqual(['https://a.example/', 'http://b.example/']);
     });
 
     it('stops after DESTINATION_MAX_REDIRECTS hops with reason redirect', async () => {
@@ -353,6 +384,56 @@ describe('createGuardedFetch over the global fetch', () => {
         expect(bodies).toEqual(['<a/>', '<a/>']);
     });
 
+    it('sends no credentials and no body to the origin a 302 of a POST names', async () => {
+        const bodies: string[] = [];
+        const target = await realWorld(async (request, response) => {
+            bodies.push(Buffer.concat(await request.toArray()).toString());
+            response.end('done');
+        });
+        const {
+            guarded,
+            origin,
+            requests,
+        } = await realWorld((_request, response) => {
+            response.writeHead(302, { location: `${target.origin.replace('pinned', 'other')}/next` }).end();
+        });
+        const response = await guarded(origin, {
+            method: 'POST',
+            headers: {
+                authorization: 'Basic x',
+                cookie: 'a=b',
+                'content-type': 'text/plain',
+            },
+            body: 'payload',
+        });
+
+        expect(await response.text()).toBe('done');
+        expect(requests[0]?.headers).toMatchObject({ authorization: 'Basic x', cookie: 'a=b' });
+
+        const [followed] = target.requests;
+
+        expect(followed?.method).toBe('GET');
+        // the name of the target, at the address its own check answered
+        expect(followed?.headers.host).toBe(new URL(target.origin.replace('pinned', 'other')).host);
+        expect(followed?.headers.authorization).toBeUndefined();
+        expect(followed?.headers.cookie).toBeUndefined();
+        expect(followed?.headers['content-type']).toBeUndefined();
+        expect(bodies).toEqual(['']);
+    });
+
+    it('refuses a redirect target with credentials in the URL', async () => {
+        const {
+            guarded,
+            origin,
+            requests,
+        } = await realWorld((request, response) => {
+            response.writeHead(302, { location: `http://user:pass@${request.headers.host}/next` }).end();
+        });
+
+        await expect(guarded(origin)).rejects.toMatchObject({ reason: 'redirect' });
+        expect(requests).toHaveLength(1);
+    });
+
     it('returns a redirect for manual and rejects it for error', async () => {
         const { guarded, origin } = await realWorld((_request, response) => {
             response.writeHead(302, { location: '/next' }).end();
@@ -376,6 +457,75 @@ describe('createGuardedFetch over the global fetch', () => {
 
         expect(await (await guarded(origin)).text()).toBe('unpacked');
         expect((await guarded(`${origin}/none`)).body).toBeNull();
+    });
+
+    it.each([
+        ['gzip', gzipSync('unpacked')],
+        ['x-gzip', gzipSync('unpacked')],
+        ['deflate', deflateSync('unpacked')],
+        ['deflate', deflateRawSync('unpacked')],
+        // bytes behind the compressed data are ignored
+        ['deflate', Buffer.concat([deflateSync('unpacked'), Buffer.from('rest')])],
+        ['deflate', Buffer.alloc(0)],
+        ['br', brotliCompressSync('unpacked')],
+        ['zstd', zstdCompressSync('unpacked')],
+        ['deflate, gzip', gzipSync(deflateSync('unpacked'))],
+        // unknown to fetch too, which hands the body out as it came
+        ['utf-8', Buffer.from('unpacked')],
+    ])('decodes a %s body as fetch does (%#)', async (encoding, body) => {
+        const { guarded, origin } = await realWorld((_request, response) => {
+            response.writeHead(200, { 'content-encoding': encoding }).end(body);
+        });
+        const text = await (await guarded(origin)).text();
+
+        expect(text).toBe(body.length > 0 ? 'unpacked' : '');
+        expect(text).toBe(await (await fetch(origin.replace('pinned.invalid', '127.0.0.1'))).text());
+    });
+
+    it('decodes a long deflate body sent in pieces, and fails on a broken one', async () => {
+        const long = 'chamvi '.repeat(200_000);
+        const { guarded, origin } = await realWorld((request, response) => {
+            response.writeHead(200, { 'content-encoding': 'deflate' });
+
+            if (request.url === '/broken') {
+                response.end(Buffer.from([0x78, 0x9C, 0xFF, 0xFF, 0xFF]));
+
+                return;
+            }
+
+            const body = deflateSync(long);
+
+            response.write(body.subarray(0, 1));
+            response.write(body.subarray(1, 1000));
+            response.end(body.subarray(1000));
+        });
+
+        expect(await (await guarded(origin)).text()).toBe(long);
+        await expect((await guarded(`${origin}/broken`)).text()).rejects.toThrow();
+    });
+
+    it('asks for the encodings it decodes', async () => {
+        const {
+            guarded,
+            origin,
+            requests,
+        } = await realWorld((_request, response) => {
+            response.end();
+        });
+
+        await guarded(origin);
+
+        expect(requests[0]?.headers['accept-encoding']).toBe('gzip, deflate, br, zstd');
+    });
+
+    it('answers a status no Response can be constructed with, as fetch does', async () => {
+        const { guarded, origin } = await realWorld((_request, response) => {
+            response.writeHead(999, 'Denied').end('blocked');
+        });
+        const response = await guarded(origin);
+
+        expect([response.status, response.ok, response.statusText]).toEqual([999, false, 'Denied']);
+        expect(await response.text()).toBe('blocked');
     });
 
     it('ends with the abort reason before the answer and while the body is read', async () => {

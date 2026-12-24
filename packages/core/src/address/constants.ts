@@ -76,5 +76,8 @@ export const REQUEST_BODY_HEADERS: readonly string[] = [
 /** The statuses a Response may not carry a body with. */
 export const NULL_BODY_STATUSES: readonly number[] = [204, 205, 304];
 
+/** The content codings one body may stack, as in `fetch`: each is a decoder a hostile server multiplies its output with. */
+export const MAX_CONTENT_CODINGS = 5;
+
 /** How long a pinned connection may be idle, as in `fetch` (its headers and body timeouts). */
 export const PINNED_IDLE_TIMEOUT_MS = 300_000;

@@ -44,7 +44,7 @@ async function requestInitOf(request: Request, init: RequestInit | undefined): P
 }
 
 /** The target of a redirect response; undefined for any other response. */
-function redirectTargetOf(response: Response, from: URL): URL | undefined {
+function redirectTargetOf(response: Response, from: URL, options: GuardedFetchOptions): URL | undefined {
     const location = response.headers.get('location');
 
     if (!REDIRECT_STATUSES.includes(response.status) || location === null) {
@@ -57,6 +57,10 @@ function redirectTargetOf(response: Response, from: URL): URL | undefined {
 
     if (!target || !isHttp || target.username || target.password) {
         throw new DestinationRefusedError('redirect');
+    }
+
+    if (options.refuseCleartextRedirects && from.protocol === 'https:' && target.protocol === 'http:') {
+        throw new DestinationRefusedError('cleartext');
     }
 
     return target;
@@ -115,7 +119,7 @@ export function createGuardedFetch(inner: typeof fetch, guard: IDestinationGuard
             let next: URL | undefined;
 
             try {
-                next = redirectTargetOf(response, url);
+                next = redirectTargetOf(response, url, options);
 
                 if (next && hop >= DESTINATION_MAX_REDIRECTS) {
                     throw new DestinationRefusedError('redirect');

@@ -9,46 +9,125 @@ import { Agent as HttpAgent, globalAgent, request as httpRequest } from 'node:ht
 import type { AgentOptions, IncomingMessage } from 'node:http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
-import { Readable, pipeline } from 'node:stream';
-import { constants, createBrotliDecompress, createGunzip } from 'node:zlib';
+import { Readable, Transform, pipeline } from 'node:stream';
+import type { Duplex } from 'node:stream';
+import {
+    constants,
+    createBrotliDecompress,
+    createGunzip,
+    createInflate,
+    createInflateRaw,
+    createZstdDecompress,
+} from 'node:zlib';
+import type { Inflate, InflateRaw } from 'node:zlib';
 import { DestinationRefusedError } from '../errors/index.ts';
-import { NULL_BODY_STATUSES, PINNED_IDLE_TIMEOUT_MS, REDIRECT_STATUSES } from './constants.ts';
+import {
+    MAX_CONTENT_CODINGS,
+    NULL_BODY_STATUSES,
+    PINNED_IDLE_TIMEOUT_MS,
+    REDIRECT_STATUSES,
+} from './constants.ts';
 import { pinnedLookup } from './lookup.ts';
 import type { GuardedFetchOptions } from './types.ts';
-
-/** `fetch`'s own defaults, for the headers a request does not set. */
-const DEFAULT_HEADERS: Readonly<Record<string, string>> = {
-    accept: '*/*',
-    'accept-encoding': 'gzip, br',
-    'accept-language': '*',
-    'user-agent': 'node',
-};
 
 /** The proxy variables of the process, set under NODE_USE_ENV_PROXY only (Node's types leave an agent's `options` out). */
 function processProxyEnv(): AgentOptions['proxyEnv'] {
     return (globalAgent as { options?: AgentOptions }).options?.proxyEnv;
 }
 
-/** The body as `fetch` hands it out: decoded from gzip and brotli, any other encoding as it came. */
+/** `deflate` as servers send it: with the zlib header the standard asks for, or raw. The first byte tells. */
+function createDeflateDecoder(): Transform {
+    const options = { flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH };
+    let inflate: Inflate | InflateRaw | undefined;
+    let isEnded = false;
+    let waiting: (() => void) | undefined;
+    const proceed = () => {
+        const next = waiting;
+
+        waiting = undefined;
+        next?.();
+    };
+
+    return new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+            if (isEnded) {
+                callback();
+
+                return;
+            }
+
+            if (!inflate) {
+                inflate = (chunk[0]! & 0x0F) === 0x08 ? createInflate(options) : createInflateRaw(options);
+                inflate.on('data', (data) => this.push(data));
+                inflate.on('error', (error) => this.destroy(error));
+                // zlib ends early, without answering the write, when bytes follow the compressed data
+                inflate.once('end', () => {
+                    isEnded = true;
+                    proceed();
+                });
+            }
+
+            waiting = callback;
+            inflate.write(chunk, proceed);
+        },
+        flush(callback) {
+            if (!inflate || isEnded) {
+                callback();
+
+                return;
+            }
+
+            waiting = callback;
+            inflate.end();
+        },
+        destroy(error, callback) {
+            inflate?.destroy();
+            callback(error);
+        },
+    });
+}
+
+/** A decoder per content coding, lenient on a body cut off at its end, as `fetch` is. */
+const DECODERS: Readonly<Record<string, () => Duplex>> = {
+    gzip: () => createGunzip({ flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH }),
+    deflate: createDeflateDecoder,
+    br: () => createBrotliDecompress({ flush: constants.BROTLI_OPERATION_FLUSH, finishFlush: constants.BROTLI_OPERATION_FLUSH }),
+    zstd: () => createZstdDecompress({ flush: constants.ZSTD_e_continue, finishFlush: constants.ZSTD_e_end }),
+};
+
+/** `fetch`'s own defaults, for the headers a request does not set; every coding asked for is decoded. */
+const DEFAULT_HEADERS: Readonly<Record<string, string>> = {
+    accept: '*/*',
+    'accept-encoding': Object.keys(DECODERS).join(', '),
+    'accept-language': '*',
+    'user-agent': 'node',
+};
+
+/**
+ * The body as `fetch` hands it out: decoded from every coding of
+ * `content-encoding`, the last applied first. With one it does not know (a
+ * server that names a charset there) the body stays as it came.
+ */
 function decodedBody(message: IncomingMessage): Readable {
-    const encoding = message.headers['content-encoding']?.trim().toLowerCase();
-    // a body cut off at its end still gives what it held, as with fetch
-    const { Z_SYNC_FLUSH, BROTLI_OPERATION_FLUSH } = constants;
+    const codings = (message.headers['content-encoding'] ?? '')
+        .toLowerCase()
+        .split(',')
+        .map((coding) => coding.trim().replace(/^x-gzip$/, 'gzip'));
 
-    if (encoding === 'gzip' || encoding === 'x-gzip') {
-        // the reader sees the error on the decoder
-        return pipeline(message, createGunzip({ flush: Z_SYNC_FLUSH, finishFlush: Z_SYNC_FLUSH }), () => undefined);
+    if (codings.length > MAX_CONTENT_CODINGS) {
+        throw new TypeError('too many content encodings');
     }
 
-    if (encoding === 'br') {
-        return pipeline(
-            message,
-            createBrotliDecompress({ flush: BROTLI_OPERATION_FLUSH, finishFlush: BROTLI_OPERATION_FLUSH }),
-            () => undefined,
-        );
+    const isDecodable = codings.every((coding) => Object.hasOwn(DECODERS, coding));
+
+    if (!isDecodable) {
+        return message;
     }
 
-    return message;
+    const decoders = codings.reverse().map((coding) => DECODERS[coding]!());
+
+    // the reader sees an error on the last decoder
+    return pipeline([message, ...decoders], () => undefined) as unknown as Readable;
 }
 
 function toResponse(message: IncomingMessage, method: string, url: string): Response {
@@ -59,6 +138,8 @@ function toResponse(message: IncomingMessage, method: string, url: string): Resp
         headers.append(message.rawHeaders[index]!, message.rawHeaders[index + 1]!);
     }
 
+    // `fetch` answers any status, the constructor takes these only
+    const isConstructible = status >= 200 && status <= 599;
     const isBodiless = method === 'HEAD' || NULL_BODY_STATUSES.includes(status);
 
     if (isBodiless) {
@@ -66,10 +147,14 @@ function toResponse(message: IncomingMessage, method: string, url: string): Resp
     }
 
     const response = new Response(isBodiless ? null : Readable.toWeb(decodedBody(message)) as ReadableStream, {
-        status,
+        status: isConstructible ? status : 200,
         statusText: message.statusMessage,
         headers,
     });
+
+    if (!isConstructible) {
+        Object.defineProperties(response, { status: { value: status }, ok: { value: false } });
+    }
 
     // a constructed Response has none; Octokit and others read it
     Object.defineProperty(response, 'url', { value: url });

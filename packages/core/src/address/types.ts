@@ -49,4 +49,9 @@ export type GuardedFetchOptions = {
      * proxy resolves and connects itself, so nothing is pinned behind one.
      */
     proxyEnv?: NodeJS.ProcessEnv;
+    /**
+     * Refuses (`cleartext`) a redirect from https to http: a 307 or 308 would
+     * send the body again unencrypted. Default false.
+     */
+    refuseCleartextRedirects?: boolean;
 };
