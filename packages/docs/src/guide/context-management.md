@@ -87,7 +87,7 @@ const readPolicy = defineTool({
 
 After a compaction that changed the history, the reasoning parts of an Anthropic model are removed from the messages that stay. Anthropic [rejects a thinking block](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking/prefix-checks) sent back after an earlier message changed. Reasoning produced later is kept, and other providers keep theirs.
 
-The model is recognized by its provider or by `anthropic` or `claude` in its model id. The ARN of a Bedrock application inference profile names neither, so its reasoning is not removed and the next call can be rejected. Use the model id there, or set `context: false`.
+An Anthropic model is recognized by its provider, by `anthropic` or `claude` in its model id, or by a signed or redacted thinking block in the run's history. The last one covers a model whose name says nothing, such as the ARN of a Bedrock application inference profile.
 
 ## What is stored
 
