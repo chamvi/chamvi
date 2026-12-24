@@ -55,11 +55,12 @@ class MailWriteClient implements IMailWriteClient {
     constructor(accounts: MailWriteAccountNormalized[], timing: { clock: IClock; timeoutMs: number }) {
         this.accountsById = new Map(accounts.map((account) => [account.id, account]));
         this.identities = new Map(accounts.map((account) => {
-            const parts = [account.host.toLowerCase(), account.user, account.address];
+            // with the ports: one host can run two mail services
+            const parts = [account.host.toLowerCase(), account.port, account.user, account.address];
 
             return [account.id, {
                 // `user` logs in to SMTP too
-                send: hash('sha256', JSON.stringify([...parts, account.smtp?.host.toLowerCase() ?? null])),
+                send: hash('sha256', JSON.stringify([...parts, account.smtp?.host.toLowerCase() ?? null, account.smtp?.port ?? null])),
                 delete: hash('sha256', JSON.stringify(parts)),
             }];
         }));

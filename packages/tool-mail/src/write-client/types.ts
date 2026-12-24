@@ -129,8 +129,8 @@ export interface IMailWriteClient {
     /** The account `id`, undefined when there is none. */
     account(id: string): MailWriteAccountView | undefined;
     /**
-     * What tells the account `account` from another one under the same id: a hash of its IMAP host, user and
-     * address, for a `send` also of its SMTP host (its user logs in there too), so an approval given for it is never
+     * What tells the account `account` from another one under the same id: a hash of its IMAP host, port, user
+     * and address, for a `send` also of its SMTP host and port (its user logs in there too), so an approval given for it is never
      * carried out on a replaced one. `action` defaults to `delete`, which no SMTP setting concerns. Undefined for an
      * unknown account.
      */

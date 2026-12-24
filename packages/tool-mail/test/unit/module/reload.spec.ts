@@ -280,13 +280,20 @@ describe('mail_delete after an agent limit of its own, which shows no account', 
         expect(server.commands).toEqual([]);
     });
 
+    it('moves nothing when the same host now answers on another port, which may be another mail service', async () => {
+        const { step, server } = await approveAfter({ port: 2993 });
+
+        expect(step?.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
+        expect(server.commands).toEqual([]);
+    });
+
     it('the identity of an account is a hash of its server, user and address, without its password', () => {
         const account = accountOf(1, 'work', { address: 'bob@y.test' });
         const identityOf = (next: Partial<MailWriteAccount> = {}) => createMailWriteClient([{ ...account, ...next }]).identity('work');
 
         expect(identityOf()).toMatch(/^[0-9a-f]{64}$/);
-        expect(identityOf({ password: NEW_PASSWORD, port: 2 })).toBe(identityOf());
-        expect(new Set([identityOf(), identityOf({ host: 'other.test' }), identityOf({ user: 'other' }), identityOf({ address: 'other@y.test' })]).size).toBe(4);
+        expect(identityOf({ password: NEW_PASSWORD })).toBe(identityOf());
+        expect(new Set([identityOf(), identityOf({ host: 'other.test' }), identityOf({ port: 2 }), identityOf({ user: 'other' }), identityOf({ address: 'other@y.test' })]).size).toBe(5);
         expect(createMailWriteClient([account]).identity('home')).toBeUndefined();
     });
 
@@ -296,7 +303,8 @@ describe('mail_delete after an agent limit of its own, which shows no account', 
             .identity('work', action);
 
         expect(identityOf('send', 'relay.test')).not.toBe(identityOf('send', 'other.test'));
-        expect(identityOf('send', 'relay.test', 2465)).toBe(identityOf('send', 'RELAY.test'));
+        expect(identityOf('send', 'relay.test', 2465)).not.toBe(identityOf('send', 'relay.test'));
+        expect(identityOf('send', 'relay.test')).toBe(identityOf('send', 'RELAY.test'));
         expect(identityOf('delete', 'relay.test')).toBe(identityOf('delete', 'other.test'));
     });
 
@@ -314,7 +322,10 @@ describe('mail_delete after an agent limit of its own, which shows no account', 
 });
 
 describe('mail_send approved after its SMTP server changed', () => {
-    it('sends nothing: the same address now sends through another server', async () => {
+    it.each([
+        ['another server', { host: 'localhost' }],
+        ['another port of the same host', { port: 2465 }],
+    ])('sends nothing: the same address now sends through %s', async (_name, next) => {
         const { account, smtp: relay } = await setupWrite(false);
         const swappable = createSwappableClient(createMailWriteClient([account]));
         const write = createWriteEngine({
@@ -333,7 +344,7 @@ describe('mail_send approved after its SMTP server changed', () => {
         });
         const runId = await write.dispatch();
 
-        swappable.swap(createMailWriteClient([{ ...account, smtp: { ...account.smtp!, host: 'localhost' } }]));
+        swappable.swap(createMailWriteClient([{ ...account, smtp: { ...account.smtp!, ...next } }]));
         await write.answer(runId, true);
         await swappable.close();
 
