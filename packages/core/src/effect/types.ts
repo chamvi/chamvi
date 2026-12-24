@@ -12,6 +12,7 @@ import type { IRunArtifacts } from '../artifact/types.ts';
 import type { ApprovalRequest, CallSuspendRequest } from '../engine/execute/types.ts';
 import type { ToolLimitOptions } from '../limit/types.ts';
 import type { StateSchema } from '../state/types.ts';
+import type { IStepService } from '../step/types.ts';
 import type { AgentTrust, ToolContext } from '../tool/types.ts';
 import type { EFFECT, EFFECT_HOOKS } from './constants.ts';
 
@@ -71,6 +72,12 @@ export type ToolCallFrame = {
     abandoned?: boolean;
     /** What to release once the call ended (`onToolCallEnd()`). */
     onEnd?: (() => void)[];
+    /** The execution's releases (`ExecutionGate.releases`): what a call that outlives its execution still holds. */
+    releases?: Set<() => void>;
+    /** The run's steps, where `answeredApproval()` reads the request the owner was shown. */
+    steps?: Pick<IStepService, 'find'>;
+    /** The id of the last plain approval of this call that was answered. */
+    answered?: string;
     /** True once the execution the call runs in ended, though the call itself may still run (it ignored its signal): refused like `abandoned`. */
     ended?: () => boolean;
 };
@@ -95,6 +102,10 @@ export type WrapToolsOptions = {
      * that never reaches a checkpoint.
      */
     onSuspend?: (request: CallSuspendRequest) => void;
+    /** The execution's releases, run when it ends (`ToolCallFrame.releases`). */
+    releases?: Set<() => void>;
+    /** The run's steps (`ToolCallFrame.steps`). */
+    steps?: Pick<IStepService, 'find'>;
     /** Checks that the channel of an approval request can deliver it (`ToolCallFrame.fitsApproval`). */
     fitsApproval?: (request: ApprovalRequest) => Promise<void>;
     /** The checkpoint step index of the step whose calls run now (read per call); default 0. */

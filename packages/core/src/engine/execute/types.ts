@@ -36,6 +36,8 @@ import type { IEngine, RunDelta } from '../types.ts';
  */
 export type ExecutionGate = {
     ended: boolean;
+    /** What the execution's unsettled tool calls hold (`onToolCallEnd()`), released by `endExecution()`. */
+    releases: Set<() => void>;
 };
 
 /** What assembleTools() wraps the agent's tools with (internal). */

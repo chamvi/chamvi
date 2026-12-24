@@ -5,7 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { currentToolCall, onToolCallEnd } from '../effect/frame.ts';
+import { assertFrameActive, currentToolCall, onToolCallEnd } from '../effect/frame.ts';
+import { isPromiseLike } from '../effect/helpers.ts';
 import type { ToolCallFrame } from '../effect/types.ts';
 import type { SwappableClient, SwappableClientOptions } from './types.ts';
 
@@ -15,10 +16,6 @@ type HeldClient<T> = {
     uses: number;
     closing?: Promise<void>;
 };
-
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-    return typeof (value as { then?: unknown } | null | undefined)?.then === 'function';
-}
 
 /** The clients behind one proxy: the current one and those still in use after a swap. */
 class ClientSwapper<T extends { close(): Promise<void> }> {
@@ -41,18 +38,27 @@ class ClientSwapper<T extends { close(): Promise<void> }> {
     /** The client this caller uses now. */
     held(): HeldClient<T> {
         const frame = currentToolCall();
+        const { current } = this;
 
-        if (!frame || frame.abandoned) {
-            return this.current;
+        if (!frame) {
+            return current;
         }
 
         const pinned = this.pinned.get(frame);
+        const ended = frame.abandoned === true || frame.ended?.() === true;
 
         if (pinned) {
+            if (ended && pinned !== current) {
+                // released and closed: a call left behind neither signs in on it again nor goes on with another account
+                assertFrameActive(frame, 'A call on a client that was replaced');
+            }
+
             return pinned;
         }
 
-        const { current } = this;
+        if (ended) {
+            return current;
+        }
 
         this.pinned.set(frame, current);
         current.uses++;

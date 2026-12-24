@@ -7,6 +7,7 @@
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { isObject } from 'smob';
+import type { ExecutionGate } from '../engine/execute/types.ts';
 import { InvalidRunStateError } from '../errors/index.ts';
 import type { ToolCallFrame } from './types.ts';
 
@@ -29,9 +30,35 @@ export function currentToolCall(): ToolCallFrame | undefined {
     return storage.getStore();
 }
 
-/** Runs `fn` once the call of `frame` ended; `fn` must not throw. */
+/**
+ * Runs `fn` once, when the call of `frame` ended or the execution it runs in
+ * did (a call may ignore its signal, a streaming one may never be read to its
+ * end); `fn` must not throw.
+ */
 export function onToolCallEnd(frame: ToolCallFrame, fn: () => void): void {
-    (frame.onEnd ??= []).push(fn);
+    let done = false;
+    const release = () => {
+        frame.releases?.delete(release);
+
+        if (done) {
+            return;
+        }
+
+        done = true;
+        fn();
+    };
+
+    (frame.onEnd ??= []).push(release);
+    frame.releases?.add(release);
+}
+
+/** Ends an execution: its writers refuse, and what its unsettled calls held is released. */
+export function endExecution(gate: ExecutionGate): void {
+    gate.ended = true;
+
+    for (const release of [...gate.releases]) {
+        release();
+    }
 }
 
 /** Ends the call of `frame`: work it left behind is refused, and what waited for its end runs. */

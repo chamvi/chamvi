@@ -110,6 +110,8 @@ export async function assembleTools(
 
     const toolsContext: Record<string, unknown> = {};
     const ended = () => gate.ended;
+    const { releases } = gate;
+    const steps = ctx.stepService;
     const fitsApproval = (request: ApprovalRequest) => assertApprovalFits(ctx.engine, ctx.clock, runContext, request);
     const limits = {
         agent: ctx.agent.definition.limits,
@@ -140,6 +142,8 @@ export async function assembleTools(
                 onSuspend,
                 stepIndex,
                 ended,
+                releases,
+                steps,
             }),
             toolsContext,
         };
@@ -160,6 +164,8 @@ export async function assembleTools(
             onSuspend,
             stepIndex,
             ended,
+            releases,
+            steps,
         }),
         activeTools: names.filter((_name, index) => verdicts[index] === true),
         toolsContext,

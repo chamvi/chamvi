@@ -229,6 +229,7 @@ describe('public api', () => {
         'defineEffectTool',
         'defineTool',
         'effectMarker',
+        'answeredApproval',
         'approve',
         'outboundApproved',
         'once',

@@ -11,10 +11,18 @@ import {
     expectTypeOf,
     it,
 } from 'vitest';
-import { createSwappableClient, defineModelAgent, defineTool } from '@chamvi/core';
-import type { SwappableClient } from '@chamvi/core';
+import {
+    answeredApproval,
+    approve,
+    createSwappableClient,
+    defineModelAgent,
+    defineSimpleAgent,
+    defineTool,
+} from '@chamvi/core';
+import type { Agent, SwappableClient, ToolContext } from '@chamvi/core';
 import { jsonSchema } from 'ai';
-import { createTestEngine } from '../../utils/engine.ts';
+import { ControllableClock } from '../../utils/clock.ts';
+import { createTestEngine, createTestServices } from '../../utils/engine.ts';
 import { mockModel } from '../../utils/mock-model.ts';
 
 /** A client that names itself, counts its closes and holds its reads until `release`. */
@@ -271,5 +279,192 @@ describe('createSwappableClient', () => {
         expect(closes).toEqual([0, 1]);
         // b was swapped for itself by the second call: still the current client
         expect(b.closes).toBe(0);
+    });
+});
+
+const inputSchema = jsonSchema<Record<string, never>>({ type: 'object', properties: {} });
+const envelope = {
+    agent: 'reader',
+    trigger: 'http',
+    channel: 'http',
+    payload: {},
+};
+
+type Execute = (ctx: ToolContext) => Promise<string> | AsyncIterable<string>;
+
+/** An agent whose model calls the tool `read` once. */
+function readerOf(execute: Execute): Agent {
+    return defineModelAgent({
+        name: 'reader',
+        instructions: 'read',
+        model: mockModel([
+            {
+                parts: [{
+                    type: 'tool-call',
+                    toolName: 'read',
+                    input: {},
+                    toolCallId: 'c1',
+                }],
+            },
+            { parts: [{ type: 'text', text: 'done' }] },
+        ]),
+        tools: {
+            read: defineTool<Record<string, never>, string>({
+                inputSchema,
+                execute: (_input, { context }) => execute(context) as Promise<string>,
+            }),
+        },
+    });
+}
+
+/** An engine of `agent`, started, with what it reported. */
+async function startEngine(agent: Agent, options: Partial<Parameters<typeof createTestEngine>[0]> = {}) {
+    const errors: unknown[] = [];
+    const engine = createTestEngine({
+        agents: [agent],
+        onError: (error) => {
+            errors.push(error);
+        },
+        ...options,
+    });
+
+    await engine.start();
+
+    return { engine, errors };
+}
+
+describe('the client a tool call holds', () => {
+    it('is released when the call suspends for an approval; the replay takes the client current then', async () => {
+        const a = new FakeClient('a');
+        const b = new FakeClient('b');
+        const { client, swap } = createSwappableClient(a);
+        const seen: string[] = [];
+        const { engine } = await startEngine(readerOf(async (ctx) => {
+            seen.push(client.name);
+
+            const shown = `from ${client.name}`;
+            const { approved } = await approve(ctx, { title: 'Read?', body: shown });
+
+            await settle();
+            seen.push(`${approved} ${client.name}`, (await answeredApproval(ctx))!.body!);
+
+            return 'ok';
+        }));
+        const { runId } = await engine.dispatch(envelope);
+
+        await engine.idle();
+        expect((await engine.runService.findOne(runId))?.status).toBe('waiting');
+
+        swap(b);
+        await settle();
+        // the suspended call holds nothing
+        expect(a.closes).toBe(1);
+
+        await engine.approve(runId, { approvalId: '0:c1:0', approved: true });
+        await engine.idle();
+        await engine.stop();
+
+        expect((await engine.runService.findOne(runId))?.status).toBe('completed');
+        // what the owner was shown stays readable, though the replay would ask otherwise
+        expect(seen).toEqual(['a', 'b', 'true b', 'from a']);
+
+        swap(new FakeClient('c'));
+        await settle();
+        expect(b.closes).toBe(1);
+    });
+
+    it('is one client for the whole run() of a simple agent, released when it ended', async () => {
+        const a = new FakeClient('a');
+        const { client, swap } = createSwappableClient(a);
+        const seen: string[] = [];
+        const { engine } = await startEngine(defineSimpleAgent({
+            name: 'reader',
+            run: async () => {
+                seen.push(client.name);
+                swap(new FakeClient('b'));
+                await settle();
+                seen.push(client.name, String(a.closes));
+            },
+        }));
+
+        await engine.dispatch(envelope);
+        await engine.idle();
+        await engine.stop();
+
+        expect(seen).toEqual(['a', 'a', '0']);
+        await settle();
+        expect(a.closes).toBe(1);
+        expect(client.name).toBe('b');
+    });
+
+    it.each(['streaming', 'plain'] as const)('is released when the execution of a %s call that ignores its abort ends', async (kind) => {
+        const a = new FakeClient('a');
+        const { client, swap } = createSwappableClient(a);
+        const reached = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        const late = Promise.withResolvers<unknown>();
+        const work = async () => {
+            await client.read();
+            reached.resolve();
+            await resume.promise;
+            late.resolve(await Promise.try(() => client.read()).catch((error: unknown) => error));
+        };
+        const { engine } = await startEngine(readerOf(kind === 'plain' ?
+            async () => {
+                await work();
+
+                return 'late';
+            } :
+            async function* streamed() {
+                yield 'first';
+                await work();
+                yield 'late';
+            }));
+        const { runId } = await engine.dispatch(envelope);
+
+        await reached.promise;
+        await engine.cancel(runId);
+        swap(new FakeClient('b'));
+        await settle();
+        expect(a.closes).toBe(1);
+
+        // left behind, it neither signs in again on the old client nor goes on with the new one
+        resume.resolve();
+        expect(await late.promise).toMatchObject({ code: 'invalid_run_state' });
+        await engine.stop();
+    });
+
+    it('is released when the execution lost its lease', async () => {
+        const a = new FakeClient('a');
+        const { client, swap } = createSwappableClient(a);
+        const clock = new ControllableClock();
+        const services = createTestServices({ clock });
+        const reached = Promise.withResolvers<void>();
+        const { engine, errors } = await startEngine(readerOf(async () => {
+            await client.read();
+            reached.resolve();
+
+            // ignores its signal
+            return new Promise<string>(() => {});
+        }), {
+            ...services, 
+            clock, 
+            claimTtlMs: 900, 
+        });
+
+        await engine.dispatch(envelope);
+        await reached.promise;
+        swap(new FakeClient('b'));
+        await settle();
+        expect(a.closes).toBe(0);
+
+        services.runService.renewClaim = async () => false;
+        clock.advance(300);
+        await engine.idle();
+        await settle();
+
+        expect(errors).toMatchObject([{ code: 'lease_lost' }]);
+        expect(a.closes).toBe(1);
+        await engine.stop();
     });
 });

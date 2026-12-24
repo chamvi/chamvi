@@ -22,7 +22,7 @@ import {
     endToolCall,
     runToolCall,
 } from './frame.ts';
-import { stableHash, validateToolInput } from './helpers.ts';
+import { isPromiseLike, stableHash, validateToolInput } from './helpers.ts';
 import type {
     EffectHooks,
     IEffectService,
@@ -85,10 +85,6 @@ function markStreaming(): void {
     if (frame) {
         frame.streaming = true;
     }
-}
-
-function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-    return isObject(value) && typeof value.then === 'function';
 }
 
 function toolCallIdOf(options: unknown): string {
@@ -156,6 +152,8 @@ export function wrapToolsForRun(
                 effects,
                 artifacts: ctx.artifacts,
                 ended,
+                releases: options.releases,
+                steps: options.steps,
                 ...(options.fitsApproval ? { fitsApproval: options.fitsApproval } : {}),
             };
             const suspend = () => {

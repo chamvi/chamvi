@@ -361,8 +361,10 @@ export type SwappableClient<T> = {
     /**
      * A stable proxy: a property is read from, and a call runs on, the client
      * current at that moment; a returned promise keeps that client open until
-     * it settles. Inside a tool call the client of the first use stays the
-     * current one until the call ended.
+     * it settles. Outside a tool call only that promise does: what a method
+     * returning an async iterable reads later is not covered. Inside a tool
+     * call the client of the first use stays the current one until the call or
+     * its execution ended; then a use of a client replaced meanwhile throws.
      */
     readonly client: T;
     /**
