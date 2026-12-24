@@ -33,8 +33,19 @@ async function signIn(page: Page): Promise<void> {
     await page.getByRole('button', { name: 'Use token' }).click();
 }
 
-test('adds a mail account, sees restart to apply, reload keeps the session', async ({ page }) => {
+test('adds a mail account, sees the change applied, reload keeps the session', async ({ page }) => {
     const errors = watchErrors(page);
+    const notice = page.getByTestId('connection-notice');
+    const config = '**/connections/mail-work/config';
+
+    // the form reads the connection again only every 15 seconds: the test moves the page's clock
+    await page.clock.install();
+    // the app may apply the account before the form first reads it: the answers say applying until the test saw the notice
+    await page.route(config, async (route) => {
+        const response = await route.fetch();
+
+        await route.fulfill({ response, json: { ...await response.json(), applying: true } });
+    });
 
     await page.goto('/ui/ext/tool-mail');
     await signIn(page);
@@ -50,7 +61,7 @@ test('adds a mail account, sees restart to apply, reload keeps the session', asy
     expect(await page.locator('form').evaluate((element) => element.outerHTML)).not.toContain('s3cret-value');
     await page.getByRole('button', { name: 'Save' }).click();
 
-    await expect(page.getByText('Saved. Restart the app to apply.')).toBeVisible();
+    await expect(notice).toHaveText('Saved. The change is being applied.');
     await expect(page.getByRole('heading', { name: 'Mail account: work' })).toBeVisible();
     await expect(page.getByTestId('secret-set')).toHaveText('Set');
     await expect(page.locator('[data-field="password"] input')).toHaveCount(0);
@@ -64,12 +75,20 @@ test('adds a mail account, sees restart to apply, reload keeps the session', asy
     await expect(page.locator('[data-field="password"] input')).toHaveCount(1);
     await page.getByLabel('IMAP host').fill('imap.example.com');
 
+    // from here the app itself answers: its watcher applies the account within CONNECTIONS_POLL_MS
+    await page.unroute(config);
+    await expect(async () => {
+        await page.clock.fastForward(15_000);
+        await expect(notice).toHaveText('Saved. The change is applied.', { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+
     await page.reload();
 
     await expect(page.getByTestId('principal')).toHaveText('e2e');
-    await expect(page.getByText('Saved. Restart the app to apply.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Mail account: work' })).toBeVisible();
     await expect(page.getByLabel('IMAP host')).toHaveValue('imap.example.com');
+    // the form is loaded: nothing waits for a restart
+    await expect(notice).toHaveCount(0);
     await expect(page.locator('body')).not.toContainText('s3cret-value');
     expect(await page.evaluate(() => sessionStorage.getItem('chamvi.token'))).toBe(E2E_TOKEN);
     expect(errors).toEqual([]);
