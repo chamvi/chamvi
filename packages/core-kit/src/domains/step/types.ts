@@ -5,10 +5,24 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { Usage } from '../run/types.ts';
+
+export type CompactionStage = 'trim' | 'summary';
+
+/** `Step.output` of a `compaction` step; token counts are estimates (characters / 4). */
+export type CompactionStepOutput = {
+    stage: CompactionStage;
+    messages: { before: number; after: number };
+    tokens: { before: number; after: number };
+    /** The summary call's usage; absent for a trim. */
+    usage?: Usage;
+};
+
 export type Step = {
     runId: string;
     index: number;
-    kind: 'llm' | 'tool' | 'wait';
+    /** A `compaction` step: `name` is its stage, `output` a CompactionStepOutput, `error` only a failed summary's. */
+    kind: 'llm' | 'tool' | 'wait' | 'compaction';
     name?: string;
     input?: unknown;
     output?: unknown;

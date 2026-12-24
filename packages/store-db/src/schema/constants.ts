@@ -31,6 +31,7 @@ import {
     ConnectionsRevisionsItemBytes1794230765000,
     LimitUses1795552285096,
     LockTokens1795093873329,
+    StepKindLength1798119362728,
     UuidBaseline1794096000000,
     UuidIds1795856376161,
 } from '../migrations/index.ts';
@@ -63,6 +64,7 @@ export const STORE_MIGRATIONS = [
     LockTokens1795093873329,
     LimitUses1795552285096,
     UuidIds1795856376161,
+    StepKindLength1798119362728,
 ];
 
 export const MIGRATION_LOCK_NAME = 'chamvi:migrations';

@@ -27,6 +27,7 @@ const UPGRADE = 'ConnectionsRevisionsItemBytes1794230765000';
 const LOCK_TOKENS = 'LockTokens1795093873329';
 const LIMIT_USES = 'LimitUses1795552285096';
 const UUID_IDS = 'UuidIds1795856376161';
+const STEP_KIND_LENGTH = 'StepKindLength1798119362728';
 
 /** The unique key that carries each table's natural identity, as Postgres lists the columns. */
 const NATURAL_KEYS: [string, string][] = [
@@ -92,15 +93,16 @@ describePostgres('schema', () => {
             await ds.undoLastMigration({ transaction: 'each' });
         }
 
-        expect(await pendingMigrations(ds)).toEqual([UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
     };
 
     /** Undo the migrations after the released v0.9 chain. */
     const toReleasedChain = async (ds: DataSource) => {
-        await ds.undoLastMigration({ transaction: 'each' });
-        await ds.undoLastMigration({ transaction: 'each' });
-        await ds.undoLastMigration({ transaction: 'each' });
-        expect(await pendingMigrations(ds)).toEqual([LOCK_TOKENS, LIMIT_USES, UUID_IDS]);
+        for (let undone = 0; undone < STORE_MIGRATIONS.length - 2; undone++) {
+            await ds.undoLastMigration({ transaction: 'each' });
+        }
+
+        expect(await pendingMigrations(ds)).toEqual([LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
     };
 
     afterEach(async () => {
@@ -315,29 +317,75 @@ describePostgres('schema', () => {
         const ds = await create();
 
         await ds.undoLastMigration({ transaction: 'each' });
+        expect(await tablesIn(ds, 'public')).toBe(Object.values(TableName).length);
+        expect(await pendingMigrations(ds)).toEqual([STEP_KIND_LENGTH]);
+
+        await ds.undoLastMigration({ transaction: 'each' });
         expect(await itemColumns(ds)).not.toContain('sequence');
-        expect(await pendingMigrations(ds)).toEqual([UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([UUID_IDS, STEP_KIND_LENGTH]);
 
         await ds.undoLastMigration({ transaction: 'each' });
         expect(await tablesIn(ds, 'public')).toBe(Object.values(TableName).length - 1);
-        expect(await pendingMigrations(ds)).toEqual([LIMIT_USES, UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
 
         await ds.undoLastMigration({ transaction: 'each' });
         expect(await tablesIn(ds, 'public')).toBe(Object.values(TableName).length - 2);
         expect(await lockColumns(ds)).not.toContain('token');
-        expect(await pendingMigrations(ds)).toEqual([LOCK_TOKENS, LIMIT_USES, UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
 
         await ds.undoLastMigration({ transaction: 'each' });
         expect(await tablesIn(ds, 'public')).toBe(Object.values(TableName).length - 3);
         expect(await itemColumns(ds)).not.toContain('bytes');
-        expect(await pendingMigrations(ds)).toEqual([UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
 
         await ds.undoLastMigration({ transaction: 'each' });
         expect(await tablesIn(ds, 'public')).toBe(0);
-        expect(await pendingMigrations(ds)).toEqual([BASELINE, UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([BASELINE, UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
 
         await migrateStore(ds);
         expect(await tablesIn(ds, 'public')).toBe(Object.values(TableName).length);
+        await expect(assertSchemaMatchesMetadata(ds)).resolves.toBeUndefined();
+    });
+
+    it('reverts and reapplies the step kind length', async () => {
+        const ds = await create();
+        const runId = testUuid('run');
+        const stepId = testUuid('step');
+        const stepRows = () => ds.query(`SELECT * FROM "${TableName.STEPS}" ORDER BY sequence`);
+        const kindLength = async () => {
+            const [column]: { character_maximum_length: number }[] = await ds.query(
+                'SELECT character_maximum_length FROM information_schema.columns WHERE table_name = $1 AND column_name = $2',
+                [TableName.STEPS, 'kind'],
+            );
+
+            return column?.character_maximum_length;
+        };
+
+        await ds.query(
+            `INSERT INTO "${TableName.RUNS}" (id, agent, status, trigger, usage, created_at, updated_at)
+             VALUES ($1, 'helper', 'running', $2, $3, now(), now())`,
+            [runId, JSON.stringify({}), JSON.stringify({ inputTokens: 0, outputTokens: 0 })],
+        );
+        await ds.query(
+            `INSERT INTO "${TableName.STEPS}" (id, run_id, step_index, kind, name, started_at, finished_at)
+             VALUES ($1, $2, 0, 'llm', 'model', now(), now())`,
+            [stepId, runId],
+        );
+
+        const before = await stepRows();
+
+        expect(before).toHaveLength(1);
+        expect(before[0]).toMatchObject({ id: stepId, kind: 'llm' });
+        expect(await kindLength()).toBe(16);
+
+        await ds.undoLastMigration({ transaction: 'each' });
+        expect(await pendingMigrations(ds)).toEqual([STEP_KIND_LENGTH]);
+        expect(await kindLength()).toBe(8);
+        expect(await stepRows()).toEqual(before);
+
+        await migrateStore(ds);
+        expect(await kindLength()).toBe(16);
+        expect(await stepRows()).toEqual(before);
         await expect(assertSchemaMatchesMetadata(ds)).resolves.toBeUndefined();
     });
 
@@ -629,7 +677,7 @@ describePostgres('schema', () => {
     it('pendingMigrations lists every migration on an empty database and none after migrateStore', async () => {
         const ds = await create({ migrate: false });
 
-        expect(await pendingMigrations(ds)).toEqual([BASELINE, UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS]);
+        expect(await pendingMigrations(ds)).toEqual([BASELINE, UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
         await migrateStore(ds);
         expect(await pendingMigrations(ds)).toEqual([]);
     });
@@ -654,6 +702,8 @@ describePostgres('schema', () => {
         expect(await tablesIn(ds, 'other')).toBe(Object.values(TableName).length);
         expect(await tablesIn(ds, 'public')).toBe(0);
 
+        await ds.undoLastMigration({ transaction: 'each' });
+        expect(await tablesIn(ds, 'other')).toBe(Object.values(TableName).length);
         await ds.undoLastMigration({ transaction: 'each' });
         expect(await tablesIn(ds, 'other')).toBe(Object.values(TableName).length);
         await ds.undoLastMigration({ transaction: 'each' });
