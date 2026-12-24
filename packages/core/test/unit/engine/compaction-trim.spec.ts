@@ -96,9 +96,9 @@ describe('compaction estimate and boundary', () => {
         const file = (content: Uint8Array | ArrayBuffer | string): ModelMessage[] => [{
             role: 'user',
             content: [{
-                type: 'file', 
-                mediaType: 'application/pdf', 
-                data: content, 
+                type: 'file',
+                mediaType: 'application/pdf',
+                data: content,
             }],
         }];
 
