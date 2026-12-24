@@ -59,16 +59,26 @@ What else changes:
 
 ### Saved connection changes apply without a restart
 
-A change saved in the dashboard to a mail, calendar or GitHub connection applies on every replica within about one poll, also an account added or deleted. A Discord connection still needs a restart. See [When a saved change applies](/guide/ui#when-a-saved-change-applies).
+A change saved in the dashboard to a mail, calendar, GitHub, Discord or WhatsApp connection applies on every replica within about one poll, also a mail or calendar account added or deleted. See [When a saved change applies](/guide/ui#when-a-saved-change-applies).
 
 - **New variable `CONNECTIONS_POLL_MS`** (default `5000`): how often each replica looks for saved changes. The built-in module `chamvi:connections` runs the polling as the component `connections-watcher`, a new entry of `GET /components`.
 - **`ConnectionSettingsView` has an optional `applying`.** While a change is on its way it is `true` and `restartRequired` is `false`, so a client that reads `restartRequired` alone takes the change as applied too early. Deleting an account of such a type answers `restartRequired: false`, unless its reload was given up.
 - **A connection whose reload keeps failing** shows `restartRequired` after five failures in a row. The app keeps trying, and the first success clears it.
-- **An approved `mail_send`, or a `calendar_create` with attendees, fails** (`validation_error`) when the sender or organizer address of the account changed after the approval was asked. Nothing is sent or created; the agent asks again.
+- **Breaking: an approval holds only for the account it was given for.** `mail_send`, `mail_delete`, `calendar_create` and `calendar_delete` fail (`validation_error`) when the account, or for `calendar_create` the calendar, was replaced after the call was first made: another server or user, for mail also another address. Nothing is sent, moved, created or deleted, and the agent has to ask again. A changed password is no replacement, and a denial still reads as a denial. [What is not covered](/guide/ui#when-a-saved-change-applies).
+- **Breaking: `IMailWriteClient` and `ICalendarWriteClient` require `identity(account)`.** It returns a string that differs between two accounts stored under one id (the built-in clients hash server, user and, for mail, address), or `undefined` for an unknown account. `mailWriteTools({ client })` and `calendarWriteTools({ client })` refuse a client without it.
 - **`IDeferredGithubApp.bind(undefined)` is removed** (`@chamvi/github`): call `unbind()`. `current()` returns the bound App itself.
 - **`githubModule()` contributes its git credentials also while it is not configured.** They answer nothing until it is, so a clone goes on to the next source or stays anonymous, as before.
 - **New API of `@chamvi/core`**: `createSwappableClient()`, one stable reference whose client can be replaced, and [`answeredApproval(ctx)`](/guide/approvals#what-the-owner-was-shown), the request the owner answered.
-- **New for a connection type of your own**: a [reload hook](/guide/app#connections-that-reload), `signal` in the options of `readStoredConnections()`, `connectionErrorFields()` for log lines, and `apply` in the spec of `loadConnectionAccounts()`. Without a hook a type keeps `restartRequired`.
+- **`GithubEvent` has an optional `appId`**: the App that took the delivery, set when `githubModule()` can replace it while the app runs.
+- **New for a connection type of your own**: a [reload hook](/guide/app#connections-that-reload), `wantsRetry()` on a declared connection, `signal` in the options of `readStoredConnections()`, `connectionErrorFields()` for log lines, and `apply` in the spec of `loadConnectionAccounts()`. Without a hook a type keeps `restartRequired`.
+
+### Discord and WhatsApp follow the dashboard
+
+- **`discordModule()` always contributes its channel**, and in `start` its connection handle, configured or not. A bot configured on the dashboard goes live on its first save. Saving again also [retries a bot that gave up](/deployment/discord#changing-the-connection-while-the-app-runs).
+- **`policy` of `whatsappModule()` is optional.** Given, it behaves as before and cannot be edited on the dashboard. Without it the [policy saved on the WhatsApp page](/deployment/whatsapp#the-policy-on-the-dashboard) applies, and nobody can start a run until senders are saved.
+- **New in `@chamvi/chat`**: [`createReloadableChatChannel()`](/reference/chat#createreloadablechatchannel) and `CHAT_START_TIMEOUT_MS`. `createWhatsAppChat()` returns `setPolicy()` too.
+- **`openConnectionStream()` (`@chamvi/http-kit`)** reports a 404 to the new `onUnavailable`, not to `onError`: another replica may hold the connection.
+- **`@chamvi/ui-kit`**: `ConnectionForm` takes `embedded`, `title` and `unconfiguredText` and emits `changed`, for a form below a `ConnectionPanel`; the panel takes `sessionOnly`, which leaves configuration problems to that form.
 
 ### `web_fetch` connects to the address it checked
 

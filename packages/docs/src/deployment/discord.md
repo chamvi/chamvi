@@ -40,6 +40,25 @@ Before a live cutover:
 
 `setup.status()` reports `stopped`, `connecting`, `connected` (a ready or resume), `disconnected` or `failed`; poll it for a readiness signal. Sends do not depend on it: they go through REST while the channel is started.
 
+With `discordModule()`, saving the connection again on the dashboard [retries a `failed` bot](#changing-the-connection-while-the-app-runs).
+
+### Changing the connection while the app runs
+
+With `discordModule()`, a change saved on the dashboard (token, application id, allowlists, require mention) applies without a restart, within about one poll (`CONNECTIONS_POLL_MS`). A bot that was not configured at the start goes live on its first save.
+
+- **The bot logs in again only when a value it uses changed.** Reordering a list or saving the same values keeps the connection.
+- **A bot that gave up is retried by saving again**, also without a change: a refused token, a disallowed intent you have enabled in the Developer Portal since, a login whose retries ran out, or a channel that could not start. For a bot set from env alone that save stores a row, so it needs `ENCRYPTION_KEYS`; without it, restart the app.
+- **Messages sent during the switch are lost.** What people write between the end of the old login and the new one never reaches the app, as with a restart.
+- **Removing somebody from an allowlist is not instant.** It takes up to one poll, and a message being accepted at that moment still starts its run.
+- **A login that never answers** is given up after 30 seconds (`CHAT_START_TIMEOUT_MS`). The connection is then `incomplete` with the reason.
+- **Another bot's token**: a send that is retried across the change can post twice, since Discord deduplicates per bot.
+- **Stopping the app during a switch** can take about twice the usual bound (`CHAT_STOP_TIMEOUT_MS`, 30 s).
+- A refused value leaves the bot idle and the connection `incomplete`, naming the option. Values from env or code change with a restart only.
+
+::: warning Not verified: a shared Chat state adapter
+The switch shuts the old Chat down and connects a new one on the same `state` adapter. This is tested with the in-memory adapter only. Whether another one (for example Redis) accepts a connect after that shutdown is not verified: try a saved change before you rely on it.
+:::
+
 ## createDiscordChat
 
 ```ts
@@ -131,7 +150,7 @@ A send is one `POST /channels/<channel or thread>/messages` with the body `{ con
 | `DISCORD_GUILDS`, `_CHANNELS`, `_USERS`, `_ROLES`, `_DM_USERS` | The policy | Comma-separated Discord ids; empty `_DM_USERS` turns direct messages off |
 | `DISCORD_REQUIRE_MENTION` | Require mention | `true`, `false`, `1`, `0`; default `true` |
 
-A module with `name` (the connection, channel, account and env prefix; default `discord`) reads `DISCORD_<NAME>_*` (upper-cased, `-` as `_`). The names `dm` and `*-dm` are refused, since `<NAME>_USERS` would be another instance's `DM_USERS`. Code options win over env and the store, and a given `policy` fixes all its fields. A partial env fails the start naming the missing variable; nothing set starts an idle channel, which [`chatDiscordUiModule()`](/guide/ui#connection-pages) can configure. Saved values apply after a restart.
+A module with `name` (the connection, channel, account and env prefix; default `discord`) reads `DISCORD_<NAME>_*` (upper-cased, `-` as `_`). The names `dm` and `*-dm` are refused, since `<NAME>_USERS` would be another instance's `DM_USERS`. Code options win over env and the store, and a given `policy` fixes all its fields. A partial env fails the start naming the missing variable; nothing set starts an idle channel, which [`chatDiscordUiModule()`](/guide/ui#connection-pages) can configure. Saved values [apply without a restart](#changing-the-connection-while-the-app-runs).
 
 ## What is not guaranteed
 

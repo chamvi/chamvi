@@ -18,7 +18,7 @@ Before a live cutover:
 
 1. **A session store.** With `@chamvi/app`, [`whatsappModule()`](#with-chamvi-app) keeps the session sealed in the app store (PostgreSQL through `@chamvi/store-db` in production) under `ENCRYPTION_KEYS`. Without the app, `createStoreWhatsAppAuth()` does the same over a [connection vault](#session-store), or you write an `IWhatsAppAuthProvider` that persists the creds and every signal key write atomically, serializes writes, keeps the session secret (it is the account) and takes it exclusively. Baileys' `useMultiFileAuthState` alone is not that.
 2. **One connector.** One deployment per account, `Recreate` (stop, then start), one replica. Two processes on one session replace each other (440) and can corrupt the signal state. The `agent-app` chart's Recreate strategy fits.
-3. **The sender policy.** List phone number jids and group jids explicitly; `{ open: true }` lets anyone write, with `resolveInvoker` as the only gate.
+3. **The sender policy.** List phone number jids and group jids explicitly, in code or [on the dashboard](#the-policy-on-the-dashboard); `{ open: true }` lets anyone write, with `resolveInvoker` as the only gate.
 4. **An approval URL** into the chamvi UI, and an owner principal that can answer there. Approvals are answered in the UI, or with `answers` by a reply in a direct chat (see [Answers in the chat](/reference/chat#answers-in-the-chat)): a swipe reply answers the approval it quotes, a plain reply only when exactly one approval is open in that chat; a swipe reply to any other message, to an approval that is no longer open, or whose quoted id WhatsApp does not carry, is an ordinary message.
 5. **Memory**, if the agent uses `conversation: true`: a store with conversations (PostgreSQL through `@chamvi/store-db` for restart-durable memory) and a `conversations.authorize` policy. A group is one memory (`group:<group jid>`), shared by its members.
 6. **Trust.** Runs are tainted by default: tools marked `guardWhenTainted` need approval. Replies to the source chat are not gated; do not set a `defaultAddress` unless that chat may receive whatever a tainted run produces.
@@ -67,7 +67,8 @@ While a connection runs, two sources are suppressed, because their lines carry p
 
 ```ts
 function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSetup; // @chamvi/chat-whatsapp
-// WhatsAppChatSetup = { chat, ingress, channel, status(): WhatsAppConnectionStatus, reset(): Promise<void>, conversation(input): ConversationRef }
+// WhatsAppChatSetup = { chat, ingress, channel, status(): WhatsAppConnectionStatus, reset(): Promise<void>,
+//   setPolicy(policy): void, conversation(input): ConversationRef }
 
 const WHATSAPP_ADAPTER_NAME: 'whatsapp';
 const WHATSAPP_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12 };
@@ -110,6 +111,8 @@ Policy entries are normalized jids, never names: senders are phone number jids (
 | Group | The group is listed, the participant is listed (or `open`), the bot is mentioned (unless `requireGroupMention: false`), and `resolveInvoker` names an invoker |
 
 The identity (`WhatsAppIdentity { account, chat, sender, group, mentioned }`) is authenticated: the sender of a group message is its participant, never the group jid; a device suffix is removed; a LID sender resolves to a phone number only through the stanza's server-provided alternative (`participantAlt`/`remoteJidAlt`) or Baileys' LID mapping store, else the message is denied (an unresolved identity never inherits another's permissions). The bot's own messages are ignored. Denied messages are dropped silently: no run, no reply, no download.
+
+`setup.setPolicy(policy)` replaces the policy for the next message without touching the session. A malformed one throws `InvalidAgentDefinitionError` and changes nothing.
 
 ### Auth provider
 
@@ -168,7 +171,7 @@ A send posts the raw text to the chat's jid with a message id derived from the s
 
 ```ts
 function whatsappModule(options: WhatsAppModuleOptions): WhatsAppModule; // @chamvi/chat-whatsapp/module
-// WhatsAppModuleOptions = WhatsAppChatOptions without auth, onPairing, onStatus
+// WhatsAppModuleOptions = WhatsAppChatOptions without auth, onPairing, onStatus, with policy optional
 //   & { connection: string; leaseTtlMs?: number; approvalUrl?: WhatsAppChatOptions['approvalUrl'] }
 // WhatsAppModule: { channel, handle, on(), to(), conversation(), status(), reset() }
 ```
@@ -178,6 +181,16 @@ The factory builds the channel at once (nothing read, acquired or connected), so
 With your own provider, `chatModule()` contributes a `createWhatsAppChat()` channel; it adds no env variable and constructs nothing, so `chamvi start --check` neither acquires the auth lease nor connects:
 
 <<< @/snippets/chat.ts#whatsapp-module
+
+#### The policy on the dashboard
+
+Leave `policy` out of `whatsappModule()` to manage who may start runs on the WhatsApp page (`chatWhatsappUiModule()`): **Senders**, **Groups** and **Require mention**, with the rules of the [sender policy](#sender-policy).
+
+- **A saved change applies to the next message**, within about one poll (`CONNECTIONS_POLL_MS`), without a restart. The session stays connected and does not pair again. Removing a sender is therefore not instant.
+- **Without senders nobody can start a run**, also when groups are saved. The connection is listed `not configured`, and the session can still be paired.
+- **A refused policy admits nobody**, not the people of the previous one. The connection is `incomplete` with the reason, and `chamvi start --check` reports it as an issue.
+- **A policy given in code cannot be edited on the dashboard.** `{ open: true }` exists in code only.
+- **Reset session keeps the saved policy.**
 
 ## What is not guaranteed
 

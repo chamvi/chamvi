@@ -50,7 +50,7 @@ The private key may be PKCS#1 or PKCS#8; literal `\n` sequences become newlines,
 
 `createEngine` stands for the engine of your app, built on the repositories every replica shares ([Database store](/repositories/database)); with [`@chamvi/app`](/guide/app) the app builds it.
 
-`github.on(events)` matches an event (`'issues'`, every action) or an event and action (`'issues.opened'`), then the optional `filter`. The run payload is a `GithubEvent { name, action?, delivery, installationId?, payload }` with the full GitHub body as `payload`.
+`github.on(events)` matches an event (`'issues'`, every action) or an event and action (`'issues.opened'`), then the optional `filter`. The run payload is a `GithubEvent { name, action?, delivery, installationId?, appId?, payload }` with the full GitHub body as `payload`; `appId` is the App that took the delivery, set when `githubModule()` can replace it while the app runs.
 
 `POST /channels/github` is the channel's `in`, mounted by the `channels` option of [`createHttpApp`](/guide/http#channels) (a second channel, `githubChannel({ name: 'github-ent' })`, is served at `/channels/github-ent`):
 

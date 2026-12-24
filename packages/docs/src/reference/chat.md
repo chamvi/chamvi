@@ -20,6 +20,7 @@ const CHAT_TIMEOUT_MS: 30_000;            // one send
 const CHAT_BODY_LIMIT_BYTES: 1_048_576;   // one webhook body
 const CHAT_WEBHOOK_TIMEOUT_MS: 30_000;    // waiting for the webhook's messages
 const CHAT_STOP_TIMEOUT_MS: 30_000;       // waiting for messages being accepted at stop
+const CHAT_START_TIMEOUT_MS: 30_000;      // the start of a channel swapped in by replace()
 const CHAT_ANSWER_TIMEOUT_MS: 15_000;     // reading one reply to an approval
 const CHAT_ANSWER_HINT: 'Reply to this message to approve or deny.';
 const CHAT_ANSWER_HINT_PLAIN: 'Send a new message here (not a reply) to approve or deny.'; // no quote matching
@@ -148,6 +149,35 @@ A platform sets the reported duration as `durationSeconds` on the attachment (`C
 An agent with `conversation` is bound to `{ account, chat, audience }`: audience `direct:<author>` for a direct chat, `group:<channel>` for a group (one memory per group). It needs the engine's `conversationService` and `conversations: { authorize }`; see [Conversation Memory](/guide/conversations). Runs are tainted by default, so `guardWhenTainted` tools ask for approval; replies to the source chat and the `defaultAddress` are exempt from the outbound gate (see [untrusted content](/guide/tools#untrusted-content-and-outbound-tools)).
 
 <<< @/snippets/chat.ts#agent
+
+## createReloadableChatChannel
+
+```ts
+function createReloadableChatChannel(options: ReloadableChatChannelOptions): IReloadableChatChannel;
+
+type ReloadableChatChannelOptions = {
+    name: string;                        // the channel name
+    adapters: readonly string[];         // the adapter names on() and to() accept
+    connection?: string;                 // named by ConnectionNotConfiguredError while idle, default name
+    untrusted?: boolean;                 // default true
+    onError?: (error: unknown) => void;  // a failed stop of a replaced channel, default console.error
+};
+
+interface IReloadableChatChannel extends IChannel, ChatSubscriber {
+    current(): ChatChannel | undefined;
+    replace(next: ChatChannel | undefined): Promise<void>;
+    settled(): Promise<void>;
+}
+```
+
+For a platform module whose connection changes while the app runs: the engine's channels are fixed when it is built, so the module registers this one channel and replaces the `chatChannel()` behind it. `chatModule()` accepts it too.
+
+- **`replace(next)`** installs `next` at once; `undefined` leaves the channel idle. Its promise follows the change: the previous channel stops as in a drain, then `next` starts if the app runs. Two channels never take messages at once. `next` must be a `chatChannel()` of the same name (`InvalidAgentDefinitionError`, thrown).
+- **A [reload hook](/guide/app#connections-that-reload) must not await that promise**, only handle its rejection: the stop alone may take longer than a reload may. It rejects with the error of the start, or with a `TimeoutError` when the start did not settle within `CHAT_START_TIMEOUT_MS`; the channel is idle then. It resolves when a later `replace()` or `stop()` cancelled the start.
+- **`settled()`** resolves once no change is in flight and never rejects. Tests await it.
+- **Sends** go to the installed channel from `replace()` on and fail with `chat_request` until it started; a retry may succeed. A send already in flight finishes on the previous channel.
+- **Idle**, a send fails with `ConnectionNotConfiguredError` and a webhook gets a 404.
+- **`stop()` during a change** first waits up to `CHAT_STOP_TIMEOUT_MS` for the change, then stops the channel, so it can take about twice that bound.
 
 ## chatModule
 
