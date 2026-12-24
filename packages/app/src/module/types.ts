@@ -196,7 +196,9 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
     /**
      * Offered by a type that applies a stored change without a restart: the
      * provider then has `reload`, which loads the accounts again and calls
-     * `apply` with them before `connections()` shows the new list.
+     * `apply` with them before `connections()` shows the new list. A rejection
+     * refuses the accounts: `apply` is called again with none, which it must
+     * take, and they are listed `incomplete`.
      */
     apply?(accounts: ACCOUNT[]): Promise<void>;
 };

@@ -101,7 +101,12 @@ function firstAccepted<T>(
     return result;
 }
 
-type LoadedAccounts<ACCOUNT> = { accounts: ACCOUNT[]; connections: DeclaredConnection[] };
+type LoadedAccounts<ACCOUNT> = {
+    accounts: ACCOUNT[];
+    /** The ids of `accounts`. */
+    used: Set<string>;
+    connections: DeclaredConnection[];
+};
 
 /** An account as one load found it: how it is listed, and `built` when it is used. */
 type LoadedAccount<ACCOUNT> = { resolved: ResolvedConnection; built?: ACCOUNT };
@@ -147,7 +152,11 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
             return id === undefined ? [] : [[id, row] as const];
         }));
-        const loaded: LoadedAccounts<ACCOUNT> = { accounts: [], connections: [] };
+        const loaded: LoadedAccounts<ACCOUNT> = {
+            accounts: [], 
+            used: new Set(), 
+            connections: [], 
+        };
         const add = (id: string, row: StoredConnection | undefined, declared: DECLARED | undefined) => {
             const { resolved, built } = this.loadAccount(id, row, declared, signal !== undefined);
             const name = storedConnectionName(definition.type, id);
@@ -155,6 +164,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
             if (built !== undefined) {
                 loaded.accounts.push(built);
+                loaded.used.add(id);
             }
 
             // a longer name (a long env-only id) breaks the connection name rule: used, not listed
@@ -180,6 +190,43 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         }
 
         return loaded;
+    }
+
+    /**
+     * Loads the accounts again and hands them to `spec.apply`; the
+     * connections to list. Accounts it refuses are not used, none of them:
+     * `apply` gets an empty set, so the tools never keep the old ones.
+     */
+    async reload(signal: AbortSignal): Promise<DeclaredConnection[]> {
+        const {
+            accounts, 
+            used, 
+            connections, 
+        } = await this.load(signal);
+
+        try {
+            await this.spec.apply?.(accounts);
+
+            return connections;
+        } catch (error) {
+            const reason = `The account could not be used: the client refused the accounts (${Error.isError(error) ? error.name : 'unknown'}).`;
+            // our own refusals name a field, another error's message may quote a value
+            const detail = error instanceof InvalidAgentDefinitionError ? ` ${error.message}` : '';
+
+            this.warn(`${this.spec.definition.label} accounts: ${reason}${detail} None is used.`);
+            await this.spec.apply?.([]);
+
+            return connections.map((connection) => (used.has(connection.account ?? '') ?
+                {
+                    ...connection,
+                    resolved: {
+                        ...connection.resolved, 
+                        state: 'incomplete', 
+                        reason, 
+                    }, 
+                } :
+                connection));
+        }
     }
 
     protected loadAccount(
@@ -422,7 +469,8 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
  *
  * With `spec.apply` and accounts the dashboard may change, the provider's
  * `reload` runs the same load again; an account that would have failed the
- * start is then listed `incomplete` and not used.
+ * start is then listed `incomplete` and not used, and so is every account
+ * when `apply` refuses them.
  */
 export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
     container: IContainer,
@@ -439,10 +487,7 @@ export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
 
     if (spec.apply && loader.editable) {
         provider.reload = async (signal) => {
-            const loaded = await loader.load(signal);
-
-            await spec.apply?.(loaded.accounts);
-            listed = loaded.connections;
+            listed = await loader.reload(signal);
         };
     }
 

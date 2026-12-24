@@ -20,6 +20,9 @@ import type {
 } from '../types.ts';
 import { isSchemaBehindError } from './schema.ts';
 
+/** The unreadable rows (name and generation) already warned about per app: a reload of the type reads them again. */
+const WARNED_UNREADABLE = new WeakMap<IContainer, Set<string>>();
+
 /** The `start --check` issues of the connections a module lists as incomplete or failed; field names and reasons only, never a value. */
 export function connectionIssuesOf(container: IContainer): AgentIssue[] {
     const at = new Date(container.resolve(AppToken.CLOCK).now());
@@ -123,7 +126,15 @@ async function readStoredConnection(
         reason: `The stored secrets cannot be read (${failure.code}): ${failure.message}`,
     };
 
-    container.resolve(AppToken.LOGGER).warn(`The connection "${name}": ${unreadable.reason} Unless env or code set each of them, it is listed as failed until it is repaired.`);
+    const warned = WARNED_UNREADABLE.get(container) ?? new Set<string>();
+    const row = `${name}\0${view.generation}`;
+
+    WARNED_UNREADABLE.set(container, warned);
+
+    if (!warned.has(row)) {
+        warned.add(row);
+        container.resolve(AppToken.LOGGER).warn(`The connection "${name}": ${unreadable.reason} Unless env or code set each of them, it is listed as failed until it is repaired.`);
+    }
 
     return {
         // spread defines own properties: an assignment of `__proto__` would set the prototype instead

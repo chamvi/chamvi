@@ -1260,7 +1260,66 @@ describe('the reload of loadConnectionAccounts()', () => {
         expect(applied).toHaveLength(1);
     });
 
-    it('a rejecting apply keeps the listed connections and rejects', async () => {
+    it('accounts apply refuses leave none in use: the hook resolves and lists them incomplete with a fixed reason', async () => {
+        const store = createTestStore();
+        const applied: string[][] = [];
+        let refuse = true;
+        const loaded = await loadFake({
+            store,
+            apply: async (accounts) => {
+                applied.push(idsOf(accounts));
+
+                if (refuse && accounts.length > 0) {
+                    throw new TypeError(`refused ${STORED_PASSWORD}`);
+                }
+            },
+        });
+
+        await seedAccount(store, 'home');
+        await seedAccount(store, 'refused', { region: 'bad' });
+
+        await loaded.provider.reload!(live());
+
+        const ownReason = loaded.connection('fake-refused')!.resolved.reason;
+
+        expect(applied).toEqual([['home'], []]);
+        expect(loaded.connection('fake-home')).toMatchObject({
+            loadedRevision: expect.any(Number),
+            resolved: { state: 'incomplete', reason: 'The account could not be used: the client refused the accounts (TypeError).' },
+        });
+        // an account that was not in use keeps its own reason
+        expect(ownReason).toContain('region');
+        expect(logLines.join('\n')).not.toContain(STORED_PASSWORD);
+
+        refuse = false;
+        await loaded.provider.reload!(live());
+        expect(loaded.connection('fake-home')!.resolved.state).toBe('configured');
+    });
+
+    it('warns about an unreadable row once per generation, however often it reloads', async () => {
+        const store = createTestStore();
+
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store, 
+            keyring: otherKeyring, 
+            apply: async () => {}, 
+        });
+        const unreadable = () => messagesOf().filter((message) => message.includes('The stored secrets cannot be read')).length;
+
+        expect(unreadable()).toBe(1);
+        await loaded.provider.reload!(live());
+        await loaded.provider.reload!(live());
+        expect(unreadable()).toBe(1);
+
+        await configsOf(store).delete('fake-home', 'spec');
+        await seedAccount(store, 'home');
+        await loaded.provider.reload!(live());
+        expect(unreadable()).toBe(2);
+    });
+
+    it('an apply that cannot even take no accounts keeps the listed connections and rejects', async () => {
         const store = createTestStore();
         const loaded = await loadFake({ store, apply: () => Promise.reject(new Error('not applied')) });
 
