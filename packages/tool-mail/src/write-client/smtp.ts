@@ -5,15 +5,17 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { isIP } from 'node:net';
 import type { ClockTimer, IClock } from '@chamvi/core';
-import { ChamviError } from '@chamvi/errors';
+import { DestinationRefusedError } from '@chamvi/core';
+import { ChamviError, isChamviError } from '@chamvi/errors';
 import { createTransport } from 'nodemailer';
 import SMTPConnection from 'nodemailer/lib/smtp-connection';
 import { isObject } from 'smob';
 import { requestError } from '../client/asserts.ts';
 import { MAIL_TIMEOUT_MS } from '../client/constants.ts';
 import { MAIL_REQUEST_ERROR_CODE } from '../errors/constants.ts';
-import type { MailEnvelope, MailSmtpAccount } from './types.ts';
+import type { MailEnvelope, MailSmtpAccount, MailSmtpNormalized } from './types.ts';
 
 const TIMED_OUT = Symbol('timed out');
 
@@ -22,13 +24,42 @@ const HANDED_OVER = 'timed out after the message was handed over; it may have be
 /** The nodemailer failures that mean the connection broke or stalled, not that the server refused. */
 const CONNECTION_CODES = new Set(['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'EDNS']);
 
+type SmtpDestination = {
+    host: string;
+    /** The name TLS verifies, when `host` is an address of it. */
+    servername?: string;
+};
+
+/**
+ * Where to connect: the configured host, or with a guard an address it checked. nodemailer resolves a name with
+ * its own resolver and cache, so only an address keeps the connection on what was checked (no DNS rebinding);
+ * the first one, in the resolver's order, without a fallback to the others.
+ */
+async function smtpDestinationOf(smtp: MailSmtpNormalized, signal: AbortSignal): Promise<SmtpDestination> {
+    if (!smtp.destinationGuard) {
+        return { host: smtp.host };
+    }
+
+    const [address] = await smtp.destinationGuard.assertHost(smtp.host, signal);
+
+    signal.throwIfAborted();
+
+    if (address === undefined) {
+        throw new DestinationRefusedError('unresolved');
+    }
+
+    const isLiteral = isIP(smtp.host.replace(/^\[|\]$/g, '')) !== 0;
+
+    return { host: address, ...(!isLiteral && { servername: smtp.host }) };
+}
+
 /**
  * One transport per call, closed after it; the timeouts are a real-time backstop, the clock race decides.
  * `onHandedOver` is called once the message stream (DATA and its terminator) ended: the transport's logger is
  * the only place nodemailer reports it. The logger reads nothing else, stores nothing and never sees content
  * (`debug` stays off).
  */
-function transportOf(account: MailSmtpAccount, timeoutMs: number, onHandedOver?: () => void) {
+function transportOf(account: MailSmtpAccount, destination: SmtpDestination, timeoutMs: number, onHandedOver?: () => void) {
     const { security } = account.smtp;
     const logger = {
         info: (entry: unknown) => {
@@ -39,7 +70,7 @@ function transportOf(account: MailSmtpAccount, timeoutMs: number, onHandedOver?:
     };
 
     return createTransport({
-        host: account.smtp.host,
+        ...destination,
         port: account.smtp.port,
         secure: security === 'tls',
         requireTLS: security === 'starttls',
@@ -78,7 +109,7 @@ function reasonOf(error: unknown, handedOver: boolean): string {
  * Sends the raw message to `envelope` over SMTP, raced against `timeoutMs` on the clock and the signal (an
  * abort rethrows its reason). Failures are `requestError('mail_send', account, reason)` with a fixed reason; a
  * timeout, an abort or a broken connection after the message was handed over (before the server's 250) says it
- * may have been sent. Resolves with the lower-cased recipients the server refused.
+ * may have been sent; a refusal of the SMTP guard is thrown as it is. Resolves with the lower-cased recipients the server refused.
  */
 export async function sendSmtp(
     account: MailSmtpAccount,
@@ -91,9 +122,7 @@ export async function sendSmtp(
 
     let handedOver = false;
     const controller = new AbortController();
-    const transport = transportOf(account, timing.timeoutMs, () => {
-        handedOver = true;
-    });
+    let transport: ReturnType<typeof transportOf> | undefined;
     let timer: ClockTimer | undefined;
     let onAbort: (() => void) | undefined;
     const interrupted = new Promise<never>((_, reject) => {
@@ -105,11 +134,20 @@ export async function sendSmtp(
 
     interrupted.catch(() => undefined);
 
-    const sending = transport.sendMail({
-        envelope,
-        raw,
-        signal: controller.signal,
-    });
+    const send = async () => {
+        const destination = await smtpDestinationOf(account.smtp, controller.signal);
+
+        transport = transportOf(account, destination, timing.timeoutMs, () => {
+            handedOver = true;
+        });
+
+        return transport.sendMail({
+            envelope,
+            raw,
+            signal: controller.signal,
+        });
+    };
+    const sending = send();
 
     // a send that lost the race settles later, unobserved
     sending.catch(() => undefined);
@@ -133,6 +171,10 @@ export async function sendSmtp(
             throw signal.reason;
         }
 
+        if (isChamviError(error)) {
+            throw error;
+        }
+
         throw requestError('mail_send', account.id, reasonOf(error, handedOver));
     } finally {
         timer?.clear();
@@ -141,7 +183,7 @@ export async function sendSmtp(
             signal?.removeEventListener('abort', onAbort);
         }
 
-        transport.close();
+        transport?.close();
     }
 }
 
@@ -151,15 +193,17 @@ function failure(message: string): ChamviError {
 
 /**
  * Logs in to the account's SMTP server and quits: nothing is sent. Bounded by `signal`, which closes the
- * transport. The failures are a fixed set of sentences, never the server's text.
+ * transport. The failures are a fixed set of sentences, never the server's text; a refusal of the SMTP guard is
+ * thrown as it is.
  */
 export async function verifySmtpLogin(account: MailSmtpAccount, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted();
 
     const { security } = account.smtp;
+    const destination = await smtpDestinationOf(account.smtp, signal);
     // its own connection (not a transport's verify()), so an abort closes the socket it opened
     const connection = new SMTPConnection({
-        host: account.smtp.host,
+        ...destination,
         port: account.smtp.port,
         secure: security === 'tls',
         requireTLS: security === 'starttls',

@@ -5,11 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { AddressInfo } from 'node:net';
+import tls from 'node:tls';
 import { describe, expect, it } from 'vitest';
 import { effectMarker } from '@chamvi/core';
 import { encodeMailId } from '@chamvi/tool-mail';
 import type { FakeFolder } from '../../utils/imap.ts';
 import { genericFolders, gmailFolders } from '../../utils/mail.ts';
+import { createRecordingGuard } from '../../utils/setup.ts';
 import { setupWrite } from '../../utils/write.ts';
 
 /** Every command the write client may send; anything else fails the proof. */
@@ -216,5 +219,96 @@ describe('the write client on the wire: deleting', () => {
         assertDeleteWire(imap.commands, '');
         expect(names).not.toContain('SELECT');
         expect(names).not.toContain('UID MOVE');
+    });
+});
+
+describe('the SMTP destination of the write client', () => {
+    const REQUEST = {
+        account: 'work',
+        to: ['alice@x.test'],
+        subject: 'Hi',
+        text: 'Hello.',
+        messageId: '<guard.chamvi@y.test>',
+        marker: effectMarker('run-1:mail_send:guard'),
+    };
+
+    it('mail_send asks the SMTP guard before connecting and sends nothing when it refuses', async () => {
+        const destinationGuard = createRecordingGuard(['127.0.0.1']);
+        const first = await setupWrite(false);
+        const {
+            client, 
+            imap, 
+            smtp, 
+        } = await setupWrite(false, {
+            account: {
+                smtp: {
+                    host: '127.0.0.1',
+                    port: first.smtp.port,
+                    security: 'plain',
+                    destinationGuard,
+                },
+            },
+        });
+
+        await expect(client.send(REQUEST)).rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(destinationGuard.hosts).toEqual(['127.0.0.1']);
+        expect(first.smtp.commands).toEqual([]);
+        expect(first.smtp.connections()).toBe(0);
+        expect(smtp.messages).toEqual([]);
+        expect(imap.commands).toEqual([]);
+    });
+
+    it('connects to the address the guard returned', async () => {
+        const destinationGuard = createRecordingGuard();
+        const first = await setupWrite(false);
+        const { client } = await setupWrite(false, {
+            account: {
+                smtp: {
+                    host: 'smtp.example.test',
+                    port: first.smtp.port,
+                    security: 'plain',
+                    destinationGuard,
+                },
+            },
+        });
+
+        await client.send(REQUEST);
+
+        expect(destinationGuard.hosts).toEqual(['smtp.example.test']);
+        expect(first.smtp.messages).toHaveLength(1);
+    });
+
+    it('presents the name of the SMTP host to TLS at the checked address', async () => {
+        const names: string[] = [];
+        const server = tls.createServer({
+            SNICallback: (name, callback) => {
+                names.push(name);
+                callback(new Error('no certificate'));
+            },
+        });
+
+        server.on('tlsClientError', () => undefined);
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        const { client } = await setupWrite(false, {
+            account: {
+                smtp: {
+                    host: 'smtp.example.test',
+                    port: (server.address() as AddressInfo).port,
+                    security: 'tls',
+                    destinationGuard: createRecordingGuard(),
+                },
+            },
+        });
+
+        try {
+            await expect(client.send(REQUEST)).rejects.toMatchObject({ code: 'mail_request' });
+        } finally {
+            server.close();
+        }
+
+        expect(names).toEqual(['smtp.example.test']);
     });
 });

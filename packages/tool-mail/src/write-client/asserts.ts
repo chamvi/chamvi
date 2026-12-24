@@ -38,5 +38,6 @@ export function normalizeSmtp(value: unknown, field: string): MailSmtpNormalized
         host: settings.host,
         port,
         security,
+        ...(settings.destinationGuard && { destinationGuard: settings.destinationGuard }),
     };
 }

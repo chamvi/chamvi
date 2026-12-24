@@ -73,6 +73,7 @@ export function normalizeAccount(account: unknown, field: string): MailAccountNo
         address: value.address ?? value.user!,
         ...(value.folders && { folders: [...value.folders] }),
         gmail: value.gmail ?? value.host === 'imap.gmail.com',
+        ...(value.destinationGuard && { destinationGuard: value.destinationGuard }),
     };
 }
 

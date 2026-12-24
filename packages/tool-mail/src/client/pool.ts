@@ -72,12 +72,20 @@ export class MailConnectionPool {
 
         let timer: ClockTimer | undefined;
         let stopped = false;
+        // ends a destination check still running, so it opens no connection
+        const controller = new AbortController();
         let used: ImapFlow | undefined;
         let onAbort: (() => void) | undefined;
         const interrupted = new Promise<never>((_, reject) => {
-            timer = this.clock.setTimeout(() => reject(TIMED_OUT), this.timeoutMs);
+            timer = this.clock.setTimeout(() => {
+                controller.abort(TIMED_OUT);
+                reject(TIMED_OUT);
+            }, this.timeoutMs);
             timer.unref?.();
-            onAbort = () => reject(signal?.reason);
+            onAbort = () => {
+                controller.abort(signal?.reason);
+                reject(signal?.reason);
+            };
             signal?.addEventListener('abort', onAbort, { once: true });
         });
 
@@ -88,7 +96,7 @@ export class MailConnectionPool {
                 throw TIMED_OUT;
             }
 
-            used = await this.connection(tool, account);
+            used = await this.connection(tool, account, controller.signal);
 
             return operation(used);
         };
@@ -136,7 +144,7 @@ export class MailConnectionPool {
         return listed;
     }
 
-    private async connection(tool: string, account: MailAccountNormalized): Promise<ImapFlow> {
+    private async connection(tool: string, account: MailAccountNormalized, signal: AbortSignal): Promise<ImapFlow> {
         const current = this.connections.get(account.id);
 
         if (current?.usable) {
@@ -147,7 +155,7 @@ export class MailConnectionPool {
             this.drop(account.id, current);
         }
 
-        const connection = createImapConnection(account);
+        const connection = await createImapConnection(account, signal);
 
         connection.on('error', () => this.drop(account.id, connection));
         connection.on('close', () => this.drop(account.id, connection));

@@ -11,6 +11,7 @@ import {
     expectTypeOf,
     it,
 } from 'vitest';
+import type { IDestinationGuard } from '@chamvi/core';
 import * as mail from '@chamvi/tool-mail';
 import * as module from '@chamvi/tool-mail/module';
 
@@ -104,13 +105,15 @@ describe('public api', () => {
         expectTypeOf<mail.MailSmtpSettings>().toEqualTypeOf<{
             host: string;
             port?: number;
-            security?: 'tls' | 'starttls' | 'plain'
+            security?: 'tls' | 'starttls' | 'plain';
+            destinationGuard?: IDestinationGuard
         }>();
         expectTypeOf<mail.MailWriteAccount>().toEqualTypeOf<mail.MailAccount & { smtp?: mail.MailSmtpSettings }>();
         expectTypeOf<mail.MailSmtpNormalized>().toEqualTypeOf<{
             host: string;
             port: number;
-            security: 'tls' | 'starttls' | 'plain'
+            security: 'tls' | 'starttls' | 'plain';
+            destinationGuard?: IDestinationGuard
         }>();
         expectTypeOf<mail.MailWriteAccountView>().toEqualTypeOf<{
             id: string;

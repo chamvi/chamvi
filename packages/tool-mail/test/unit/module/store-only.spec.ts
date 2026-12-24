@@ -20,8 +20,10 @@ import {
     defineModelAgent,
     systemClock,
 } from '@chamvi/core';
+import type { IDestinationGuard } from '@chamvi/core';
 import { MemoryConnectionRepository, MemoryRegistry } from '@chamvi/store-memory';
 import { createTestEngine, mockModel } from '@chamvi/test-kit';
+import type { MockResponse } from '@chamvi/test-kit';
 import {
     AppToken,
     configModule,
@@ -30,13 +32,15 @@ import {
     httpModule,
     staticTokensModule,
 } from '@chamvi/app';
+import type { IModule } from '@chamvi/app';
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
-import { mailTools } from '@chamvi/tool-mail';
+import { mailTools, mailWriteTools } from '@chamvi/tool-mail';
 import { MAIL_CONNECTION_TYPE, toolMailModule } from '@chamvi/tool-mail/module';
 import { createFakeImap } from '../../utils/imap.ts';
 import type { FakeImap } from '../../utils/imap.ts';
 import { fakeOptions } from '../../utils/mail.ts';
+import { ALLOW_PRIVATE_ENV, createRecordingGuard } from '../../utils/setup.ts';
 
 /**
  * The registry the app's memory repositories share with the spec, whether
@@ -119,6 +123,7 @@ async function serve(store: TestStore, env: Record<string, string>): Promise<Ser
             }]),
             HOST: '127.0.0.1',
             PORT: String(port),
+            ...ALLOW_PRIVATE_ENV,
         },
         keyring,
         agents: [defineModelAgent({
@@ -268,5 +273,139 @@ describe('a mail account that exists only in the store (#197)', () => {
         expect(logLines.join('\n')).not.toContain(LEFTOVER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
         expect(wireOf(original)).not.toContain(LEFTOVER);
+    });
+});
+
+describe('the destination of a mail account that exists only in the store (#239)', () => {
+    /** One start without HTTP and without the switch; `guard` replaces the default one. */
+    async function start(settings: Record<string, string | number>, calls: MockResponse[], guard?: IDestinationGuard): Promise<ModuleHarness> {
+        const store = storeOf();
+
+        await createConnectionConfigStore({
+            connectionService: store.connectionService,
+            lockService: createTestEngine({ agents: [] }).lockService,
+            keyring: () => keyring,
+        }).create('mail-work', MAIL_CONNECTION_TYPE, {
+            settings: { address: 'bob@y.test', ...settings },
+            secrets: { set: { password: THROWAWAY } },
+        });
+
+        const contributor: IModule = {
+            name: 'test:guard',
+            setup: async (container) => {
+                if (guard) {
+                    container.register(AppToken.DESTINATION_GUARD, { useValue: guard });
+                }
+            },
+        };
+        const harness = await createModuleHarness({
+            env: {},
+            keyring,
+            agents: [defineModelAgent({
+                name: 'assistant',
+                instructions: 'Read the mail.',
+                model: mockModel([...calls, { parts: [{ type: 'text', text: 'Done.' }] }]),
+                tools: { ...mailTools(), ...mailWriteTools() },
+            })],
+            modules: [
+                configModule({
+                    logger: createLogger({
+                        level: 'debug',
+                        write: (line) => {
+                            logLines.push(line);
+                        },
+                    }),
+                }),
+                contributor,
+                memoryStoreModule({ registry: store.registry }),
+                engineModule(),
+                toolMailModule({ env: {} }),
+            ],
+        });
+
+        harnesses.push(harness);
+
+        return harness;
+    }
+
+    const callOf = (toolName: string, input: unknown, toolCallId = 'c0'): MockResponse => ({
+        parts: [{
+            type: 'tool-call',
+            toolName,
+            input,
+            toolCallId,
+        }],
+    });
+
+    /** Runs the agent once; the recorded tool steps by name. */
+    async function run(harness: ModuleHarness): Promise<Record<string, unknown>> {
+        const engine = harness.container.resolve(AppToken.ENGINE);
+        const { runId } = await engine.dispatch({
+            agent: 'assistant',
+            trigger: 'http',
+            channel: 'http',
+            payload: {},
+        });
+
+        await engine.idle();
+
+        return Object.fromEntries((await engine.stepService.find(runId))
+            .filter((step) => step.kind === 'tool')
+            .map((step) => [step.name, step]));
+    }
+
+    const resolvedOf = (harness: ModuleHarness) => harness.container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!.resolved;
+
+    it('lists a stored account with security plain as incomplete with the cleartext sentence and does not use it', async () => {
+        const host = await fake();
+        const harness = await start({
+            host: '127.0.0.1',
+            port: host.port,
+            security: 'plain',
+        }, [callOf('mail_accounts', {})]);
+
+        expect(resolvedOf(harness)).toMatchObject({
+            state: 'incomplete',
+            reason: expect.stringContaining('must use an encrypted transport'),
+        });
+        expect(JSON.stringify((await run(harness)).mail_accounts)).toContain('connection_not_configured');
+        expect(host.commands).toEqual([]);
+    });
+
+    it('refuses a stored account on a private address at run time with the default guard', async () => {
+        const host = await fake();
+        const harness = await start({ host: '127.0.0.1', port: host.port }, [callOf('mail_accounts', {})]);
+
+        expect(resolvedOf(harness).state).toBe('configured');
+        expect(JSON.stringify((await run(harness)).mail_accounts)).toContain('The destination is not a public address.');
+        expect(host.commands).toEqual([]);
+    });
+
+    it('keeps a stored account reading when only its stored SMTP security is plain', async () => {
+        const guard = createRecordingGuard(['imap.example.test']);
+        const harness = await start({
+            host: 'imap.example.test',
+            smtpHost: 'smtp.example.test',
+            smtpSecurity: 'plain',
+        }, [
+            callOf('mail_search', { account: 'work' }),
+            callOf('mail_send', {
+                account: 'work',
+                to: ['alice@x.test'],
+                subject: 'Hi',
+                text: 'Hello.',
+            }, 'c1'),
+        ], guard);
+        const steps = await run(harness);
+
+        expect(resolvedOf(harness)).toMatchObject({
+            state: 'incomplete',
+            reason: expect.stringContaining('must use an encrypted transport'),
+        });
+        // the read client is in use: it got as far as asking for its host
+        expect(guard.hosts).toEqual(['imap.example.test']);
+        expect(JSON.stringify(steps.mail_search)).toContain('The destination is not a public address.');
+        expect(JSON.stringify(steps.mail_send)).toContain('smtp');
+        expect(guard.hosts).not.toContain('smtp.example.test');
     });
 });

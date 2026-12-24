@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { IDestinationGuard } from '@chamvi/core';
 import type { MailAccount } from '../client/types.ts';
 import type { MailAccountNormalized } from '../options/types.ts';
 
@@ -15,6 +16,8 @@ export type MailSmtpSettings = {
     port?: number;
     /** `tls` (default), `starttls`, or `plain` (no encryption, for tests). */
     security?: 'tls' | 'starttls' | 'plain';
+    /** As the account's `destinationGuard`, for this host. */
+    destinationGuard?: IDestinationGuard;
 };
 
 /** An account of the write tools: a read account that may also send. */
@@ -25,6 +28,7 @@ export type MailSmtpNormalized = {
     host: string;
     port: number;
     security: 'tls' | 'starttls' | 'plain';
+    destinationGuard?: IDestinationGuard;
 };
 
 /** An account of the write client checked, with its defaults. */

@@ -6,12 +6,13 @@
  */
 
 import type { ConnectionAccountInput, ConnectionAccountsSpec, Env } from '@chamvi/app';
-import { storedConnectionAccount } from '@chamvi/core';
+import { DestinationRefusedError, InvalidAgentDefinitionError, storedConnectionAccount } from '@chamvi/core';
 import type {
     ConnectionField,
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
+    IDestinationGuard,
 } from '@chamvi/core';
 import { verifyMailLogin } from '../client/login.ts';
 import type { MailAccount } from '../client/types.ts';
@@ -37,8 +38,14 @@ function credentialField(key: string, label: string, variable: string, extra: Pa
     };
 }
 
-/** The mail connection type: one account per `mail-<id>`, one address once. */
-export function mailConnectionDefinition(): ConnectionTypeDefinition {
+/**
+ * The mail connection type: one account per `mail-<id>`, one address once.
+ * With `destinationGuard` its test refuses stored hosts the guard refuses and
+ * a stored cleartext transport.
+ */
+export function mailConnectionDefinition(options: { destinationGuard?: IDestinationGuard } = {}): ConnectionTypeDefinition {
+    const { destinationGuard } = options;
+
     return {
         type: MAIL_CONNECTION_TYPE,
         label: 'Mail',
@@ -99,8 +106,15 @@ export function mailConnectionDefinition(): ConnectionTypeDefinition {
         ],
         uniqueId: (values) => String(values.address ?? '').toLowerCase(),
         // saved values only; the account id is not part of a login. SMTP after IMAP, when the account sends
-        test: async (values, signal) => {
-            const account = toAccount('test', values);
+        test: async (values, signal, context) => {
+            // without a context nothing says where the values come from: all of them are checked
+            const stored = context?.stored ?? Object.keys(values);
+
+            if (destinationGuard && (isStoredCleartext(values, stored, 'security') || isStoredCleartext(values, stored, 'smtpSecurity'))) {
+                throw new DestinationRefusedError('cleartext');
+            }
+
+            const account = withDestinationGuard(toAccount('test', values), stored, destinationGuard);
             const normalized = normalizeAccount(account, 'Mail account');
 
             await verifyMailLogin(normalized, signal);
@@ -167,22 +181,52 @@ function toAccount(id: string, values: ConnectionValues, declared?: MailEnvAccou
     };
 }
 
+function isStoredCleartext(values: ConnectionValues, stored: readonly string[], key: 'security' | 'smtpSecurity'): boolean {
+    return stored.includes(key) && values[key] === 'plain';
+}
+
+/** `account` with `guard` on each host the store set; a host from env or code is the operator's choice (#239). */
+function withDestinationGuard(account: MailWriteAccount, stored: readonly string[], guard: IDestinationGuard | undefined): MailWriteAccount {
+    if (!guard) {
+        return account;
+    }
+
+    return {
+        ...account,
+        ...(stored.includes('host') && { destinationGuard: guard }),
+        ...(account.smtp && stored.includes('smtpHost') && { smtp: { ...account.smtp, destinationGuard: guard } }),
+    };
+}
+
 /**
  * One account checked for reading and sending (InvalidAgentDefinitionError
  * naming the field, never a value); an account given in code is taken as is.
+ * With `destinationGuard` its stored hosts carry the guard and a stored
+ * `plain` security is refused.
  */
 export function mailAccountOf(
     input: ConnectionAccountInput<MailEnvAccount>,
     pinned: boolean,
+    destinationGuard?: IDestinationGuard,
 ): MailWriteAccount {
     const {
         id,
         values,
+        stored,
         declared,
     } = input;
-    const account = pinned && declared ? declared as MailWriteAccount : toAccount(id, values, declared);
+    const label = `Mail account "${id}"`;
+    const account = pinned && declared ?
+        declared as MailWriteAccount :
+        withDestinationGuard(toAccount(id, values, declared), stored, destinationGuard);
 
-    assertWriteAccount(account, `Mail account "${id}"`);
+    assertWriteAccount(account, label);
+
+    for (const [key, field] of [['security', 'security'], ['smtpSecurity', 'smtp.security']] as const) {
+        if (destinationGuard && isStoredCleartext(values, stored, key)) {
+            throw new InvalidAgentDefinitionError(`${label}.${field}: ${new DestinationRefusedError('cleartext').message}`);
+        }
+    }
 
     return account;
 }
@@ -193,22 +237,25 @@ export function mailAccountsSpec(input: {
     declared: readonly MailEnvAccount[];
     pinned: boolean;
     env: Env;
+    /** For the destinations the store set (`connectionDestinationGuard()`). */
+    destinationGuard?: IDestinationGuard;
 }): ConnectionAccountsSpec<MailEnvAccount, MailWriteAccount> {
     const {
         declared,
         pinned,
         env,
+        destinationGuard,
     } = input;
 
     return {
-        definition: mailConnectionDefinition(),
+        definition: mailConnectionDefinition({ destinationGuard }),
         variable: MAIL_ACCOUNTS_VARIABLE,
         declared,
         pinned,
         env,
         idOf: (account) => account.id,
         preset: (account) => mailPresetOf(account, pinned),
-        account: (account) => mailAccountOf(account, pinned),
+        account: (account) => mailAccountOf(account, pinned, destinationGuard),
         optional: [{
             keys: ['smtpHost', 'smtpPort', 'smtpSecurity'],
             label: 'SMTP settings',

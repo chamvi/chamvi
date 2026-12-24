@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AppToken, ModuleName, loadConnectionAccounts } from '@chamvi/app';
+import {
+    AppToken,
+    ModuleName,
+    connectionDestinationGuard,
+    loadConnectionAccounts,
+} from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isObject } from 'smob';
@@ -92,6 +97,7 @@ export class ToolMailModule implements IModule {
             declared: this.accounts ?? [],
             pinned: this.pinned,
             env: this.env,
+            destinationGuard: connectionDestinationGuard(container),
         }));
         const client = accounts.length > 0 ?
             createMailClient(accounts, { clock: container.resolve(AppToken.CLOCK) }) :
