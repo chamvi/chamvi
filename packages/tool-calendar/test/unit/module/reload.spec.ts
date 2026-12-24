@@ -13,8 +13,13 @@ import {
     expect,
     it,
 } from 'vitest';
-import { createKeyring, defineSimpleAgent, defineTool } from '@chamvi/core';
-import type { ConnectionConfigUpdate, IDestinationGuard } from '@chamvi/core';
+import {
+    createKeyring,
+    defineSimpleAgent,
+    defineTool,
+    systemClock,
+} from '@chamvi/core';
+import type { ConnectionConfigUpdate, IClock, IDestinationGuard } from '@chamvi/core';
 import {
     AppToken,
     configModule,
@@ -69,6 +74,7 @@ type StartOptions = {
     module?: ToolCalendarModuleOptions;
     appEnv?: Record<string, string>;
     guard?: IDestinationGuard;
+    clock?: IClock;
     fetch?: typeof fetch;
 };
 
@@ -102,6 +108,7 @@ async function start(options: StartOptions = {}) {
         })],
         modules: [
             configModule({
+                ...(options.clock && { clock: options.clock }),
                 logger: createLogger({
                     level: 'debug',
                     write: (line) => {
@@ -312,6 +319,32 @@ describe('a stored calendar account changed while the app runs', () => {
         expect(app.connection('work')!.resolved).toMatchObject({ state: 'incomplete', reason: expect.stringContaining('url') });
         expect((await app.call('calendar_list')).error).toMatchObject({ code: 'connection_not_configured' });
         expect(dav.requests).toEqual([]);
+    });
+
+    it('accounts the client factory refuses on a reload leave the tools not configured: the hook resolves and the listing says why', async () => {
+        const clock: IClock = { now: () => systemClock.now(), setTimeout: (fn, ms) => systemClock.setTimeout(fn, ms) };
+        const { setTimeout } = clock;
+        const app = await start({ fetch: calDav().fetch, clock });
+
+        await app.create('work', stored());
+        await app.reload();
+        expect((await app.call('calendar_list')).error).toBeUndefined();
+
+        await app.update('work', { secrets: { set: { password: NEW_PASSWORD } } });
+        // what the factory checks beyond the account itself
+        Object.assign(clock, { setTimeout: undefined });
+        await app.reload();
+        Object.assign(clock, { setTimeout });
+
+        expect(app.connection('work')!.resolved).toMatchObject({
+            state: 'incomplete',
+            reason: 'The account could not be used: the client refused the accounts (InvalidAgentDefinitionError).',
+        });
+        expect((await app.call('calendar_list')).error).toMatchObject({ code: 'connection_not_configured' });
+
+        await app.reload();
+        expect(app.connection('work')!.resolved.state).toBe('configured');
+        expect((await app.call('calendar_list')).error).toBeUndefined();
     });
 
     it('a field from env survives the reload of another field from the store', async () => {

@@ -167,4 +167,27 @@ describe('sandboxModule git credentials', () => {
         expect(provider.created[0]!.checkout?.credential).toEqual({ username: 'x-access-token', password: 'app-token' });
         expect(asked.slice(0, 2)).toEqual(['own:octo/demo', 'contributed:octo/demo']);
     });
+
+    it('a contributed source without an answer (an idle githubModule()) leaves a workspace as without any source', async () => {
+        const created = async (modules: IModule[]) => {
+            const provider = createFakeProvider();
+            const module = sandboxModule({
+                provider, 
+                gcIntervalMs: 0, 
+                env: {}, 
+            });
+
+            await harnessWith([...modules, module]);
+
+            const { workspace } = await module.manager.acquire('r1', { repo: 'octo/demo' });
+
+            await workspace.exec(['git', 'status']);
+
+            return { checkout: provider.created[0]!.checkout, commands: provider.workspaces.get(workspace.id)!.calls.map(({ argv }) => argv) };
+        };
+        const idle = await created([contributing({ get: async () => undefined })]);
+
+        expect(idle.checkout?.credential).toBeUndefined();
+        expect(idle).toEqual(await created([]));
+    });
 });
