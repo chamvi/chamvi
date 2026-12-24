@@ -326,4 +326,69 @@ describe('the destination of a calendar account that exists only in the store (#
         expect(guard.hosts).toEqual([]);
         expect(credentialsOf(dav)).toContain(THROWAWAY);
     });
+
+    describe('and the credentials of a server on several origins', () => {
+        const PARTITION = 'https://p42-caldav.icloud.com';
+        const SPLIT_URL = 'https://dav.example.org/';
+        const PLAIN_URL = 'http://p42-caldav.icloud.com/';
+        const envOf = (url: string) => ({
+            CALENDAR_ACCOUNTS: JSON.stringify([{
+                id: 'work', 
+                url, 
+                address: 'bob@icloud.test', 
+            }]), 
+        });
+
+        /** A server whose principal is on `dav.example.org` and whose calendar home is on the partition host. */
+        function splitDav(): FakeCalDav {
+            const dav = createFakeCalDav();
+
+            return {
+                ...dav,
+                fetch: async (input, init) => {
+                    const url = new URL(input instanceof Request ? input.url : input);
+
+                    return url.host === 'dav.example.org' && url.pathname.startsWith('/.well-known/') ?
+                        new Response('', { status: 404 }) :
+                        dav.fetch(url.href.replace('https://dav.example.org', PARTITION), init);
+                },
+            };
+        }
+
+        const reachedHome = (dav: FakeCalDav) => dav.requests.some((request) => request.url.endsWith('/123/calendars/') && request.authorization !== null);
+
+        it.each([
+            ['a calendar home on another site', SPLIT_URL, splitDav],
+            ['an http URL that redirects to https on its host', PLAIN_URL, createFakeCalDav],
+        ])('an env account with %s works, in the tools and the test', async (_, url, server) => {
+            const dav = server();
+            // the row holds only the password
+            const served = await serve(await seeded(FAKE_CALDAV_URL), envOf(url), dav, { appEnv: {}, guard: createLookupGuard() });
+
+            await runList(served);
+            expect(reachedHome(dav)).toBe(true);
+
+            const tested = await served.call('POST', '/connections/calendar-work/test');
+
+            expect(await tested.json()).toEqual({ ok: true });
+        });
+
+        it.each([
+            // the login asks for the home's URL, never for the home: only the tools reach the other site
+            ['a calendar home on another site', SPLIT_URL, splitDav, {}, true],
+            ['a calendar home on another site, private destinations allowed', SPLIT_URL, splitDav, ALLOW_PRIVATE_ENV, true],
+            ['an http URL that redirects to https on its host', PLAIN_URL, createFakeCalDav, {}, false],
+            ['an http URL that redirects to https on its host, private destinations allowed', PLAIN_URL, createFakeCalDav, ALLOW_PRIVATE_ENV, false],
+        ])('a stored account with %s sends it no credentials, in the tools and the test', async (_, url, server, appEnv, ok) => {
+            const dav = server();
+            const served = await serve(await seeded(url), {}, dav, { appEnv, guard: createLookupGuard() });
+
+            await runList(served);
+
+            const tested = await served.call('POST', '/connections/calendar-work/test');
+
+            expect(await tested.json()).toMatchObject({ ok });
+            expect(reachedHome(dav)).toBe(false);
+        });
+    });
 });

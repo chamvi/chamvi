@@ -272,7 +272,7 @@ describe('the destination check of the calendar connection test', () => {
 
         dav.redirectTo = 'https://evil.example/';
 
-        await expect(test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: [] })).rejects.not.toThrow(/evil/);
+        await expect(test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: ['url'] })).rejects.not.toThrow(/evil/);
         expect(dav.requests.filter((request) => request.url.includes('evil') && request.authorization !== null)).toEqual([]);
     });
 });

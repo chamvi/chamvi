@@ -42,8 +42,9 @@ function credentialField(key: string, label: string, variable: string, extra: Pa
 
 /**
  * The calendar connection type: one account per `calendar-<id>`, one URL and
- * user once. With `destinationGuard` its test refuses a stored URL the guard
- * refuses, on every redirect hop, and a stored `http:` one.
+ * user once. Its test keeps the credentials of a stored URL on its site; with
+ * `destinationGuard` it refuses a stored URL the guard refuses, on every
+ * redirect hop, and a stored `http:` one.
  */
 export function calendarConnectionDefinition(options: {
     fetch?: typeof fetch;
@@ -77,13 +78,13 @@ export function calendarConnectionDefinition(options: {
         test: async (values, signal, context) => {
             const [account] = normalizeAccounts([toAccount('test', values)]);
             // without a context nothing says where the URL comes from: it is checked
-            const guard = context?.stored.includes('url') === false ? undefined : destinationGuard;
+            const isStored = context?.stored.includes('url') ?? true;
 
-            if (guard && isCleartextUrl(account!.url)) {
+            if (isStored && destinationGuard && isCleartextUrl(account!.url)) {
                 throw new DestinationRefusedError('cleartext');
             }
 
-            await verifyCalendarLogin({ ...account!, ...(guard && { destinationGuard: guard }) }, { signal, ...login });
+            await verifyCalendarLogin(isStored ? withStoredUrl(account!, destinationGuard) : account!, { signal, ...login });
         },
     };
 }
@@ -97,6 +98,15 @@ export function calendarPresetOf(entry: CalendarEnvEntry, pinned: boolean): Reco
         address,
         // the variables of an env account resolve per field; code sets these too
         ...(pinned && { user: account.user, password: account.password }),
+    };
+}
+
+/** `account` with the checks of a URL the store set; one from env or code is the operator's choice (#239). */
+function withStoredUrl(account: CalendarAccount, destinationGuard: IDestinationGuard | undefined): CalendarAccount {
+    return {
+        ...account, 
+        sameSiteCredentials: true, 
+        ...(destinationGuard && { destinationGuard }), 
     };
 }
 
@@ -116,9 +126,9 @@ function toAccount(id: string, values: ConnectionValues): CalendarAccount {
 /**
  * One account checked for the client (InvalidAgentDefinitionError naming the
  * field, never a value); an account given in code is taken as is. A declared
- * account without a user or address is refused naming its user variable. With
- * `destinationGuard` a stored URL carries the guard and must be https; one from
- * env or code is the operator's choice (#239).
+ * account without a user or address is refused naming its user variable. A
+ * stored URL keeps the credentials on its site, and with `destinationGuard`
+ * carries the guard and must be https.
  */
 export function calendarAccountOf(
     input: ConnectionAccountInput<CalendarEnvEntry>,
@@ -139,13 +149,13 @@ export function calendarAccountOf(
 
     normalizeAccounts([account]);
 
-    if (!destinationGuard || !stored.includes('url')) {
+    if (!stored.includes('url')) {
         return account;
     }
 
-    if (isCleartextUrl(account.url)) {
+    if (destinationGuard && isCleartextUrl(account.url)) {
         throw new InvalidAgentDefinitionError(`Calendar account "${id}" url: ${new DestinationRefusedError('cleartext').message}`);
     }
 
-    return { ...account, destinationGuard };
+    return withStoredUrl(account, destinationGuard);
 }

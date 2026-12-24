@@ -40,6 +40,7 @@ export function normalizeAccounts(accounts: unknown): CalendarAccount[] {
             url,
             user,
             password,
+            sameSiteCredentials,
             destinationGuard,
         } = account as Partial<CalendarAccount>;
 
@@ -70,6 +71,7 @@ export function normalizeAccounts(accounts: unknown): CalendarAccount[] {
             url,
             user,
             password,
+            ...(sameSiteCredentials && { sameSiteCredentials }),
             ...(destinationGuard && { destinationGuard }),
         };
     });

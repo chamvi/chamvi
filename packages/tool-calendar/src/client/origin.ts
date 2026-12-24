@@ -75,13 +75,13 @@ export function credentialGuardedFetch(inner: typeof fetch, accountUrl: string):
 }
 
 /**
- * The fetch of one account below the method guard: the credentials stay on
- * the account's site, and with a `destinationGuard` every request and redirect
- * hop is checked.
+ * The fetch of one account below the method guard: with a `destinationGuard`
+ * every request and redirect hop is checked, and with `sameSiteCredentials`
+ * the credentials stay on the account's site. `inner` goes to the destination
+ * guard unwrapped, which pins the connections of the global `fetch` only.
  */
 export function calendarAccountFetch(inner: typeof fetch, account: CalendarAccount): typeof fetch {
-    return credentialGuardedFetch(
-        account.destinationGuard ? createGuardedFetch(inner, account.destinationGuard) : inner,
-        account.url,
-    );
+    const send = account.destinationGuard ? createGuardedFetch(inner, account.destinationGuard) : inner;
+
+    return account.sameSiteCredentials ? credentialGuardedFetch(send, account.url) : send;
 }

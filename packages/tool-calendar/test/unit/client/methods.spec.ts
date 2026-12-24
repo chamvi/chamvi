@@ -5,11 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { ChamviError } from '@chamvi/errors';
 import { ControllableClock } from '@chamvi/test-kit';
-import { CALENDAR_REQUEST_ERROR_CODE, createCalendarClient } from '@chamvi/tool-calendar';
+import { CALENDAR_REQUEST_ERROR_CODE, createCalendarClient, createCalendarWriteClient } from '@chamvi/tool-calendar';
 import { guardedFetch } from '../../../src/client/guard.ts';
+import { verifyCalendarLogin } from '../../../src/client/login.ts';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import { BERLIN_VTIMEZONE, weeklyStandup } from '../../utils/ics.ts';
 import { createLookupGuard } from '../../utils/tools.ts';
@@ -104,13 +107,51 @@ describe('createCalendarClient', () => {
 
         fake.redirectTo = 'https://evil.example/';
 
-        const client = createCalendarClient([account()], { fetch: fake.fetch });
+        const client = createCalendarClient([{ ...account(), sameSiteCredentials: true }], { fetch: fake.fetch });
 
         await rejection(client.calendars());
 
         const elsewhere = fake.requests.filter((request) => !request.url.startsWith(FAKE_CALDAV_URL));
 
         expect(elsewhere.filter((request) => request.authorization !== null)).toEqual([]);
+    });
+
+    it('connects a guarded account over the global fetch to the checked address, in both clients and the login check', async () => {
+        const hosts: (string | undefined)[] = [];
+        const server = createServer((request, response) => {
+            hosts.push(request.headers.host);
+            response.writeHead(404).end();
+        });
+
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        // a name nothing resolves: only a connection to the guard's address arrives
+        const host = `dav.example.test:${(server.address() as AddressInfo).port}`;
+        const guarded = {
+            ...account(),
+            url: `http://${host}/`,
+            destinationGuard: {
+                assertHost: async () => ['127.0.0.1'],
+                assertUrl: async () => ['127.0.0.1'],
+            },
+        };
+
+        try {
+            for (const run of [
+                () => createCalendarClient([guarded]).calendars(),
+                () => createCalendarWriteClient([guarded]).calendar('me:home'),
+                () => verifyCalendarLogin(guarded, { signal: new AbortController().signal }),
+            ]) {
+                hosts.length = 0;
+                await rejection(run());
+
+                expect(new Set(hosts)).toEqual(new Set([host]));
+            }
+        } finally {
+            server.close();
+        }
     });
 
     it('refuses a private address of a guarded account at run time, sending nothing', async () => {

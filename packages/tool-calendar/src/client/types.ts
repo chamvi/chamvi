@@ -16,6 +16,12 @@ export type CalendarAccount = {
     user: string;
     /** For iCloud an app-specific password. */
     password: string;
+    /**
+     * Keep the credentials on the site of `url`: a redirect or an href to
+     * another one is refused. Set for a URL saved in the dashboard; without it
+     * they follow the server, as discovery asks.
+     */
+    sameSiteCredentials?: boolean;
     /** Asked before each request and redirect hop; without it any host is reached. */
     destinationGuard?: IDestinationGuard;
 };
