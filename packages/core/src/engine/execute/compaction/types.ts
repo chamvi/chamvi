@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { Usage } from '@chamvi/core-kit';
+import type { CompactionStage, Step, Usage } from '@chamvi/core-kit';
 import type { LanguageModel, ModelMessage } from 'ai';
 
 /** What both stages leave alone. */
@@ -14,6 +14,28 @@ export type CompactionScope = {
     keepRecent: number;
     /** The tools whose results neither stage touches (`retain`). */
     retained: ReadonlySet<string>;
+};
+
+export type CompactionSettings = CompactionScope & {
+    /** The model's context window in tokens. */
+    contextWindow: number;
+    /** The fraction of the window at which a compaction starts. */
+    thresholdPercent: number;
+    summaryModel: LanguageModel;
+};
+
+/** What the stages came to, before anything is written. */
+export type CompactionPass = {
+    stage: CompactionStage;
+    messages: ModelMessage[];
+    /** False for a failed summary the trim had nothing for: only the attempt is recorded. */
+    changed: boolean;
+    counts: { before: number; after: number };
+    tokens: { before: number; after: number };
+    /** What the summary call spent, also a refused one. */
+    usage?: Usage;
+    /** Why the summary failed. */
+    error?: Step['error'];
 };
 
 export type CompactionSplit = {

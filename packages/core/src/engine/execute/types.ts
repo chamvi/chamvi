@@ -93,6 +93,8 @@ export type ExecuteContext = {
     /** Patches the still `running` run and emits `run.updated`. */
     update: (patch: Partial<Run>) => Promise<Run>;
     onStepAppended: (step: Step) => void;
+    /** A compaction of the run's history whose messages (and step) are stored. */
+    onCompacted: (step: Step) => void;
     /** A text or reasoning delta of the model output, while the execution was not abandoned. */
     onDelta: (delta: RunDelta) => void;
     /**

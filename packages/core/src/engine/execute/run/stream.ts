@@ -29,7 +29,7 @@ function createExecutionLoop(execution: RunExecution) {
     const spentTokens = run.usage.inputTokens + run.usage.outputTokens;
 
     if (budget.maxTokens !== undefined) {
-        stopWhen.push(tokensExceeded(budget.maxTokens, spentTokens));
+        stopWhen.push(tokensExceeded(budget.maxTokens, () => spentTokens + execution.extraTokens));
     }
 
     return new ToolLoopAgent({
@@ -41,8 +41,20 @@ function createExecutionLoop(execution: RunExecution) {
         // the AI SDK types toolsContext from a concrete tool set; a ToolSet infers none
         toolsContext: execution.toolsContext as never,
         stopWhen,
-        // a tool result's artifact marker (artifactFilePart) gets its bytes per model call, never in a stored message
-        prepareStep: async ({ messages }) => ({ messages: await hydrateMessages(messages, ctx.artifactService) }),
+        prepareStep: async ({ messages, steps }) => {
+            // a compaction rewrites the stored messages, so the last step must have landed
+            await execution.pendingStepEnd;
+
+            const compacted = await execution.compaction?.apply(steps);
+
+            // a tool result's artifact marker (artifactFilePart) gets its bytes per model call, never in a stored message
+            return {
+                messages: await hydrateMessages(
+                    compacted ? [...execution.configured.messages, ...execution.initial] : messages,
+                    ctx.artifactService,
+                ),
+            };
+        },
         onLanguageModelCallEnd: () => {
             execution.modelCallEnded = true;
         },

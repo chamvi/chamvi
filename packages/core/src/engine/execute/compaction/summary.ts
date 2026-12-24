@@ -105,6 +105,11 @@ export async function summarizeTranscript(input: CompactionSummaryInput): Promis
     return { text: result.text, usage };
 }
 
+/** Whether a message is an earlier compaction's summary. */
+export function isSummaryMessage(message: ModelMessage): boolean {
+    return message.role === 'user' && typeof message.content === 'string' && message.content.startsWith(COMPACTION_SUMMARY_PREFIX);
+}
+
 /** The user message that replaces the summarized part. */
 export function toSummaryMessage(text: string): ModelMessage {
     return { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}${text}` };

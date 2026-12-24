@@ -97,6 +97,7 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
         }
 
         execution.responseMessages.push(...messages);
+        execution.lastFinishReason = step.finishReason;
         await execution.guarded(() => ctx.checkpointService.save({
             runId: run.id,
             stepIndex: execution.stepIndex++,
