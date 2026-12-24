@@ -1,0 +1,102 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { Permission } from '@chamvi/access';
+import { ErrorCode, ForbiddenError, NotFoundError } from '@chamvi/errors';
+import type { ActorContext, IConnectionConfigService } from '@chamvi/core';
+import {
+    PASSWORD,
+    actorOf,
+    configWorld,
+    declareMail,
+    restricted,
+} from '../../../utils/connection-config.ts';
+
+const SAVE = {
+    settings: { host: 'h' },
+    secrets: { set: { password: PASSWORD } },
+    revision: 0,
+};
+
+type Operation = {
+    name: string;
+    /** The permission the operation needs. */
+    grant: string;
+    run: (service: IConnectionConfigService, name: string, actor: ActorContext) => Promise<unknown>;
+};
+
+const OPERATIONS: Operation[] = [
+    {
+        name: 'getOne',
+        grant: Permission.CONNECTION_READ,
+        run: (service, name, actor) => service.getOne(name, actor),
+    },
+    {
+        name: 'save',
+        grant: Permission.CONNECTION_WRITE,
+        run: (service, name, actor) => service.save(name, SAVE, actor),
+    },
+];
+
+const nobody = actorOf();
+const reader = actorOf(Permission.CONNECTION_READ);
+
+function world() {
+    return configWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
+}
+
+async function expectForbidden(promise: Promise<unknown>, permission: string): Promise<void> {
+    await expect(promise).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(promise).rejects.toMatchObject({ code: 'forbidden', message: `Missing permission "${permission}".` });
+}
+
+describe.each(OPERATIONS)('the access to $name', ({ run, grant }) => {
+    it('is forbidden for a known name without the grant', async () => {
+        await expectForbidden(run(world().service, 'mail-work', nobody), grant);
+    });
+
+    it('is forbidden, not not_found, for an unknown name without the grant', async () => {
+        await expectForbidden(run(world().service, 'nope', nobody), grant);
+    });
+
+    it('is not_found for an unknown name with the grant', async () => {
+        const promise = run(world().service, 'nope', actorOf(grant));
+
+        await expect(promise).rejects.toBeInstanceOf(NotFoundError);
+        await expect(promise).rejects.toMatchObject({ message: 'The connection "nope" has no configuration.' });
+    });
+
+    it('holds a lookup error back until the check passed', async () => {
+        const { service } = world();
+
+        await expectForbidden(run(service, 'NOT_VALID', nobody), grant);
+        await expect(run(service, 'NOT_VALID', actorOf(grant))).rejects.toMatchObject({ code: ErrorCode.VALIDATION });
+    });
+
+    it('is forbidden for a known and for an unknown name with a grant restricted to another type', async () => {
+        const { service } = world();
+        const foreign = actorOf(restricted(grant, { type: 'calendar' }));
+
+        await expectForbidden(run(service, 'mail-work', foreign), grant);
+        await expectForbidden(run(service, 'nope', foreign), grant);
+    });
+});
+
+describe('the access to save', () => {
+    it('validates the body only after the check', async () => {
+        const { service } = world();
+
+        await expectForbidden(service.save('mail-work', 'not an object', nobody), Permission.CONNECTION_WRITE);
+        await expectForbidden(service.save('mail-work', { revision: 'none' }, nobody), Permission.CONNECTION_WRITE);
+        await expect(service.save('mail-work', 'not an object', actorOf(Permission.CONNECTION_WRITE))).rejects.toMatchObject({ code: ErrorCode.BAD_REQUEST });
+    });
+
+    it('needs write: a reader is forbidden', async () => {
+        await expectForbidden(world().service.save('mail-work', SAVE, reader), Permission.CONNECTION_WRITE);
+    });
+});

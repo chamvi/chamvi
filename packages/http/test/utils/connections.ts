@@ -69,27 +69,6 @@ export function declareMail(
     };
 }
 
-/** A type with two required secrets and nothing else. */
-export function twoSecretsDefinition(): ConnectionTypeDefinition {
-    return mailDefinition({
-        fields: [
-            {
-                key: 'password',
-                label: 'Password',
-                kind: 'secret',
-                required: true,
-            },
-            {
-                key: 'token',
-                label: 'Token',
-                kind: 'secret',
-                required: true,
-            },
-        ],
-        uniqueId: undefined,
-    });
-}
-
 export type ConnectionWorldOptions = {
     definition?: ConnectionTypeDefinition;
     creatable?: boolean;

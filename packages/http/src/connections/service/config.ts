@@ -6,7 +6,6 @@
  */
 
 import {
-    ConnectionChangedError,
     assertConnectionAccess,
     assertConnectionCreate,
     assertConnectionName,
@@ -34,15 +33,12 @@ import type {
 } from '@chamvi/core-kit';
 import { NO_STORE_MESSAGE } from '../constants.ts';
 import {
-    assertSecretsRebound,
     assertUnique,
     findDeclared,
     findTarget,
-    identityValues,
     isDeletable,
     isEditable,
     isLoaded,
-    isUnchanged,
     lockedValues,
     refuseWithoutKeyring,
     runTest,
@@ -126,62 +122,11 @@ export class ConnectionConfigService implements IConnectionConfigService {
     }
 
     async read(name: string, principal: Principal): Promise<ConnectionSettingsView> {
-        const target = await this.requireTarget(principal, name);
-
-        return this.ctx.connectionConfig.describe(target);
+        return this.ctx.connectionConfig.getOne(name, this.actor(principal));
     }
 
     async update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView> {
-        const target = await this.requireTarget(principal, name, true);
-        const configs = this.requireConfigs();
-
-        if (!isEditable(this.ctx, target)) {
-            throw new ConflictError({ message: `The connection "${target.name}" is set in code and cannot be edited here.` });
-        }
-
-        const body = await validateBody(this.validator, data, { group: ValidatorGroup.UPDATE }) as ConnectionSaveBody;
-        const stored = await configs.describe(target.name);
-
-        // the form was made from another state: another save, a reset or a delete and create landed since
-        if ((stored?.revision ?? 0) !== body.revision || stored?.generation !== body.generation) {
-            throw new ConnectionChangedError(target.name);
-        }
-
-        const update = toConfigUpdate(target.definition, {
-            ...(body.settings && { settings: body.settings }),
-            ...(body.secrets?.set && { set: body.secrets.set }),
-            ...(body.secrets?.clear && { clear: body.secrets.clear }),
-        }, target, stored);
-
-        assertSecretsRebound(target, stored, update);
-
-        if (update.settings && target.definition.uniqueId) {
-            const before = target.definition.uniqueId(identityValues(target, stored?.settings));
-            const after = identityValues(target, update.settings);
-
-            // an unchanged identity stays allowed: env may already declare a twin
-            if (target.definition.uniqueId(after) !== before) {
-                await assertUnique(this.ctx, target.definition, after, target.name);
-            }
-        }
-
-        if (isUnchanged(update, stored)) {
-            return this.ctx.connectionConfig.describe(target);
-        }
-
-        await refuseWithoutKeyring(async () => {
-            // a declared connection has no row until its first save; create leaves an existing one alone.
-            // The checks above read `stored`: a save that landed since then refuses this one (409),
-            // so a rebinding check never passes on a snapshot another save replaced
-            if (stored) {
-                await configs.update(target.name, update, { revision: stored.revision, generation: stored.generation });
-            } else if (!await configs.create(target.name, target.definition.type, update)) {
-                // another save created the row meanwhile: these checks never saw its values
-                throw new ConnectionChangedError(target.name);
-            }
-        });
-
-        return this.ctx.connectionConfig.describe(target);
+        return this.ctx.connectionConfig.save(name, data, this.actor(principal));
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {

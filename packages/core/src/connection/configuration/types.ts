@@ -6,6 +6,7 @@
  */
 
 import type { ConnectionSettingsView } from '@chamvi/core-kit';
+import type { ActorContext } from '../../actor/types.ts';
 import type { IClock } from '../../clock/types.ts';
 import type {
     ConnectionTypeDefinition,
@@ -32,7 +33,24 @@ export type ConnectionTarget = {
     declared?: DeclaredConnection;
 };
 
-/** The configuration of the app's connections: what is declared by its modules joined with what is stored. */
+/** The form a save or create turns into a store update. */
+export type ConnectionFormInput = {
+    settings?: Record<string, unknown>;
+    /** The secrets to set. */
+    set?: Record<string, unknown>;
+    /** The names of the secrets to clear. */
+    clear?: readonly string[];
+};
+
+/**
+ * The configuration of the app's connections: what is declared by its
+ * modules joined with what is stored. Reading needs `chamvi_connection_read`
+ * and saving `chamvi_connection_write` for the connection's
+ * `{ name, type }`, checked on the looked-up target before its
+ * NotFoundError, and before a lookup error, so a refusal says nothing about
+ * the name. A secret never leaves: a view carries its name and whether it is
+ * set, and every issue or message is free of submitted values.
+ */
 export interface IConnectionConfigService {
     /**
      * Unfiltered, no access check: the declared connections (minus deleted
@@ -41,4 +59,11 @@ export interface IConnectionConfigService {
     getTargets(): Promise<ConnectionTarget[]>;
     /** No access check; reads the store on every call. Secrets by name only, an env or code value never. */
     describe(target: ConnectionTarget): Promise<ConnectionSettingsView>;
+    getOne(name: string, actor: ActorContext): Promise<ConnectionSettingsView>;
+    /**
+     * `data` is untrusted, a ConnectionSaveBody validated after the access
+     * check. A ConnectionChangedError when its revision or generation is not
+     * the stored one.
+     */
+    save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView>;
 }

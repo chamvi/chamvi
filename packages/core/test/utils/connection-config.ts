@@ -8,6 +8,10 @@
 import { randomBytes } from 'node:crypto';
 import { HolderPermissionEvaluator, Permission } from '@chamvi/access';
 import type { PermissionBinding } from '@chamvi/access';
+import { isNotFoundError } from '@chamvi/errors';
+import type { ConnectionSettingsView } from '@chamvi/core-kit';
+import { isValidupError } from 'validup';
+import { expect } from 'vitest';
 import {
     ConnectionConfigService,
     createConnectionConfigStore,
@@ -180,3 +184,65 @@ export function restricted(name: string, query: Record<string, unknown>): Permis
 
 /** Reads, writes and creates every connection. */
 export const admin: ActorContext = actorOf(Permission.CONNECTION_READ, Permission.CONNECTION_WRITE, Permission.CONNECTION_CREATE);
+
+/**
+ * A save as the dashboard form sends it: with the revision and generation of
+ * the view just read (revision 0 and no generation without one). A body that
+ * names its own revision is sent as it is.
+ */
+export async function saveAsForm(
+    service: ConnectionConfigService,
+    name: string,
+    body: Record<string, unknown>,
+    actor: ActorContext = admin,
+): Promise<ConnectionSettingsView> {
+    if (Object.hasOwn(body, 'revision')) {
+        return service.save(name, body, actor);
+    }
+
+    const view = await service.getOne(name, admin).catch((error: unknown) => {
+        if (isNotFoundError(error)) {
+            return undefined;
+        }
+
+        throw error;
+    });
+
+    return service.save(name, {
+        revision: view?.revision ?? 0,
+        ...(view?.generation !== undefined && { generation: view.generation }),
+        ...body,
+    }, actor);
+}
+
+/** What `promise` rejects with; fails when it resolves. */
+export async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
+    const [result] = await Promise.allSettled([promise]);
+
+    if (result.status === 'fulfilled') {
+        throw new Error('The operation resolved, a rejection was expected.');
+    }
+
+    return result.reason as Error;
+}
+
+/** Everything a caller may be shown of a rejection: its message and its issues, `received` values included. */
+export function shownOf(error: Error): string {
+    return JSON.stringify([error.message, (error as { issues?: unknown }).issues]);
+}
+
+/**
+ * The `[path, message]` of every issue `promise` is refused with; fails when
+ * it is no ValidupError, or shows PASSWORD.
+ */
+export async function issuesOf(promise: Promise<unknown>): Promise<[PropertyKey[], string][]> {
+    const error = await rejectionOf(promise);
+
+    if (!isValidupError(error)) {
+        throw error;
+    }
+
+    expect(shownOf(error)).not.toContain(PASSWORD);
+
+    return error.issues.map((issue) => [issue.path, issue.message]);
+}

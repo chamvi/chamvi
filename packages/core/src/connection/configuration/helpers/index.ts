@@ -5,5 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+export * from './access.ts';
+export * from './fields.ts';
+export * from './identity.ts';
+export * from './keyring.ts';
+export * from './rebind.ts';
 export * from './target.ts';
+export * from './update.ts';
 export * from './view.ts';
