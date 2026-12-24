@@ -6,6 +6,7 @@
  */
 
 import { ChamviError, isChamviError } from '@chamvi/errors';
+import { DestinationRefusedError } from '@chamvi/core';
 import type { ToolContext } from '@chamvi/core';
 import type { GithubOctokit, IGithubApp } from '../../app/types.ts';
 import { GITHUB_REQUEST_ERROR_CODE } from '../constants.ts';
@@ -21,6 +22,13 @@ export function statusOf(error: unknown): number | undefined {
     return undefined;
 }
 
+/** The refusal of a guarded fetch behind `error`: Octokit wraps what its fetch throws into a RequestError of status 500. */
+export function destinationRefusalOf(error: unknown): DestinationRefusedError | undefined {
+    const cause = Error.isError(error) ? error.cause : undefined;
+
+    return cause instanceof DestinationRefusedError ? cause : undefined;
+}
+
 /**
  * What a tool throws for a failed GitHub call: `GitHub <status>: <message>`,
  * never the request (an Octokit RequestError carries its headers).
@@ -29,6 +37,12 @@ export function statusOf(error: unknown): number | undefined {
 export function toolError(error: unknown): Error {
     if (isChamviError(error)) {
         return error;
+    }
+
+    const refusal = destinationRefusalOf(error);
+
+    if (refusal) {
+        return refusal;
     }
 
     const status = statusOf(error);

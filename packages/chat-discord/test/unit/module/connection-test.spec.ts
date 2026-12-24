@@ -156,7 +156,7 @@ async function serve(input: ServeInput = {}) {
 
 type Recorded = { url: string; authorization: string | null };
 
-function discordApi(status = 200): { fetch: typeof fetch; calls: Recorded[] } {
+function discordApi(status = 200, applicationId = APP_ID): { fetch: typeof fetch; calls: Recorded[] } {
     const calls: Recorded[] = [];
 
     return {
@@ -164,7 +164,7 @@ function discordApi(status = 200): { fetch: typeof fetch; calls: Recorded[] } {
         fetch: (async (input: string | URL | Request, init?: RequestInit) => {
             calls.push({ url: String(input), authorization: new Headers(init?.headers).get('authorization') });
 
-            return new Response(JSON.stringify({ id: APP_ID, message: `token ${SENTINEL_TOKEN} bad` }), { status });
+            return new Response(JSON.stringify({ id: applicationId, message: `token ${SENTINEL_TOKEN} bad` }), { status });
         }) as typeof fetch,
     };
 }
@@ -178,7 +178,7 @@ const ENV = {
 const PUBLIC = { PUBLIC_URL: 'https://chamvi.example' };
 
 describe('the Discord connection test', () => {
-    it('calls GET /users/@me with the bot token', async () => {
+    it('calls GET /users/@me and GET /applications/@me with the bot token', async () => {
         const api = discordApi();
         const { call } = await serve({
             moduleEnv: ENV,
@@ -189,7 +189,10 @@ describe('the Discord connection test', () => {
         const response = await call('POST', '/connections/discord/test', { secrets: { token: 'unsaved' } });
 
         expect(await response.json()).toEqual({ ok: true });
-        expect(api.calls).toEqual([{ url: 'https://discord.test/api/users/@me', authorization: `Bot ${SENTINEL_TOKEN}` }]);
+        expect(api.calls).toEqual([
+            { url: 'https://discord.test/api/users/@me', authorization: `Bot ${SENTINEL_TOKEN}` },
+            { url: 'https://discord.test/api/applications/@me', authorization: `Bot ${SENTINEL_TOKEN}` },
+        ]);
     });
 
     it('tests each module against its own API, not the first module\'s', async () => {
@@ -211,11 +214,46 @@ describe('the Discord connection test', () => {
         });
 
         expect(await (await call('POST', '/connections/eu/test')).json()).toEqual({ ok: true });
-        expect(other.calls).toEqual([{ url: 'https://discord.eu.test/api/users/@me', authorization: 'Bot eu-token' }]);
+        expect(other.calls).toEqual([
+            { url: 'https://discord.eu.test/api/users/@me', authorization: 'Bot eu-token' },
+            { url: 'https://discord.eu.test/api/applications/@me', authorization: 'Bot eu-token' },
+        ]);
         expect(first.calls).toEqual([]);
 
         expect(await (await call('POST', '/connections/discord/test')).json()).toEqual({ ok: true });
-        expect(first.calls).toEqual([{ url: 'https://discord.test/api/users/@me', authorization: `Bot ${SENTINEL_TOKEN}` }]);
+        expect(first.calls).toEqual([
+            { url: 'https://discord.test/api/users/@me', authorization: `Bot ${SENTINEL_TOKEN}` },
+            { url: 'https://discord.test/api/applications/@me', authorization: `Bot ${SENTINEL_TOKEN}` },
+        ]);
+    });
+
+    it('fails when the saved application ID is not the token\'s', async () => {
+        const api = discordApi(200, '1');
+        const { call } = await serve({
+            moduleEnv: { ...ENV, DISCORD_APPLICATION_ID: '100000000000000002' },
+            appEnv: PUBLIC,
+            patch: { fetch: api.fetch },
+        });
+
+        expect(await (await call('POST', '/connections/discord/test')).json())
+            .toEqual({ ok: false, message: 'The application ID is not the one of this bot token.' });
+    });
+
+    it('passes when they match and still reports a refused token first', async () => {
+        const options = { signal: new AbortController().signal, applicationId: APP_ID };
+        const refused = discordApi(401, '1');
+
+        await expect(verifyDiscordToken('t', { ...options, fetch: discordApi().fetch })).resolves.toBeUndefined();
+        await expect(verifyDiscordToken('t', { ...options, fetch: refused.fetch })).rejects.toThrow('Discord refused the bot token.');
+        expect(refused.calls).toHaveLength(1);
+    });
+
+    it('reports an application answer that is no JSON with a fixed sentence', async () => {
+        await expect(verifyDiscordToken('t', {
+            signal: new AbortController().signal,
+            applicationId: APP_ID,
+            fetch: (async () => new Response('<html>')) as typeof fetch,
+        })).rejects.toThrow('Discord cannot be reached.');
     });
 
     it('reports a refused token without a value or the server text', async () => {

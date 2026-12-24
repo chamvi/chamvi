@@ -27,10 +27,13 @@ import { createModuleHarness } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { githubModule } from '@chamvi/github/module';
 import { verifyGithubApp } from '../../../src/app/verify.ts';
+import { githubConnectionDefinition } from '../../../src/module/type.ts';
 import { mockModel, textModel } from '../../utils/model.ts';
 import {
+    ALLOW_PRIVATE_ENV,
     TOKEN,
     TOKENS,
+    createLookupGuard,
     createRecordingLogger,
     freePort,
 } from '../../utils/module.ts';
@@ -55,6 +58,7 @@ async function serve(modules: IModule[], agents: Agent[] = []): Promise<{ call: 
             TOKENS,
             HOST: '127.0.0.1',
             PORT: String(port),
+            ...ALLOW_PRIVATE_ENV,
         },
         keyring,
         agents: agents.length > 0 ? agents : [defineModelAgent({
@@ -134,7 +138,7 @@ describe('the GitHub connection test', () => {
         await save(call, '1', fake.privateKey, { baseUrl: 'https://ghe.test/api/v3' });
 
         expect(await (await call('POST', '/connections/github/test')).json()).toEqual({ ok: true });
-        expect(seen).toEqual(['https://ghe.test/api/v3/app']);
+        expect(seen).toEqual(['https://ghe.test/api/v3/app', 'https://ghe.test/api/v3/app/hook/config']);
     });
 
     it('reports a refusal without a value', async () => {
@@ -222,7 +226,7 @@ describe('the GitHub connection test', () => {
 
         expect(response.status).toBe(200);
         expect(await (await call('POST', '/connections/acme/test')).json()).toEqual({ ok: true });
-        expect(second).toEqual(['https://api.github.com/app']);
+        expect(second).toEqual(['https://api.github.com/app', 'https://api.github.com/app/hook/config']);
         expect(first).toEqual([]);
     });
 
@@ -271,5 +275,120 @@ describe('the fallback module and targeted agents (R29)', () => {
 
     it('keeps a subscriber nothing else targets', async () => {
         await expect(serve([fallback(), targeted(['someone-else'])], [agent('fallback')])).resolves.toBeDefined();
+    });
+});
+
+describe('what the GitHub connection test checks', () => {
+    const { signal } = new AbortController();
+    const GHE = 'https://ghe.example.com/api/v3';
+
+    /** A fake GitHub answering at any API URL, and the saved values of its App. */
+    function world(destinationGuard?: ReturnType<typeof createLookupGuard>) {
+        const fake = createFakeGithub({ appId: '1', clock });
+        const { test } = githubConnectionDefinition({
+            clock,
+            fetch: (input, init) => fake.fetch(String(input).replace(GHE, 'https://api.github.com'), init),
+            ...(destinationGuard && { destinationGuard }),
+        });
+
+        return {
+            fake,
+            test: test!,
+            values: {
+                appId: '1',
+                privateKey: fake.privateKey,
+                webhookSecret: ['whsec-value'],
+            },
+        };
+    }
+
+    it('refuses a stored baseUrl on a private address before any request', async () => {
+        const {
+            fake, 
+            test, 
+            values, 
+        } = world(createLookupGuard(['ghe.example.com']));
+
+        await expect(test({ ...values, baseUrl: GHE }, signal, { stored: ['baseUrl'] }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
+        expect(fake.requests).toEqual([]);
+    });
+
+    it('refuses a stored http: baseUrl as cleartext', async () => {
+        const {
+            fake, 
+            test, 
+            values, 
+        } = world(createLookupGuard());
+
+        await expect(test({ ...values, baseUrl: 'http://ghe.example.com/api/v3' }, signal, { stored: ['baseUrl'] }))
+            .rejects.toMatchObject({ code: 'destination_refused', reason: 'cleartext' });
+        expect(fake.requests).toEqual([]);
+    });
+
+    it('checks each request to an accepted stored baseUrl, and none to one from env', async () => {
+        const destinationGuard = createLookupGuard();
+        const {
+            fake, 
+            test, 
+            values, 
+        } = world(destinationGuard);
+
+        await test({ ...values, baseUrl: GHE }, signal, { stored: ['baseUrl'] });
+
+        expect(destinationGuard.hosts).toHaveLength(fake.requests.length);
+
+        destinationGuard.hosts.length = 0;
+        await test({ ...values, baseUrl: GHE }, signal, { stored: ['privateKey'] });
+
+        expect(destinationGuard.hosts).toEqual([]);
+    });
+
+    it('takes the baseUrl as stored when no context says whether it is', async () => {
+        const {
+            fake, 
+            test, 
+            values, 
+        } = world(createLookupGuard(['ghe.example.com']));
+
+        await expect(test({ ...values, baseUrl: GHE }, signal)).rejects.toMatchObject({ reason: 'private' });
+        await expect(test({ ...values, baseUrl: 'http://ghe.example.com' }, signal)).rejects.toMatchObject({ reason: 'cleartext' });
+        expect(fake.requests).toEqual([]);
+    });
+
+    it('fails when the App has no webhook secret set', async () => {
+        const {
+            fake, 
+            test, 
+            values, 
+        } = world();
+
+        fake.hookConfig = {};
+
+        await expect(test(values, signal, { stored: [] })).rejects.toThrow('The GitHub App has no webhook secret set.');
+    });
+
+    it('fails when the installation ID is not an installation of the App', async () => {
+        const { test, values } = world();
+
+        await expect(test({ ...values, installationId: 42 }, signal, { stored: [] }))
+            .rejects.toThrow('GitHub knows no installation with the configured installation ID.');
+    });
+
+    it('passes with a set secret and a known installation, and without an installation ID asks for none', async () => {
+        const {
+            fake, 
+            test, 
+            values, 
+        } = world();
+
+        fake.appInstallations.set(42, { id: 42 });
+
+        await test({ ...values, installationId: 42 }, signal, { stored: [] });
+        expect(fake.requests.map((request) => request.path)).toEqual(['/app', '/app/hook/config', '/app/installations/42']);
+
+        fake.requests.length = 0;
+        await test(values, signal, { stored: [] });
+        expect(fake.requests.map((request) => request.path)).toEqual(['/app', '/app/hook/config']);
     });
 });

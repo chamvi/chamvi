@@ -6,7 +6,8 @@
  */
 
 import { createServer } from 'node:net';
-import type { IClock } from '@chamvi/core';
+import { createDestinationGuard } from '@chamvi/core';
+import type { IClock, IDestinationGuard } from '@chamvi/core';
 import { createLogger } from '@chamvi/app';
 import type { ILogger } from '@chamvi/app';
 
@@ -16,6 +17,23 @@ export const TOKENS = JSON.stringify([{
     id: 'ops',
     permissions: '*',
 }]);
+
+/** The app env of the specs that store an API URL, whose name a guard would look up for real. */
+export const ALLOW_PRIVATE_ENV = { CONNECTIONS_ALLOW_PRIVATE: 'true' };
+
+/** The real guard on a fake lookup: every name is public but the ones of `privateHosts`. `hosts` holds the names asked for. */
+export function createLookupGuard(privateHosts: readonly string[] = []): IDestinationGuard & { hosts: string[] } {
+    const hosts: string[] = [];
+    const guard = createDestinationGuard({
+        lookup: async (hostname) => {
+            hosts.push(hostname);
+
+            return [{ address: privateHosts.includes(hostname) ? '10.0.0.5' : '93.184.216.34', family: 4 }];
+        },
+    });
+
+    return { ...guard, hosts };
+}
 
 export type LogEntry = {
     level: string;

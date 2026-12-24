@@ -132,10 +132,10 @@ export interface IGithubApp {
 
 /** An `IGithubApp` whose real App arrives later (`createDeferredGithubApp()`). */
 export interface IDeferredGithubApp extends IGithubApp {
-    /** Whether `bind` was called. */
+    /** Whether an App is bound. */
     readonly configured: boolean;
-    /** The App every call goes to from now on; replaces an earlier one. */
-    bind(app: IGithubApp): void;
+    /** The App every call goes to from now on; replaces an earlier one, `undefined` unbinds it. */
+    bind(app: IGithubApp | undefined): void;
 }
 
 export type DeferredGithubAppOptions = ({

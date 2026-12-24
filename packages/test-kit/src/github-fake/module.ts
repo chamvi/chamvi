@@ -32,7 +32,7 @@ type IssuedToken = { installationId: number; expiresAt: number };
 
 /**
  * An in-process GitHub: verifies App JWTs (RS256 under the fake's public key,
- * `iss`, at most 600 s) on `/app*` (incl. `GET /app/installations`) and `/repos/:owner/:repo/installation`,
+ * `iss`, at most 600 s) on `/app*` (incl. `GET /app/hook/config`, `GET /app/installations` and one by id) and `/repos/:owner/:repo/installation`,
  * answers `/users/:login` without credentials, and installation tokens on
  * every other route, issues tokens valid for one hour on the fake's clock, answers 404
  * for unknown routes. A request whose signal aborts (also while a route
@@ -71,6 +71,12 @@ export function createFakeGithub(input: FakeGithubOptions): FakeGithub {
         users: new Map(),
         repositories: new Map(),
         appInstallations: new Map(),
+        hookConfig: {
+            content_type: 'json',
+            insecure_ssl: '0',
+            secret: '********',
+            url: 'https://chamvi.example/channels/github',
+        },
         checkRuns: new Map(),
         statuses: new Map(),
         branches: new Map(),
@@ -196,6 +202,18 @@ export function createFakeGithub(input: FakeGithubOptions): FakeGithub {
                 const result = page(path, Object.fromEntries(url.searchParams), Array.from(fake.appInstallations.values()));
 
                 return json(result.status, result.body, result.headers);
+            }
+
+            if (method === 'GET' && path === '/app/hook/config') {
+                return json(200, fake.hookConfig);
+            }
+
+            const known = /^\/app\/installations\/(\d+)$/.exec(path);
+
+            if (method === 'GET' && known?.[1]) {
+                const installation = fake.appInstallations.get(Number(known[1]));
+
+                return installation ? json(200, installation) : json(404, { message: 'Not Found' });
             }
 
             const exchange = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(path);
