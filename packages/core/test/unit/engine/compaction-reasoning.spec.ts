@@ -31,7 +31,7 @@ import {
     textTurn,
 } from '../../utils/compaction.ts';
 import { mockModel } from '../../utils/mock-model.ts';
-import type { MockResponse } from '../../utils/mock-model.ts';
+import type { MockPart, MockResponse } from '../../utils/mock-model.ts';
 
 const engines: IEngine[] = [];
 
@@ -41,15 +41,22 @@ afterEach(async () => {
 
 const ANTHROPIC = { provider: 'anthropic.messages', modelId: 'claude-opus-5-6' };
 const OPENAI = { provider: 'openai.responses', modelId: 'gpt-x' };
+/** A Bedrock application inference profile: neither name says whose model it is. */
+const PROFILE = { provider: 'amazon-bedrock', modelId: 'arn:aws:bedrock:eu-central-1:1:application-inference-profile/x' };
+
+type ReasoningMetadata = NonNullable<Extract<MockPart, { type: 'reasoning' }>['metadata']>;
+
+const SIGNED: ReasoningMetadata = { anthropic: { signature: 'signed' } };
+const FOREIGN: ReasoningMetadata = { openai: { itemId: 'rs_1' } };
 
 /** The turn with a thinking block before its other parts. */
-function thinking(text: string, response: MockResponse): MockResponse {
+function thinking(text: string, response: MockResponse, metadata: ReasoningMetadata): MockResponse {
     return {
         ...response,
         parts: [{
             type: 'reasoning',
             text,
-            metadata: { anthropic: { signature: `signed ${text}` } },
+            metadata,
         }, ...response.parts],
     };
 }
@@ -90,29 +97,27 @@ async function runThinking(settings: { provider: string; modelId: string }, cont
     };
 }
 
-const cases: [stage: string, context: AgentContextOptions, responses: MockResponse[]][] = [
-    ['trim', TRIM_CONTEXT, [
-        thinking('t1', callTurn('keep', 100)),
-        thinking('t2', callTurn('big', 100)),
-        thinking('t3', callTurn('small', 9000)),
-        thinking('t4', textTurn('done')),
-    ]],
-    ['summary', SUMMARY_CONTEXT, [
-        thinking('t1', callTurn('keep', 100)),
-        thinking('t2', longCallTurn('big', 100)),
-        thinking('t3', callTurn('small', 95_000)),
-        thinking('t4', textTurn('done')),
-    ]],
-];
+const stages = ['trim', 'summary'] as const;
+
+function scriptOf(stage: typeof stages[number], metadata: ReasoningMetadata): [context: AgentContextOptions, responses: MockResponse[]] {
+    const isTrim = stage === 'trim';
+
+    return [isTrim ? TRIM_CONTEXT : SUMMARY_CONTEXT, [
+        thinking('t1', callTurn('keep', 100), metadata),
+        thinking('t2', isTrim ? callTurn('big', 100) : longCallTurn('big', 100), metadata),
+        thinking('t3', callTurn('small', isTrim ? 9000 : 95_000), metadata),
+        thinking('t4', textTurn('done'), metadata),
+    ]];
+}
 
 describe('reasoning after a compaction', () => {
-    it.each(cases)('leaves out every earlier thinking block of an Anthropic model (%s)', async (stage, context, responses) => {
+    it.each(stages)('leaves out every earlier thinking block of an Anthropic model (%s)', async (stage) => {
         const {
             last,
             run,
             steps,
             checkpoint,
-        } = await runThinking(ANTHROPIC, context, responses);
+        } = await runThinking(ANTHROPIC, ...scriptOf(stage, SIGNED));
 
         expect(run.status).toBe('completed');
         expect(compactionSteps(steps)).toMatchObject([{ name: stage }]);
@@ -127,12 +132,12 @@ describe('reasoning after a compaction', () => {
         expect(pairs.every(({ resultIndex }) => resultIndex !== undefined)).toBe(true);
     });
 
-    it.each(cases)('keeps the reasoning of another provider (%s)', async (stage, context, responses) => {
+    it.each(stages)('keeps the reasoning of another provider (%s)', async (stage) => {
         const {
             last,
             steps,
             checkpoint,
-        } = await runThinking(OPENAI, context, responses);
+        } = await runThinking(OPENAI, ...scriptOf(stage, FOREIGN));
         const kept = stage === 'trim' ? ['t1', 't2', 't3'] : ['t1', 't3'];
 
         expect(compactionSteps(steps)).toMatchObject([{ name: stage }]);
@@ -140,12 +145,38 @@ describe('reasoning after a compaction', () => {
         expect(reasoningOf(checkpoint.messages)).toEqual([...kept, 't4']);
     });
 
+    it.each<[string, ReasoningMetadata]>([
+        ['anthropic.signature', SIGNED],
+        ['anthropic.redactedData', { anthropic: { redactedData: 'x' } }],
+        ['bedrock.signature', { bedrock: { signature: 'signed' } }],
+        ['amazonBedrock.redactedContent', { amazonBedrock: { redactedContent: 'x' } }],
+    ])('leaves out thinking blocks marked with %s, whatever the model is named', async (_name, metadata) => {
+        for (const stage of stages) {
+            const {
+                last,
+                steps,
+                checkpoint,
+            } = await runThinking(PROFILE, ...scriptOf(stage, metadata));
+
+            expect(compactionSteps(steps)).toMatchObject([{ name: stage }]);
+            expect(reasoningOf(last)).toEqual([]);
+            expect(reasoningOf(checkpoint.messages)).toEqual(['t4']);
+        }
+    });
+
+    it.each(stages)('keeps reasoning without such a mark for a model whose name says nothing (%s)', async (stage) => {
+        const { last, steps } = await runThinking(PROFILE, ...scriptOf(stage, { bedrock: {} }));
+
+        expect(compactionSteps(steps)).toMatchObject([{ name: stage }]);
+        expect(reasoningOf(last)).toEqual(stage === 'trim' ? ['t1', 't2', 't3'] : ['t1', 't3']);
+    });
+
     it.each<[string, AgentContextOptions | false]>([
         ['context false', false],
         // due, but everything is part of the tail
         ['a pass that changes nothing', { ...TRIM_CONTEXT, keepRecent: 50 }],
     ])('strips nothing with %s', async (_name, context) => {
-        const { last, steps } = await runThinking(ANTHROPIC, context, cases[0]![2]);
+        const { last, steps } = await runThinking(ANTHROPIC, context, scriptOf('trim', SIGNED)[1]);
 
         expect(compactionSteps(steps)).toEqual([]);
         expect(reasoningOf(last)).toEqual(['t1', 't2', 't3']);

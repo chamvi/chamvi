@@ -127,9 +127,9 @@ describe('prompt cache breakpoints of a run', () => {
             toModelOutput: ({ output }) => ({ type: 'content', value: [artifactFilePart(output)] }),
         });
         const {
-            run, 
-            calls, 
-            steps, 
+            run,
+            calls,
+            steps,
         } = await runCached(
             [callTurn('file', 1), callTurn('file', 1), textTurn('done')],
             { tools: { file } },
@@ -149,9 +149,9 @@ describe('prompt cache breakpoints of a run', () => {
 
     it('marks the compacted history and stores none of it', async () => {
         const {
-            calls, 
-            checkpoint, 
-            steps, 
+            calls,
+            checkpoint,
+            steps,
         } = await runCached(
             [callTurn('big', 100), callTurn('small', 9000), callTurn('small', 100), textTurn('done')],
             { context: TRIM_CONTEXT },
@@ -165,15 +165,54 @@ describe('prompt cache breakpoints of a run', () => {
     it('leaves an instruction block with its own cacheControl alone and stays within 4', async () => {
         const { calls: [call] } = await runCached([textTurn('done')], {
             instructions: ['a', 'b', 'c'].map((content) => ({
-                role: 'system' as const, 
-                content, 
-                providerOptions: HOUR, 
-            })), 
+                role: 'system' as const,
+                content,
+                providerOptions: HOUR,
+            })),
         });
 
         expect(call!.prompt.filter((m) => m.role === 'system').map((m) => m.providerOptions)).toEqual([HOUR, HOUR, HOUR]);
         expect(call!.prompt.at(-1)?.providerOptions).toEqual(ANTHROPIC_CACHE_OPTIONS);
         expect(markedTools(call!)).toEqual([]);
+    });
+
+    it('marks a model of an unnamed provider when promptCache is true', async () => {
+        const { calls, checkpoint } = await runCached(
+            [callTurn('small', 1), textTurn('done')],
+            { promptCache: true },
+            { provider: 'gateway', modelId: 'x' },
+        );
+
+        expect(calls).toHaveLength(2);
+
+        for (const call of calls) {
+            expect(markedTools(call)).toEqual(['small']);
+            expect(call.prompt[0]?.providerOptions).toEqual(ANTHROPIC_CACHE_OPTIONS);
+            expect(markedMessages(call)).toEqual([call.prompt.length - 1]);
+            expect(call.prompt.at(-1)?.providerOptions).toEqual(ANTHROPIC_CACHE_OPTIONS);
+        }
+
+        expect(JSON.stringify(checkpoint.messages)).not.toContain('cacheControl');
+    });
+
+    it('marks the system message and the last message with cache points on Bedrock', async () => {
+        const { calls, checkpoint } = await runCached(
+            [callTurn('small', 1), textTurn('done')],
+            {},
+            { provider: 'amazon-bedrock', modelId: 'eu.anthropic.claude-opus-5-6-v1:0' },
+        );
+
+        expect(calls).toHaveLength(2);
+
+        for (const call of calls) {
+            // its provider reads no cache point on a tool
+            expect(markedTools(call)).toEqual([]);
+            expect(call.prompt[0]?.providerOptions).toEqual(BEDROCK_CACHE_OPTIONS);
+            expect(markedMessages(call)).toEqual([call.prompt.length - 1]);
+            expect(call.prompt.at(-1)?.providerOptions).toEqual(BEDROCK_CACHE_OPTIONS);
+        }
+
+        expect(JSON.stringify(checkpoint.messages)).not.toContain('cachePoint');
     });
 
     it.each([
@@ -243,14 +282,30 @@ describe('ExecutionPromptCache', () => {
         expect(cache.messages([user])[0]?.providerOptions).toEqual(ANTHROPIC_CACHE_OPTIONS);
     });
 
+    it('counts no breakpoint of a tool on Bedrock, where it has no effect', () => {
+        const marked = { ...plain, providerOptions: BEDROCK_CACHE_OPTIONS };
+        const cache = cacheOf({
+            breakpoint: BEDROCK_CACHE_OPTIONS,
+            tools: {
+                a: marked,
+                b: marked,
+                c: marked,
+                d: marked,
+            },
+        });
+
+        expect(cache.instructions()[0]?.providerOptions).toEqual(BEDROCK_CACHE_OPTIONS);
+        expect(cache.messages([user])[0]?.providerOptions).toEqual(BEDROCK_CACHE_OPTIONS);
+    });
+
     it('adds none to a message whose part or tool output has its own', () => {
         const part: ModelMessage = {
             role: 'user',
             content: [{
-                type: 'text', 
-                text: 'go', 
-                providerOptions: HOUR, 
-            }], 
+                type: 'text',
+                text: 'go',
+                providerOptions: HOUR,
+            }],
         };
         const output: ModelMessage = {
             role: 'tool',
@@ -261,10 +316,10 @@ describe('ExecutionPromptCache', () => {
                 output: {
                     type: 'content',
                     value: [{
-                        type: 'text', 
-                        text: 'x', 
-                        providerOptions: HOUR, 
-                    }], 
+                        type: 'text',
+                        text: 'x',
+                        providerOptions: HOUR,
+                    }],
                 },
             }],
         };
@@ -275,9 +330,9 @@ describe('ExecutionPromptCache', () => {
 
     it('adds none to the messages once four are used', () => {
         const own = (content: string): ModelMessage => ({
-            role: 'user', 
-            content, 
-            providerOptions: ANTHROPIC_CACHE_OPTIONS, 
+            role: 'user',
+            content,
+            providerOptions: ANTHROPIC_CACHE_OPTIONS,
         });
         const messages = [own('a'), own('b'), own('c'), own('d'), user];
         const cache = cacheOf({ configured: { instructions: [], messages: messages.slice(0, 4) as never } });
@@ -288,18 +343,18 @@ describe('ExecutionPromptCache', () => {
 
     it('puts no 5 minute breakpoint before a 1 hour one of the author', () => {
         const instructions = [{
-            role: 'system' as const, 
-            content: 'a', 
-            providerOptions: HOUR, 
+            role: 'system' as const,
+            content: 'a',
+            providerOptions: HOUR,
         }, { role: 'system' as const, content: 'b' }];
         const first = cacheOf({ configured: { instructions, messages: [] } });
         const second = cacheOf({
             configured: {
                 instructions: [{ role: 'system', content: 'a' }],
                 messages: [{
-                    role: 'user', 
-                    content: 'example', 
-                    providerOptions: HOUR, 
+                    role: 'user',
+                    content: 'example',
+                    providerOptions: HOUR,
                 }],
             },
         });

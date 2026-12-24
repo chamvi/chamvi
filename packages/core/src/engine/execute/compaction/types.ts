@@ -22,7 +22,10 @@ export type CompactionSettings = CompactionScope & {
     /** The fraction of the window at which a compaction starts. */
     thresholdPercent: number;
     summaryModel: LanguageModel;
-    /** Whether the run's model refuses reasoning whose earlier history changed (Anthropic's models). */
+    /**
+     * Whether the run's model is named as one that refuses reasoning whose earlier history
+     * changed (Anthropic's); signed reasoning in the history drops it for any model.
+     */
     dropReasoning: boolean;
 };
 

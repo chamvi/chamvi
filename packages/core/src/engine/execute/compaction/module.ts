@@ -10,7 +10,7 @@ import type { CompactionStepOutput, Usage } from '@chamvi/core-kit';
 import { DEFAULT_CONTEXT_KEEP_RECENT, DEFAULT_CONTEXT_THRESHOLD_PERCENT } from '../../../agent/constants.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import { resolveContextWindow } from '../../../model/module.ts';
-import { isAnthropicModel } from '../../../model/provider.ts';
+import { hasAnthropicReasoning, isAnthropicModel } from '../../../model/provider.ts';
 import { retainedToolNames } from '../../../tool/helpers.ts';
 import { toRunError } from '../helpers/index.ts';
 import type { RunExecution } from '../run/module.ts';
@@ -111,7 +111,8 @@ export class ExecutionCompaction {
         const tokensWith = (tokens: number) => Math.max(0, before - storedTokens + tokens);
         const cut = trimToolResults(stored, settings);
         const changed = cut !== stored;
-        const rewritten = (messages: ModelMessage[]) => (settings.dropReasoning ? withoutReasoning(messages) : messages);
+        const dropReasoning = settings.dropReasoning || hasAnthropicReasoning(stored);
+        const rewritten = (messages: ModelMessage[]) => (dropReasoning ? withoutReasoning(messages) : messages);
         const trimmed = changed ? rewritten(cut) : stored;
         const trim: CompactionPass = {
             stage: 'trim',

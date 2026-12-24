@@ -42,7 +42,8 @@ export function resolveCacheBreakpoint(model: LanguageModel, promptCache: boolea
 /**
  * Puts the cache breakpoints on copies of what one execution sends (internal):
  * the last message, the last system message and the last tool, in this order
- * of precedence while the total stays within the provider's limit. What the
+ * of precedence while the total stays within the provider's limit; Bedrock
+ * gets none on a tool. What the
  * agent's author marked counts and is never changed. Nothing it returns is stored.
  */
 export class ExecutionPromptCache {
@@ -67,7 +68,11 @@ export class ExecutionPromptCache {
         } = options;
         const { instructions } = configured;
         const sent = Object.entries(tools).filter(([name]) => activeTools?.includes(name) ?? true);
-        const toolMarks = sent.map(([, tool]) => cacheMarkOf(tool.providerOptions)).filter((mark) => mark !== undefined);
+        // Bedrock's provider reads no cache point on a tool: none is set and an author's does not count
+        const marksTools = !('bedrock' in breakpoint);
+        const toolMarks = marksTools ?
+            sent.map(([, tool]) => cacheMarkOf(tool.providerOptions)).filter((mark) => mark !== undefined) :
+            [];
         const instructionMarks = instructions.flatMap((message) => messageCacheMarks(message));
         const messageMarks = configured.messages.flatMap((message) => messageCacheMarks(message));
 
@@ -92,7 +97,7 @@ export class ExecutionPromptCache {
         // a deferred tool is not part of the prompt's prefix and takes no breakpoint
         const last = sent.findLast(([, tool]) => tool.providerOptions?.anthropic?.deferLoading !== true);
 
-        if (free > 0 && last && cacheMarkOf(last[1].providerOptions) === undefined && !hourAfterTools) {
+        if (marksTools && free > 0 && last && cacheMarkOf(last[1].providerOptions) === undefined && !hourAfterTools) {
             this.markedTools = { ...tools, [last[0]]: withCacheBreakpoint(last[1], breakpoint) };
             prefixMarks++;
         }
