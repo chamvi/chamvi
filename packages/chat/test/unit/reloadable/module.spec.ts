@@ -28,6 +28,7 @@ import type {
 } from '@chamvi/core';
 import {
     CHAT_REQUEST_ERROR_CODE,
+    CHAT_START_BLOCKED_MESSAGE,
     CHAT_START_TIMEOUT_MS,
     CHAT_STOP_TIMEOUT_ERROR_CODE,
     CHAT_STOP_TIMEOUT_MS,
@@ -59,6 +60,8 @@ type MemberInput = {
     connect?: ChatChannelOptions['connect'];
     /** Runs inside the disconnect, after it was traced. */
     disconnect?: () => Promise<void>;
+    /** The Chat's state adapter; default one of its own. */
+    state?: ReturnType<typeof createMemoryState>;
     patch?: Partial<ChatChannelOptions>;
 };
 
@@ -72,7 +75,7 @@ function member(label: string, trace: string[], input: MemberInput = {}): Member
         chat: new Chat({
             userName: 'chamvi',
             adapters: { [ingress.name]: ingress },
-            state: createMemoryState(),
+            state: input.state ?? createMemoryState(),
             logger: createRecordingLogger(),
             concurrency: 'concurrent',
         }),
@@ -372,15 +375,16 @@ describe('createReloadableChatChannel lifecycle', () => {
         expect(c.adapter.posts).toHaveLength(1);
     });
 
-    it('a start of a replaced-in channel that never settles is given up after CHAT_START_TIMEOUT_MS; a later replace() works', async () => {
+    it('a start of a replaced-in channel that never settles is given up after CHAT_START_TIMEOUT_MS; the next starts once it shut down', async () => {
         const w = world();
+        const held = Promise.withResolvers<void>();
         let signal: AbortSignal | undefined;
         const b = member('b', w.trace, {
             connect: (ctx) => {
                 signal = ctx.signal;
 
-                // ignores the abort, as a state adapter that never connects does
-                return new Promise(() => {});
+                // ignores the abort, as a state adapter whose backend is down does
+                return held.promise;
             },
         });
 
@@ -400,30 +404,110 @@ describe('createReloadableChatChannel lifecycle', () => {
         expect(w.wrapper.current()).toBeUndefined();
 
         const c = member('c', w.trace);
+        const refused = await w.wrapper.replace(c.channel).catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(TimeoutError);
+        expect(refused).toMatchObject({ message: CHAT_START_BLOCKED_MESSAGE });
+        expect(w.trace).toEqual(['connect:b']);
+        expect(w.wrapper.current()).toBeUndefined();
+        await expect(send(w.wrapper)).rejects.toBeInstanceOf(ConnectionNotConfiguredError);
+        // going idle needs no start
+        await w.wrapper.replace(undefined);
+
+        held.resolve();
+        await flush();
+        expect(w.trace).toEqual(['connect:b', 'disconnect:b']);
 
         await w.wrapper.replace(c.channel);
         await send(w.wrapper);
         expect(c.adapter.posts).toHaveLength(1);
         await w.wrapper.stop!();
-        expect(w.trace).toEqual(['connect:b', 'connect:c', 'disconnect:c']);
+        expect(w.trace).toEqual(['connect:b', 'disconnect:b', 'connect:c', 'disconnect:c']);
     });
 
-    it('a cancelled start that ignores its abort holds up the next channel until its bound only', async () => {
+    it('a start given up never disconnects the state adapter under the running channel', async () => {
         const w = world();
+        const held = Promise.withResolvers<void>();
+        const state = createMemoryState();
+        let connects = 0;
+
+        state.connect = async () => {
+            connects += 1;
+            w.trace.push('state:connect');
+
+            if (connects === 1) {
+                await held.promise;
+            }
+        };
+        state.disconnect = async () => {
+            w.trace.push('state:disconnect');
+        };
+        await w.wrapper.start!(w.context);
+
+        const failed = expect(w.wrapper.replace(member('b', w.trace, { state }).channel)).rejects.toBeInstanceOf(TimeoutError);
+
+        await flush();
+        w.clock.advance(CHAT_START_TIMEOUT_MS);
+        await failed;
+        await expect(w.wrapper.replace(member('c', w.trace, { state }).channel)).rejects.toBeInstanceOf(TimeoutError);
+
+        // the backend is back
+        held.resolve();
+        await flush();
+        await w.wrapper.replace(member('d', w.trace, { state }).channel);
+        await flush();
+        expect(w.trace.filter((entry) => entry.startsWith('state:'))).toEqual(['state:connect', 'state:disconnect', 'state:connect']);
+        expect(w.trace.at(-1)).toBe('connect:d');
+    });
+
+    it('a cancelled start that ignores its abort keeps the next channel from starting until it shut down', async () => {
+        const w = world();
+        const held = Promise.withResolvers<void>();
 
         await w.wrapper.start!(w.context);
 
-        const toB = w.wrapper.replace(member('b', w.trace, { connect: () => new Promise(() => {}) }).channel);
+        const toB = w.wrapper.replace(member('b', w.trace, { connect: () => held.promise }).channel);
 
         await flush();
 
-        const toC = w.wrapper.replace(member('c', w.trace).channel);
+        const toC = expect(w.wrapper.replace(member('c', w.trace).channel)).rejects.toMatchObject({ message: CHAT_START_BLOCKED_MESSAGE });
 
         await flush();
         expect(w.trace).toEqual(['connect:b']);
         w.clock.advance(CHAT_START_TIMEOUT_MS);
         await Promise.all([toB, toC]);
-        expect(w.trace).toEqual(['connect:b', 'connect:c']);
+        expect(w.trace).toEqual(['connect:b']);
+        expect(w.wrapper.current()).toBeUndefined();
+
+        held.resolve();
+        await flush();
+        await w.wrapper.replace(member('d', w.trace).channel);
+        expect(w.trace).toEqual(['connect:b', 'disconnect:b', 'connect:d']);
+    });
+
+    it('stop() during a start that ignores its abort stays bounded; start() is refused until that one shut down', async () => {
+        const w = world();
+        const held = Promise.withResolvers<void>();
+        const b = member('b', w.trace, { connect: () => held.promise });
+
+        await w.wrapper.start!(w.context);
+
+        const transition = w.wrapper.replace(b.channel);
+
+        await flush();
+
+        const stopping = w.wrapper.stop!();
+
+        await flush();
+        w.clock.advance(Math.max(CHAT_START_TIMEOUT_MS, CHAT_STOP_TIMEOUT_MS));
+        await Promise.all([stopping, transition]);
+        await expect(w.wrapper.start!(w.context)).rejects.toMatchObject({ message: CHAT_START_BLOCKED_MESSAGE });
+        expect(w.trace).toEqual(['connect:b']);
+
+        held.resolve();
+        await flush();
+        await w.wrapper.start!(w.context);
+        expect(w.trace).toEqual(['connect:b', 'disconnect:b', 'connect:b']);
     });
 
     it('a failed stop of the previous channel goes to onError and the next still starts', async () => {

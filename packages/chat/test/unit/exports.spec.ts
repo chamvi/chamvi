@@ -45,6 +45,7 @@ describe('public api', () => {
             'CHAT_EVENTS',
             'CHAT_INTAKE_FAILED_ERROR_CODE',
             'CHAT_REQUEST_ERROR_CODE',
+            'CHAT_START_BLOCKED_MESSAGE',
             'CHAT_START_TIMEOUT_MS',
             'CHAT_STOP_TIMEOUT_ERROR_CODE',
             'CHAT_STOP_TIMEOUT_MS',

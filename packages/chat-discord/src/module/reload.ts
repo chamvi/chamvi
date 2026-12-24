@@ -14,7 +14,8 @@ import {
     resolveStoredConnection,
 } from '@chamvi/app';
 import type { IContainer, StoredConnection } from '@chamvi/app';
-import { InvalidAgentDefinitionError, declareConnection } from '@chamvi/core';
+import { CHAT_START_BLOCKED_MESSAGE } from '@chamvi/chat';
+import { InvalidAgentDefinitionError, TimeoutError, declareConnection } from '@chamvi/core';
 import type {
     ConnectionTypeDefinition,
     ConnectionValues,
@@ -45,6 +46,13 @@ function unexpectedError(error: unknown): string {
     const name: unknown = Error.isError(error) ? error.constructor?.name : undefined;
 
     return `an unexpected error (${typeof name === 'string' && name.length > 0 ? name.slice(0, ERROR_CLASS_MAX_LENGTH) : 'unknown'})`;
+}
+
+/** Why the channel did not start, as a fixed text. */
+function startFailureOf(error: unknown): string {
+    return error instanceof TimeoutError && error.message === CHAT_START_BLOCKED_MESSAGE ?
+        CHAT_START_BLOCKED_MESSAGE :
+        `${unexpectedError(error)}.`;
 }
 
 /** A connection without values. */
@@ -239,7 +247,7 @@ function swapDiscordChannel(input: DiscordInstanceInput): void {
             resolved: {
                 ...instance.connection.resolved,
                 state: 'incomplete',
-                reason: `The channel could not be started: ${unexpectedError(error)}.`,
+                reason: `The channel could not be started: ${startFailureOf(error)}`,
             },
         };
         input.notify();

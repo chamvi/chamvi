@@ -17,6 +17,7 @@ import { isObject } from 'smob';
 import {
     CHANNEL_NAME_MAX_LENGTH,
     CHANNEL_NAME_PATTERN,
+    CHAT_START_BLOCKED_MESSAGE,
     CHAT_START_TIMEOUT_MS,
     CHAT_STOP_TIMEOUT_ERROR_CODE,
     CHAT_STOP_TIMEOUT_MS,
@@ -106,7 +107,8 @@ async function settledInTime(clock: IClock, ms: number, work: Promise<void>): Pr
  * it was accepting is accepted there (at most CHAT_STOP_TIMEOUT_MS), and a
  * send in flight finishes on it. From `replace()` on every send goes to the
  * next channel, which refuses it (`chat_request`, a retry may succeed) until
- * its start finished; it never goes out through the replaced one.
+ * its start finished; it never goes out through the replaced one. A start
+ * given up blocks every later one until it has shut down.
  *
  * `stop()` cancels a start in flight, starts nothing more and waits for a
  * transition in flight at most CHAT_STOP_TIMEOUT_MS on the engine's clock
@@ -124,6 +126,8 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
     // the engine's context while the wrapper is started
     let context: ChannelContext | undefined;
     let running: RunningChannel | undefined;
+    // the stop of a start given up, until it settled: its Chat still holds the state adapter
+    let abandoned: Promise<void> | undefined;
     let stopping: Promise<void> | undefined;
     // the chain of the transitions: its end never rejects
     let tail: Promise<void> = Promise.resolve();
@@ -170,7 +174,9 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
     /**
      * The start of a swapped-in channel, given up after CHAT_START_TIMEOUT_MS:
      * one that ignores its abort would hold up every later change. Its own
-     * stop may never settle then, so nothing waits for it.
+     * stop may never settle then, so nothing waits for it, but it ends with
+     * the disconnect of the state adapter the next Chat may share: until it
+     * settled no other channel starts.
      */
     const startBounded = async (entry: RunningChannel): Promise<void> => {
         const start = Promise.resolve(entry.channel.start?.(entry.context));
@@ -180,7 +186,9 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
         }
 
         start.catch(() => undefined);
-        void stopChannel(entry.channel);
+        abandoned = stopChannel(entry.channel).then(() => {
+            abandoned = undefined;
+        });
 
         throw new TimeoutError(CHAT_START_TIMEOUT_MS, `Chat channel "${name}" did not start within ${CHAT_START_TIMEOUT_MS}ms.`);
     };
@@ -202,6 +210,10 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
             return;
         }
 
+        if (abandoned) {
+            throw new TimeoutError(CHAT_START_TIMEOUT_MS, CHAT_START_BLOCKED_MESSAGE);
+        }
+
         const entry: RunningChannel = {
             channel: next,
             context,
@@ -214,7 +226,7 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
         try {
             await begin(entry);
         } catch (error) {
-            // a failed start tore the channel down itself, one given up is left to its abort
+            // a failed start tore the channel down itself, one given up is `abandoned`
             running = undefined;
 
             if (!entry.cancelled) {

@@ -40,8 +40,10 @@ export interface IReloadableChatChannel extends IChannel, ChatSubscriber {
      * `replace()` or `stop()`, which is no failure. Rejects with the start's
      * error, or with a TimeoutError for one that did not settle within
      * CHAT_START_TIMEOUT_MS on the engine's clock (aborted and left behind),
-     * the wrapper then idle. A reload hook does not await it, but
-     * handles its rejection.
+     * the wrapper then idle. Until a start left behind has shut down, a later
+     * one, also of `start()`, is refused with a TimeoutError whose message is
+     * CHAT_START_BLOCKED_MESSAGE: both Chats may share one state adapter. A
+     * reload hook does not await the promise, but handles its rejection.
      * InvalidAgentDefinitionError (thrown, not rejected) for a channel that
      * is not a chatChannel() of this name.
      */

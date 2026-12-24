@@ -37,7 +37,7 @@ import {
 } from '@chamvi/app';
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
-import { CHAT_START_TIMEOUT_MS } from '@chamvi/chat';
+import { CHAT_START_BLOCKED_MESSAGE, CHAT_START_TIMEOUT_MS } from '@chamvi/chat';
 import type { IReloadableChatChannel } from '@chamvi/chat';
 import { DISCORD_CONNECTION_TYPE, discordModule } from '@chamvi/chat-discord/module';
 import type { DiscordModuleOptions } from '@chamvi/chat-discord/module';
@@ -484,11 +484,12 @@ describe('a stored Discord connection changed while the app runs', () => {
         expect(app.connection().resolved.reason).toBe(`The channel could not be started: an unexpected error (${'X'.repeat(64)}).`);
     });
 
-    it('a channel whose start never settles is given up: idle, incomplete, and the next change works', async () => {
+    it('a channel whose start never settles is given up; the next change waits for its shutdown, listed incomplete', async () => {
         const app = await start({ stored: storedOf('token-a') });
         const { connect } = app.state;
+        const held = Promise.withResolvers<void>();
 
-        app.state.connect = () => new Promise(() => {});
+        app.state.connect = () => held.promise;
         await app.update(storedOf('token-b'));
         await app.reload();
         await settle();
@@ -503,6 +504,20 @@ describe('a stored Discord connection changed while the app runs', () => {
         });
 
         app.state.connect = connect;
+        await app.update(storedOf('token-c'));
+        await app.reload();
+        await app.channel.settled();
+        await settle();
+        expect(app.trace).toEqual(['login:1:token-a', 'destroy:1']);
+        expect(app.connection().resolved).toMatchObject({
+            state: 'incomplete',
+            reason: `The channel could not be started: ${CHAT_START_BLOCKED_MESSAGE}`,
+        });
+        expect(app.connection().wantsRetry?.()).toBe(true);
+
+        // the state backend is back: saving again starts it
+        held.resolve();
+        await settle();
         await app.update(storedOf('token-c'));
         await app.reload();
         await app.channel.settled();
