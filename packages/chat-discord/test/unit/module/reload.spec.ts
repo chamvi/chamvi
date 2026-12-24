@@ -609,7 +609,8 @@ describe('a stored Discord connection changed while the app runs', () => {
         app.container.resolveAll(AppToken.CONNECTIONS)[0]!.subscribe(() => {
             changes += 1;
         });
-        app.state.connect = () => Promise.reject(new Error(`no state for ${SENTINEL_TOKEN}`));
+        // the name is settable, so it may quote a value too
+        app.state.connect = () => Promise.reject(Object.assign(new Error(`no state for ${SENTINEL_TOKEN}`), { name: SENTINEL_TOKEN }));
         await app.update(storedOf('token-b'));
         await app.reload();
         expect(app.connection().resolved.state).toBe('configured');

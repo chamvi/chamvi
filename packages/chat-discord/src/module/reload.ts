@@ -22,6 +22,7 @@ import type {
     ILogger,
     ResolvedConnection,
 } from '@chamvi/core';
+import { isChamviError } from '@chamvi/errors';
 import { createDiscordChat } from '../discord/module.ts';
 import type { DiscordChatOptions, DiscordChatSetup } from '../discord/types.ts';
 import { DISCORD_CONNECTION_TYPE, ERROR_CLASS_MAX_LENGTH } from './constants.ts';
@@ -238,7 +239,7 @@ function swapDiscordChannel(input: DiscordInstanceInput): void {
 
         container.resolve(AppToken.LOGGER).error('discord channel start failed', undefined, {
             connection: instance.name,
-            ...connectionErrorFields(error),
+            ...(isChamviError(error) ? connectionErrorFields(error) : { reason: unexpectedError(error) }),
         });
         instance.chat = undefined;
         instance.connection = {
