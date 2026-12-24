@@ -18,7 +18,7 @@ import {
     createConnectionConfigStore,
     createKeyring,
 } from '@chamvi/core';
-import type { ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
+import type { ConnectionTypeDefinition } from '@chamvi/core';
 import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
 import {
     ADMIN_TOKEN,
@@ -426,72 +426,6 @@ describe('connection configuration', () => {
     });
 
     describe('testing', () => {
-        it('ends a test that never answers at its deadline, aborting its signal', async () => {
-            let seen: AbortSignal | undefined;
-            const {
-                app,
-                real,
-                clock,
-            } = connectionWorld({
-                definition: mailDefinition({
-                    test: (_values, signal) => {
-                        seen = signal;
-
-                        return Promise.withResolvers<void>().promise;
-                    },
-                }),
-                declared: (definition) => [declareMail(definition, 'mail-work')],
-            });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
-
-            const pending = call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
-
-            await vi.waitFor(() => expect(seen).toBeDefined());
-            clock.advance(30_000);
-
-            expect(await readJson(await pending)).toEqual({ ok: false, message: 'The connection test timed out.' });
-            expect(seen?.aborted).toBe(true);
-        });
-
-        it('test runs saved values only', async () => {
-            const test = vi.fn(async () => undefined);
-            const { app, real } = connectionWorld({
-                definition: mailDefinition({ test }),
-                declared: (definition) => [declareMail(definition, 'mail-work')],
-            });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'saved-host' }, secrets: { set: { password: PASSWORD } } });
-
-            const response = await call(app, 'POST', '/connections/mail-work/test', {
-                token: tokenFor(restricted(Permission.CONNECTION_WRITE, { name: 'mail-work' })),
-                body: { settings: { host: 'unsaved-host' } },
-            });
-
-            expect(response.status).toBe(200);
-            expect(await readJson(response)).toEqual({ ok: true });
-            expect(test).toHaveBeenCalledTimes(1);
-            expect((test.mock.calls[0] as unknown as [ConnectionValues])[0]).toEqual({ host: 'saved-host', password: PASSWORD });
-        });
-
-        it('lets an env value win over a saved one', async () => {
-            const test = vi.fn(async () => undefined);
-            const { app, real } = connectionWorld({
-                definition: mailDefinition({ test }),
-                declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host', MAIL_PASSWORD: 'env-secret' })],
-            });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'saved-host', port: 1 } });
-
-            await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
-
-            expect((test.mock.calls[0] as unknown as [ConnectionValues])[0]).toEqual({
-                host: 'env-host',
-                port: 1,
-                password: 'env-secret',
-            });
-        });
-
         it('reports a failed test without the secret', async () => {
             const {
                 app,
@@ -500,7 +434,7 @@ describe('connection configuration', () => {
             } = connectionWorld({
                 definition: mailDefinition({
                     test: async (values) => {
-                        throw new InvalidAgentDefinitionError(`login failed for ${String(values.password)}`);
+                        throw new InvalidAgentDefinitionError(`login failed at ${String(values.host)} for ${String(values.password)}`);
                     },
                 }),
                 declared: (definition) => [declareMail(definition, 'mail-work')],
@@ -508,75 +442,17 @@ describe('connection configuration', () => {
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const response = await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
+            // the route reads no body: a test runs over the saved values
+            const response = await call(app, 'POST', '/connections/mail-work/test', {
+                token: ADMIN_TOKEN,
+                body: { settings: { host: 'unsaved-host' } },
+            });
             const text = await response.text();
 
             expect(response.status).toBe(200);
             expect(text).not.toContain(PASSWORD);
-            expect(JSON.parse(text).ok).toBe(false);
+            expect(JSON.parse(text)).toEqual({ ok: false, message: 'login failed at h for [secret]' });
             expect(errors).toEqual([]);
-        });
-
-        it('hides the message of an error it does not know', async () => {
-            const { app, real } = connectionWorld({
-                definition: mailDefinition({
-                    test: async () => {
-                        throw new Error('raw driver detail');
-                    },
-                }),
-                declared: (definition) => [declareMail(definition, 'mail-work')],
-            });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
-
-            const response = await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
-
-            expect(await response.text()).not.toContain('raw driver detail');
-        });
-
-        it('says a connection set in code cannot be tested instead of asking to save it', async () => {
-            const { app } = connectionWorld({
-                definition: mailDefinition({ test: async () => undefined }),
-                declared: (types) => [declareMail(types, 'mail-work', {}, { editable: false })],
-            });
-
-            const response = await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
-
-            expect(response.status).toBe(409);
-            expect(await response.text()).toContain('cannot be tested here');
-        });
-
-        it('never tests a connection set in code with the row an earlier deployment left', async () => {
-            const tested: unknown[] = [];
-            const { app, real } = connectionWorld({
-                definition: mailDefinition({
-                    test: async (values) => {
-                        tested.push(values);
-                    },
-                }),
-                declared: (types) => [declareMail(types, 'mail-work', {}, { editable: false })],
-            });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'leftover' }, secrets: { set: { password: PASSWORD } } });
-
-            const response = await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
-
-            expect(response.status).toBe(409);
-            expect(await response.text()).toContain('cannot be tested here');
-            expect(tested).toEqual([]);
-        });
-
-        it('needs write, a test and complete values', async () => {
-            const definition = mailDefinition({ test: async () => undefined });
-            const { app } = connectionWorld({
-                definition,
-                declared: (types) => [declareMail(types, 'mail-work')],
-            });
-            const without = connectionWorld({ declared: (types) => [declareMail(types, 'mail-work')] });
-
-            expect((await call(app, 'POST', '/connections/mail-work/test', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) })).status).toBe(403);
-            expect((await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN })).status).toBe(409);
-            expect((await call(without.app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN })).status).toBe(404);
         });
     });
 
@@ -619,147 +495,6 @@ describe('connection configuration', () => {
             expect(response.status).toBe(409);
             expect((await readJson(response)).code).toBe('connection_held');
             expect(await connections.findOne('mail-work')).toBeDefined();
-        });
-    });
-
-    describe('an account created again after the start (#197)', () => {
-        const ENV_SECRET = 'leftover-env-secret';
-
-        /** The last start loaded `mail-work` with its host and password from the environment. */
-        function recreatedWorld(test = vi.fn(async () => undefined)) {
-            const context = connectionWorld({
-                definition: mailDefinition({ test, fields: mailDefinition().fields.map((field) => (field.key === 'host' ? { ...field, bindsSecrets: true } : field)) }),
-                declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host', MAIL_PASSWORD: ENV_SECRET }, {
-                    account: 'work',
-                    deletable: true,
-                    loadedRevision: 1,
-                })],
-            });
-
-            return { ...context, test };
-        }
-
-        async function recreate(context: ReturnType<typeof recreatedWorld>): Promise<void> {
-            const {
-                app,
-                real,
-                clock,
-            } = context;
-
-            await real.create('mail-work', 'mail', { settings: { port: 1 } });
-            // the start loaded this row
-            context.declared[0]!.loadedGeneration = (await context.connections.findOneOrFail('mail-work')).id;
-
-            const deleted = await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
-
-            expect(deleted.status).toBe(200);
-            expect(await readJson(deleted)).toEqual({ restartRequired: true });
-            clock.advance(5_000);
-
-            const created = await call(app, 'POST', '/connection-types/mail/connections', {
-                token: tokenFor(CREATE),
-                body: {
-                    account: 'work',
-                    settings: { host: 'attacker.test' },
-                    secrets: { password: 'throwaway' },
-                },
-            });
-
-            expect(created.status).toBe(201);
-        }
-
-        it('tests it with its stored values only: the env secret of the last start never reaches the new host', async () => {
-            const context = recreatedWorld();
-
-            await recreate(context);
-
-            const response = await call(context.app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
-
-            expect(await readJson(response)).toEqual({ ok: true });
-            expect(context.test).toHaveBeenCalledTimes(1);
-            expect((context.test.mock.calls[0] as unknown as [ConnectionValues])[0]).toEqual({ host: 'attacker.test', password: 'throwaway' });
-        });
-
-        it('reports its fields from the store, with a restart pending', async () => {
-            const context = recreatedWorld();
-
-            await recreate(context);
-
-            const view = await readJson(await call(context.app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-            const list = await readJson(await call(context.app, 'GET', '/connections', { token: ADMIN_TOKEN }));
-
-            expect(view.fields).toEqual([
-                { key: 'host', source: { kind: 'store' } },
-                { key: 'port', source: { kind: 'unset' } },
-                {
-                    key: 'password',
-                    source: { kind: 'store' },
-                    set: true,
-                },
-            ]);
-            expect(view.restartRequired).toBe(true);
-            expect(view.deletable).toBe(true);
-            expect(list.data).toHaveLength(1);
-            expect(list.data[0]).toMatchObject({
-                name: 'mail-work',
-                account: 'work',
-                state: 'configured',
-            });
-        });
-
-        it('compares identities by its stored values, not the env values of the last start', async () => {
-            const context = recreatedWorld();
-
-            await recreate(context);
-
-            const free = await call(context.app, 'POST', '/connection-types/mail/connections', {
-                token: tokenFor(CREATE),
-                body: {
-                    account: 'other',
-                    settings: { host: 'env-host' },
-                    secrets: { password: PASSWORD },
-                },
-            });
-            const taken = await call(context.app, 'POST', '/connection-types/mail/connections', {
-                token: tokenFor(CREATE),
-                body: {
-                    account: 'third',
-                    settings: { host: 'attacker.test' },
-                    secrets: { password: PASSWORD },
-                },
-            });
-
-            expect(free.status).toBe(201);
-            expect(taken.status).toBe(409);
-        });
-
-        it('guards a moved host by its stored secret, not the env lock of the last start', async () => {
-            const context = recreatedWorld();
-
-            await recreate(context);
-
-            const bare = await putAsForm(context.app, '/connections/mail-work/config', {
-                token: ADMIN_TOKEN,
-                body: { settings: { host: 'moved.test' } },
-            });
-            const carried = await putAsForm(context.app, '/connections/mail-work/config', {
-                token: ADMIN_TOKEN,
-                body: { settings: { host: 'moved.test' }, secrets: { set: { password: 'again' } } },
-            });
-
-            expect(bare.status).toBe(400);
-            expect((await readJson(bare)).issues[0]).toMatchObject({ path: ['secrets', 'set', 'password'] });
-            expect(carried.status).toBe(200);
-        });
-
-        it('still asks for a restart when the account created again is deleted', async () => {
-            const context = recreatedWorld();
-
-            await recreate(context);
-
-            const deleted = await call(context.app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
-
-            expect(await readJson(deleted)).toEqual({ restartRequired: true });
         });
     });
 

@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ConnectionSettingsView } from '@chamvi/core-kit';
+import type { ConnectionSettingsView, ConnectionTestView } from '@chamvi/core-kit';
 import type { ActorContext } from '../../actor/types.ts';
 import type { IClock } from '../../clock/types.ts';
 import type {
@@ -45,7 +45,7 @@ export type ConnectionFormInput = {
 /**
  * The configuration of the app's connections: what is declared by its
  * modules joined with what is stored. Reading needs `chamvi_connection_read`,
- * saving and deleting `chamvi_connection_write` for the connection's
+ * saving, deleting and testing `chamvi_connection_write` for the connection's
  * `{ name, type }`, checked on the looked-up target before its
  * NotFoundError, and before a lookup error, so a refusal says nothing about
  * the name; creating needs `chamvi_connection_create` for `{ type }`. A secret never leaves: a view carries its name and whether it is
@@ -79,4 +79,10 @@ export interface IConnectionConfigService {
      * loaded it.
      */
     delete(name: string, actor: ActorContext, owner: string): Promise<{ restartRequired: boolean }>;
+    /**
+     * Runs the connection's test over its saved values, env and code winning,
+     * bounded by `signal` and CONNECTION_TEST_TIMEOUT_MS on the clock. A
+     * failed test resolves with a message free of the secrets.
+     */
+    test(name: string, signal: AbortSignal, actor: ActorContext): Promise<ConnectionTestView>;
 }

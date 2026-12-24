@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { storedConnectionAccount } from '@chamvi/core';
 import type { ConnectionTarget, IConnectionHandle, IConnectionTypeProvider } from '@chamvi/core';
 import type { ConnectionTypeView, ConnectionView } from '@chamvi/core-kit';
 import type { ConnectionHttpServiceContext } from '../types.ts';
-import { accountOf } from './target.ts';
 
 export function serializeConnection(handle: IConnectionHandle): ConnectionView {
     return {
@@ -72,7 +72,7 @@ export async function listConnections(ctx: ConnectionHttpServiceContext): Promis
             definition, 
             declared, 
         } = target;
-        const account = declared ? declared.account : accountOf(name, definition.type);
+        const account = declared ? declared.account : storedConnectionAccount(definition.type, name);
 
         views.set(name, {
             ...(views.get(name) ?? {

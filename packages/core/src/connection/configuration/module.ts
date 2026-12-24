@@ -6,7 +6,12 @@
  */
 
 import { ConnectionValidator, ValidatorGroup } from '@chamvi/core-kit';
-import type { ConnectionCreateBody, ConnectionSaveBody, ConnectionSettingsView } from '@chamvi/core-kit';
+import type {
+    ConnectionCreateBody,
+    ConnectionSaveBody,
+    ConnectionSettingsView,
+    ConnectionTestView,
+} from '@chamvi/core-kit';
 import { ConflictError, NotFoundError } from '@chamvi/errors';
 import type { ActorContext } from '../../actor/types.ts';
 import { ConnectionChangedError } from '../../errors/index.ts';
@@ -21,13 +26,16 @@ import {
     assertConnectionUnique,
     buildConnectionSettingsView,
     connectionIdentityValues,
+    connectionTestFailureMessage,
     findDeclaredTarget,
     isConnectionConfigUnchanged,
     isConnectionLoaded,
     listConnectionTargets,
+    lockedConnectionValues,
     refuseWithoutKeyring,
     requireConnectionConfigs,
     requireConnectionTarget,
+    runConnectionTest,
     toConnectionConfigUpdate,
 } from './helpers/index.ts';
 import type { ConnectionConfigServiceContext, ConnectionTarget, IConnectionConfigService } from './types.ts';
@@ -162,6 +170,48 @@ export class ConnectionConfigService implements IConnectionConfigService {
         await configs.delete(target.name, owner);
 
         return { restartRequired: isConnectionLoaded(this.ctx, target.name) };
+    }
+
+    async test(name: string, signal: AbortSignal, actor: ActorContext): Promise<ConnectionTestView> {
+        const target = await requireConnectionTarget(this.ctx, actor, name, true);
+        const { definition } = target;
+        // a module's own test (its endpoint, its fetch) wins over the type's, which the first module built
+        const test = target.declared?.test ?? definition.test;
+
+        if (!test) {
+            throw new NotFoundError({ message: `The connection type "${definition.type}" offers no test.` });
+        }
+
+        const editable = isConnectionEditable(target, this.ctx.configs !== undefined);
+        // only what is saved, never a caller's unsaved input. A connection set in code never loads the store,
+        // so a row an earlier deployment left says nothing about it and is not read
+        const stored = editable ?
+            await refuseWithoutKeyring(async () => this.ctx.configs?.read(target.name)) :
+            undefined;
+        const values: ConnectionValues = { ...stored?.values, ...lockedConnectionValues(target) };
+        const missing = definition.fields.filter((field) => field.required && !Object.hasOwn(values, field.key));
+
+        if (missing.length > 0) {
+            // a built App passed in code holds no values this process could test with
+            throw new ConflictError({
+                message: editable ?
+                    `Save ${missing.map((field) => field.label).join(', ')} first.` :
+                    `The connection "${target.name}" is set in code and cannot be tested here.`,
+            });
+        }
+
+        try {
+            await runConnectionTest(this.ctx.clock, test, values, signal);
+
+            return { ok: true };
+        } catch (error) {
+            const secrets = definition.fields
+                .filter((field) => field.kind === 'secret')
+                .map((field) => values[field.key])
+                .filter((value): value is string => typeof value === 'string');
+
+            return { ok: false, message: connectionTestFailureMessage(error, secrets) };
+        }
     }
 
     /**

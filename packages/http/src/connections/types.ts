@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ConnectionTypeDefinition, DeclaredConnection, IConnectionHandle } from '@chamvi/core';
+import type { IConnectionHandle } from '@chamvi/core';
 import type {
     ConnectionCreateBody,
     ConnectionDetailView,
@@ -18,33 +18,6 @@ import type {
 } from '@chamvi/core-kit';
 import type { HttpContext } from '../app/types.ts';
 import type { Principal } from '../auth/types.ts';
-
-
-
-
-
-
-
-
-
-
-
-// #region helpers
-/** What a configuration request addresses: a declared connection, or a stored account no process loaded yet. */
-export type ConfigTarget = {
-    name: string;
-    definition: ConnectionTypeDefinition;
-    declared?: DeclaredConnection;
-};
-
-/** A form `toConfigUpdate` turns into a store update. */
-export type FormInput = {
-    settings?: Record<string, unknown>;
-    set?: Record<string, unknown>;
-    clear?: readonly string[];
-};
-
-// #endregion helpers
 
 // #region services
 /** What `ConnectionHttpService` needs of the http context. */

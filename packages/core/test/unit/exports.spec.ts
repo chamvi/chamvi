@@ -813,6 +813,25 @@ describe('public api', () => {
         }>();
     });
 
+    it('exports the connection configuration service', () => {
+        expect(core.CONNECTION_TEST_TIMEOUT_MS).toBe(30_000);
+        expect(core.CONNECTION_TEST_MESSAGE_MAX_LENGTH).toBe(500);
+        expectTypeOf<core.ConnectionConfigService>().toExtend<core.IConnectionConfigService>();
+        expectTypeOf<ConstructorParameters<typeof core.ConnectionConfigService>>().toEqualTypeOf<[ctx: core.ConnectionConfigServiceContext]>();
+        expectTypeOf<core.IConnectionConfigService['getOne']>()
+            .toEqualTypeOf<(name: string, actor: core.ActorContext) => Promise<kit.ConnectionSettingsView>>();
+        expectTypeOf<core.ConnectionTarget>().toEqualTypeOf<{
+            name: string;
+            definition: core.ConnectionTypeDefinition;
+            declared?: core.DeclaredConnection;
+        }>();
+
+        // the rules' helpers stay inside the service
+        for (const name of ['findConnectionTarget', 'requireConnectionTarget', 'toConnectionConfigUpdate', 'isConnectionEditable']) {
+            expect(core).not.toHaveProperty(name);
+        }
+    });
+
     it('exports the connection vault', () => {
         expect(ErrorCode.CONNECTION_HELD).toBe('connection_held');
         expect(core.DEFAULT_CONNECTION_LEASE_TTL_MS).toBe(60_000);

@@ -46,6 +46,11 @@ const OPERATIONS: Operation[] = [
         grant: Permission.CONNECTION_WRITE,
         run: (service, name, actor) => service.delete(name, actor, 'test'),
     },
+    {
+        name: 'test',
+        grant: Permission.CONNECTION_WRITE,
+        run: (service, name, actor) => service.test(name, new AbortController().signal, actor),
+    },
 ];
 
 const nobody = actorOf();
@@ -109,6 +114,12 @@ describe('the access to save', () => {
 describe('the access to delete', () => {
     it('needs write: a reader is forbidden', async () => {
         await expectForbidden(world().service.delete('mail-work', reader, 'test'), Permission.CONNECTION_WRITE);
+    });
+});
+
+describe('the access to test', () => {
+    it('needs write: a reader is forbidden', async () => {
+        await expectForbidden(world().service.test('mail-work', new AbortController().signal, reader), Permission.CONNECTION_WRITE);
     });
 });
 

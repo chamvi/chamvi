@@ -11,16 +11,16 @@ import {
     isChamviError,
     isStorageError,
 } from '@chamvi/errors';
-import type { ClockTimer, ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
-import { TEST_MESSAGE_MAX_LENGTH, TEST_TIMEOUT_MS } from '../constants.ts';
-import type { ConnectionHttpServiceContext } from '../types.ts';
+import type { ClockTimer, IClock } from '../../../clock/types.ts';
+import type { ConnectionTypeDefinition, ConnectionValues } from '../../types.ts';
+import { CONNECTION_TEST_MESSAGE_MAX_LENGTH, CONNECTION_TEST_TIMEOUT_MS } from '../constants.ts';
 
 /**
- * Runs a test within TEST_TIMEOUT_MS on the clock: the test's signal aborts,
+ * Runs a test within CONNECTION_TEST_TIMEOUT_MS on the clock: the test's signal aborts,
  * and a test that ignores it still ends here.
  */
-export async function runTest(
-    ctx: ConnectionHttpServiceContext,
+export async function runConnectionTest(
+    clock: IClock,
     test: NonNullable<ConnectionTypeDefinition['test']>,
     values: ConnectionValues,
     outer: AbortSignal,
@@ -28,12 +28,12 @@ export async function runTest(
     const controller = new AbortController();
     let timer: ClockTimer | undefined;
     const deadline = new Promise<never>((_resolve, reject) => {
-        timer = ctx.clock.setTimeout(() => {
+        timer = clock.setTimeout(() => {
             const error = new ChamviError({ message: 'The connection test timed out.', code: ErrorCode.TIMEOUT });
 
             controller.abort(error);
             reject(error);
-        }, TEST_TIMEOUT_MS);
+        }, CONNECTION_TEST_TIMEOUT_MS);
         timer.unref?.();
     });
 
@@ -45,7 +45,7 @@ export async function runTest(
 }
 
 /** Every failure's message is shown to an operator: only ours (no storage error), with the saved secrets removed. */
-export function testFailureMessage(error: unknown, secrets: readonly string[]): string {
+export function connectionTestFailureMessage(error: unknown, secrets: readonly string[]): string {
     if (!isChamviError(error) || isStorageError(error)) {
         return 'The connection test failed.';
     }
@@ -59,10 +59,10 @@ export function testFailureMessage(error: unknown, secrets: readonly string[]): 
         .join('|');
 
     if (pattern.length === 0) {
-        return error.message.slice(0, TEST_MESSAGE_MAX_LENGTH);
+        return error.message.slice(0, CONNECTION_TEST_MESSAGE_MAX_LENGTH);
     }
 
     return error.message
         .replaceAll(new RegExp(pattern, 'g'), '[secret]')
-        .slice(0, TEST_MESSAGE_MAX_LENGTH);
+        .slice(0, CONNECTION_TEST_MESSAGE_MAX_LENGTH);
 }
