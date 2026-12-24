@@ -366,7 +366,7 @@ describe('a stored mail account changed while the app runs', () => {
         await app.call('mail_accounts');
 
         expect(other.commands).toEqual([]);
-        // the user of an env account is a credential variable's field, else the store's
+        // no variable sets the user, so it comes from the store; host, port and password stay env's
         expect(loginsOf(server)).toHaveLength(1);
         expect(loginsOf(server)[0]).toContain('stored-user');
         expect(loginsOf(server)[0]).toContain(OLD_PASSWORD);
