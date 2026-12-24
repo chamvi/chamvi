@@ -25,8 +25,15 @@ export const UNTRIMMED = 'x'.repeat(4001);
 /** Starts a compaction at 9000 tokens: a trimmed `big` result gets below it from a usage of 9000. */
 export const TRIM_CONTEXT = { contextWindow: 10_000, keepRecent: 2 };
 
-/** Starts a compaction at 7500 tokens: a usage of 9500 stays above it after the trim. */
-export const SUMMARY_CONTEXT = { ...TRIM_CONTEXT, thresholdPercent: 0.75 };
+/** Starts a compaction at 75000 tokens: a usage of 95000 stays above it after the trim. */
+export const SUMMARY_CONTEXT = {
+    contextWindow: 100_000,
+    keepRecent: 2,
+    thresholdPercent: 0.75,
+};
+
+/** 10000 estimated tokens of model text: alone enough for stage 2 to have something to save. */
+export const LONG = 'n'.repeat(40_000);
 
 export const compactionEnvelope = {
     agent: 'worker',
@@ -44,12 +51,19 @@ export const compactionTools = {
 export function callTurn(toolName: string, inputTokens: number): MockResponse {
     return {
         parts: [{
-            type: 'tool-call', 
-            toolName, 
-            input: {}, 
+            type: 'tool-call',
+            toolName,
+            input: {},
         }],
-        usage: { inputTokens, outputTokens: 10 }, 
+        usage: { inputTokens, outputTokens: 10 },
     };
+}
+
+/** callTurn() whose answer also holds LONG. */
+export function longCallTurn(toolName: string, inputTokens: number): MockResponse {
+    const response = callTurn(toolName, inputTokens);
+
+    return { ...response, parts: [{ type: 'text', text: LONG }, ...response.parts] };
 }
 
 export function textTurn(text: string, inputTokens = 100, outputTokens = 10): MockResponse {

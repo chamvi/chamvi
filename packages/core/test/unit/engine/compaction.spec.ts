@@ -27,6 +27,7 @@ import {
     compactionSteps,
     compactionTools,
     hangingSummaryModel,
+    longCallTurn,
     textTurn,
     transcriptText,
 } from '../../utils/compaction.ts';
@@ -94,9 +95,9 @@ describe('compaction, stage 1', () => {
         expect(checkpoint.messages).toHaveLength(6);
         expect(model.doGenerateCalls).toHaveLength(0);
         expect(events).toEqual([{
-            type: 'run.compacted', 
-            runId: run.id, 
-            step, 
+            type: 'run.compacted',
+            runId: run.id,
+            step,
         }]);
     });
 
@@ -112,27 +113,22 @@ describe('compaction, stage 1', () => {
         expect(compactionSteps(steps)).toHaveLength(1);
     });
 
-    it('before the first step makes no summary call', async () => {
-        const model = mockModel([textTurn('done')]);
-        const {
-            run, 
-            steps, 
-            checkpoint, 
-        } = await runWorker({ model, context: { contextWindow: 1000, keepRecent: 1 } }, {}, { text: 'p'.repeat(40_000) });
+    it('leaves the trigger message in place, however large', async () => {
+        const text = 'p'.repeat(40_000);
+        const model = mockModel([callTurn('big', 100), callTurn('small', 950), textTurn('done')]);
+        const { steps, checkpoint } = await runWorker({ model, context: { contextWindow: 1000, keepRecent: 2 } }, {}, { text });
 
-        expect(run.status).toBe('completed');
-        expect(steps.map((step) => step.kind)).toEqual(['llm']);
-        expect(model.doStreamCalls).toHaveLength(1);
+        expect(compactionSteps(steps).map((step) => step.name)).toEqual(['trim']);
+        expect(transcriptText(checkpoint.messages.slice(0, 1))).toContain(text);
         expect(model.doGenerateCalls).toHaveLength(0);
-        expect(transcriptText(checkpoint.messages)).not.toContain('[chamvi: summary');
     });
 
     it('a pass that changes nothing writes nothing', async () => {
         const model = mockModel([callTurn('big', 9500), callTurn('small', 9500), textTurn('done', 9500)]);
         const {
-            run, 
-            steps, 
-            events, 
+            run,
+            steps,
+            events,
         } = await runWorker({ model, context: { ...TRIM_CONTEXT, keepRecent: 50 } });
 
         expect(run.status).toBe('completed');
@@ -166,14 +162,15 @@ describe('compaction, stage 1', () => {
 });
 
 describe('compaction, stage 2', () => {
-    const summaryScript = [callTurn('big', 100), callTurn('small', 9500), textTurn('S', 700, 20)];
+    const work = [longCallTurn('big', 100), callTurn('small', 95_000)];
+    const summaryScript = [...work, textTurn('S', 700, 20)];
 
     it('summarizes when the trim is not enough and stores the summary as the checkpoint', async () => {
         const model = mockModel([...summaryScript, textTurn('done')]);
         const {
-            run, 
-            steps, 
-            checkpoint, 
+            run,
+            steps,
+            checkpoint,
         } = await runWorker({ model, context: SUMMARY_CONTEXT });
 
         expect(run.status).toBe('completed');
@@ -181,27 +178,29 @@ describe('compaction, stage 2', () => {
             name: 'summary',
             output: {
                 stage: 'summary',
-                messages: { before: 5, after: 3 },
+                messages: { before: 5, after: 4 },
                 usage: { inputTokens: 700, outputTokens: 20 },
             },
         }]);
-        expect(checkpoint.messages[0]).toEqual({ role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}S` });
-        expect(checkpoint.messages).toHaveLength(4);
-        expect(run.usage).toEqual({ inputTokens: 100 + 9500 + 700 + 100, outputTokens: 10 + 10 + 20 + 10 });
+        expect(transcriptText(checkpoint.messages.slice(0, 1))).toContain('go');
+        expect(checkpoint.messages[1]).toEqual({ role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}S` });
+        expect(checkpoint.messages).toHaveLength(5);
+        expect(run.usage).toEqual({ inputTokens: 100 + 95_000 + 700 + 100, outputTokens: 10 + 10 + 20 + 10 });
         expect(model.doGenerateCalls).toHaveLength(1);
 
-        const [system, first] = model.doStreamCalls[2]!.prompt;
+        const [system, trigger, summary] = model.doStreamCalls[2]!.prompt;
 
         expect(system).toMatchObject({ role: 'system', content: 'Work.' });
-        expect(JSON.stringify(first)).toContain('[chamvi: summary of the earlier part of this run]');
+        expect(JSON.stringify(trigger)).toContain('go');
+        expect(JSON.stringify(summary)).toContain('[chamvi: summary of the earlier part of this run]');
     });
 
     it('counts the summary tokens for maxTokens', async () => {
-        // 9620 before the summary, 10340 with it
+        // 95120 before the summary, 95840 with it
         const { run } = await runWorker({
             model: mockModel([...summaryScript, callTurn('small', 1), textTurn('never')]),
             context: SUMMARY_CONTEXT,
-            budget: { maxTokens: 9700 },
+            budget: { maxTokens: 95_200 },
         });
 
         expect(run).toMatchObject({ status: 'failed', error: { code: 'BudgetExceeded' } });
@@ -209,40 +208,40 @@ describe('compaction, stage 2', () => {
 
     it('falls back to the trim when the summary fails', async () => {
         const {
-            run, 
-            steps, 
-            checkpoint, 
+            run,
+            steps,
+            checkpoint,
         } = await runWorker({
-            model: mockModel([callTurn('big', 100), callTurn('small', 9500), textTurn('done')]),
+            model: mockModel([...work, textTurn('done')]),
             context: { ...SUMMARY_CONTEXT, summaryModel: mockModel([]) },
         });
         const [step] = compactionSteps(steps);
 
         expect(run.status).toBe('completed');
         expect(step).toMatchObject({
-            name: 'trim', 
-            output: { stage: 'trim' }, 
-            error: { message: 'mock script exhausted' }, 
+            name: 'trim',
+            output: { stage: 'trim' },
+            error: { message: 'mock script exhausted' },
         });
         expect(transcriptText(checkpoint.messages)).toContain('characters removed by compaction');
     });
 
     it('documents a failed summary the trim had nothing for, and counts what it spent', async () => {
-        const model = mockModel([callTurn('small', 100), callTurn('small', 9500), textTurn('done')]);
+        const model = mockModel([longCallTurn('small', 100), callTurn('small', 95_000), textTurn('done')]);
         const {
-            run, 
-            steps, 
-            events, 
+            run,
+            steps,
+            events,
         } = await runWorker({
             model,
             context: { ...SUMMARY_CONTEXT, summaryModel: mockModel([textTurn('', 300, 5)]) },
         });
         const [step] = compactionSteps(steps);
 
-        expect(run).toMatchObject({ status: 'completed', usage: { inputTokens: 100 + 9500 + 300 + 100, outputTokens: 35 } });
+        expect(run).toMatchObject({ status: 'completed', usage: { inputTokens: 100 + 95_000 + 300 + 100, outputTokens: 35 } });
         expect(step).toMatchObject({
             name: 'trim',
-            output: { messages: { before: 5, after: 5 } },
+            output: { messages: { before: 5, after: 5 }, usage: { inputTokens: 300, outputTokens: 5 } },
             error: { code: 'incomplete_response' },
         });
         expect(step?.output.tokens.after).toBe(step?.output.tokens.before);
@@ -252,7 +251,7 @@ describe('compaction, stage 2', () => {
     it('settles cancelled when a cancel arrives during the summary', async () => {
         const summaryModel = hangingSummaryModel();
         const { engine, services } = compactionEngine({
-            model: mockModel([callTurn('big', 100), callTurn('small', 9500)]),
+            model: mockModel(work),
             context: { ...SUMMARY_CONTEXT, summaryModel },
         });
 
@@ -273,18 +272,18 @@ describe('compaction, stage 2', () => {
     it('keeps a retained tool result through both stages', async () => {
         const kept = 'k'.repeat(8000);
         const {
-            run, 
-            steps, 
-            checkpoint, 
+            run,
+            steps,
+            checkpoint,
         } = await runWorker({
-            model: mockModel([callTurn('keep', 100), callTurn('big', 200), callTurn('small', 9500), textTurn('S'), textTurn('done')]),
+            model: mockModel([callTurn('keep', 100), longCallTurn('big', 200), callTurn('small', 95_000), textTurn('S'), textTurn('done')]),
             tools: {
                 ...compactionTools,
                 keep: defineTool({
-                    inputSchema: z.object({}), 
-                    retain: true, 
-                    execute: async () => kept, 
-                }), 
+                    inputSchema: z.object({}),
+                    retain: true,
+                    execute: async () => kept,
+                }),
             },
             context: SUMMARY_CONTEXT,
         });
@@ -293,7 +292,7 @@ describe('compaction, stage 2', () => {
         expect(compactionSteps(steps)).toMatchObject([{ name: 'summary' }]);
         expect(transcriptText(checkpoint.messages)).toContain(kept);
         expect(transcriptText(checkpoint.messages)).not.toContain('xxx');
-        expect(checkpoint.messages.map((message) => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant', 'tool', 'assistant']);
+        expect(checkpoint.messages.map((message) => message.role)).toEqual(['user', 'user', 'assistant', 'tool', 'assistant', 'tool', 'assistant']);
     });
 
     it('leaves the run taint as it was', async () => {
@@ -302,10 +301,10 @@ describe('compaction, stage 2', () => {
             tools: {
                 ...compactionTools,
                 big: defineTool({
-                    inputSchema: z.object({}), 
-                    trust: { taint: true }, 
-                    execute: async () => 'x'.repeat(8000), 
-                }), 
+                    inputSchema: z.object({}),
+                    trust: { taint: true },
+                    execute: async () => 'x'.repeat(8000),
+                }),
             },
             context: SUMMARY_CONTEXT,
         });
@@ -329,11 +328,11 @@ describe('compaction, stage 2', () => {
 
     it('waits for 10 % of the window before compacting again, then feeds the summary into the next one', async () => {
         const model = mockModel([
-            callTurn('big', 100),
-            callTurn('small', 9500),
-            callTurn('small', 7600),
-            callTurn('small', 7900),
-            callTurn('small', 9400),
+            ...work,
+            callTurn('small', 84_000),
+            // grown by 10 %, but the summary and two small steps are too little to summarize
+            longCallTurn('small', 85_000),
+            callTurn('small', 96_000),
             textTurn('done'),
         ]);
         const summaryModel = mockModel([textTurn('first facts'), textTurn('second facts')]);
@@ -343,6 +342,63 @@ describe('compaction, stage 2', () => {
             'llm tool llm tool compaction llm tool llm tool llm tool compaction llm',
         );
         expect(JSON.stringify(summaryModel.doGenerateCalls[1]?.prompt)).toContain('first facts');
+    });
+});
+
+describe('compaction with a recalled conversation', () => {
+    it('does nothing before the first step, then summarizes the recall and keeps the trigger', async () => {
+        const recalled = 'r'.repeat(40_000);
+        const summaryModel = mockModel([textTurn('S')]);
+        const model = mockModel([textTurn('answer'), callTurn('small', 9000), textTurn('done')]);
+        const channel = { name: 'chat' };
+        const { engine, services } = compactionEngine({
+            model,
+            conversation: true,
+            context: {
+                contextWindow: 1000,
+                keepRecent: 1,
+                summaryModel,
+            },
+        }, {
+            channels: [channel],
+            conversations: { authorize: () => true, limits: { maxItemBytes: 60_000, maxHistoryBytes: 60_000 } },
+        });
+        const ctx = engine.channelContext(channel);
+        const runTurn = async (text: string) => {
+            const { runId } = await ctx.dispatchConversation(
+                {
+                    agent: 'worker',
+                    trigger: 'message',
+                    payload: text,
+                },
+                {
+                    account: 'main',
+                    chat: 'private',
+                    audience: 'direct',
+                    text,
+                },
+            );
+
+            await engine.idle();
+
+            return runId;
+        };
+
+        engines.push(engine);
+        await engine.start();
+        await runTurn(recalled);
+
+        const runId = await runTurn('current request');
+        const steps = await services.stepService.find(runId);
+        const checkpoint = await services.checkpointService.findOneOrFail(runId);
+
+        expect(JSON.stringify(model.doStreamCalls[1]?.prompt)).toContain(recalled);
+        expect(steps.map((step) => step.kind)).toEqual(['llm', 'tool', 'compaction', 'llm']);
+        expect(JSON.stringify(summaryModel.doGenerateCalls[0]?.prompt)).toContain(recalled);
+        expect(checkpoint.messages.slice(0, 2)).toEqual([
+            { role: 'user', content: 'current request' },
+            { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}S` },
+        ]);
     });
 });
 

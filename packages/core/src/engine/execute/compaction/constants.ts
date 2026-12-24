@@ -24,7 +24,11 @@ export const COMPACTION_TRIM_MARKER = '\n[chamvi: {count} characters removed by 
 /** Starts the message that replaces the summarized part. */
 export const COMPACTION_SUMMARY_PREFIX = '[chamvi: summary of the earlier part of this run]\n';
 
-export const COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS = 2000;
+/** Reasoning tokens count too, for a model that reports them as output. */
+export const COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS = 4000;
+
+/** The estimated tokens stage 2 needs to replace: below it a summary saves too little for its price. */
+export const COMPACTION_SUMMARY_MIN_INPUT_TOKENS = 2 * COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS;
 
 export const COMPACTION_SUMMARY_INSTRUCTIONS = `You compress the earlier part of an AI agent's working transcript so the agent can continue its task.
 Write a factual summary that keeps: the task and its constraints, decisions taken and their reasons,

@@ -14,7 +14,7 @@ import {
 } from 'vitest';
 import { z } from 'zod';
 import { approve, defineTool } from '@chamvi/core';
-import type { IEngine } from '@chamvi/core';
+import type { AgentContextOptions, IEngine } from '@chamvi/core';
 import { approvalWait } from '../../utils/approvals.ts';
 import {
     TRIM_CONTEXT,
@@ -25,17 +25,24 @@ import {
     compactionSteps,
     compactionTools,
     hangingAfter,
+    longCallTurn,
     textTurn,
     transcriptText,
 } from '../../utils/compaction.ts';
 import { ControllableClock } from '../../utils/clock.ts';
 import { createTestServices } from '../../utils/engine.ts';
 import { mockModel } from '../../utils/mock-model.ts';
+import type { MockResponse } from '../../utils/mock-model.ts';
 
 const engines: IEngine[] = [];
 
 afterEach(async () => {
     await Promise.all(engines.splice(0).map((engine) => engine.stop()));
+});
+
+const gated = defineTool({
+    inputSchema: z.object({}),
+    execute: async (_input, { context }) => ((await approve(context, { title: 'Go on?' })).approved ? 'approved' : 'denied'),
 });
 
 const script = [callTurn('big', 100), callTurn('small', 9000)];
@@ -75,15 +82,117 @@ describe('compaction and resume', () => {
         expect(steps.map((step) => step.index)).toEqual(steps.map((_step, index) => index));
     });
 
+    it.each<[string, AgentContextOptions, MockResponse]>([
+        // only the estimate of the resumed execution's whole history has something to compact
+        ['trim', { contextWindow: 2300 }, callTurn('big', 100)],
+        ['summary', { contextWindow: 12_000 }, longCallTurn('big', 100)],
+    ])('compacts (%s) before the first model call after an approval, with the answered call whole', async (stage, context, first) => {
+        const summaryModel = mockModel([textTurn('S')]);
+        const model = mockModel([
+            first,
+            {
+                parts: ['small', 'gated'].map((toolName) => ({
+                    type: 'tool-call',
+                    toolName,
+                    input: {},
+                })),
+                usage: { inputTokens: 100, outputTokens: 10 },
+            },
+            textTurn('done'),
+        ]);
+        const { engine, services } = compactionEngine({
+            model,
+            tools: { ...compactionTools, gated },
+            context: {
+                keepRecent: 1,
+                summaryModel,
+                ...context,
+            },
+        });
+        const save = vi.spyOn(services.checkpointService, 'save');
+
+        engines.push(engine);
+        await engine.start();
+
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await engine.idle();
+
+        const waiting = approvalWait(await services.runService.findOne(runId));
+
+        expect(waiting?.approvalId).toMatch(/^1:/);
+        expect(compactionSteps(await services.stepService.find(runId))).toEqual([]);
+        await engine.approve(runId, { approvalId: waiting!.approvalId, approved: true });
+        await engine.idle();
+
+        const steps = await services.stepService.find(runId);
+
+        expect(await services.runService.findOne(runId)).toMatchObject({ status: 'completed', output: 'done' });
+        expect(steps.map((step) => step.kind)).toEqual(['llm', 'tool', 'llm', 'tool', 'wait', 'tool', 'compaction', 'llm']);
+        expect(compactionSteps(steps)).toMatchObject([{ name: stage }]);
+
+        const compacted = save.mock.calls.map(([checkpoint]) => checkpoint).findLast((checkpoint) => checkpoint.stepIndex === 1);
+        const [calls, results] = compacted!.messages.slice(-2);
+
+        expect(compacted?.finishReason).toBe('tool-calls');
+        expect(transcriptText(compacted?.messages)).not.toContain(UNTRIMMED);
+        expect(calls).toMatchObject({ role: 'assistant', content: [{ toolName: 'small' }, { toolName: 'gated' }] });
+        expect(results).toMatchObject({
+            role: 'tool',
+            content: [{ toolName: 'small' }, { toolName: 'gated', output: { type: 'text', value: 'approved' } }],
+        });
+        expect(JSON.stringify(model.doStreamCalls[2]?.prompt)).toContain('approved');
+    });
+
+    it('a resume whose kept part alone is over the threshold pays no second summary', async () => {
+        const summaryModel = mockModel([textTurn('S')]);
+        const { engine, services } = compactionEngine({
+            model: mockModel([
+                callTurn('keep', 100),
+                longCallTurn('small', 100),
+                callTurn('small', 21_000),
+                callTurn('gated', 100),
+                textTurn('done'),
+            ]),
+            tools: {
+                ...compactionTools,
+                gated,
+                keep: defineTool({
+                    inputSchema: z.object({}),
+                    retain: true,
+                    execute: async () => 'k'.repeat(40_000),
+                }),
+            },
+            context: {
+                contextWindow: 10_000,
+                keepRecent: 2,
+                summaryModel,
+            },
+        });
+
+        engines.push(engine);
+        await engine.start();
+
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await engine.idle();
+
+        const waiting = approvalWait(await services.runService.findOne(runId));
+
+        expect(summaryModel.doGenerateCalls).toHaveLength(1);
+        await engine.approve(runId, { approvalId: waiting!.approvalId, approved: true });
+        await engine.idle();
+        expect((await services.runService.findOne(runId))?.status).toBe('completed');
+        expect(summaryModel.doGenerateCalls).toHaveLength(1);
+        expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([{ name: 'summary' }]);
+    });
+
     it('an approval requested after a compaction keeps its id and resumes', async () => {
         const { engine, services } = compactionEngine({
             model: mockModel([...script, callTurn('gated', 100), textTurn('done')]),
             tools: {
                 ...compactionTools,
-                gated: defineTool({
-                    inputSchema: z.object({}),
-                    execute: async (_input, { context }) => ((await approve(context, { title: 'Go on?' })).approved ? 'approved' : 'denied'),
-                }),
+                gated,
             },
             context: TRIM_CONTEXT,
         });

@@ -46,9 +46,9 @@ function trimToolOutput(output: ToolOutput): ToolOutput | undefined {
             return value === undefined ?
                 undefined :
                 {
-                    ...output, 
-                    type: output.type === 'json' ? 'text' : 'error-text', 
-                    value, 
+                    ...output,
+                    type: output.type === 'json' ? 'text' : 'error-text',
+                    value,
                 };
         }
         case 'content': {

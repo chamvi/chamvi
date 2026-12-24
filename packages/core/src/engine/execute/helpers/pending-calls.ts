@@ -62,9 +62,9 @@ export function pendingToolCalls(messages: ModelMessage[]): PendingToolCall[] {
 
     return pairToolCalls(messages)
         .filter(({
-            call, 
-            callIndex, 
-            resultIndex, 
+            call,
+            callIndex,
+            resultIndex,
         }) => callIndex === last && resultIndex === undefined && !call.providerExecuted)
         .map(({ call }) => ({
             toolCallId: call.toolCallId,

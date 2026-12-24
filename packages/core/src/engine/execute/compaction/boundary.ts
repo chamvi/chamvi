@@ -8,7 +8,19 @@
 import type { ModelMessage } from 'ai';
 import { pairToolCalls } from '../helpers/index.ts';
 import type { ToolCallPair } from '../types.ts';
+import { isSummaryMessage } from './summary.ts';
 import type { CompactionScope, CompactionSplit } from './types.ts';
+
+/**
+ * Index of the run's trigger message: the last user message, after any
+ * recalled turns, since a run only adds assistant and tool messages. A
+ * summary (also a user message) directly follows it.
+ */
+function triggerIndexOf(messages: readonly ModelMessage[]): number {
+    const last = messages.findLastIndex((message) => message.role === 'user');
+
+    return last === 1 && messages[0]!.role === 'user' && isSummaryMessage(messages[1]!) ? 0 : last;
+}
 
 function boundaryOf(pairs: readonly ToolCallPair[], length: number, keepRecent: number): number {
     let boundary = Math.max(0, length - keepRecent);
@@ -29,19 +41,20 @@ export function compactionBoundary(messages: readonly ModelMessage[], keepRecent
 }
 
 /**
- * Splits a transcript for stage 2. A call and its result go the same way:
+ * Splits a transcript for stage 2. The trigger message stays. A call and its result go the same way:
  * the messages a retained result or an open call sits in are kept whole,
  * with every message that holds another half of one of their calls.
  */
 export function splitCompactionTranscript(messages: ModelMessage[], options: CompactionScope): CompactionSplit {
     const pairs = pairToolCalls(messages);
     const boundary = boundaryOf(pairs, messages.length, options.keepRecent);
+    const trigger = triggerIndexOf(messages);
     const kept = new Set<number>();
 
     for (const {
-        callIndex, 
-        resultIndex, 
-        call, 
+        callIndex,
+        resultIndex,
+        call,
     } of pairs) {
         if (callIndex < boundary && (resultIndex === undefined || options.retained.has(call.toolName))) {
             kept.add(callIndex);
@@ -63,7 +76,8 @@ export function splitCompactionTranscript(messages: ModelMessage[], options: Com
     const older = messages.slice(0, boundary);
 
     return {
-        compactable: older.filter((_message, index) => !kept.has(index)),
+        trigger: older.filter((_message, index) => index === trigger),
+        compactable: older.filter((_message, index) => index !== trigger && !kept.has(index)),
         kept: older.filter((_message, index) => kept.has(index)),
         tail: messages.slice(boundary),
     };

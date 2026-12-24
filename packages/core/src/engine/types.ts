@@ -156,9 +156,9 @@ export type RunEvent = { type: 'run.updated'; run: Run } |
     { type: 'run.delta'; delta: RunDelta } |
     /** The run's history was compacted; `step` is its `compaction` step (also sent as `step.appended`). */
     {
-        type: 'run.compacted'; 
-        runId: string; 
-        step: Step 
+        type: 'run.compacted';
+        runId: string;
+        step: Step
     };
 
 /** An agent was added, replaced or removed on this engine; local like the run events. */

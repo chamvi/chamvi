@@ -15,12 +15,16 @@ import {
     compactionBoundary,
     estimateMessageTokens,
     splitCompactionTranscript,
+    toSummaryMessage,
     trimToolResults,
 } from '../../../src/engine/execute/compaction/index.ts';
 
 type Output = ToolResultPart['output'];
 
 const user: ModelMessage = { role: 'user', content: 'go' };
+
+/** A trailing message, so the ones before it are outside `keepRecent: 1`. */
+const last: ModelMessage = { role: 'assistant', content: 'so far' };
 
 function calls(...entries: [id: string, toolName?: string][]): ModelMessage {
     return {
@@ -123,13 +127,14 @@ describe('trimToolResults', () => {
 
     it('never trims a result of a retained tool, in either stage', () => {
         const options = { keepRecent: 1, retained: new Set(['load_skill']) };
-        const input = [user, calls(['a', 'load_skill']), results(['a', big, 'load_skill']), user];
+        const input = [user, calls(['a', 'load_skill']), results(['a', big, 'load_skill']), last];
 
         expect(trimToolResults(input, options)).toBe(input);
         expect(splitCompactionTranscript(input, options)).toEqual({
-            compactable: [user],
+            trigger: [user],
+            compactable: [],
             kept: [input[1], input[2]],
-            tail: [user],
+            tail: [last],
         });
     });
 
@@ -150,7 +155,7 @@ describe('trimToolResults', () => {
                 ['content', { type: 'content', value: [{ type: 'text', text: big }, file, { type: 'text', text: 'short' }] }],
                 ['denied', { type: 'execution-denied', reason: big }],
             ),
-            user,
+            last,
         ];
         const out = trimToolResults(input, { keepRecent: 1, retained: none });
         const form = JSON.stringify(json);
@@ -173,11 +178,12 @@ describe('trimToolResults', () => {
 });
 
 describe('splitCompactionTranscript', () => {
-    it('splits into compactable, kept and tail in order', () => {
+    it('splits into trigger, compactable, kept and tail in order', () => {
         const input = transcriptWith('1', '2');
 
         expect(splitCompactionTranscript(input, { keepRecent: 1, retained: none })).toEqual({
-            compactable: input.slice(0, 3),
+            trigger: [user],
+            compactable: input.slice(1, 3),
             kept: [],
             tail: input.slice(3),
         });
@@ -187,16 +193,17 @@ describe('splitCompactionTranscript', () => {
         const open = calls(['open'], ['answered']);
         const answered = results(['answered', '1']);
 
-        expect(splitCompactionTranscript([user, open, answered, user], { keepRecent: 1, retained: none })).toEqual({
-            compactable: [user],
+        expect(splitCompactionTranscript([user, open, answered, last], { keepRecent: 1, retained: none })).toEqual({
+            trigger: [user],
+            compactable: [],
             kept: [open, answered],
-            tail: [user],
+            tail: [last],
         });
     });
 
     it('keeps the whole unit when one of parallel calls is retained, and still trims its other large results', () => {
         const options = { keepRecent: 1, retained: new Set(['keep']) };
-        const input = [user, calls(['k', 'keep'], ['b']), results(['k', big, 'keep'], ['b', big]), user];
+        const input = [user, calls(['k', 'keep'], ['b']), results(['k', big, 'keep'], ['b', big]), last];
         const trimmed = trimToolResults(input, options);
 
         expect(textOf(trimmed, 2)).toBe(big);
@@ -206,8 +213,54 @@ describe('splitCompactionTranscript', () => {
 
     it('keeps every message of a unit whose results span several messages', () => {
         const options = { keepRecent: 1, retained: new Set(['keep']) };
-        const input = [user, calls(['b'], ['k', 'keep']), results(['b', '1']), results(['k', '2', 'keep']), user];
+        const input = [user, calls(['b'], ['k', 'keep']), results(['b', '1']), results(['k', '2', 'keep']), last];
 
         expect(splitCompactionTranscript(input, options).kept).toEqual(input.slice(1, 4));
+    });
+
+    it('keeps the trigger message out of the compactable part, with recalled turns before it and a summary after it', () => {
+        const options = { keepRecent: 1, retained: none };
+        const recalled: ModelMessage[] = [{ role: 'user', content: 'earlier' }, { role: 'assistant', content: 'answer' }];
+        const trigger: ModelMessage = {
+            role: 'user',
+            content: [
+                { type: 'text', text: 't'.repeat(8000) },
+                {
+                    type: 'file',
+                    mediaType: 'application/pdf',
+                    data: 'chamvi-artifact:report',
+                },
+            ],
+        };
+        const old = [calls(['a']), results(['a', '1'])];
+        const first = [...recalled, trigger, ...old, last];
+
+        expect(trimToolResults(first, options)).toBe(first);
+        expect(splitCompactionTranscript(first, options)).toEqual({
+            trigger: [trigger],
+            compactable: [...recalled, ...old],
+            kept: [],
+            tail: [last],
+        });
+
+        const summary = toSummaryMessage('facts');
+
+        expect(splitCompactionTranscript([trigger, summary, ...old, last], options)).toEqual({
+            trigger: [trigger],
+            compactable: [summary, ...old],
+            kept: [],
+            tail: [last],
+        });
+    });
+
+    it('leaves a trigger message inside the tail there', () => {
+        const recalled: ModelMessage = { role: 'assistant', content: 'answer' };
+
+        expect(splitCompactionTranscript([recalled, user, last], { keepRecent: 2, retained: none })).toEqual({
+            trigger: [],
+            compactable: [recalled],
+            kept: [],
+            tail: [user, last],
+        });
     });
 });

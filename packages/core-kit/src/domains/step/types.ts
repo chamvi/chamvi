@@ -14,7 +14,7 @@ export type CompactionStepOutput = {
     stage: CompactionStage;
     messages: { before: number; after: number };
     tokens: { before: number; after: number };
-    /** The summary call's usage; absent for a trim. */
+    /** The summary call's usage, also of a failed one (a trim with an `error`) that reported it; absent without a call. */
     usage?: Usage;
 };
 

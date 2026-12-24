@@ -172,9 +172,9 @@ describe('renderCompactionTranscript', () => {
                         data: BYTES,
                     },
                     {
-                        type: 'file', 
-                        mediaType: 'image/png', 
-                        data: BYTES, 
+                        type: 'file',
+                        mediaType: 'image/png',
+                        data: BYTES,
                     },
                 ],
             },

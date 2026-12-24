@@ -39,6 +39,8 @@ export type CompactionPass = {
 };
 
 export type CompactionSplit = {
+    /** The run's trigger message, never compacted; empty while it is part of the tail. */
+    trigger: ModelMessage[];
     /** Messages before the tail that stage 2 may replace, in order. */
     compactable: ModelMessage[];
     /** Messages before the tail that survive: retained results and open calls, each with its other half. */

@@ -21,9 +21,9 @@ type MessagePart = Exclude<ModelMessage['content'], string>[number];
 
 /** A file as text: what it is, never its bytes or its artifact marker. */
 function renderFile(file: {
-    type: string; 
-    mediaType?: string; 
-    filename?: string 
+    type: string;
+    mediaType?: string;
+    filename?: string
 }): string {
     return `[file ${[file.mediaType ?? file.type, file.filename].filter((entry) => entry !== undefined).join(' ')}]`;
 }

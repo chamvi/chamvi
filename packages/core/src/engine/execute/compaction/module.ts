@@ -14,9 +14,9 @@ import { retainedToolNames } from '../../../tool/helpers.ts';
 import { toRunError } from '../helpers/index.ts';
 import type { RunExecution } from '../run/module.ts';
 import { splitCompactionTranscript } from './boundary.ts';
-import { COMPACTION_GROWTH_PERCENT } from './constants.ts';
+import { COMPACTION_GROWTH_PERCENT, COMPACTION_SUMMARY_MIN_INPUT_TOKENS } from './constants.ts';
 import { estimateMessageTokens } from './estimate.ts';
-import { isSummaryMessage, summarizeTranscript, toSummaryMessage } from './summary.ts';
+import { summarizeTranscript, toSummaryMessage } from './summary.ts';
 import { trimToolResults } from './trim.ts';
 import type { CompactionPass, CompactionSettings } from './types.ts';
 
@@ -42,6 +42,12 @@ export class ExecutionCompaction {
     /** Called before a model call with the stream's steps so far; true when the execution's stored messages were rewritten. */
     async apply(steps: readonly Pick<StepResult<ToolSet>, 'usage' | 'response'>[]): Promise<boolean> {
         const { execution } = this;
+
+        // nothing to compact yet: only the trigger and a (bounded) recall, and no checkpoint to replace
+        if (execution.stepIndex === 0) {
+            return false;
+        }
+
         const before = this.estimate(steps.at(-1));
 
         if (!this.isDue(before)) {
@@ -72,9 +78,9 @@ export class ExecutionCompaction {
         }
 
         const {
-            configured, 
-            initial, 
-            responseMessages, 
+            configured,
+            initial,
+            responseMessages,
         } = this.execution;
 
         return estimateMessageTokens([...configured.instructions, ...configured.messages, ...initial, ...responseMessages]);
@@ -107,18 +113,18 @@ export class ExecutionCompaction {
         };
         const trimOnly = trim.changed ? trim : undefined;
 
-        // before the first step there is no checkpoint a summary could replace
-        if (execution.stepIndex === 0 || !this.isOver(trim.tokens.after)) {
+        if (!this.isOver(trim.tokens.after)) {
             return trimOnly;
         }
 
         const {
-            compactable, 
-            kept, 
-            tail, 
+            trigger,
+            compactable,
+            kept,
+            tail,
         } = splitCompactionTranscript(trimmed, settings);
 
-        if (compactable.length === 0 || (compactable.length === 1 && isSummaryMessage(compactable[0]!))) {
+        if (estimateMessageTokens(compactable) < COMPACTION_SUMMARY_MIN_INPUT_TOKENS) {
             return trimOnly;
         }
 
@@ -133,7 +139,7 @@ export class ExecutionCompaction {
                     usage = spent;
                 },
             });
-            const messages = [toSummaryMessage(summary.text), ...kept, ...tail];
+            const messages = [...trigger, toSummaryMessage(summary.text), ...kept, ...tail];
 
             return {
                 stage: 'summary',
@@ -149,9 +155,9 @@ export class ExecutionCompaction {
             }
 
             return {
-                ...trim, 
-                usage, 
-                error: toRunError(error), 
+                ...trim,
+                usage,
+                error: toRunError(error),
             };
         }
     }
@@ -174,7 +180,7 @@ export class ExecutionCompaction {
             stage: pass.stage,
             messages: pass.counts,
             tokens: pass.tokens,
-            ...(pass.stage === 'summary' && pass.usage ? { usage: pass.usage } : {}),
+            ...(pass.usage ? { usage: pass.usage } : {}),
         };
         const step = await execution.append({
             kind: 'compaction',
@@ -190,7 +196,7 @@ export class ExecutionCompaction {
         }
 
         // replaces the checkpoint of the last completed step: index N keeps meaning "step N finished"
-        if (pass.changed && execution.stepIndex > 0 && !await execution.guarded(() => ctx.checkpointService.save({
+        if (pass.changed && !await execution.guarded(() => ctx.checkpointService.save({
             runId: ctx.run.id,
             stepIndex: execution.stepIndex - 1,
             messages: pass.messages,
@@ -234,9 +240,9 @@ export class ExecutionCompaction {
  */
 export function createExecutionCompaction(execution: RunExecution, tools: ToolSet): ExecutionCompaction | undefined {
     const {
-        agent, 
-        model, 
-        models, 
+        agent,
+        model,
+        models,
     } = execution.ctx;
     const contextWindow = resolveContextWindow(agent, { model, models });
 
