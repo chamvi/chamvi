@@ -96,6 +96,15 @@ describePostgres('schema', () => {
         expect(await pendingMigrations(ds)).toEqual([UPGRADE, LOCK_TOKENS, LIMIT_USES, UUID_IDS, STEP_KIND_LENGTH]);
     };
 
+    const kindLength = async (ds: DataSource) => {
+        const [column]: { character_maximum_length: number }[] = await ds.query(
+            'SELECT character_maximum_length FROM information_schema.columns WHERE table_name = $1 AND column_name = $2',
+            [TableName.STEPS, 'kind'],
+        );
+
+        return column?.character_maximum_length;
+    };
+
     /** Undo the migrations after the released v0.9 chain. */
     const toReleasedChain = async (ds: DataSource) => {
         for (let undone = 0; undone < STORE_MIGRATIONS.length - 2; undone++) {
@@ -352,14 +361,6 @@ describePostgres('schema', () => {
         const runId = testUuid('run');
         const stepId = testUuid('step');
         const stepRows = () => ds.query(`SELECT * FROM "${TableName.STEPS}" ORDER BY sequence`);
-        const kindLength = async () => {
-            const [column]: { character_maximum_length: number }[] = await ds.query(
-                'SELECT character_maximum_length FROM information_schema.columns WHERE table_name = $1 AND column_name = $2',
-                [TableName.STEPS, 'kind'],
-            );
-
-            return column?.character_maximum_length;
-        };
 
         await ds.query(
             `INSERT INTO "${TableName.RUNS}" (id, agent, status, trigger, usage, created_at, updated_at)
@@ -376,17 +377,39 @@ describePostgres('schema', () => {
 
         expect(before).toHaveLength(1);
         expect(before[0]).toMatchObject({ id: stepId, kind: 'llm' });
-        expect(await kindLength()).toBe(16);
+        expect(await kindLength(ds)).toBe(16);
 
         await ds.undoLastMigration({ transaction: 'each' });
         expect(await pendingMigrations(ds)).toEqual([STEP_KIND_LENGTH]);
-        expect(await kindLength()).toBe(8);
+        expect(await kindLength(ds)).toBe(8);
         expect(await stepRows()).toEqual(before);
 
         await migrateStore(ds);
-        expect(await kindLength()).toBe(16);
+        expect(await kindLength(ds)).toBe(16);
         expect(await stepRows()).toEqual(before);
         await expect(assertSchemaMatchesMetadata(ds)).resolves.toBeUndefined();
+    });
+
+    it('refuses to revert the step kind length while a compaction step is stored', async () => {
+        const ds = await create();
+        const runId = testUuid('run');
+
+        await ds.query(
+            `INSERT INTO "${TableName.RUNS}" (id, agent, status, trigger, usage, created_at, updated_at)
+             VALUES ($1, 'helper', 'running', $2, $3, now(), now())`,
+            [runId, JSON.stringify({}), JSON.stringify({ inputTokens: 0, outputTokens: 0 })],
+        );
+        await ds.query(
+            `INSERT INTO "${TableName.STEPS}" (id, run_id, step_index, kind, name, started_at, finished_at)
+             VALUES ($1, $2, 0, 'compaction', 'trim', now(), now())`,
+            [testUuid('step'), runId],
+        );
+
+        await expect(ds.undoLastMigration({ transaction: 'each' })).rejects.toThrow('value too long for type character varying(8)');
+
+        expect(await kindLength(ds)).toBe(16);
+        expect(await pendingMigrations(ds)).toEqual([]);
+        expect(await ds.query(`SELECT kind FROM "${TableName.STEPS}"`)).toEqual([{ kind: 'compaction' }]);
     });
 
     it('a follow-up generated migration is empty', async () => {
