@@ -1,0 +1,440 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { randomBytes } from 'node:crypto';
+import { jsonSchema } from 'ai';
+import {
+    afterEach,
+    describe,
+    expect,
+    it,
+} from 'vitest';
+import { createKeyring, defineSimpleAgent, defineTool } from '@chamvi/core';
+import type { ConnectionConfigUpdate, IDestinationGuard } from '@chamvi/core';
+import {
+    AppToken,
+    configModule,
+    createLogger,
+    engineModule,
+    runHooks,
+} from '@chamvi/app';
+import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
+import type { ModuleHarness } from '@chamvi/app/testing';
+import {
+    injectMailContext,
+    injectMailWriteContext,
+    mailTools,
+    mailWriteTools,
+} from '@chamvi/tool-mail';
+import type { IMailClient, IMailWriteClient } from '@chamvi/tool-mail';
+import { MAIL_CONNECTION_TYPE, toolMailModule } from '@chamvi/tool-mail/module';
+import type { ToolMailModuleOptions } from '@chamvi/tool-mail/module';
+import { createFakeImap } from '../../utils/imap.ts';
+import type { FakeImap } from '../../utils/imap.ts';
+import { accountOf, fakeOptions, untagged } from '../../utils/mail.ts';
+import { ALLOW_PRIVATE_ENV, createRecordingGuard } from '../../utils/setup.ts';
+import { createFakeSmtp } from '../../utils/smtp.ts';
+import type { FakeSmtp } from '../../utils/smtp.ts';
+
+const OLD_PASSWORD = 'old-stored-password';
+const NEW_PASSWORD = 'new-stored-password';
+
+const keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
+const harnesses: ModuleHarness[] = [];
+const servers: { close(): Promise<void> }[] = [];
+const logLines: string[] = [];
+
+afterEach(async () => {
+    for (const harness of harnesses.splice(0)) {
+        await harness.stop();
+    }
+
+    for (const server of servers.splice(0)) {
+        await server.close();
+    }
+
+    logLines.length = 0;
+});
+
+async function imap(): Promise<FakeImap> {
+    const server = await createFakeImap(fakeOptions(false));
+
+    servers.push(server);
+
+    return server;
+}
+
+async function smtp(): Promise<FakeSmtp> {
+    const server = await createFakeSmtp();
+
+    servers.push(server);
+
+    return server;
+}
+
+/** The commands of the password logins, in order. */
+const loginsOf = (server: FakeImap) => untagged(server.commands).filter((command) => command.startsWith('LOGIN'));
+
+type StartOptions = {
+    module?: ToolMailModuleOptions;
+    appEnv?: Record<string, string>;
+    guard?: IDestinationGuard;
+};
+
+/** The app with the mail module over an empty store and an agent that calls the tool its payload names. */
+async function start(options: StartOptions = {}) {
+    /** Runs inside the tool call `probe`. */
+    const probe: { run: (read: IMailClient, write: IMailWriteClient) => Promise<unknown> } = { run: async () => null };
+    const harness = await createModuleHarness({
+        env: options.appEnv ?? ALLOW_PRIVATE_ENV,
+        keyring,
+        agents: [defineSimpleAgent({
+            name: 'assistant',
+            tools: {
+                ...mailTools(),
+                ...mailWriteTools(),
+                probe: defineTool<Record<string, never>, unknown>({
+                    inputSchema: jsonSchema<Record<string, never>>({ type: 'object' }),
+                    execute: async (_input, { context }) => probe.run(injectMailContext(context), injectMailWriteContext(context)),
+                }),
+            },
+            run: async (payload, ctx) => {
+                const { tool, input } = payload as { tool: string; input: unknown };
+
+                return ctx.tools[tool]!(input);
+            },
+        })],
+        modules: [
+            configModule({
+                logger: createLogger({
+                    level: 'debug',
+                    write: (line) => {
+                        logLines.push(line);
+                    },
+                }),
+            }),
+            {
+                name: 'test:guard',
+                setup: async (container) => {
+                    if (options.guard) {
+                        container.register(AppToken.DESTINATION_GUARD, { useValue: options.guard });
+                    }
+                },
+            },
+            memoryStoreModule(),
+            engineModule(),
+            toolMailModule({ env: {}, ...options.module }),
+        ],
+    });
+
+    harnesses.push(harness);
+
+    const { container } = harness;
+    const engine = container.resolve(AppToken.ENGINE);
+    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
+    const [provider] = container.resolveAll(AppToken.CONNECTION_TYPES);
+    const dispatch = async (tool: string, input: unknown = {}) => (await engine.dispatch({
+        agent: 'assistant',
+        trigger: 'http',
+        channel: 'http',
+        payload: { tool, input },
+    })).runId;
+
+    return {
+        harness,
+        engine,
+        provider: provider!,
+        probe,
+        dispatch,
+        reload: () => provider!.reload!(new AbortController().signal),
+        create: (id: string, update: ConnectionConfigUpdate) => configs.create(`mail-${id}`, MAIL_CONNECTION_TYPE, update),
+        update: (id: string, update: ConnectionConfigUpdate) => configs.update(`mail-${id}`, update),
+        remove: (id: string) => configs.delete(`mail-${id}`, 'spec'),
+        connection: (id: string) => provider!.connections().find((entry) => entry.account === id),
+        /** One run calling `tool`; the settled run. */
+        call: async (tool: string, input: unknown = {}) => {
+            const runId = await dispatch(tool, input);
+
+            await engine.idle();
+
+            return engine.runService.findOneOrFail(runId);
+        },
+    };
+}
+
+function settingsOf(port: number, extra: Record<string, string | number> = {}) {
+    return {
+        address: 'bob@y.test',
+        host: '127.0.0.1',
+        port,
+        security: 'plain',
+        ...extra,
+    };
+}
+
+const stored = (port: number, password = OLD_PASSWORD, extra: Record<string, string | number> = {}): ConnectionConfigUpdate => ({
+    settings: settingsOf(port, extra),
+    secrets: { set: { password } },
+});
+
+describe('a stored mail account changed while the app runs', () => {
+    it('an account created in the store after the start is read by mail_accounts after the provider\'s reload; the injected client is the same object', async () => {
+        const server = await imap();
+        const app = await start();
+        const clients: unknown[] = [];
+
+        app.probe.run = async (read, write) => {
+            clients.push(read, write);
+
+            return null;
+        };
+
+        expect((await app.call('mail_accounts')).error).toMatchObject({ code: 'connection_not_configured' });
+        await app.call('probe');
+
+        await app.create('work', stored(server.port));
+        await app.reload();
+        await app.call('probe');
+
+        const run = await app.call('mail_accounts');
+
+        expect(run.output).toMatchObject([{ account: 'work', address: 'bob@y.test' }]);
+        expect(run.taint).toBeDefined();
+        expect(clients[2]).toBe(clients[0]);
+        expect(clients[3]).toBe(clients[1]);
+        expect(app.connection('work')).toMatchObject({ loadedRevision: expect.any(Number), resolved: { state: 'configured' } });
+    });
+
+    it('a changed stored password is used by the next call; a call in flight finishes on the old login', async () => {
+        const server = await imap();
+        const app = await start();
+
+        await app.create('work', stored(server.port));
+        await app.reload();
+
+        app.probe.run = async (read) => {
+            await read.accounts();
+            await app.update('work', { secrets: { set: { password: NEW_PASSWORD } } });
+            await app.reload();
+
+            // the swap happened: this call goes on with the client it started with
+            return (await read.search({ account: 'work' })).mails.length;
+        };
+
+        expect((await app.call('probe')).output).toBeGreaterThan(0);
+        expect(loginsOf(server)).toHaveLength(1);
+        expect(loginsOf(server)[0]).toContain(OLD_PASSWORD);
+
+        await app.call('mail_accounts');
+
+        expect(loginsOf(server)).toHaveLength(2);
+        expect(loginsOf(server)[1]).toContain(NEW_PASSWORD);
+        // the old login ended with the call that used it
+        await expect.poll(() => untagged(server.commands)).toContain('LOGOUT');
+        expect(logLines.join('\n')).not.toMatch(/stored-password/);
+    });
+
+    it('a call the old server never answers does not hold up the reload or the next call', async () => {
+        const hung = await imap();
+        const next = await imap();
+        const app = await start();
+        const reached = Promise.withResolvers<void>();
+
+        hung.options.hold = /LIST/;
+        hung.options.onCommand = (line) => {
+            if (line.includes('LIST')) {
+                reached.resolve();
+            }
+        };
+        await app.create('work', stored(hung.port));
+        await app.reload();
+
+        const stuck = await app.dispatch('mail_accounts');
+
+        await reached.promise;
+        await app.update('work', { settings: settingsOf(next.port) });
+        await app.reload();
+
+        const after = await app.dispatch('mail_accounts');
+
+        await expect.poll(async () => (await app.engine.runService.findOneOrFail(after)).status).toBe('completed');
+        expect((await app.engine.runService.findOneOrFail(stuck)).status).toBe('running');
+        expect(loginsOf(next)).toHaveLength(1);
+
+        // the old connection ends: the call fails, on the client it started with
+        servers.splice(servers.indexOf(hung), 1);
+        await hung.close();
+        await app.engine.idle();
+        expect((await app.engine.runService.findOneOrFail(stuck)).status).toBe('failed');
+    });
+
+    it('the last account removed leaves the not-configured client: tools fail with connection_not_configured and do not taint', async () => {
+        const server = await imap();
+        const app = await start();
+
+        await app.create('work', stored(server.port));
+        await app.reload();
+        expect((await app.call('mail_accounts')).status).toBe('completed');
+
+        await app.remove('work');
+        await app.reload();
+
+        const run = await app.call('mail_accounts');
+
+        expect(run.error).toMatchObject({ code: 'connection_not_configured' });
+        expect(run.taint).toBeUndefined();
+        expect(app.provider.connections()).toEqual([]);
+        await expect.poll(() => untagged(server.commands)).toContain('LOGOUT');
+    });
+
+    it('the write client swaps with the read client: mail_send uses the new SMTP settings', async () => {
+        const server = await imap();
+        const first = await smtp();
+        const second = await smtp();
+        const app = await start();
+        const smtpOf = (port: number) => ({
+            smtpHost: '127.0.0.1',
+            smtpPort: port,
+            smtpSecurity: 'plain',
+        });
+
+        await app.create('work', stored(server.port, OLD_PASSWORD, smtpOf(first.port)));
+        await app.reload();
+        await app.update('work', { settings: settingsOf(server.port, smtpOf(second.port)) });
+        await app.reload();
+
+        const waiting = await app.call('mail_send', {
+            account: 'work',
+            to: ['alice@x.test'],
+            subject: 'Hi',
+            text: 'Hello.',
+        });
+
+        expect(waiting.waiting?.kind).toBe('approval');
+
+        await app.engine.approve(waiting.id, { approvalId: (waiting.waiting as { approvalId: string }).approvalId, approved: true });
+        await app.engine.idle();
+
+        expect((await app.engine.runService.findOneOrFail(waiting.id)).status).toBe('completed');
+        expect(second.messages).toHaveLength(1);
+        expect(first.commands).toEqual([]);
+    });
+
+    it('a refused stored value lists the account incomplete and the tools answer as not configured', async () => {
+        const server = await imap();
+        const app = await start();
+
+        await app.create('work', stored(server.port));
+        await app.reload();
+        await app.update('work', { settings: settingsOf(700_000) });
+        await app.reload();
+
+        expect(app.connection('work')!.resolved).toMatchObject({ state: 'incomplete', reason: expect.stringContaining('port') });
+        expect((await app.call('mail_accounts')).error).toMatchObject({ code: 'connection_not_configured' });
+        expect(server.commands).toEqual([]);
+
+        await app.update('work', { settings: settingsOf(server.port) });
+        await app.reload();
+        expect(app.connection('work')!.resolved.state).toBe('configured');
+        expect((await app.call('mail_accounts')).status).toBe('completed');
+    });
+
+    it('a field from env survives the reload of another field from the store', async () => {
+        const server = await imap();
+        const other = await imap();
+        const app = await start({
+            module: {
+                env: {
+                    MAIL_ACCOUNTS: JSON.stringify([{
+                        id: 'work',
+                        address: 'bob@y.test',
+                        host: '127.0.0.1',
+                        port: server.port,
+                        security: 'plain',
+                    }]),
+                    MAIL_WORK_PASSWORD: OLD_PASSWORD,
+                },
+            },
+        });
+
+        await app.create('work', { settings: { port: other.port, user: 'stored-user' } });
+        await app.reload();
+        await app.call('mail_accounts');
+
+        expect(other.commands).toEqual([]);
+        // the user of an env account is a credential variable's field, else the store's
+        expect(loginsOf(server)).toHaveLength(1);
+        expect(loginsOf(server)[0]).toContain('stored-user');
+        expect(loginsOf(server)[0]).toContain(OLD_PASSWORD);
+    });
+
+    it('still refuses a stored private destination and a stored cleartext transport after a reload', async () => {
+        const server = await imap();
+        const guard = createRecordingGuard(['imap.example.test']);
+        const app = await start({ appEnv: {}, guard });
+
+        await app.create('work', {
+            settings: { address: 'bob@y.test', host: 'imap.example.test' },
+            secrets: { set: { password: OLD_PASSWORD } },
+        });
+        await app.reload();
+
+        expect((await app.call('mail_accounts')).error).toMatchObject({ code: 'destination_refused' });
+        expect(guard.hosts).toEqual(['imap.example.test']);
+
+        await app.update('work', { settings: settingsOf(server.port) });
+        await app.reload();
+
+        expect(app.connection('work')!.resolved).toMatchObject({
+            state: 'incomplete',
+            reason: expect.stringContaining('must use an encrypted transport'),
+        });
+        expect((await app.call('mail_accounts')).error).toMatchObject({ code: 'connection_not_configured' });
+        expect(server.commands).toEqual([]);
+    });
+
+    it('with the accounts option the provider offers no reload', async () => {
+        const app = await start({ module: { accounts: [accountOf(1)] } });
+
+        expect(app.provider.reload).toBeUndefined();
+        expect(app.provider.connections()).toMatchObject([{ editable: false }]);
+    });
+
+    it.each(['drained', 'teardown'] as const)('%s logs the current clients out', async (when) => {
+        const old = await imap();
+        const server = await imap();
+        const app = await start();
+
+        await app.create('work', stored(old.port));
+        await app.reload();
+        await app.update('work', {
+            settings: settingsOf(server.port, {
+                smtpHost: '127.0.0.1', 
+                smtpPort: 2525, 
+                smtpSecurity: 'plain', 
+            }), 
+        });
+        await app.reload();
+        app.probe.run = async (read, write) => {
+            await read.accounts();
+            // a Sent lookup opens a connection of the write client
+            await write.findSent('work', { key: 'k', messageId: '<m@y.test>' });
+
+            return null;
+        };
+        expect((await app.call('probe')).error).toBeUndefined();
+        expect(loginsOf(server)).toHaveLength(2);
+
+        if (when === 'drained') {
+            await runHooks(app.harness.container, 'drained');
+        } else {
+            await app.harness.stop();
+        }
+
+        expect(untagged(server.commands).filter((command) => command === 'LOGOUT')).toHaveLength(2);
+    });
+});
