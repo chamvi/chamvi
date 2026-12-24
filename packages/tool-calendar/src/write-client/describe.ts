@@ -150,7 +150,7 @@ export async function describeCalendarEvent(
 
     return sessions.run(TOOL, ref.account, signal, async (inner) => {
         const entry = await sessions.calendar(ref.account, ref.calendar, inner);
-        const response = await resourceRequest(sessions.fetch, account, {
+        const response = await resourceRequest(sessions.fetchOf(ref.account), account, {
             method: 'GET',
             url: resourceUrlOf(entry.view, ref.name),
             headers: {},

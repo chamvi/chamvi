@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { IDestinationGuard } from '@chamvi/core';
 import type { CalendarEvent } from '../expand/types.ts';
 
 export type CalendarAccount = {
@@ -15,6 +16,8 @@ export type CalendarAccount = {
     user: string;
     /** For iCloud an app-specific password. */
     password: string;
+    /** Asked before each request and redirect hop; without it any host is reached. */
+    destinationGuard?: IDestinationGuard;
 };
 
 export type CalendarView = {

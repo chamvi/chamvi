@@ -20,6 +20,7 @@ import {
     defineModelAgent,
     systemClock,
 } from '@chamvi/core';
+import type { IDestinationGuard } from '@chamvi/core';
 import { MemoryConnectionRepository, MemoryRegistry } from '@chamvi/store-memory';
 import { createTestEngine, mockModel } from '@chamvi/test-kit';
 import {
@@ -36,6 +37,7 @@ import { calendarTools } from '@chamvi/tool-calendar';
 import { CALENDAR_CONNECTION_TYPE, toolCalendarModule } from '@chamvi/tool-calendar/module';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import type { FakeCalDav } from '../../utils/caldav.ts';
+import { ALLOW_PRIVATE_ENV, createLookupGuard } from '../../utils/tools.ts';
 
 /**
  * The registry the app's memory repositories share with the spec, whether
@@ -94,7 +96,12 @@ type Served = {
 };
 
 /** One start of the app over `store`, the calendar module reading `env` and sending through `dav`. */
-async function serve(store: TestStore, env: Record<string, string>, dav: FakeCalDav): Promise<Served> {
+async function serve(
+    store: TestStore,
+    env: Record<string, string>,
+    dav: FakeCalDav,
+    options: { appEnv?: Record<string, string>; guard?: IDestinationGuard } = {},
+): Promise<Served> {
     const port = await freePort();
     const harness = await createModuleHarness({
         env: {
@@ -105,6 +112,7 @@ async function serve(store: TestStore, env: Record<string, string>, dav: FakeCal
             }]),
             HOST: '127.0.0.1',
             PORT: String(port),
+            ...options.appEnv ?? ALLOW_PRIVATE_ENV,
         },
         keyring,
         agents: [defineModelAgent({
@@ -132,6 +140,14 @@ async function serve(store: TestStore, env: Record<string, string>, dav: FakeCal
                     },
                 }),
             }),
+            {
+                name: 'test:guard',
+                setup: async (container) => {
+                    if (options.guard) {
+                        container.register(AppToken.DESTINATION_GUARD, { useValue: options.guard });
+                    }
+                },
+            },
             memoryStoreModule({ registry: store.registry, connections: store.connections }),
             staticTokensModule(),
             engineModule(),
@@ -251,5 +267,63 @@ describe('a calendar account that exists only in the store (#197)', () => {
         expect(credentialsOf(dav)).not.toContain(LEFTOVER_USER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
+    });
+});
+
+describe('the destination of a calendar account that exists only in the store (#239)', () => {
+    async function seeded(url: string): Promise<TestStore> {
+        const store = storeOf();
+
+        await createConnectionConfigStore({
+            connectionService: store.connectionService,
+            lockService: createTestEngine({ agents: [] }).lockService,
+            keyring: () => keyring,
+        }).create('calendar-work', CALENDAR_CONNECTION_TYPE, {
+            settings: { url, user: 'bob@icloud.test' },
+            secrets: { set: { password: THROWAWAY } },
+        });
+
+        return store;
+    }
+
+    const resolvedOf = (served: Served) => served.harness.container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!.resolved;
+
+    it('lists an account with a stored http: URL incomplete with the cleartext sentence and does not use it', async () => {
+        const dav = createFakeCalDav();
+        const served = await serve(await seeded('http://dav.example.org/'), {}, dav, { appEnv: {}, guard: createLookupGuard() });
+
+        expect(resolvedOf(served)).toMatchObject({
+            state: 'incomplete',
+            reason: expect.stringContaining('must use an encrypted transport'),
+        });
+        await runList(served);
+        expect(dav.requests).toEqual([]);
+    });
+
+    it('refuses a stored URL on a private address in the tools, not one from env', async () => {
+        const dav = createFakeCalDav();
+        const guard = createLookupGuard(['caldav.icloud.com', 'p42-caldav.icloud.com']);
+        const stored = await serve(await seeded(FAKE_CALDAV_URL), {}, dav, { appEnv: {}, guard });
+
+        await runList(stored);
+        expect(resolvedOf(stored).state).toBe('configured');
+        expect(guard.hosts.length).toBeGreaterThan(0);
+        expect(dav.requests).toEqual([]);
+
+        guard.hosts.length = 0;
+
+        // the same row, its URL set by the deployment
+        const declared = await serve(await seeded('http://dav.example.org/'), {
+            CALENDAR_ACCOUNTS: JSON.stringify([{
+                id: 'work', 
+                url: FAKE_CALDAV_URL, 
+                address: 'bob@icloud.test', 
+            }]), 
+        }, dav, { appEnv: {}, guard });
+
+        await runList(declared);
+        expect(resolvedOf(declared).state).toBe('configured');
+        expect(guard.hosts).toEqual([]);
+        expect(credentialsOf(dav)).toContain(THROWAWAY);
     });
 });

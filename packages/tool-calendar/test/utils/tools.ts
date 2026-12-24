@@ -6,12 +6,29 @@
  */
 
 import type { ToolSet } from 'ai';
-import { createAgentState } from '@chamvi/core';
-import type { IRunArtifacts, ToolContext } from '@chamvi/core';
+import { createAgentState, createDestinationGuard } from '@chamvi/core';
+import type { IDestinationGuard, IRunArtifacts, ToolContext } from '@chamvi/core';
 import { createTestEngine } from '@chamvi/test-kit';
 import type { ICalendarClient } from '@chamvi/tool-calendar';
 import { bindProvided } from '../../../core/src/context/helpers.ts';
 import { CALENDAR_CONTEXT } from '../../src/context/constants.ts';
+
+/** The app env of the specs that store accounts on the fake server, whose names a guard would look up for real. */
+export const ALLOW_PRIVATE_ENV = { CONNECTIONS_ALLOW_PRIVATE: 'true' };
+
+/** The real guard on a fake lookup: every name is public but the ones of `privateHosts`. `hosts` holds the names asked for. */
+export function createLookupGuard(privateHosts: readonly string[] = []): IDestinationGuard & { hosts: string[] } {
+    const hosts: string[] = [];
+    const guard = createDestinationGuard({
+        lookup: async (hostname) => {
+            hosts.push(hostname);
+
+            return [{ address: privateHosts.includes(hostname) ? '10.0.0.5' : '93.184.216.34', family: 4 }];
+        },
+    });
+
+    return { ...guard, hosts };
+}
 
 const NO_ARTIFACTS: IRunArtifacts = {
     put: async () => {

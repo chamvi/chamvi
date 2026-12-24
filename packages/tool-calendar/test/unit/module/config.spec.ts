@@ -49,6 +49,7 @@ import type { ToolCalendarModuleOptions } from '@chamvi/tool-calendar/module';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import type { FakeCalDav } from '../../utils/caldav.ts';
 import { weeklyStandup } from '../../utils/ics.ts';
+import { ALLOW_PRIVATE_ENV } from '../../utils/tools.ts';
 
 /**
  * The registry the app's memory repositories share with the spec and a
@@ -171,6 +172,7 @@ async function harnessOf(input: HarnessInput): Promise<ModuleHarness> {
     const harness = await createModuleHarness({
         keyring,
         ...rest,
+        env: { ...ALLOW_PRIVATE_ENV, ...rest.env },
         modules: [
             configModule({
                 logger: createLogger({

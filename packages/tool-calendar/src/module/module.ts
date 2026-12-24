@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AppToken, ModuleName, loadConnectionAccounts } from '@chamvi/app';
+import {
+    AppToken,
+    ModuleName,
+    connectionDestinationGuard,
+    loadConnectionAccounts,
+} from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isObject } from 'smob';
@@ -91,15 +96,16 @@ export class ToolCalendarModule implements IModule {
             return;
         }
 
+        const destinationGuard = connectionDestinationGuard(container);
         const accounts = await loadConnectionAccounts(container, {
-            definition: calendarConnectionDefinition(this.options.fetch ? { fetch: this.options.fetch } : {}),
+            definition: calendarConnectionDefinition({ ...(this.options.fetch && { fetch: this.options.fetch }), destinationGuard }),
             variable: CALENDAR_ACCOUNTS_VARIABLE,
             declared: this.accounts ?? [],
             pinned: this.pinned,
             env: this.env,
             idOf: (entry) => entry.account.id,
             preset: (entry) => calendarPresetOf(entry, this.pinned),
-            account: (input) => calendarAccountOf(input, this.pinned),
+            account: (input) => calendarAccountOf(input, this.pinned, destinationGuard),
         });
         const options = {
             clock: container.resolve(AppToken.CLOCK),

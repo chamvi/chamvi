@@ -5,16 +5,18 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { isChamviError } from '@chamvi/errors';
 import { createDAVClient } from 'tsdav';
 import { calendarError } from './asserts.ts';
 import { guardedFetch } from './guard.ts';
+import { calendarAccountFetch } from './origin.ts';
 import type { CalendarAccount } from './types.ts';
 
 /**
  * Logs in to `account` the way the client does: tsdav's authenticated PROPFINDs
  * of the URL (following a provider's redirect to its partition host) through
  * the read-only fetch. Bounded by `signal`. The failures are fixed sentences,
- * never the server's text.
+ * never the server's text; a refusal of the account's guards is thrown as it is.
  */
 export async function verifyCalendarLogin(
     account: CalendarAccount,
@@ -38,7 +40,7 @@ export async function verifyCalendarLogin(
                 credentials: { username: account.user as string, password: account.password as string },
                 authMethod: 'Basic',
                 defaultAccountType: 'caldav',
-                fetch: guardedFetch(async (input, init) => {
+                fetch: guardedFetch(calendarAccountFetch(async (input, init) => {
                     // the request that ended the login decides: tsdav ignores what its `/.well-known` probe
                     // answers (a web server denying dot paths says 403), and a dropped connection is no refusal
                     refused = false;
@@ -48,13 +50,17 @@ export async function verifyCalendarLogin(
                     refused = response.status === 401 || response.status === 403;
 
                     return response;
-                }),
+                }, account)),
                 fetchOptions: { signal },
             }),
             aborted,
         ]);
-    } catch {
+    } catch (error) {
         signal.throwIfAborted();
+
+        if (isChamviError(error)) {
+            throw error;
+        }
 
         throw calendarError(refused ?
             'The CalDAV server refused the user or password.' :

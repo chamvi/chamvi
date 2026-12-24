@@ -19,6 +19,7 @@ import {
     parseRange,
 } from './asserts.ts';
 import { guardedFetch } from './guard.ts';
+import { calendarAccountFetch } from './origin.ts';
 import type {
     CalendarAccount,
     CalendarEventsInput,
@@ -39,6 +40,8 @@ type Session = {
 
 type AccountState = {
     account: CalendarAccount;
+    /** Every request of the account goes through it: the method, credential and destination guards. */
+    fetch: typeof fetch;
     session?: Promise<Session>;
     /** The session while its login is still running. */
     login?: Promise<Session>;
@@ -111,12 +114,12 @@ class CalendarClient implements ICalendarClient {
 
     protected states: Map<string, AccountState>;
 
-    protected fetch: typeof fetch;
-
     constructor(accounts: CalendarAccount[], options: CalendarClientOptionsNormalized) {
         this.options = options;
-        this.fetch = guardedFetch(options.fetch);
-        this.states = new Map(accounts.map((account) => [account.id, { account }]));
+        this.states = new Map(accounts.map((account) => [account.id, {
+            account,
+            fetch: guardedFetch(calendarAccountFetch(options.fetch, account)),
+        }]));
     }
 
     async calendars(options: { signal?: AbortSignal } = {}): Promise<CalendarView[]> {
@@ -247,7 +250,7 @@ class CalendarClient implements ICalendarClient {
                 credentials: { username: account.user, password: account.password },
                 authMethod: 'Basic',
                 defaultAccountType: 'caldav',
-                fetch: this.fetch,
+                fetch: state.fetch,
                 fetchOptions: { signal },
             }).then((dav): Session => ({ dav }));
 
