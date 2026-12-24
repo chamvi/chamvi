@@ -447,9 +447,9 @@ describe('the client a tool call holds', () => {
             // ignores its signal
             return new Promise<string>(() => {});
         }), {
-            ...services, 
-            clock, 
-            claimTtlMs: 900, 
+            services,
+            clock,
+            claimTtlMs: 900,
         });
 
         await engine.dispatch(envelope);
