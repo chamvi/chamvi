@@ -39,11 +39,12 @@ import type { EngineModuleOptions } from './types.ts';
  * the `PEERS` resolver when a module registered one (else a remote agent is
  * refused) and every `CHANNELS` contribution (two of one name, or a subscription of a
  * channel nobody contributed, is InvalidAgentDefinitionError),
+ * warns, in start mode, once per name about a model agent without a known
+ * context window, registered now or later (not in a check),
  * prepares skills with the app signal (a check skips providers), registers
  * `ENGINE`, runs the `engineCreated` hooks and, in start mode,
  * registers its start step (run once every module's `onReady` checked its
- * configuration): `engine.start()`, which starts the channels, and warns once
- * per model agent without a known context window (not in a check); a job starts
+ * configuration): `engine.start()`, which starts the channels; a job starts
  * the engine without them. `teardown` drains it (which stops the channels
  * first) and runs the `drained` hooks.
  */

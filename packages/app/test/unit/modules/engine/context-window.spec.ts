@@ -149,9 +149,9 @@ describe('context window warning', () => {
 
     it('stops listening on teardown', async () => {
         const {
-            harness, 
-            engine, 
-            warnings, 
+            harness,
+            engine,
+            warnings,
         } = await boot([]);
 
         await harness.stop();
