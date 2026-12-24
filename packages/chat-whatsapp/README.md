@@ -223,7 +223,7 @@ With a provider of your own, `chatModule({ channel: setup.channel })` of `@chamv
 
 | Export | Holds |
 |---|---|
-| `createWhatsAppChat(options)` | `{ chat, ingress, channel, status(), reset(), conversation() }` |
+| `createWhatsAppChat(options)` | `{ chat, ingress, channel, status(), reset(), setPolicy(), conversation() }`; `setPolicy(policy)` replaces the policy for the next message, the session untouched |
 | `createStoreWhatsAppAuth({ vault, connection, owner?, leaseTtlMs? })` | The store-backed `IWhatsAppAuthProvider`; `WHATSAPP_CONNECTION_TYPE` `'whatsapp'` |
 | `whatsappModule(options)` (`/module`) | `WhatsAppModule { channel, handle, on(), to(), conversation(), status(), reset() }`, `WhatsAppModuleOptions` |
 | Types `WhatsAppChatOptions`, `WhatsAppChatSetup`, `StoreWhatsAppAuthOptions`, `WhatsAppPolicy`, `WhatsAppIdentity`, `IWhatsAppAuthProvider`, `WhatsAppAuthLease`, `WhatsAppPairing`, `WhatsAppConnectionStatus`, `WhatsAppSocket`, `WhatsAppSocketFactory`, `WhatsAppVersionLookup`, `WhatsAppMediaDownload`, `WhatsAppMediaDownloadOptions` | |

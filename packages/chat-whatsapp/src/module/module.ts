@@ -103,6 +103,9 @@ export class WhatsAppModule implements IModule {
     /** The connection as the last load of its policy lists it. */
     protected declared?: DeclaredConnection;
 
+    /** The missing policy was logged; a reload says it again only after a policy existed. */
+    protected missingPolicyLogged = false;
+
     constructor(options: WhatsAppModuleOptions) {
         if (!isObject(options)) {
             throw invalid('options must be an object.');
@@ -264,12 +267,17 @@ export class WhatsAppModule implements IModule {
         };
     }
 
-    /** Applies the resolved policy; a refused one admits nobody (never the previous one) and is `incomplete` with the reason. */
+    /**
+     * Applies the resolved policy; a refused one admits nobody (never the
+     * previous one) and is `incomplete` with the reason. Without senders
+     * nobody is admitted, whatever else is stored: `not_configured`.
+     */
     protected applyPolicy(resolved: ResolvedConnection): ResolvedConnection {
         const { connection: name } = this.options;
+        const policy = whatsappPolicyOf(resolved.values);
 
         try {
-            this.setupValue.setPolicy(whatsappPolicyOf(resolved.values));
+            this.setupValue.setPolicy(policy);
         } catch (error) {
             this.setupValue.setPolicy(NOBODY);
 
@@ -287,11 +295,18 @@ export class WhatsAppModule implements IModule {
             };
         }
 
-        if (resolved.state === 'not_configured') {
+        if (policy.senders.length > 0) {
+            this.missingPolicyLogged = false;
+
+            return resolved;
+        }
+
+        if (!this.missingPolicyLogged) {
+            this.missingPolicyLogged = true;
             this.logger?.warn(`The WhatsApp connection "${name}" has no policy: nobody may write until senders are saved.`);
         }
 
-        return resolved;
+        return { ...resolved, state: 'not_configured' };
     }
 
     /** One provider for every module, whichever is set up first. */

@@ -65,12 +65,20 @@ async function start(input: { stored?: ConnectionConfigUpdate; watch?: boolean }
         connectionService,
         clock: world.clock,
     });
+    const actor = {
+        permissionEvaluator: new HolderPermissionEvaluator(
+            { bindings: [Permission.CONNECTION_READ, Permission.CONNECTION_WRITE].map((name) => ({ permission: { name } })) },
+            { now: () => new Date(world.clock.now()) },
+        ),
+    };
     let delivered = 0;
 
     return {
         ...world,
         configs,
         engine,
+        /** What the dashboard's form reads. */
+        view: async () => service.getOne('bot', actor),
         /** The dashboard's save, on the state its form read. */
         save: async (settings: Record<string, unknown>) => {
             const stored = await configs.describe('bot');
@@ -79,12 +87,7 @@ async function start(input: { stored?: ConnectionConfigUpdate; watch?: boolean }
                 settings,
                 revision: stored?.revision ?? 0,
                 ...(stored && { generation: stored.generation }),
-            }, {
-                permissionEvaluator: new HolderPermissionEvaluator(
-                    { bindings: [{ permission: { name: Permission.CONNECTION_WRITE } }] },
-                    { now: () => new Date(world.clock.now()) },
-                ),
-            });
+            }, actor);
         },
         reload: (signal = new AbortController().signal) => world.connection().reload!(signal),
         /** One pass of the app's watcher (`watch`) and its reload. */
@@ -273,6 +276,43 @@ describe('a stored WhatsApp policy changed while the session runs', () => {
         await app.reload();
         expect(app.connection().resolved.state).toBe('configured');
         expect(await app.admitted(ALICE)).toEqual([ALICE]);
+    });
+
+    it.each([
+        ['groups', { groups: [GROUP] }],
+        ['the mention rule', { requireGroupMention: false }],
+        ['an empty senders list', { senders: [], groups: [GROUP] }],
+    ])('a stored row with %s but no sender is not_configured: nobody is admitted', async (_name, settings) => {
+        const app = await start({ stored: { settings } });
+
+        expect(app.connection().resolved.state).toBe('not_configured');
+        await app.save({ senders: [ALICE], groups: [GROUP] });
+        await app.reload();
+        expect(app.connection().resolved.state).toBe('configured');
+
+        await app.save(settings);
+        await app.reload();
+        expect(app.connection().resolved.state).toBe('not_configured');
+        expect(await app.admitted(ALICE)).toEqual([]);
+
+        expect(await app.view()).toMatchObject({ state: 'not_configured', restartRequired: false });
+    });
+
+    it('warns of a missing policy once, and again only after one existed', async () => {
+        const app = await start();
+        const warnings = () => app.lines.filter((line) => line.includes('has no policy')).length;
+
+        await app.reload();
+        await app.save({ groups: [GROUP] });
+        await app.reload();
+        expect(warnings()).toBe(1);
+
+        await app.save({ senders: [ALICE] });
+        await app.reload();
+        await app.save({});
+        await app.reload();
+        await app.reload();
+        expect(warnings()).toBe(2);
     });
 
     it('a reload with no row is not_configured and admits nobody', async () => {

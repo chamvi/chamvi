@@ -50,7 +50,7 @@ export function whatsappConnectionDefinition(): ConnectionTypeDefinition {
 }
 
 /** The channel policy of resolved values, not checked yet; without senders nobody may write. */
-export function whatsappPolicyOf(values: ConnectionValues): WhatsAppPolicy {
+export function whatsappPolicyOf(values: ConnectionValues): Extract<WhatsAppPolicy, { senders: readonly string[] }> {
     return {
         senders: (values.senders ?? []) as readonly string[],
         ...(values.groups !== undefined && { groups: values.groups as readonly string[] }),
