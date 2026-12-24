@@ -130,8 +130,8 @@ export type CalendarDeletePlan = {
 export type CalendarDeleteBackup = {
     /** The artifact id of the event's iCalendar. */
     artifact: string;
-    /** The identity of the account the event was read from (`ICalendarWriteClient.identity()`). */
-    account: string | null;
+    /** The identity of the account the event was read from (`ICalendarWriteClient.identity()`); absent in a record of an earlier version. */
+    account?: string | null;
 };
 
 /** What `calendar_delete` takes besides its client (internal). */

@@ -5,12 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { hash } from 'node:crypto';
 import type { IClock } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import type { CalendarAccount } from '../client/types.ts';
 import { normalizeAccounts, normalizeClientOptions } from '../options/module.ts';
 import type { CalendarClientOptions, CalendarClientOptionsNormalized } from '../options/types.ts';
-import { sha256Hex } from '../write-tools/keys.ts';
 import { calendarAccountOf, organizerOf } from './asserts.ts';
 import { CALENDAR_UNKNOWN_MESSAGE } from './constants.ts';
 import { createCalendarEvent, findCreatedEvent } from './create.ts';
@@ -44,7 +44,7 @@ class CalendarWriteClient implements ICalendarWriteClient {
         this.sessions = new CalendarWriteSessions(accounts, options);
         this.identities = new Map(accounts.map((account) => [
             account.id,
-            sha256Hex(JSON.stringify([new URL(account.url).href, account.user])),
+            hash('sha256', JSON.stringify([new URL(account.url).href, account.user])),
         ]));
     }
 

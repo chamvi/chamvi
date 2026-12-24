@@ -26,8 +26,13 @@ const CALLER = 'calendarWriteTools()';
 
 const CLIENT_METHODS = ['identity', 'calendar', 'organizer', 'create', 'findCreated', 'describe', 'remove', 'close'] as const;
 
-function isCalendarWriteClient(value: unknown): value is ICalendarWriteClient {
-    return isObject(value) && CLIENT_METHODS.every((name) => typeof value[name] === 'function');
+function assertCalendarWriteClient(value: unknown): asserts value is ICalendarWriteClient {
+    const missing = isObject(value) ? CLIENT_METHODS.filter((name) => typeof value[name] !== 'function') : CLIENT_METHODS;
+
+    if (missing.length > 0) {
+        throw new InvalidAgentDefinitionError(`${CALLER} client must be a calendar write client (createCalendarWriteClient()); ` +
+            `it lacks ${missing.map((name) => `${name}()`).join(', ')}.`);
+    }
 }
 
 function limitOf(value: unknown, name: string): CalendarLimitSettings | false | undefined {
@@ -48,9 +53,7 @@ function sourceOf(
     }
 
     if (client !== undefined) {
-        if (!isCalendarWriteClient(client)) {
-            throw new InvalidAgentDefinitionError(`${CALLER} client must be a calendar write client (createCalendarWriteClient()).`);
-        }
+        assertCalendarWriteClient(client);
 
         return () => client;
     }

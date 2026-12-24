@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { once } from '@chamvi/core';
+import { InvalidAgentDefinitionError, once } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
@@ -120,13 +120,19 @@ function eventOf(input: unknown): string {
     return isObject(input) && typeof input.event === 'string' ? input.event : '';
 }
 
-/** The identity of `account` now; null for an unknown account or without a client. */
+/**
+ * The identity of `account` now, null for an unknown one. A client without the method (one provided on the engine is not
+ * checked before) fails the call: without it an approval would be bound to no account.
+ */
 export function calendarIdentityOf(source: CalendarWriteClientSource, ctx: ToolContext, account: string): string | null {
-    try {
-        return source(ctx).identity(account) ?? null;
-    } catch {
-        return null;
+    const client = source(ctx);
+
+    if (typeof client.identity !== 'function') {
+        throw new InvalidAgentDefinitionError('The calendar write client has no identity(account) method, so an approval cannot be bound ' +
+            'to its account; nothing was created or deleted.');
     }
+
+    return client.identity(account) ?? null;
 }
 
 /**
@@ -135,9 +141,9 @@ export function calendarIdentityOf(source: CalendarWriteClientSource, ctx: ToolC
  * before any approval of `execute` or of a limit, the agent's own included.
  */
 export async function isCalendarAccountReplaced(source: CalendarWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
-    const recorded = await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => calendarIdentityOf(source, ctx, account));
+    const current = calendarIdentityOf(source, ctx, account);
 
-    return recorded !== calendarIdentityOf(source, ctx, account);
+    return await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => current) !== current;
 }
 
 /** The account a delete input names; '' for a malformed one. */
@@ -149,9 +155,15 @@ export function deleteAccountOf(input: unknown): string {
     }
 }
 
-/** The backup this call saved before a crash, null without one. */
-export async function recordedDeleteBackup(ctx: ToolContext): Promise<CalendarDeleteBackup | null> {
-    return once<CalendarDeleteBackup | null>(ctx, CALENDAR_DELETE_BACKUP_ONCE, async () => null);
+/** The backup this call saved, now through `save` or before a crash; null without one. */
+export async function recordedDeleteBackup(
+    ctx: ToolContext,
+    save: () => Promise<CalendarDeleteBackup | null> = async () => null,
+): Promise<CalendarDeleteBackup | null> {
+    const recorded = await once<CalendarDeleteBackup | string | null>(ctx, CALENDAR_DELETE_BACKUP_ONCE, save);
+
+    // a record of an earlier version holds the artifact id only
+    return typeof recorded === 'string' ? { artifact: recorded } : recorded;
 }
 
 /** The refusal of a delete that got as far as its backup on another account. */

@@ -399,7 +399,7 @@ describe('calendar_delete', () => {
     });
 
     /** Deletes PAST, then runs the call again on `client` (default the same) as after a crash past the DELETE. */
-    async function replayDeleted(client?: ICalendarWriteClient) {
+    async function replayDeleted(client?: ICalendarWriteClient, options: { withoutAccount?: boolean } = {}) {
         const server = fake();
         const write = createWriteEngine({
             fake: server,
@@ -420,13 +420,30 @@ describe('calendar_delete', () => {
 
             throw new Error('no backup record');
         })();
-        const record = await effects.findOne(`once:${runId}:${stepIndex}:${stableHash('d1')}:calendar_delete:backup`);
+        const onceKey = (name: string) => `once:${runId}:${stepIndex}:${stableHash('d1')}:${name}`;
+        const record = await effects.findOne(onceKey('calendar_delete:backup'));
+        // what a call holds that ran before the account was recorded: the backup's id alone, no account and no plan
+        const older = new Map<string, unknown>(options.withoutAccount ? [
+            [onceKey('calendar_delete:backup'), { result: { value: backup } }],
+            [onceKey('calendar_delete:plan'), undefined],
+            [onceKey('calendar:account'), undefined],
+        ] : []);
         // the effect record never landed; the once records of the call did
         const ctx = toolContext(undefined, undefined, runId);
         const { calendar_delete } = calendarWriteTools({ client: client ?? write.client!, deleteLimit: false });
         const tools = wrapToolsForRun({ calendar_delete: calendar_delete! }, ctx, {
-            findOne: async (id) => (id === key ? undefined : effects.findOne(id)),
-            save: async (id, result) => effects.save(id, result),
+            findOne: async (id) => {
+                if (id === key) {
+                    return undefined;
+                }
+
+                return older.has(id) ? older.get(id) as Awaited<ReturnType<typeof effects.findOne>> : effects.findOne(id);
+            },
+            save: async (id, result) => {
+                older.delete(id);
+
+                return effects.save(id, result);
+            },
         }, { stepIndex: () => stepIndex });
 
         return {
@@ -453,6 +470,32 @@ describe('calendar_delete', () => {
         expect(artifacts).toHaveLength(1);
     });
 
+    it('answers deleted with the backup of a record without an account', async () => {
+        const { backup, replay } = await replayDeleted(undefined, { withoutAccount: true });
+
+        expect(backup).toEqual(expect.any(String));
+        expect(await replay()).toEqual({
+            event: idOf(PAST),
+            calendar: 'icloud:home',
+            status: 'deleted',
+            backup,
+        });
+    });
+
+    it('goes on with the backup of a record without an account when the event is still there', async () => {
+        const server = fake();
+        const client = createCalendarWriteClient([WRITE_ACCOUNT], { fetch: server.fetch });
+        const { backup, replay } = await replayDeleted(client, { withoutAccount: true });
+
+        expect(await replay()).toEqual({
+            event: idOf(PAST),
+            calendar: 'icloud:home',
+            status: 'deleted',
+            backup,
+        });
+        expect(has(server, 'past.ics')).toBe(false);
+    });
+
     it('does not answer deleted for an account replaced after the crash, and stores its server and user hashed only', async () => {
         const server = createFakeCalDav([{
             slug: 'home', 
@@ -470,6 +513,45 @@ describe('calendar_delete', () => {
         expect(server.requests).toEqual([]);
         expect(record?.result).toMatchObject({ value: { account: expect.stringMatching(/^[0-9a-f]{64}$/) } });
         expect(JSON.stringify(record)).not.toMatch(/icloud\.com|example\.com/);
+    });
+});
+
+describe('a write client without identity()', () => {
+    const withoutIdentity = (server: FakeCalDav) => Object.assign(
+        Object.create(createCalendarWriteClient([WRITE_ACCOUNT], { fetch: server.fetch })) as object,
+        { identity: undefined },
+    ) as unknown as ICalendarWriteClient;
+
+    it.each([
+        ['calendar_delete', { event: idOf(PAST) }],
+        ['calendar_create', {
+            calendar: 'icloud:home',
+            title: 'x',
+            start: '2026-11-05T09:00',
+            end: '2026-11-05T10:00',
+        }],
+    ])('provided on the engine fails %s before any request, naming the method', async (toolName, input) => {
+        const server = fake();
+        const write = createWriteEngine({
+            client: withoutIdentity(server),
+            model: mockModel([{
+                parts: [{
+                    type: 'tool-call',
+                    toolName,
+                    input,
+                    toolCallId: 'c1',
+                }],
+            }, done]),
+            classifierModel: mockModel([decision('routine')]),
+        });
+        const runId = await write.dispatch();
+
+        expect((await write.steps(runId, toolName))[0]?.error).toMatchObject({ message: expect.stringContaining('has no identity(account) method') });
+        expect(server.requests).toEqual([]);
+    });
+
+    it('is refused by the factory, naming the method', () => {
+        expect(() => calendarWriteTools({ client: withoutIdentity(fake()) })).toThrow(/identity\(\)/);
     });
 });
 

@@ -24,7 +24,6 @@ import { askCalendarApproval, deleteApprovalOf } from './approval.ts';
 import { notWritableError } from './asserts.ts';
 import { deleteVerdictOf } from './classify.ts';
 import {
-    CALENDAR_DELETE_BACKUP_ONCE,
     CALENDAR_DELETE_CLASSIFY_ONCE,
     CALENDAR_DELETE_PLAN_ONCE,
     CALENDAR_SERIES_MESSAGE,
@@ -41,7 +40,6 @@ import {
     recordedDeleteBackup,
 } from './limit.ts';
 import type {
-    CalendarDeleteBackup,
     CalendarDeleteInput,
     CalendarDeletePlan,
     CalendarDeleteResult,
@@ -150,6 +148,21 @@ export function calendarDeleteTool(
 
                 return found;
             };
+            // deleted by this call before a crash (its backup is recorded), else gone by someone else
+            const goneResult = async (): Promise<CalendarDeleteResult> => {
+                const backup = await recordedDeleteBackup(context);
+
+                if (backup?.account !== undefined && backup.account !== calendarIdentityOf(source, context, ref.account)) {
+                    throw deleteUnverifiedError();
+                }
+
+                return {
+                    event,
+                    calendar: ref.calendar,
+                    status: backup ? 'deleted' : 'missing',
+                    ...(backup && { backup: backup.artifact }),
+                };
+            };
             // what this run read for the plan, so a routine delete reads the event once
             const read: { item?: CalendarDeleteItem } = {};
 
@@ -179,11 +192,7 @@ export function calendarDeleteTool(
                 });
 
                 if (plan.gone) {
-                    return {
-                        event,
-                        calendar: ref.calendar,
-                        status: 'missing',
-                    };
+                    return goneResult();
                 }
 
                 if (plan.request) {
@@ -204,29 +213,11 @@ export function calendarDeleteTool(
             const item = read.item ?? await readEvent();
 
             if (!item) {
-                // gone: deleted by this call before a crash (its backup is recorded), else by someone else
-                const backup = await recordedDeleteBackup(context);
-
-                if (backup && backup.account !== account) {
-                    throw deleteUnverifiedError();
-                }
-
-                return backup ?
-                    {
-                        event,
-                        calendar: ref.calendar,
-                        status: 'deleted',
-                        backup: backup.artifact,
-                    } :
-                    {
-                        event,
-                        calendar: ref.calendar,
-                        status: 'missing',
-                    };
+                return goneResult();
             }
 
             const key = calendarDeleteKey(input, context);
-            const backup = await once<CalendarDeleteBackup | null>(context, CALENDAR_DELETE_BACKUP_ONCE, () => context.artifacts.put({
+            const backup = await recordedDeleteBackup(context, () => context.artifacts.put({
                 key: `calendar_delete:${sha256Hex(key).slice(0, 32)}`,
                 mediaType: 'text/calendar',
                 filename: item.name,
