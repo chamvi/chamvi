@@ -99,6 +99,10 @@ export async function readModelSettings(input: {
         settings.model = { ref: input.model, source: 'code' };
     }
 
+    if (typeof file.modelSettings !== 'undefined') {
+        settings.perModel = new Map(Object.entries(file.modelSettings));
+    }
+
     if (typeof file.path !== 'undefined') {
         settings.configFile = file.path;
     }

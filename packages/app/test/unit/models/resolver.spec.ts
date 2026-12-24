@@ -110,6 +110,17 @@ describe('createModelResolver', () => {
         return settings;
     }
 
+    it('answers contextWindow from the settings, for the exact model string only', async () => {
+        const resolver = await createModelResolver({
+            providers: new Map(),
+            perModel: new Map([['anthropic/claude-opus-5-6', { contextWindow: 200_000 }]]),
+        });
+
+        expect(resolver.contextWindow('anthropic/claude-opus-5-6')).toBe(200_000);
+        expect(resolver.contextWindow('anthropic/other')).toBeUndefined();
+        expect((await createModelResolver({ providers: new Map() })).contextWindow('anthropic/claude-opus-5-6')).toBeUndefined();
+    });
+
     it('calls a factory once with exactly apiKey, the default base URL and headers', async () => {
         const fake = fakeImporter({ '@ai-sdk/anthropic': 'createAnthropic' });
         const resolver = await createModelResolver(

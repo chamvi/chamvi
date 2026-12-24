@@ -90,6 +90,43 @@ describe('readModelSettings', () => {
         });
     });
 
+    describe('per model', () => {
+        it('reads modelSettings.<ref>.contextWindow from chamvi.json', async () => {
+            await writeConfig({ modelSettings: { 'anthropic/claude-opus-5-6': { contextWindow: 200_000 } } });
+
+            const { settings, issues } = await read();
+
+            expect(issues).toEqual([]);
+            expect(settings.perModel?.get('anthropic/claude-opus-5-6')).toEqual({ contextWindow: 200_000 });
+        });
+
+        it('has none without the key', async () => {
+            await writeConfig({ model: 'a/m' });
+
+            expect((await read()).settings.perModel).toBeUndefined();
+        });
+
+        it.each([0, -1, 1.5, '200000', null])('reports contextWindow %j as a model issue', async (value) => {
+            await writeConfig({ modelSettings: { 'anthropic/claude-opus-5-6': { contextWindow: value } } });
+
+            const { settings, issues } = await read();
+
+            expect(issues).toEqual([{ message: 'chamvi.json: modelSettings.anthropic/claude-opus-5-6.contextWindow must be a positive integer.' }]);
+            expect(settings.perModel).toBeUndefined();
+        });
+
+        it.each([
+            [{ 'anthropic/x': { window: 1 } }, 'chamvi.json: modelSettings.anthropic/x.window is no model field (contextWindow).'],
+            [{ x: {} }, 'chamvi.json: modelSettings.x is no model string (<provider>/<model id>).'],
+            [{ 'anthropic/x': 1 }, 'chamvi.json: modelSettings.anthropic/x must be an object.'],
+            [[], 'chamvi.json: modelSettings must be an object.'],
+        ])('reports an unknown per-model field, a key without a provider and a wrong shape: %j', async (modelSettings, message) => {
+            await writeConfig({ modelSettings });
+
+            expect((await read()).issues).toEqual([{ message }]);
+        });
+    });
+
     describe('merge', () => {
         it('merges per field across sources', async () => {
             const { settings, issues } = await read({

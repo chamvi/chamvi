@@ -234,5 +234,8 @@ export async function createModelResolver(
                 throw error;
             }
         },
+        contextWindow(ref: string): number | undefined {
+            return settings.perModel?.get(ref)?.contextWindow;
+        },
     };
 }

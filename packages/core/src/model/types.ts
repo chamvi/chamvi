@@ -46,6 +46,11 @@ export interface IModelResolver {
      * transcription models.
      */
     transcription?(ref: string): TranscriptionModel;
+    /**
+     * The context window of `ref` (`'<provider>/<model id>'`) in tokens;
+     * undefined when unknown. Optional: a resolver without it knows no window.
+     */
+    contextWindow?(ref: string): number | undefined;
 }
 
 /** What checkAgentModel() reads besides the agent: the engine's default and resolver. */

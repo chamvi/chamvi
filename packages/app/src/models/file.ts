@@ -23,15 +23,18 @@ import {
     assertHeaderName,
     isProviderName,
     isProviderType,
+    splitModelRef,
 } from './helpers/index.ts';
-import type { ProviderConfig, SecretValue } from './types.ts';
+import type { PerModelSettings, ProviderConfig, SecretValue } from './types.ts';
 
-const FILE_KEYS = ['model', 'providers', 'agents', 'remotes'];
+const FILE_KEYS = ['model', 'providers', 'modelSettings', 'agents', 'remotes'];
 const PROVIDER_KEYS = ['type', 'apiKey', 'baseURL', 'headers'];
+const MODEL_SETTINGS_KEYS = ['contextWindow'];
 
 type ConfigFile = {
     model?: string;
     providers: Record<string, ProviderConfig>;
+    modelSettings?: Record<string, PerModelSettings>;
 };
 
 function fail(message: string): never {
@@ -111,6 +114,30 @@ function readProvider(value: unknown, field: string): ProviderConfig {
     }
 
     return provider;
+}
+
+function readPerModelSettings(value: unknown, field: string): PerModelSettings {
+    if (!isObject(value)) {
+        fail(`${field} must be an object.`);
+    }
+
+    for (const key of Object.keys(value)) {
+        if (!MODEL_SETTINGS_KEYS.includes(key)) {
+            fail(`${field}.${key} is no model field (${MODEL_SETTINGS_KEYS.join(', ')}).`);
+        }
+    }
+
+    const { contextWindow } = value;
+
+    if (typeof contextWindow === 'undefined') {
+        return {};
+    }
+
+    if (typeof contextWindow !== 'number' || !Number.isSafeInteger(contextWindow) || contextWindow < 1) {
+        fail(`${field}.contextWindow must be a positive integer.`);
+    }
+
+    return { contextWindow };
 }
 
 /**
@@ -205,7 +232,8 @@ async function readConfigData(path: string): Promise<{ label: string; data: Reco
 /**
  * The model settings of a JSON config file (`chamvi.json`): `model`,
  * `providers` (shape checked, literal `apiKey` and credential headers
- * refused); `agents` is readConfigFileAgents' and `remotes` is ignored.
+ * refused) and `modelSettings` (per model string); `agents` is
+ * readConfigFileAgents' and `remotes` is ignored.
  * Throws InvalidAgentDefinitionError on the first problem, naming the file
  * and field, never a value.
  */
@@ -234,6 +262,24 @@ export async function readConfigFile(path: string): Promise<ConfigFile> {
             }
 
             config.providers[name] = readProvider(provider, field);
+        }
+    }
+
+    if (typeof data.modelSettings !== 'undefined') {
+        if (!isObject(data.modelSettings)) {
+            fail(`${label}: modelSettings must be an object.`);
+        }
+
+        config.modelSettings = {};
+
+        for (const [ref, model] of Object.entries(data.modelSettings)) {
+            const field = `${label}: modelSettings.${ref}`;
+
+            if (!splitModelRef(ref)) {
+                fail(`${field} is no model string (<provider>/<model id>).`);
+            }
+
+            config.modelSettings[ref] = readPerModelSettings(model, field);
         }
     }
 

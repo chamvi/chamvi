@@ -11,6 +11,7 @@ export type {
     ModelIssue,
     ModelProviders,
     ModelSettings,
+    PerModelSettings,
     ProviderConfig,
     ProviderSettings,
     ProviderType,
