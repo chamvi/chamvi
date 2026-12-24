@@ -57,7 +57,7 @@ if ((await answeredApproval(ctx))?.body !== request.body) {
 }
 ```
 
-It reads the last `approve()` of this tool call that returned. It answers `undefined` outside a tool call, before an answer and when the run's steps do not hold the request: treat that as changed. `mail_send` compares the sender address this way, and `calendar_create` the organizer address.
+It reads the last `approve()` of this tool call that returned. It answers `undefined` outside a tool call, before an answer and when the run's steps do not hold the request (the app crashed while it recorded the answer): refuse then too. It never returns an approval the outbound gate or a tool limit asked for. `mail_send` compares the sender address this way, and `calendar_create` the organizer address.
 
 ## Offering options
 

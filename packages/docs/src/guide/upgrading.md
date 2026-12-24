@@ -62,10 +62,13 @@ What else changes:
 A change saved in the dashboard to a mail, calendar or GitHub connection applies on every replica within about one poll, also an account added or deleted. A Discord connection still needs a restart. See [When a saved change applies](/guide/ui#when-a-saved-change-applies).
 
 - **New variable `CONNECTIONS_POLL_MS`** (default `5000`): how often each replica looks for saved changes. The built-in module `chamvi:connections` runs the polling as the component `connections-watcher`, a new entry of `GET /components`.
-- **`ConnectionSettingsView` has an optional `applying`.** While a change is on its way it is `true` and `restartRequired` is `false`, so a client that reads `restartRequired` alone takes the change as applied too early. Deleting an account of such a type answers `restartRequired: false`.
+- **`ConnectionSettingsView` has an optional `applying`.** While a change is on its way it is `true` and `restartRequired` is `false`, so a client that reads `restartRequired` alone takes the change as applied too early. Deleting an account of such a type answers `restartRequired: false`, unless its reload was given up.
+- **A connection whose reload keeps failing** shows `restartRequired` after five failures in a row. The app keeps trying, and the first success clears it.
 - **An approved `mail_send`, or a `calendar_create` with attendees, fails** (`validation_error`) when the sender or organizer address of the account changed after the approval was asked. Nothing is sent or created; the agent asks again.
+- **`IDeferredGithubApp.bind(undefined)` is removed** (`@chamvi/github`): call `unbind()`. `current()` returns the bound App itself.
 - **`githubModule()` contributes its git credentials also while it is not configured.** They answer nothing until it is, so a clone goes on to the next source or stays anonymous, as before.
-- **New for a connection type of your own**: a [reload hook](/guide/app#connections-that-reload), `createSwappableClient()` and `answeredApproval(ctx)` of `@chamvi/core`, and `apply` in the spec of `loadConnectionAccounts()`. Without a hook a type keeps `restartRequired`.
+- **New API of `@chamvi/core`**: `createSwappableClient()`, one stable reference whose client can be replaced, and [`answeredApproval(ctx)`](/guide/approvals#what-the-owner-was-shown), the request the owner answered.
+- **New for a connection type of your own**: a [reload hook](/guide/app#connections-that-reload), `signal` in the options of `readStoredConnections()`, `connectionErrorFields()` for log lines, and `apply` in the spec of `loadConnectionAccounts()`. Without a hook a type keeps `restartRequired`.
 
 ### `web_fetch` connects to the address it checked
 
