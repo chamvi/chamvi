@@ -195,7 +195,7 @@ const EVENT = {
     end: '2026-11-05T10:00:00Z',
 };
 
-const CALENDAR_REPLACED = 'calendar_create: the calendar is not the one the approval showed; nothing was created. ' +
+const CALENDAR_REPLACED = 'calendar_create: the calendar is not the one the approval was asked for; nothing was created. ' +
     'Call calendar_create again to ask with the current calendar.';
 
 describe('a stored calendar account changed while the app runs', () => {
@@ -325,7 +325,7 @@ describe('a stored calendar account changed while the app runs', () => {
 
     describe('calendar_create approved after its account changed', () => {
         /** Asks to invite from `bob@icloud.test`, saves `change`, then approves; the settled run. */
-        async function approveAfter(change: ConnectionConfigUpdate, calendarName = 'Home') {
+        async function approveAfter(change: ConnectionConfigUpdate, calendarName = 'Home', answer: { approved: boolean; slug?: string } = { approved: true }) {
             const dav = calDav();
             const app = await start({ fetch: dav.fetch });
 
@@ -335,10 +335,10 @@ describe('a stored calendar account changed while the app runs', () => {
             const { id, waiting } = await app.call('calendar_create', { ...EVENT, attendees: ['alice@x.test'] });
 
             expect(waiting).toMatchObject({ body: expect.stringContaining('\nFrom: bob@icloud.test\n') });
-            dav.calendars[0]!.name = calendarName;
+            Object.assign(dav.calendars[0]!, { name: calendarName, slug: answer.slug ?? 'home' });
             await app.update('work', change);
             await app.reload();
-            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: answer.approved });
             await app.engine.idle();
 
             return { run: await app.engine.runService.findOneOrFail(id), dav };
@@ -352,6 +352,16 @@ describe('a stored calendar account changed while the app runs', () => {
                 message: 'calendar_create: the organizer address of the account changed after the approval was asked; nothing was created. ' +
                     'Call calendar_create again to ask with the new organizer.',
             });
+            expect(dav.writes).toBe(0);
+        });
+
+        it('reads a denial as a denial when the account is another one without the calendar', async () => {
+            const { run, dav } = await approveAfter({ settings: { url: FAKE_CALDAV_URL, user: 'mallory@icloud.test' } }, 'Team', {
+                approved: false,
+                slug: 'team',
+            });
+
+            expect(run.error).toMatchObject({ code: 'tool_denied', message: 'calendar_create: not approved; nothing was created.' });
             expect(dav.writes).toBe(0);
         });
 
@@ -427,8 +437,8 @@ describe('a stored calendar account changed while the app runs', () => {
             etag: `"${name}"`,
         });
 
-        /** Asks to delete `old.ics` of `work`, saves `change`, then approves; the settled run and the server. */
-        async function approveAfter(change: ConnectionConfigUpdate) {
+        /** Asks to delete `old.ics` of `work`, saves `change`, then answers; the settled run and the server. */
+        async function answerAfter(change: ConnectionConfigUpdate, approved = true) {
             const dav = createFakeCalDav([{
                 slug: 'home',
                 name: 'Home',
@@ -451,7 +461,7 @@ describe('a stored calendar account changed while the app runs', () => {
             await app.update('work', change);
             await app.reload();
             dav.requests.length = 0;
-            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved });
             await app.engine.idle();
 
             return { run: await app.engine.runService.findOneOrFail(id), dav };
@@ -461,7 +471,7 @@ describe('a stored calendar account changed while the app runs', () => {
             ['user', { url: FAKE_CALDAV_URL, user: 'mallory@icloud.test' }],
             ['server', { url: 'https://p42-caldav.icloud.com', user: 'bob@icloud.test' }],
         ])('deletes nothing when the %s is another one', async (_name, settings) => {
-            const { run, dav } = await approveAfter({ settings });
+            const { run, dav } = await answerAfter({ settings });
 
             expect(run.error).toMatchObject({
                 code: 'validation_error',
@@ -473,8 +483,15 @@ describe('a stored calendar account changed while the app runs', () => {
             expect(dav.calendars[0]!.objects).toHaveLength(1);
         });
 
+        it('reads a denial as a denial when the user is another one', async () => {
+            const { run, dav } = await answerAfter({ settings: { url: FAKE_CALDAV_URL, user: 'mallory@icloud.test' } }, false);
+
+            expect(run.error).toMatchObject({ code: 'tool_denied' });
+            expect(dav.requests).toEqual([]);
+        });
+
         it('deletes the event when only the password changed', async () => {
-            const { run, dav } = await approveAfter({ secrets: { set: { password: NEW_PASSWORD } } });
+            const { run, dav } = await answerAfter({ secrets: { set: { password: NEW_PASSWORD } } });
 
             expect(run.error).toBeUndefined();
             expect(run.output).toMatchObject({ status: 'deleted' });

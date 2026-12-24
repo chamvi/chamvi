@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IClock, ModelRef, ToolContext } from '@chamvi/core';
+import type {
+    ApprovalRequestInput,
+    IClock,
+    ModelRef,
+    ToolContext,
+} from '@chamvi/core';
 import type { CalendarAccount } from '../client/types.ts';
 import type { CalendarClientOptions } from '../options/types.ts';
 import type { CalendarTime, ICalendarWriteClient } from '../write-client/types.ts';
@@ -81,11 +86,9 @@ export type ParsedCreate = {
 /** The write client a tool call uses: the given one, or the one provided on the engine. */
 export type CalendarWriteClientSource = (ctx: ToolContext) => ICalendarWriteClient;
 
-/** What a create's limit approval showed (internal): the whole invitation, in which calendar and from which organizer. */
+/** What a create's limit approval showed (internal): the whole invitation, and from which organizer. */
 export type CalendarCreateShown = {
     whole: boolean;
-    /** The calendar line (`calendarLineOf()`); absent when the calendar could not be read. */
-    calendar?: string;
     organizer?: string;
 };
 
@@ -113,6 +116,14 @@ export type CalendarDeleteShown = {
     event: string;
     /** Absent in a record of an earlier version. */
     text?: string;
+};
+
+/** What a delete found before anything was asked (internal), recorded so a resumed call reads the answer first. */
+export type CalendarDeletePlan = {
+    /** The approval to ask; absent for a routine delete. */
+    request?: ApprovalRequestInput;
+    /** The event was gone already. */
+    gone?: boolean;
 };
 
 /** The backup a delete saved before its DELETE (internal). */

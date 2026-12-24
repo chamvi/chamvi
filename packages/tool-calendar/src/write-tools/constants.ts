@@ -48,8 +48,17 @@ export const CALENDAR_DELETE_LISTING_ONCE = 'calendar_delete:limit-listing';
 /** The once() name of a delete's verdict (internal): a resumed call reaches the answer of the approval it asked. */
 export const CALENDAR_DELETE_CLASSIFY_ONCE = 'calendar_delete:classify';
 
-/** The once() name under which a delete records the identity of the account it was asked for (internal). */
-export const CALENDAR_DELETE_ACCOUNT_ONCE = 'calendar_delete:account';
+/** The once() name under which a write call records the identity of the account it was first made for (internal). */
+export const CALENDAR_ACCOUNT_ONCE = 'calendar:account';
+
+/** The once() name under which a create records the line of the calendar it was first made for (internal). */
+export const CALENDAR_CREATE_CALENDAR_ONCE = 'calendar_create:calendar';
+
+/** The once() name under which a create records the invitation approval it asks (internal). */
+export const CALENDAR_CREATE_REQUEST_ONCE = 'calendar_create:request';
+
+/** The once() name under which a delete records what it asks the owner, a `CalendarDeletePlan` (internal). */
+export const CALENDAR_DELETE_PLAN_ONCE = 'calendar_delete:plan';
 
 /** The once() name of a delete's backup, a `CalendarDeleteBackup` (internal). */
 export const CALENDAR_DELETE_BACKUP_ONCE = 'calendar_delete:backup';

@@ -11,6 +11,7 @@ import {
     ToolDeniedError,
     answeredApproval,
     defineEffectTool,
+    once,
     toolLimitApproved,
 } from '@chamvi/core';
 import type { ApprovalDecision, ApprovalRequestInput, ToolContext } from '@chamvi/core';
@@ -18,12 +19,18 @@ import { isObject } from 'smob';
 import { CALENDAR_DESCRIPTION_MAX_CHARS, CALENDAR_FIELD_MAX_CHARS } from '../expand/constants.ts';
 import { objectSchema, signalOf } from '../tools/asserts.ts';
 import { calendarResourceOf } from '../write-client/create.ts';
+import { calendarAccountOf } from '../write-client/asserts.ts';
 import type { CalendarCreateResult } from '../write-client/types.ts';
 import { askCalendarApproval, calendarLineOf, createApprovalOf } from './approval.ts';
 import { notWritableError, parseCalendarCreateInput } from './asserts.ts';
-import { CALENDAR_CREATE_MAX_ATTENDEES, CALENDAR_CREATE_MAX_DAYS } from './constants.ts';
+import {
+    CALENDAR_CREATE_CALENDAR_ONCE,
+    CALENDAR_CREATE_MAX_ATTENDEES,
+    CALENDAR_CREATE_MAX_DAYS,
+    CALENDAR_CREATE_REQUEST_ONCE,
+} from './constants.ts';
 import { calendarCreateKey } from './keys.ts';
-import { calendarCreateLimitOf, createLimitShown } from './limit.ts';
+import { calendarCreateLimitOf, createLimitShown, isCalendarAccountReplaced } from './limit.ts';
 import type { CalendarCreateInput, CalendarCreateToolOptions, CalendarWriteClientSource } from './types.ts';
 
 /** The owner's decision; a request the source chat cannot show is the model's to shorten. */
@@ -47,8 +54,27 @@ function headLinesOf(request: Pick<ApprovalRequestInput, 'body'>): (string | und
 
 /** The refusal of a create whose calendar is another one than the owner approved. */
 function calendarReplacedError(): ValidationError {
-    return new ValidationError('calendar_create: the calendar is not the one the approval showed; nothing was created. ' +
+    return new ValidationError('calendar_create: the calendar is not the one the approval was asked for; nothing was created. ' +
         'Call calendar_create again to ask with the current calendar.');
+}
+
+/** Refuses a create whose account was replaced since the call was first made; a client without accounts refuses by itself. */
+async function assertCreateAccount(source: CalendarWriteClientSource, ctx: ToolContext, calendar: string): Promise<void> {
+    if (await isCalendarAccountReplaced(source, ctx, calendarAccountOf(calendar)) && source(ctx).configured !== false) {
+        throw new ValidationError('calendar_create: the calendar account was replaced after this event was asked; nothing was created in the ' +
+            'current account. Call calendar_create again to use the current account.');
+    }
+}
+
+/** The line of the calendar the call was first made for, recorded by the first use; null when it was not read. */
+async function recordedCalendarLine(ctx: ToolContext, read: () => Promise<string | null> = async () => null): Promise<string | null> {
+    return once(ctx, CALENDAR_CREATE_CALENDAR_ONCE, async () => {
+        try {
+            return await read();
+        } catch {
+            return null;
+        }
+    });
 }
 
 export function calendarCreateTool(
@@ -125,7 +151,21 @@ export function calendarCreateTool(
                 return undefined;
             }
 
-            return client.findCreated(calendar ?? '', key, ctx.run.signal);
+            const id = calendar ?? '';
+
+            // replaced while the owner decided: execute reads the answer first, and refuses an approved create
+            if (await isCalendarAccountReplaced(source, ctx, calendarAccountOf(id))) {
+                return undefined;
+            }
+
+            const created = await client.findCreated(id, key, ctx.run.signal);
+
+            if (!created) {
+                // before any approval, a limit's included; the lookup above listed the calendars already
+                await recordedCalendarLine(ctx, async () => calendarLineOf((await client.calendar(id, ctx.run.signal)).name, id));
+            }
+
+            return created;
         },
         execute: async (input, { abortSignal, context }) => {
             const client = source(context);
@@ -136,56 +176,76 @@ export function calendarCreateTool(
             }
 
             const signal = signalOf(abortSignal, context);
-            const view = await client.calendar(parsed.calendar, signal);
             const limitShown = toolLimitApproved(context) ? await createLimitShown(context) : undefined;
-            let organizer: string | undefined;
+            const lookup = async () => {
+                const view = await client.calendar(parsed.calendar, signal);
 
-            // the account may have been replaced while the owner decided: they approved the calendar they saw
-            if (limitShown?.calendar !== undefined && limitShown.calendar !== calendarLineOf(view.name, parsed.calendar)) {
-                throw calendarReplacedError();
-            }
+                if (parsed.attendees.length === 0) {
+                    return { view };
+                }
 
-            if (parsed.attendees.length > 0) {
-                organizer = await client.organizer(view.account, signal);
+                const organizer = await client.organizer(view.account, signal);
 
                 if (organizer === undefined) {
                     throw new ValidationError(`calendar_create: account "${view.account}" has no calendar address to invite from.`);
                 }
 
-                // an approved limit approval that showed the whole create is the owner's decision on it; an agent's
-                // own limit shows nothing and another organizer is another invitation, so both are still asked
-                if (!limitShown?.whole || limitShown.organizer !== organizer) {
-                    const request = createApprovalOf(view, parsed, client.timezone, organizer);
-                    const decision = await decisionOf(context, request);
+                return { view, organizer };
+            };
+            // recorded: a resumed call reads the answer before it looks at the account
+            const request = parsed.attendees.length === 0 ? null : await once<ApprovalRequestInput | null>(
+                context,
+                CALENDAR_CREATE_REQUEST_ONCE,
+                async () => {
+                    await assertCreateAccount(source, context, parsed.calendar);
 
-                    if (!decision.approved) {
-                        const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
+                    const { view, organizer } = await lookup();
 
-                        throw new ToolDeniedError(`calendar_create: not approved; nothing was created.${reason}`);
-                    }
+                    // an approved limit approval that showed the whole create is the owner's decision on it; an agent's
+                    // own limit shows nothing and another organizer is another invitation, so both are still asked
+                    return limitShown?.whole && limitShown.organizer === organizer ?
+                        null :
+                        createApprovalOf(view, parsed, client.timezone, organizer!);
+                },
+            );
+            let approvedCalendar = limitShown ? await recordedCalendarLine(context) : null;
+            let approvedOrganizer = limitShown?.organizer !== undefined ? `From: ${limitShown.organizer}` : undefined;
 
-                    const shown = await answeredApproval(context);
+            if (request) {
+                const decision = await decisionOf(context, request);
 
-                    // a crash while the answer was recorded lost what the owner was shown
-                    if (!shown) {
-                        throw new ValidationError('calendar_create: the approval cannot be verified; nothing was created. ' +
-                            'Call calendar_create again to ask for a new approval.');
-                    }
+                if (!decision.approved) {
+                    const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
 
-                    const [shownCalendar, shownOrganizer] = headLinesOf(shown);
-                    const [currentCalendar, currentOrganizer] = headLinesOf(request);
-
-                    // the account may have been changed while the owner decided: they approved what they saw
-                    if (shownCalendar !== currentCalendar) {
-                        throw calendarReplacedError();
-                    }
-
-                    if (shownOrganizer !== currentOrganizer) {
-                        throw new ValidationError('calendar_create: the organizer address of the account changed after the approval was asked; ' +
-                            'nothing was created. Call calendar_create again to ask with the new organizer.');
-                    }
+                    throw new ToolDeniedError(`calendar_create: not approved; nothing was created.${reason}`);
                 }
+
+                const shown = await answeredApproval(context);
+
+                // a crash while the answer was recorded lost what the owner was shown
+                if (!shown) {
+                    throw new ValidationError('calendar_create: the approval cannot be verified; nothing was created. ' +
+                        'Call calendar_create again to ask for a new approval.');
+                }
+
+                approvedCalendar = headLinesOf(shown)[0] ?? '';
+                approvedOrganizer = headLinesOf(shown)[1];
             }
+
+            const { view, organizer } = await lookup();
+
+            // the account may have been changed while the owner decided: they approved what they saw
+            if (approvedCalendar !== null && approvedCalendar !== calendarLineOf(view.name, parsed.calendar)) {
+                throw calendarReplacedError();
+            }
+
+            if (organizer !== undefined && approvedOrganizer !== `From: ${organizer}`) {
+                throw new ValidationError('calendar_create: the organizer address of the account changed after the approval was asked; ' +
+                    'nothing was created. Call calendar_create again to ask with the new organizer.');
+            }
+
+            // whoever allowed the create, nobody or an agent's own limit included, meant the account of the first run
+            await assertCreateAccount(source, context, parsed.calendar);
 
             const { uid, name } = calendarResourceOf(calendarCreateKey(input, context));
 

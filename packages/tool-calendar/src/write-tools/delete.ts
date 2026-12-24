@@ -19,22 +19,31 @@ import { isObject } from 'smob';
 import { parseCalendarEventId } from '../event-id/module.ts';
 import { signalOf } from '../tools/asserts.ts';
 import { CALENDAR_CHANGED_MESSAGE } from '../write-client/constants.ts';
+import type { CalendarDeleteItem } from '../write-client/types.ts';
 import { askCalendarApproval, deleteApprovalOf } from './approval.ts';
 import { notWritableError } from './asserts.ts';
 import { deleteVerdictOf } from './classify.ts';
-import { CALENDAR_DELETE_BACKUP_ONCE, CALENDAR_DELETE_CLASSIFY_ONCE, CALENDAR_SERIES_MESSAGE } from './constants.ts';
+import {
+    CALENDAR_DELETE_BACKUP_ONCE,
+    CALENDAR_DELETE_CLASSIFY_ONCE,
+    CALENDAR_DELETE_PLAN_ONCE,
+    CALENDAR_SERIES_MESSAGE,
+} from './constants.ts';
 import { calendarDeleteKey, sha256Hex } from './keys.ts';
 import {
     assertDeleteAccount,
     calendarDeleteLimitOf,
+    calendarIdentityOf,
     deleteAccountOf,
     deleteUnverifiedError,
+    isCalendarAccountReplaced,
     limitListingCovers,
     recordedDeleteBackup,
 } from './limit.ts';
 import type {
     CalendarDeleteBackup,
     CalendarDeleteInput,
+    CalendarDeletePlan,
     CalendarDeleteResult,
     CalendarDeleteToolOptions,
     CalendarWriteClientSource,
@@ -111,6 +120,12 @@ export function calendarDeleteTool(
         inputSchema: INPUT_SCHEMA,
         effectKey: (input, ctx) => calendarDeleteKey(input, ctx),
         ...(options.limit !== false && { limit: calendarDeleteLimitOf(source, options.writable, options.limit) }),
+        // runs before every limit, so the account is recorded before any approval; it finds nothing itself
+        alreadyApplied: async (_key, input, ctx) => {
+            await isCalendarAccountReplaced(source, ctx, deleteAccountOf(input));
+
+            return undefined;
+        },
         execute: async (input, { abortSignal, context }) => {
             const { event, series } = parseCalendarDeleteInput(input);
             const ref = parseCalendarEventId(event);
@@ -122,11 +137,71 @@ export function calendarDeleteTool(
             const client = source(context);
             const signal = signalOf(abortSignal, context);
 
-            // before any request: an event of a replaced account would only look gone in the current one
-            await assertDeleteAccount(source, context, event);
+            const readEvent = async (): Promise<CalendarDeleteItem | undefined> => {
+                const found = await client.describe(event, signal);
 
-            const account = deleteAccountOf(source, context, event);
-            const item = await client.describe(event, signal);
+                if (found && found.etag !== ref.etag) {
+                    throw new ValidationError(CALENDAR_CHANGED_MESSAGE);
+                }
+
+                if (found?.recurring && series !== true) {
+                    throw new ValidationError(CALENDAR_SERIES_MESSAGE);
+                }
+
+                return found;
+            };
+            // what this run read for the plan, so a routine delete reads the event once
+            const read: { item?: CalendarDeleteItem } = {};
+
+            // an approved limit approval that listed this event is the owner's decision on the call; one that
+            // showed less (a fallback, an agent's own limit) is not, and the checks below still run
+            if (!toolLimitApproved(context) || !await limitListingCovers(context, event)) {
+                // recorded: a resumed call reads the answer before it reads the event
+                const plan = await once<CalendarDeletePlan>(context, CALENDAR_DELETE_PLAN_ONCE, async () => {
+                    await assertDeleteAccount(source, context, ref.account);
+
+                    const found = await readEvent();
+
+                    if (!found) {
+                        return { gone: true };
+                    }
+
+                    read.item = found;
+
+                    // recorded: a call resumed before its plan was keeps the verdict
+                    const verdict = await once(context, CALENDAR_DELETE_CLASSIFY_ONCE, () => deleteVerdictOf(context, found, {
+                        clock: options.clock,
+                        timeoutMs: options.timeoutMs,
+                        ...(options.model !== undefined && { model: options.model }),
+                    }));
+
+                    return verdict === 'ask' ? { request: deleteApprovalOf(found, client.timezone) } : {};
+                });
+
+                if (plan.gone) {
+                    return {
+                        event,
+                        calendar: ref.calendar,
+                        status: 'missing',
+                    };
+                }
+
+                if (plan.request) {
+                    const decision = await decisionOf(context, plan.request);
+
+                    if (!decision.approved) {
+                        const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
+
+                        throw new ToolDeniedError(`calendar_delete: not approved; nothing was deleted.${reason}`);
+                    }
+                }
+            }
+
+            // before the read: an event of a replaced account would only look gone in the current one
+            await assertDeleteAccount(source, context, ref.account);
+
+            const account = calendarIdentityOf(source, context, ref.account);
+            const item = read.item ?? await readEvent();
 
             if (!item) {
                 // gone: deleted by this call before a crash (its backup is recorded), else by someone else
@@ -150,35 +225,6 @@ export function calendarDeleteTool(
                     };
             }
 
-            if (item.etag !== ref.etag) {
-                throw new ValidationError(CALENDAR_CHANGED_MESSAGE);
-            }
-
-            if (item.recurring && series !== true) {
-                throw new ValidationError(CALENDAR_SERIES_MESSAGE);
-            }
-
-            // an approved limit approval that listed this event is the owner's decision on the call; one that
-            // showed less (a fallback, an agent's own limit) is not, and the checks below still run
-            if (!toolLimitApproved(context) || !await limitListingCovers(context, event)) {
-                // recorded: a resumed call reaches the answer of the approval it asked, whatever a new verdict says
-                const verdict = await once(context, CALENDAR_DELETE_CLASSIFY_ONCE, () => deleteVerdictOf(context, item, {
-                    clock: options.clock,
-                    timeoutMs: options.timeoutMs,
-                    ...(options.model !== undefined && { model: options.model }),
-                }));
-
-                if (verdict === 'ask') {
-                    const decision = await decisionOf(context, deleteApprovalOf(item, client.timezone));
-
-                    if (!decision.approved) {
-                        const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
-
-                        throw new ToolDeniedError(`calendar_delete: not approved; nothing was deleted.${reason}`);
-                    }
-                }
-            }
-
             const key = calendarDeleteKey(input, context);
             const backup = await once<CalendarDeleteBackup | null>(context, CALENDAR_DELETE_BACKUP_ONCE, () => context.artifacts.put({
                 key: `calendar_delete:${sha256Hex(key).slice(0, 32)}`,
@@ -186,6 +232,10 @@ export function calendarDeleteTool(
                 filename: item.name,
                 data: item.data,
             }).then((artifact) => ({ artifact: artifact.id, account })));
+
+            // whoever allowed the delete, nobody or an agent's own limit included, meant the account of the first run
+            await assertDeleteAccount(source, context, ref.account);
+
             const status = await client.remove(event, signal);
 
             return {
