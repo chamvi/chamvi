@@ -20,9 +20,9 @@ import { z } from 'zod';
 function callTurn(toolName: string, input: unknown, inputTokens: number, text = 'next'): MockResponse {
     return {
         parts: [{ type: 'text', text }, {
-            type: 'tool-call', 
-            toolName, 
-            input, 
+            type: 'tool-call',
+            toolName,
+            input,
         }],
         usage: { inputTokens, outputTokens: 10 },
     };
