@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { AddressInfo } from 'node:net';
+import { createServer } from 'node:tls';
 import { createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -847,6 +849,59 @@ describe('the API URL of a GitHub App (#239)', () => {
         await expect(fromEnv.module.app.botLogin()).resolves.toBe('chamvi-test[bot]');
         expect(fromEnv.urls).toEqual([`${GHE}/app`]);
         expect(fromEnv.guard.hosts).toEqual([]);
+    });
+
+    it('connects the App and its connection test to the checked address over the global fetch', async () => {
+        const names: string[] = [];
+        // no certificate: the handshake ends after the server saw which name the client asked for
+        const server = createServer({
+            SNICallback: (name, callback) => {
+                names.push(name);
+                callback(new Error('no certificate'));
+            },
+        });
+
+        server.on('tlsClientError', () => undefined);
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        const destinationGuard = {
+            assertHost: async () => ['127.0.0.1'],
+            assertUrl: async () => ['127.0.0.1'],
+        };
+        const values = {
+            appId: '1',
+            privateKey: fake.privateKey,
+            webhookSecret: ['stored'],
+            // a name nothing resolves: only a connection to the guard's address arrives
+            baseUrl: `https://ghe.example.test:${(server.address() as AddressInfo).port}/api/v3`,
+        };
+        const definition = githubConnectionDefinition({ destinationGuard });
+        const { app } = loadGithubConnection({
+            name: GITHUB_CONNECTION_TYPE,
+            definition,
+            env: {},
+            logger: createRecordingLogger(),
+            row: {
+                name: GITHUB_CONNECTION_TYPE,
+                values,
+                revision: 1,
+                id: 'row-1',
+            },
+            options: {},
+            destinationGuard,
+        });
+
+        try {
+            await expect(app!.botLogin()).rejects.toThrow();
+            expect(names).toEqual(['ghe.example.test']);
+
+            await expect(definition.test!(values, new AbortController().signal, { stored: ['baseUrl'] })).rejects.toThrow();
+            expect(names).toEqual(['ghe.example.test', 'ghe.example.test']);
+        } finally {
+            server.close();
+        }
     });
 
     it.each([
