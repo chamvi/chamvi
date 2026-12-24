@@ -81,7 +81,7 @@ type WorldInput = {
     moduleEnv?: Record<string, string | undefined>;
     patch?: Partial<DiscordModuleOptions>;
     check?: boolean;
-    mode?: 'start' | 'migrate';
+    mode?: 'start' | 'job' | 'migrate';
     store?: TestStore;
     appEnv?: Record<string, string>;
     extraModules?: (clients: ReturnType<typeof createFakeClients>) => IModule[];
@@ -151,6 +151,7 @@ function world(input: WorldInput = {}) {
         module,
         harness,
         channels: () => harness.container.resolveAll(AppToken.CHANNELS),
+        handles: () => harness.container.resolveAll(AppToken.CONNECTIONS),
         providers: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES) as IConnectionTypeProvider[],
         connection: (): DeclaredConnection => {
             const [provider] = harness.container.resolveAll(AppToken.CONNECTION_TYPES) as IConnectionTypeProvider[];
@@ -253,7 +254,44 @@ describe('discordModule', () => {
         expect(connection.loadedGeneration).toBe(row?.id);
     });
 
-    it('nothing set starts idle and never logs in', async () => {
+    it.each([
+        ['configured', undefined],
+        ['not configured', {}],
+    ])('registers the same reloadable channel object and, in start mode, the handle, when %s', async (_title, moduleEnv) => {
+        const w = world({ ...(moduleEnv && { moduleEnv }) });
+
+        await w.harness.setup();
+
+        const channels = w.channels().filter((channel) => channel.name === 'discord');
+
+        expect(channels).toHaveLength(1);
+        expect(w.harness.container.resolve(AppToken.ENGINE).getChannel('discord')).toBe(channels[0]);
+        expect(channels[0]).toMatchObject({
+            untrusted: true,
+            start: expect.any(Function),
+            in: expect.any(Function),
+            out: expect.any(Function),
+        });
+        expect(w.handles().map((handle) => handle.name)).toEqual(['discord']);
+    });
+
+    it('a job registers the channel and no handle; migrate mode registers nothing', async () => {
+        const job = world({ mode: 'job' });
+        const migrate = world({
+            mode: 'migrate',
+            store: storeOf(),
+            appEnv: { DATABASE_URL: 'postgres://chamvi@127.0.0.1:1/chamvi' },
+        });
+
+        await job.harness.setup();
+        await migrate.harness.setup();
+
+        expect(job.channels().map((channel) => channel.name)).toContain('discord');
+        expect(job.handles()).toEqual([]);
+        expect([migrate.channels(), migrate.handles(), migrate.providers()]).toEqual([[], [], []]);
+    });
+
+    it('idle: out rejects with ConnectionNotConfiguredError and no client is made', async () => {
         const w = world({ moduleEnv: {} });
 
         await w.harness.setup();
@@ -264,7 +302,6 @@ describe('discordModule', () => {
         const channel = w.channels().find((item) => item.name === 'discord');
 
         expect(channel).toBeDefined();
-        expect(channel?.start).toBeUndefined();
         await expect(channel?.out?.({} as never, 'address', {} as never))
             .rejects.toBeInstanceOf(ConnectionNotConfiguredError);
         expect(w.connection().resolved.state).toBe('not_configured');
@@ -443,7 +480,6 @@ describe('discordModule', () => {
         await w.harness.setup();
 
         expect(w.clients.clients).toEqual([]);
-        expect(w.channels().find((channel) => channel.name === 'discord')?.start).toBeUndefined();
         expect(w.connection().resolved.state).toBe('incomplete');
         expect(w.connection().loadedRevision).toBe(1);
         expect(w.lines.join('\n')).not.toContain(SENTINEL_TOKEN);
@@ -462,7 +498,6 @@ describe('discordModule', () => {
         const channel = w.channels().find((item) => item.name === 'discord');
 
         expect(w.clients.clients).toEqual([]);
-        expect(channel?.start).toBeUndefined();
         await expect(channel?.out?.({} as never, 'address', {} as never))
             .rejects.toBeInstanceOf(ConnectionNotConfiguredError);
         expect(w.connection().resolved).toMatchObject({

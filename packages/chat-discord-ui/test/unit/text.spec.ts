@@ -211,7 +211,7 @@ describe('the Discord page text, over the real module', () => {
         `);
     });
 
-    it('asks for a restart after a save: Discord takes its values at the next start', async () => {
+    it('says after a save that the change is being applied: Discord takes it without a restart', async () => {
         const saved = await call('PUT', '/connections/discord/config', JSON.stringify({
             revision: 0,
             settings: { applicationId: '100000000000000001' },
@@ -219,6 +219,10 @@ describe('the Discord page text, over the real module', () => {
         }));
 
         expect(saved.status).toBe(200);
-        expect(renderedText(await mount())).toContain('Saved. Restart the app to apply.');
+
+        const text = renderedText(await mount());
+
+        expect(text).toContain('Saved. The change is being applied.');
+        expect(text).not.toContain('Restart the app');
     });
 });

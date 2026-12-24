@@ -5,59 +5,38 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import {
-    ConnectionNotConfiguredError,
-    InvalidAgentDefinitionError,
-    assertConnectionName,
-    declareConnection,
-} from '@chamvi/core';
-import type {
-    ChannelSubscription,
-    ConnectionTypeDefinition,
-    ConversationRef,
-    IChannel,
-    ILogger,
-    ResolvedConnection,
-} from '@chamvi/core';
-import {
-    AppToken,
-    ModuleName,
-    approvalUrlOf,
-    envSecret,
-    readStoredConnections,
-    resolveStoredConnection,
-} from '@chamvi/app';
-import type {
-    Env,
-    IContainer,
-    IModule,
-    StoredConnection,
-} from '@chamvi/app';
-import { chatAddress, createChatSubscription } from '@chamvi/chat';
+import { InvalidAgentDefinitionError, assertConnectionName } from '@chamvi/core';
+import type { ChannelSubscription, ConversationRef } from '@chamvi/core';
+import { AppToken, ModuleName } from '@chamvi/app';
+import type { Env, IContainer, IModule } from '@chamvi/app';
+import { chatAddress, createChatSubscription, createReloadableChatChannel } from '@chamvi/chat';
 import type { ChatSubscriptionOptions, ChatTarget } from '@chamvi/chat';
 import { isObject } from 'smob';
 import { DISCORD_ADAPTER_NAME } from '../discord/constants.ts';
-import { createDiscordChat } from '../discord/module.ts';
 import { resolvePolicy, toConversationRef } from '../discord/policy.ts';
-import type {
-    DiscordChatOptions,
-    DiscordChatSetup,
-    DiscordConnectionStatus,
-    DiscordConversationInput,
-} from '../discord/types.ts';
+import type { DiscordConnectionStatus, DiscordConversationInput } from '../discord/types.ts';
 import { DISCORD_CONNECTION_TYPE, DISCORD_MODULE_NAME } from './constants.ts';
 import {
     assertEnvFormat,
     createDiscordHandle,
-    policyOf,
     presetOf,
+    snapshotDiscordEnv,
 } from './helpers.ts';
 import {
-    discordConnectionDefinition,
-    isStoreMade,
-    refusedField,
-} from './type.ts';
-import type { DiscordInstances, DiscordModuleOptions } from './types.ts';
+    applyDiscordConnection,
+    createDiscordInstance,
+    discordDefinitionOf,
+    discordErrorHandlerOf,
+    loadDiscordInstance,
+    readDiscordRow,
+} from './reload.ts';
+import { discordConnectionDefinition } from './type.ts';
+import type {
+    DiscordInstance,
+    DiscordInstanceInput,
+    DiscordInstances,
+    DiscordModuleOptions,
+} from './types.ts';
 
 /** One list of the Discord modules' connections per app, behind one provider. */
 const INSTANCES = new WeakMap<IContainer, DiscordInstances>();
@@ -68,14 +47,16 @@ function invalid(message: string): InvalidAgentDefinitionError {
 
 /**
  * A Discord bot as an app module, configured from `options`, env or the
- * connection store. `setup` resolves the connection and contributes its
- * channel, named after the module; agents subscribe before that with
- * `module.on()`. A not configured module contributes an idle channel, so
- * subscribed agents can start: it never logs in and its `out` throws
- * ConnectionNotConfiguredError. A stored value the channel refuses leaves it
- * idle too (`incomplete`), for the dashboard to repair; a refused code or env
- * value fails the start (see `isRepairable`). Only the engine's
- * start logs in, so a check connects to nothing. Migrate mode does nothing.
+ * connection store. `setup` resolves the connection and contributes one
+ * permanent channel, named after the module; agents subscribe before that
+ * with `module.on()`. A stored change swaps the chat behind that channel
+ * without a restart (`reloadDiscordInstance()`). A not configured module
+ * contributes the channel idle, so subscribed agents can start: it never logs
+ * in and its `out` rejects with ConnectionNotConfiguredError. A stored value
+ * the channel refuses leaves it idle too (`incomplete`), for the dashboard to
+ * repair; a refused code or env value fails the start (see
+ * `loadDiscordInstance()`). Only the engine's start logs in, so a check
+ * connects to nothing. Migrate mode does nothing.
  */
 export class DiscordModule implements IModule {
     readonly name: string;
@@ -89,9 +70,7 @@ export class DiscordModule implements IModule {
 
     protected options: DiscordModuleOptions;
 
-    protected chat: DiscordChatSetup | undefined;
-
-    protected handle: ReturnType<typeof createDiscordHandle> | undefined;
+    protected instance: DiscordInstance | undefined;
 
     constructor(options: DiscordModuleOptions) {
         if (!isObject(options)) {
@@ -166,7 +145,7 @@ export class DiscordModule implements IModule {
 
     /** The Gateway connection's state; `stopped` while idle. */
     status(): DiscordConnectionStatus {
-        return this.chat?.status() ?? 'stopped';
+        return this.instance?.chat?.status() ?? 'stopped';
     }
 
     async setup(container: IContainer): Promise<void> {
@@ -176,63 +155,43 @@ export class DiscordModule implements IModule {
             return;
         }
 
-        const logger = container.resolve(AppToken.LOGGER);
-
-        const handle = createDiscordHandle({
-            name: this.connection,
-            status: () => this.status(),
-            onError: (error) => logger.error('discord error', error, { connection: this.connection }),
-        });
-
-        this.handle = handle;
-
+        const name = this.connection;
+        const { options } = this;
         const pinned = this.isPinned();
         const editable = !pinned && container.has(AppToken.CONNECTION_SERVICE);
-        const row = pinned ? undefined : await this.readRow(container);
+        const instance = createDiscordInstance(name, editable);
+        const logger = container.resolve(AppToken.LOGGER);
 
-        let resolved = this.resolve(row);
+        this.instance = instance;
 
-        if (resolved.state === 'configured') {
-            const approvalUrl = this.options.approvalUrl ?? approvalUrlOf(container.resolve(AppToken.CONFIG));
-
-            try {
-                if (!approvalUrl) {
-                    throw invalid('approvalUrl is required, or PUBLIC_URL for the dashboard\'s approvals page.');
-                }
-
-                this.chat = this.build(resolved, approvalUrl, logger);
-            } catch (error) {
-                if (!(error instanceof InvalidAgentDefinitionError) || !this.isRepairable(resolved, error, !approvalUrl)) {
-                    throw error;
-                }
-
-                // these messages name the option, never a value
-                logger.warn(`The Discord connection "${this.connection}" cannot be used (${error.message}); it stays idle until it is repaired.`);
-                resolved = {
-                    ...resolved,
-                    state: 'incomplete',
-                    reason: error.message,
-                };
-            }
-        } else {
-            logger.warn(`The Discord connection "${this.connection}" is ${resolved.state.replace('_', ' ')}; it stays idle until it is configured.`);
-        }
-
-        this.declare(container, {
-            ...declareConnection(this.connection, resolved, row, { editable, deletable: false }),
-            // the shared provider's type closes over the first module's options: this one tests its own
-            test: this.definition().test,
+        const handle = createDiscordHandle({
+            name,
+            status: () => this.status(),
+            onError: (error) => logger.error('discord error', error, { connection: name }),
         });
-
-        const channel: IChannel = this.chat?.channel ?? {
-            name: this.connection,
-            out: () => Promise.reject(new ConnectionNotConfiguredError(this.connection)),
+        const channel = createReloadableChatChannel({
+            name,
+            adapters: [DISCORD_ADAPTER_NAME],
+            ...(options.untrusted !== undefined && { untrusted: options.untrusted }),
+            onError: discordErrorHandlerOf(options, name, logger),
+        });
+        const input: DiscordInstanceInput = {
+            container,
+            env: snapshotDiscordEnv(this.env, name, options),
+            options,
+            editable,
+            channel,
+            instance,
+            notify: () => handle.notify(),
         };
+        const row = pinned ? undefined : await readDiscordRow(container, name);
 
+        applyDiscordConnection(input, row, loadDiscordInstance(input, row));
+        this.declare(container, instance);
         container.registerMany(AppToken.CHANNELS, { useValue: channel });
 
-        // an idle module has no connection to report; a job serves no dashboard
-        if (this.chat && context.mode === 'start') {
+        // a job serves no dashboard
+        if (context.mode === 'start') {
             container.registerMany(AppToken.CONNECTIONS, { useValue: handle });
         }
     }
@@ -248,99 +207,25 @@ export class DiscordModule implements IModule {
         return token !== undefined && applicationId !== undefined && policy !== undefined;
     }
 
-    protected async readRow(container: IContainer): Promise<StoredConnection | undefined> {
-        const [row] = await readStoredConnections(container, DISCORD_CONNECTION_TYPE, { name: this.connection });
-
-        return row;
-    }
-
-    protected resolve(row: StoredConnection | undefined): ResolvedConnection {
-        const resolved = resolveStoredConnection({
-            definition: discordConnectionDefinition(),
-            name: this.connection,
-            readVariable: (variable) => envSecret(this.env, variable),
-            preset: presetOf(this.options),
-        }, row);
-        const onlyCode = Object.values(resolved.sources).every((source) => source.kind === 'code' || source.kind === 'unset');
-
-        // options in code alone are no attempt to configure the bot: env and the store are still empty
-        return resolved.state === 'incomplete' && onlyCode ? { ...resolved, state: 'not_configured' } : resolved;
-    }
-
-    /**
-     * Whether a refusal leaves the connection idle for the dashboard to
-     * repair: one naming a stored field, or a missing approval URL of a
-     * connection made in the dashboard (a store row never stops the start).
-     * Anything else (a code option, an env value, a missing approval URL of
-     * an env or code deployment) fails the start.
-     */
-    protected isRepairable(resolved: ResolvedConnection, error: InvalidAgentDefinitionError, noApprovalUrl: boolean): boolean {
-        if (noApprovalUrl) {
-            return isStoreMade(discordConnectionDefinition(), resolved);
-        }
-
-        const field = refusedField(error.message);
-
-        return field !== undefined && resolved.sources[field]?.kind === 'store';
-    }
-
-    protected build(resolved: ResolvedConnection, approvalUrl: NonNullable<DiscordChatOptions['approvalUrl']>, logger: ILogger): DiscordChatSetup {
-        const chatOptions: Partial<DiscordModuleOptions> = { ...this.options };
-
-        for (const key of ['env', 'token', 'applicationId', 'policy', 'approvalUrl'] as const) {
-            delete chatOptions[key];
-        }
-
-        const { values } = resolved;
-        const options: DiscordChatOptions = {
-            ...chatOptions as Omit<DiscordModuleOptions, 'env' | 'token' | 'applicationId' | 'policy' | 'approvalUrl'>,
-            name: this.connection,
-            account: this.connection,
-            token: async () => values.token as string,
-            applicationId: values.applicationId as string,
-            policy: this.options.policy ?? policyOf(values),
-            approvalUrl,
-            onStatusChange: () => {
-                try {
-                    this.options.onStatusChange?.();
-                } finally {
-                    // the dashboard's stream follows the status even when the app's callback throws
-                    this.handle?.notify();
-                }
-            },
-            onError: this.options.onError ?? ((error) => logger.error('discord error', error, { connection: this.connection })),
-        };
-
-        return createDiscordChat(options);
-    }
-
-    /** The connection type with this module's API endpoint and fetch. */
-    protected definition(): ConnectionTypeDefinition {
-        return discordConnectionDefinition({
-            ...(this.options.apiUrl !== undefined && { apiUrl: this.options.apiUrl }),
-            ...(this.options.fetch !== undefined && { fetch: this.options.fetch }),
-        });
-    }
-
     /** One provider for every module, whichever is set up first. */
-    protected declare(container: IContainer, connection: DiscordInstances['connections'][number]): void {
+    protected declare(container: IContainer, instance: DiscordInstance): void {
         let instances = INSTANCES.get(container);
 
         if (!instances) {
-            const created: DiscordInstances = { connections: [] };
+            const created: DiscordInstances = { instances: [] };
 
             instances = created;
             INSTANCES.set(container, created);
             container.registerMany(AppToken.CONNECTION_TYPES, {
                 useValue: {
-                    definition: this.definition(),
+                    definition: discordDefinitionOf(this.options),
                     creatable: () => false,
-                    connections: () => created.connections,
+                    connections: () => created.instances.map((entry) => entry.connection),
                 },
             });
         }
 
-        instances.connections.push(connection);
+        instances.instances.push(instance);
     }
 }
 
