@@ -375,6 +375,42 @@ describe('createReloadableChatChannel lifecycle', () => {
         expect(c.adapter.posts).toHaveLength(1);
     });
 
+    it('a failed start does not undo a later replace() with the same channel, which starts it again', async () => {
+        const w = world();
+        const failure = new Error('state refused');
+        const started = Promise.withResolvers<void>();
+        const held = Promise.withResolvers<void>();
+        let attempts = 0;
+        const b = member('b', w.trace, {
+            connect: async () => {
+                attempts += 1;
+
+                if (attempts > 1) {
+                    return;
+                }
+
+                started.resolve();
+                await held.promise;
+            },
+        });
+
+        await w.wrapper.start!(w.context);
+
+        const first = expect(w.wrapper.replace(b.channel)).rejects.toBe(failure);
+
+        await started.promise;
+
+        const second = w.wrapper.replace(b.channel);
+
+        held.reject(failure);
+        await first;
+        await second;
+        expect(attempts).toBe(2);
+        expect(w.wrapper.current()).toBe(b.channel);
+        await send(w.wrapper);
+        expect(b.adapter.posts).toHaveLength(1);
+    });
+
     it('a start of a replaced-in channel that never settles is given up after CHAT_START_TIMEOUT_MS; the next starts once it shut down', async () => {
         const w = world();
         const held = Promise.withResolvers<void>();

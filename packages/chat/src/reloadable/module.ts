@@ -123,6 +123,8 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
     const reporter = { onError: options.onError ?? ((error: unknown) => console.error('[chamvi]', error)) };
 
     let installed: ChatChannel | undefined;
+    // counts replace(): a failed transition uninstalls only what its own call installed
+    let installs = 0;
     // the engine's context while the wrapper is started
     let context: ChannelContext | undefined;
     let running: RunningChannel | undefined;
@@ -328,13 +330,17 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
         replace: (next) => {
             assertReplacement(next);
             installed = next;
+            installs += 1;
+
+            const install = installs;
+
             cancelStart();
 
             return enqueue(async () => {
                 try {
                     await change(next);
                 } catch (error) {
-                    if (installed === next) {
+                    if (install === installs) {
                         installed = undefined;
                     }
 
