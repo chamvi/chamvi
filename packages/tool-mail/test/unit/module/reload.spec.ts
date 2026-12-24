@@ -20,6 +20,7 @@ import {
     systemClock,
 } from '@chamvi/core';
 import type { ConnectionConfigUpdate, IClock, IDestinationGuard } from '@chamvi/core';
+import { ConflictError } from '@chamvi/errors';
 import {
     AppToken,
     configModule,
@@ -36,7 +37,7 @@ import {
     mailWriteTools,
 } from '@chamvi/tool-mail';
 import type { IMailClient, IMailWriteClient } from '@chamvi/tool-mail';
-import { MAIL_CONNECTION_TYPE, toolMailModule } from '@chamvi/tool-mail/module';
+import { MAIL_CONNECTION_TYPE, ToolMailModule } from '@chamvi/tool-mail/module';
 import type { ToolMailModuleOptions } from '@chamvi/tool-mail/module';
 import { createFakeImap } from '../../utils/imap.ts';
 import type { FakeImap } from '../../utils/imap.ts';
@@ -84,6 +85,13 @@ async function smtp(): Promise<FakeSmtp> {
 /** The commands of the password logins, in order. */
 const loginsOf = (server: FakeImap) => untagged(server.commands).filter((command) => command.startsWith('LOGIN'));
 
+/** The module with its read client in reach, to put one behind it whose close fails. */
+class OpenModule extends ToolMailModule {
+    install(client: IMailClient): void {
+        this.read!.swap(client);
+    }
+}
+
 type StartOptions = {
     module?: ToolMailModuleOptions;
     appEnv?: Record<string, string>;
@@ -95,6 +103,7 @@ type StartOptions = {
 async function start(options: StartOptions = {}) {
     /** Runs inside the tool call `probe`. */
     const probe: { run: (read: IMailClient, write: IMailWriteClient) => Promise<unknown> } = { run: async () => null };
+    const module = new OpenModule({ env: {}, ...options.module });
     const harness = await createModuleHarness({
         env: options.appEnv ?? ALLOW_PRIVATE_ENV,
         keyring,
@@ -134,7 +143,7 @@ async function start(options: StartOptions = {}) {
             },
             memoryStoreModule(),
             engineModule(),
-            toolMailModule({ env: {}, ...options.module }),
+            module,
         ],
     });
 
@@ -153,6 +162,7 @@ async function start(options: StartOptions = {}) {
 
     return {
         harness,
+        module,
         engine,
         provider: provider!,
         probe,
@@ -419,6 +429,36 @@ describe('a stored mail account changed while the app runs', () => {
             expect(sender.commands).toEqual([]);
         });
 
+        it('sends nothing and says so when what the owner was shown was lost', async () => {
+            const server = await imap();
+            const sender = await smtp();
+            const app = await start();
+
+            await app.create('work', {
+                settings: settingsOf(server.port, {
+                    smtpHost: '127.0.0.1',
+                    smtpPort: sender.port,
+                    smtpSecurity: 'plain',
+                }),
+                secrets: { set: { password: OLD_PASSWORD } },
+            });
+            await app.reload();
+
+            const { id, waiting } = await app.call('mail_send', MAIL);
+
+            // a crash between the decision record and the wait step
+            await app.engine.effectService.save(`approval:${id}:${(waiting as { approvalId: string }).approvalId}`, { approved: true });
+            await app.engine.runService.update(id, { status: 'queued' });
+            // the next pass of the queue takes it up
+            await app.call('mail_accounts');
+
+            expect((await app.engine.runService.findOneOrFail(id)).error).toMatchObject({
+                code: 'validation_error',
+                message: 'mail_send: the approval cannot be verified; nothing was sent. Call mail_send again to ask for a new approval.',
+            });
+            expect(sender.commands).toEqual([]);
+        });
+
         it('sends when only other settings changed', async () => {
             const { run, sender } = await approveAfter({ user: 'other-user' });
 
@@ -479,6 +519,26 @@ describe('a stored mail account changed while the app runs', () => {
         });
         expect((await app.call('mail_accounts')).error).toMatchObject({ code: 'connection_not_configured' });
         expect(server.commands).toEqual([]);
+    });
+
+    it('logs a client that fails to close without what its error says about the server', async () => {
+        const app = await start();
+        const failing = (error: Error) => ({ close: () => Promise.reject(error) }) as unknown as IMailClient;
+
+        app.module.install(failing(new TypeError('connect ECONNREFUSED mail.internal as bob')));
+        app.module.install(failing(new ConflictError({ message: 'The client is busy.' })));
+        await app.reload();
+        await expect.poll(() => logLines.filter((line) => line.includes('client close failed'))).toHaveLength(2);
+
+        const [foreign, own] = logLines.filter((line) => line.includes('client close failed')).map((line) => JSON.parse(line));
+
+        expect(foreign).toMatchObject({ msg: 'mail client close failed', reason: 'TypeError' });
+        expect(own).toMatchObject({
+            msg: 'mail client close failed', 
+            code: 'conflict', 
+            reason: 'The client is busy.', 
+        });
+        expect(logLines.join('\n')).not.toContain('mail.internal');
     });
 
     it('with the accounts option the provider offers no reload', async () => {

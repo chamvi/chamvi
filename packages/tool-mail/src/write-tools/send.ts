@@ -41,8 +41,8 @@ async function decisionOf(ctx: ToolContext, request: ReturnType<typeof sendAppro
 }
 
 /** The sender an approval request shows: the first line of its body (`sendApprovalOf()`). */
-function senderLineOf(request: Pick<ApprovalRequestInput, 'body'> | undefined): string | undefined {
-    return request?.body?.split('\n', 1)[0];
+function senderLineOf(request: Pick<ApprovalRequestInput, 'body'>): string | undefined {
+    return request.body?.split('\n', 1)[0];
 }
 
 export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput, MailSendResult> {
@@ -129,8 +129,15 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                 throw new ToolDeniedError(`mail_send: not approved; nothing was sent.${reason}`);
             }
 
+            const shown = await answeredApproval(context);
+
+            // a crash while the answer was recorded lost what the owner was shown
+            if (!shown) {
+                throw new ValidationError('mail_send: the approval cannot be verified; nothing was sent. Call mail_send again to ask for a new approval.');
+            }
+
             // the account may have been changed while the owner decided: they approved the sender they saw
-            if (senderLineOf(await answeredApproval(context)) !== senderLineOf(request)) {
+            if (senderLineOf(shown) !== senderLineOf(request)) {
                 throw new ValidationError('mail_send: the sender address of the account changed after the approval was asked; nothing was sent. ' +
                     'Call mail_send again to ask with the new sender.');
             }

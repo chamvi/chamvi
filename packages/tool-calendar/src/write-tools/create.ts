@@ -41,8 +41,8 @@ async function decisionOf(ctx: ToolContext, request: ApprovalRequestInput): Prom
 }
 
 /** The organizer an approval request shows: the second line of its body (`createBodyOf()`). */
-function organizerLineOf(request: Pick<ApprovalRequestInput, 'body'> | undefined): string | undefined {
-    return request?.body?.split('\n', 2)[1];
+function organizerLineOf(request: Pick<ApprovalRequestInput, 'body'>): string | undefined {
+    return request.body?.split('\n', 2)[1];
 }
 
 export function calendarCreateTool(
@@ -152,8 +152,16 @@ export function calendarCreateTool(
                         throw new ToolDeniedError(`calendar_create: not approved; nothing was created.${reason}`);
                     }
 
+                    const shown = await answeredApproval(context);
+
+                    // a crash while the answer was recorded lost what the owner was shown
+                    if (!shown) {
+                        throw new ValidationError('calendar_create: the approval cannot be verified; nothing was created. ' +
+                            'Call calendar_create again to ask for a new approval.');
+                    }
+
                     // the account may have been changed while the owner decided: they approved the organizer they saw
-                    if (organizerLineOf(await answeredApproval(context)) !== organizerLineOf(request)) {
+                    if (organizerLineOf(shown) !== organizerLineOf(request)) {
                         throw new ValidationError('calendar_create: the organizer address of the account changed after the approval was asked; ' +
                             'nothing was created. Call calendar_create again to ask with the new organizer.');
                     }

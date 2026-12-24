@@ -20,6 +20,7 @@ import {
     systemClock,
 } from '@chamvi/core';
 import type { ConnectionConfigUpdate, IClock, IDestinationGuard } from '@chamvi/core';
+import { ConflictError } from '@chamvi/errors';
 import {
     AppToken,
     configModule,
@@ -36,7 +37,7 @@ import {
     injectCalendarWriteContext,
 } from '@chamvi/tool-calendar';
 import type { ICalendarClient, ICalendarWriteClient } from '@chamvi/tool-calendar';
-import { CALENDAR_CONNECTION_TYPE, toolCalendarModule } from '@chamvi/tool-calendar/module';
+import { CALENDAR_CONNECTION_TYPE, ToolCalendarModule } from '@chamvi/tool-calendar/module';
 import type { ToolCalendarModuleOptions } from '@chamvi/tool-calendar/module';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import type { FakeCalDav } from '../../utils/caldav.ts';
@@ -70,6 +71,13 @@ function passwordsOf(dav: FakeCalDav, method?: string): string[] {
         .map((request) => atob(request.authorization!.slice('Basic '.length)).split(':')[1]!))];
 }
 
+/** The module with its read client in reach, to put one behind it whose close fails. */
+class OpenModule extends ToolCalendarModule {
+    install(client: ICalendarClient): void {
+        this.read!.swap(client);
+    }
+}
+
 type StartOptions = {
     module?: ToolCalendarModuleOptions;
     appEnv?: Record<string, string>;
@@ -83,6 +91,11 @@ async function start(options: StartOptions = {}) {
     /** Runs inside the tool call `probe`. */
     const probe: { run: (read: ICalendarClient, write: ICalendarWriteClient) => Promise<unknown> } = { run: async () => null };
     const clients: { write?: ICalendarWriteClient } = {};
+    const module = new OpenModule({
+        env: {},
+        fetch: options.fetch,
+        ...options.module,
+    });
     const harness = await createModuleHarness({
         env: options.appEnv ?? ALLOW_PRIVATE_ENV,
         keyring,
@@ -126,11 +139,7 @@ async function start(options: StartOptions = {}) {
             },
             memoryStoreModule(),
             engineModule(),
-            toolCalendarModule({
-                env: {}, 
-                fetch: options.fetch, 
-                ...options.module, 
-            }),
+            module,
         ],
     });
 
@@ -149,6 +158,7 @@ async function start(options: StartOptions = {}) {
 
     return {
         harness,
+        module,
         engine,
         provider: provider!,
         probe,
@@ -338,6 +348,28 @@ describe('a stored calendar account changed while the app runs', () => {
             expect(dav.writes).toBe(0);
         });
 
+        it('creates nothing and says so when what the owner was shown was lost', async () => {
+            const dav = calDav();
+            const app = await start({ fetch: dav.fetch });
+
+            await app.create('work', stored());
+            await app.reload();
+
+            const { id, waiting } = await app.call('calendar_create', { ...EVENT, attendees: ['alice@x.test'] });
+
+            // a crash between the decision record and the wait step
+            await app.engine.effectService.save(`approval:${id}:${(waiting as { approvalId: string }).approvalId}`, { approved: true });
+            await app.engine.runService.update(id, { status: 'queued' });
+            // the next pass of the queue takes it up
+            await app.call('calendar_list');
+
+            expect((await app.engine.runService.findOneOrFail(id)).error).toMatchObject({
+                code: 'validation_error',
+                message: 'calendar_create: the approval cannot be verified; nothing was created. Call calendar_create again to ask for a new approval.',
+            });
+            expect(dav.writes).toBe(0);
+        });
+
         it('creates the event when only the password changed', async () => {
             const { run, dav } = await approveAfter({ secrets: { set: { password: NEW_PASSWORD } } });
 
@@ -433,6 +465,26 @@ describe('a stored calendar account changed while the app runs', () => {
         });
         expect((await app.call('calendar_list')).error).toMatchObject({ code: 'connection_not_configured' });
         expect(dav.requests).toEqual([]);
+    });
+
+    it('logs a client that fails to close without what its error says about the server', async () => {
+        const app = await start();
+        const failing = (error: Error) => ({ close: () => Promise.reject(error) }) as unknown as ICalendarClient;
+
+        app.module.install(failing(new TypeError('connect ECONNREFUSED calendar.internal as bob')));
+        app.module.install(failing(new ConflictError({ message: 'The client is busy.' })));
+        await app.reload();
+        await expect.poll(() => logLines.filter((line) => line.includes('client close failed'))).toHaveLength(2);
+
+        const [foreign, own] = logLines.filter((line) => line.includes('client close failed')).map((line) => JSON.parse(line));
+
+        expect(foreign).toMatchObject({ msg: 'calendar client close failed', reason: 'TypeError' });
+        expect(own).toMatchObject({
+            msg: 'calendar client close failed', 
+            code: 'conflict', 
+            reason: 'The client is busy.', 
+        });
+        expect(logLines.join('\n')).not.toContain('calendar.internal');
     });
 
     it('with the accounts option the provider offers no reload', async () => {

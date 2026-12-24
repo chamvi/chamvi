@@ -9,6 +9,7 @@ import {
     AppToken,
     ModuleName,
     connectionDestinationGuard,
+    connectionErrorFields,
     loadConnectionAccounts,
 } from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
@@ -99,7 +100,7 @@ export class ToolMailModule implements IModule {
 
         const clock = container.resolve(AppToken.CLOCK);
         const logger = container.resolve(AppToken.LOGGER);
-        const onError = (error: unknown) => logger.error('mail client close failed', error);
+        const onError = (error: unknown) => logger.error('mail client close failed', undefined, connectionErrorFields(error));
         const read = createSwappableClient<IMailClient>(createUnconfiguredMailClient(MAIL_CONNECTION_TYPE), { onError });
         const write = createSwappableClient<IMailWriteClient>(createUnconfiguredMailWriteClient(MAIL_CONNECTION_TYPE), { onError });
 

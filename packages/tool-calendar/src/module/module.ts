@@ -9,6 +9,7 @@ import {
     AppToken,
     ModuleName,
     connectionDestinationGuard,
+    connectionErrorFields,
     loadConnectionAccounts,
 } from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
@@ -100,7 +101,7 @@ export class ToolCalendarModule implements IModule {
         }
 
         const logger = container.resolve(AppToken.LOGGER);
-        const onError = (error: unknown) => logger.error('calendar client close failed', error);
+        const onError = (error: unknown) => logger.error('calendar client close failed', undefined, connectionErrorFields(error));
         const read = createSwappableClient<ICalendarClient>(this.unconfiguredClient(), { onError });
         const write = createSwappableClient<ICalendarWriteClient>(this.unconfiguredWriteClient(), { onError });
 
