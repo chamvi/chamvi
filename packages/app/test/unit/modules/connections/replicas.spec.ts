@@ -121,12 +121,16 @@ async function expectSaveApplied(first: Replica, second: Replica): Promise<void>
 
     await first.configs.update('fake-a', { settings: { host: 'two' }, secrets: { set: { password: 's2' } } });
     await second.poll();
-    await second.poll();
-    expect(second.applied.slice(1)).toEqual([[{ id: 'a', values: { host: 'two', password: 's2' } }]]);
 
+    const updated = [[{ id: 'a', values: { host: 'two', password: 's2' } }]];
     const view = await first.configs.describe('fake-a');
 
+    expect(second.applied.slice(1)).toEqual(updated);
     expect(second.listed()).toMatchObject([{ loadedRevision: view!.revision, loadedGeneration: view!.generation }]);
+
+    // and it is loaded: a later poll applies nothing again
+    await second.poll();
+    expect(second.applied.slice(1)).toEqual(updated);
 
     await first.configs.delete('fake-a', 'test');
     await second.poll();

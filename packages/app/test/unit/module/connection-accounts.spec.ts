@@ -1260,6 +1260,35 @@ describe('the reload of loadConnectionAccounts()', () => {
         expect(applied).toHaveLength(1);
     });
 
+    it('a reload stuck in a store read that never answers rejects once its signal aborts, so it can be tried again', async () => {
+        const store = createTestStore();
+        const applied: string[][] = [];
+
+        await seedAccount(store, 'home');
+
+        const loaded = await loadFake({
+            store,
+            apply: async (accounts) => {
+                applied.push(idsOf(accounts));
+            },
+        });
+        const find = store.connectionRepository.findMany;
+        const controller = new AbortController();
+        const reason = new Error('timed out');
+
+        store.connectionRepository.findMany = () => new Promise(() => {});
+
+        const reloading = loaded.provider.reload!(controller.signal);
+
+        controller.abort(reason);
+        await expect(reloading).rejects.toBe(reason);
+        expect(applied).toEqual([]);
+
+        store.connectionRepository.findMany = find;
+        await loaded.provider.reload!(live());
+        expect(applied).toEqual([['home']]);
+    });
+
     it('accounts apply refuses leave none in use: the hook resolves and lists them incomplete with a fixed reason', async () => {
         const store = createTestStore();
         const applied: string[][] = [];

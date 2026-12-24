@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isChamviError } from '@chamvi/errors';
 import { TimeoutError, storedConnectionAccount } from '@chamvi/core';
 import type {
     ConnectionReload,
@@ -16,7 +15,12 @@ import type {
 import type { Connection } from '@chamvi/core-kit';
 import { defineIntervalComponent } from 'hubwire';
 import type { IScheduledComponent } from 'hubwire';
-import { CONNECTIONS_WATCHER_COMPONENT_NAME, CONNECTION_RELOAD_TIMEOUT_MS } from './constants.ts';
+import { connectionErrorFields } from '../../module/helpers/index.ts';
+import {
+    CONNECTIONS_WATCHER_COMPONENT_NAME,
+    CONNECTION_RELOAD_FAILURES_MAX,
+    CONNECTION_RELOAD_TIMEOUT_MS,
+} from './constants.ts';
 import type { ConnectionsWatcherOptions, IConnectionsWatcher } from './types.ts';
 
 /** One reload hook with the stored rows and the declared connections it answers for. */
@@ -49,6 +53,8 @@ type RunningReload = {
 type ReloadState = FailureRun & {
     covers: ReloadTarget['covers'];
     running?: RunningReload;
+    /** The failed calls of the hook in a row, timeouts included; a failed read of the rows is none. */
+    rejections: number;
     /** The stored rows the hook last resolved for; `abandoned` once a pass found them still not loaded. */
     settled?: {
         marker: string; 
@@ -70,15 +76,6 @@ function loadedMarkerOf(declared: readonly DeclaredConnection[]): string {
             generation: connection.loadedGeneration,
             revision: connection.loadedRevision,
         })));
-}
-
-/** What the log may show of `error`: our messages hold no value, a client's or driver's may name a host or a user. */
-function errorFieldsOf(error: unknown): Record<string, string> {
-    if (isChamviError(error)) {
-        return { code: String(error.code), reason: error.message };
-    }
-
-    return { reason: Error.isError(error) ? error.name : 'unknown error' };
 }
 
 /** Whether a stored change of a provider's connections reaches a hook at all. */
@@ -132,7 +129,9 @@ function reloadTargetsOf(provider: IConnectionTypeProvider, rows: readonly Conne
  * No pass waits for a hook, so one that hangs holds up no other connection;
  * a connection whose hook is in flight is skipped, so its calls never
  * overlap, and a later pass finds a change that arrived meanwhile. A hook
- * that takes longer than CONNECTION_RELOAD_TIMEOUT_MS is aborted. A failed
+ * that takes longer than CONNECTION_RELOAD_TIMEOUT_MS is aborted, and a store
+ * read of the pass itself is given up after the same time, so one that never
+ * answers does not stop the polling. A failed
  * reload is tried again on the next pass, after a timeout once the hook
  * settled (rejected: calling it beside one that ignores its signal); one
  * that resolves without loading the stored state is not, until that state
@@ -188,7 +187,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
         let rows: Connection[];
 
         try {
-            rows = await this.options.connectionService.find();
+            rows = await this.readBounded(() => this.options.connectionService.find());
         } catch (error) {
             this.recordFailure(this.reads, 'connections poll failed', error);
 
@@ -215,6 +214,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
     isReloadAbandoned(connection: StoredConnectionState): boolean {
         return this.states.values().some(({
             covers,
+            rejections,
             running,
             settled,
         }) => {
@@ -222,7 +222,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
                 return false;
             }
 
-            if (running?.timedOut) {
+            if (running?.timedOut || rejections >= CONNECTION_RELOAD_FAILURES_MAX) {
                 return true;
             }
 
@@ -264,6 +264,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
 
         if (marker === loadedMarkerOf(target.declared())) {
             state.settled = undefined;
+            state.rejections = 0;
             this.recordRecovery(state, 'connection reload recovered', target.context);
 
             return;
@@ -302,6 +303,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
             const error = new TimeoutError(CONNECTION_RELOAD_TIMEOUT_MS, `The reload did not settle within ${CONNECTION_RELOAD_TIMEOUT_MS}ms.`);
 
             running.timedOut = true;
+            state.rejections++;
             this.recordFailure(state, 'connection reload failed', error, target.context);
             controller.abort(error);
         }, CONNECTION_RELOAD_TIMEOUT_MS);
@@ -319,10 +321,12 @@ class ConnectionsWatcher implements IConnectionsWatcher {
                         entries,
                         abandoned: false,
                     };
+                    state.rejections = 0;
                     this.recordRecovery(state, 'connection reload recovered', target.context);
                 }
             } catch (error) {
                 if (!hookSignal.aborted) {
+                    state.rejections++;
                     this.recordFailure(state, 'connection reload failed', error, target.context);
                 }
             } finally {
@@ -343,16 +347,40 @@ class ConnectionsWatcher implements IConnectionsWatcher {
             return known;
         }
 
-        const state: ReloadState = { covers: target.covers, failures: 0 };
+        const state: ReloadState = {
+            covers: target.covers,
+            failures: 0,
+            rejections: 0,
+        };
 
         this.states.set(target.key, state);
 
         return state;
     }
 
+    /** `read()`, or a TimeoutError after CONNECTION_RELOAD_TIMEOUT_MS: a late answer is ignored. */
+    protected async readBounded<T>(read: () => Promise<T>): Promise<T> {
+        const expired = Promise.withResolvers<never>();
+        const timer = this.options.clock.setTimeout(() => {
+            expired.reject(new TimeoutError(CONNECTION_RELOAD_TIMEOUT_MS, `The stored connections did not answer within ${CONNECTION_RELOAD_TIMEOUT_MS}ms.`));
+        }, CONNECTION_RELOAD_TIMEOUT_MS);
+
+        timer.unref?.();
+
+        try {
+            return await Promise.race([read(), expired.promise]);
+        } finally {
+            timer.clear();
+        }
+    }
+
     /** The rows of `names` as they are now; one deleted since the listing is left out. */
     protected async readEntries(names: readonly string[]): Promise<StoredEntry[]> {
-        const views = await Promise.all(names.map(async (name) => ({ name, view: await this.options.connectionConfigs.describe(name) })));
+        const views = await Promise.all(names.map(async (name) => {
+            const view = await this.readBounded(() => this.options.connectionConfigs.describe(name));
+
+            return { name, view };
+        }));
 
         return views.flatMap(({ name, view }) => (view ? {
             name,
@@ -366,7 +394,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
         run.lastError = error;
 
         if (run.failures === 1) {
-            this.options.logger.error(message, undefined, { ...context, ...errorFieldsOf(error) });
+            this.options.logger.error(message, undefined, { ...context, ...connectionErrorFields(error) });
         }
     }
 

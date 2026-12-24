@@ -24,8 +24,8 @@ import type { GithubInstanceInput } from './types.ts';
 type LoadedGithubConnection = { resolved: ResolvedConnection; app?: IGithubApp };
 
 /** The stored row of the connection `name`, if any. */
-export async function readGithubRow(container: IContainer, name: string): Promise<StoredConnection | undefined> {
-    const [row] = await readStoredConnections(container, GITHUB_CONNECTION_TYPE, { name });
+export async function readGithubRow(container: IContainer, name: string, signal?: AbortSignal): Promise<StoredConnection | undefined> {
+    const [row] = await readStoredConnections(container, GITHUB_CONNECTION_TYPE, { name, ...(signal && { signal }) });
 
     return row;
 }
@@ -129,9 +129,7 @@ function refusedGithubConnection(input: GithubInstanceInput, row: StoredConnecti
  * the aborted `signal` rejects, changing nothing.
  */
 export async function reloadGithubInstance(input: GithubInstanceInput, signal: AbortSignal): Promise<void> {
-    signal.throwIfAborted();
-
-    const row = await readGithubRow(input.container, input.instance.name);
+    const row = await readGithubRow(input.container, input.instance.name, signal);
 
     signal.throwIfAborted();
 

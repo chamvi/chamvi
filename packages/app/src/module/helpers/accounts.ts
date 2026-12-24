@@ -143,7 +143,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
         signal?.throwIfAborted();
 
-        const rows = pinned ? [] : await readStoredConnections(this.container, definition.type);
+        const rows = pinned ? [] : await readStoredConnections(this.container, definition.type, { ...(signal && { signal }) });
 
         signal?.throwIfAborted();
 

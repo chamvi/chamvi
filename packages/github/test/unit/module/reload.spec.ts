@@ -521,6 +521,26 @@ describe('a stored GitHub connection changed while the app runs', () => {
         expect(app.module.app.appId).toBe('1');
     });
 
+    it('a reload stuck in a store read that never answers rejects once its signal aborts, so it can be tried again', async () => {
+        const fake = githubOf('1', 42);
+        const app = await start({ module: { fetch: fake.fetch }, stored: storedOf(fake, '1') });
+        const { read } = app.configs;
+        const controller = new AbortController();
+
+        await app.update({ settings: { appId: '2' } });
+        app.configs.read = () => new Promise(() => {});
+
+        const reloading = app.connection().reload!(controller.signal);
+
+        controller.abort(new Error('timed out'));
+        await expect(reloading).rejects.toThrow('timed out');
+        expect(app.module.app.appId).toBe('1');
+
+        app.configs.read = read;
+        await app.connection().reload!(new AbortController().signal);
+        expect(app.module.app.appId).toBe('2');
+    });
+
     it('a module given a built app offers no reload', async () => {
         const fake = githubOf('1', 42);
         const app = await start({

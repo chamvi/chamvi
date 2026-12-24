@@ -126,6 +126,8 @@ export type GitCredentialSource = {
 export type ReadStoredConnectionsOptions = {
     /** Read only the row of this name; other rows are skipped before decryption. */
     name?: string;
+    /** Rejects with its reason as soon as it aborts, also while a read of the store does not answer. */
+    signal?: AbortSignal;
 };
 
 /** A stored connection as `readStoredConnections()` returns it. */

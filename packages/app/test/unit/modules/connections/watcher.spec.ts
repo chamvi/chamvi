@@ -401,6 +401,141 @@ describe('the connections watcher', () => {
         await world.component.stop();
     });
 
+    it('a read of the rows that never answers is a failed pass after 60 s, logged once, and the next pass runs', async () => {
+        const world = replica();
+        const reload = world.single('github');
+        const find = vi.spyOn(world.store.connectionService, 'find')
+            .mockReturnValueOnce(new Promise(() => {}))
+            .mockReturnValueOnce(new Promise(() => {}));
+
+        await world.create('github', 'github');
+        await world.component.start();
+
+        for (let i = 1; i <= 2; i++) {
+            world.clock.advance(POLL_MS);
+            await flush();
+            world.clock.advance(TIMEOUT_MS - 1);
+            await flush();
+            expect(world.component.status().runningSince).toBeDefined();
+            world.clock.advance(1);
+            await flush();
+            expect(world.component.status()).toMatchObject({ lastErrorAt: world.clock.now(), runningSince: undefined });
+            expect(find).toHaveBeenCalledTimes(i);
+        }
+
+        expect(reload).not.toHaveBeenCalled();
+        expect(errorsOf(world.logger)).toEqual([expect.objectContaining({ msg: 'connections poll failed', code: 'Timeout' })]);
+
+        await world.tick();
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(world.logger.entries).toContainEqual(expect.objectContaining({ msg: 'connections poll recovered', failures: 2 }));
+        await world.component.stop();
+    });
+
+    it('a read of one row that never answers fails that connection only, and the next pass reloads it', async () => {
+        const world = replica();
+        const github = world.single('github');
+        const discord = world.single('discord');
+        const { describe: read } = world.configs;
+        let hung = true;
+
+        await world.create('github', 'github');
+        await world.create('discord', 'discord');
+        vi.spyOn(world.configs, 'describe').mockImplementation((name) => {
+            if (hung && name === 'github') {
+                hung = false;
+
+                return new Promise(() => {});
+            }
+
+            return read.call(world.configs, name);
+        });
+        await world.component.start();
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(discord).toHaveBeenCalledTimes(1);
+        world.clock.advance(TIMEOUT_MS);
+        await flush();
+
+        expect(github).not.toHaveBeenCalled();
+        expect(errorsOf(world.logger)).toEqual([expect.objectContaining({
+            msg: 'connection reload failed',
+            connection: 'github',
+            code: 'Timeout',
+        })]);
+
+        await world.tick();
+        expect(github).toHaveBeenCalledTimes(1);
+        expect(discord).toHaveBeenCalledTimes(1);
+        await world.component.stop();
+    });
+
+    it('a hook that rejects on every pass is given up in the view after 5 rejections and still retried; its first success clears that', async () => {
+        const world = replica();
+        let failing = true;
+        const reload = world.single('github', async () => {
+            if (failing) {
+                throw new Error('store down');
+            }
+        });
+
+        world.single('discord');
+        await world.create('github', 'github');
+
+        const { revision, generation } = (await world.configs.describe('github'))!;
+        const isAbandoned = (name: string) => world.watcher.isReloadAbandoned({
+            name,
+            type: name,
+            revision,
+            generation,
+        });
+
+        for (let i = 1; i <= 4; i++) {
+            await world.failingPoll();
+            expect(isAbandoned('github')).toBe(false);
+        }
+
+        await world.failingPoll();
+        expect(isAbandoned('github')).toBe(true);
+        expect(isAbandoned('discord')).toBe(false);
+        await world.failingPoll();
+        expect(reload).toHaveBeenCalledTimes(6);
+        expect(isAbandoned('github')).toBe(true);
+
+        failing = false;
+        await world.failingPoll();
+        expect(reload).toHaveBeenCalledTimes(7);
+        expect(isAbandoned('github')).toBe(false);
+
+        // a later failure starts a new count
+        failing = true;
+        await world.save('github', 'two');
+        await world.failingPoll();
+        expect(isAbandoned('github')).toBe(false);
+    });
+
+    it('failed reads of a connection are no rejections of its hook', async () => {
+        const world = replica();
+
+        world.single('github');
+        await world.create('github', 'github');
+
+        const { revision, generation } = (await world.configs.describe('github'))!;
+
+        vi.spyOn(world.configs, 'describe').mockRejectedValue(new Error('store down'));
+
+        for (let i = 0; i < 6; i++) {
+            await world.failingPoll();
+        }
+
+        expect(world.watcher.isReloadAbandoned({
+            name: 'github',
+            type: 'github',
+            revision,
+            generation,
+        })).toBe(false);
+    });
+
     it('does not call a hook again for the same stored marker it settled on without loading', async () => {
         const world = replica();
         const reload = vi.fn<ConnectionReload>(async () => {});

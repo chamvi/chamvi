@@ -16,6 +16,7 @@ export {
 } from './constants.ts';
 export {
     connectionDestinationGuard,
+    connectionErrorFields,
     loadConnectionAccounts,
     readStoredConnections,
     readUiAuth,

@@ -36,6 +36,7 @@ describe('public api', () => {
         'approvalUrlOf',
         'createLogger',
         'connectionDestinationGuard',
+        'connectionErrorFields',
         'loadConnectionAccounts',
         'readStoredConnections',
         'resolveStoredConnection',
