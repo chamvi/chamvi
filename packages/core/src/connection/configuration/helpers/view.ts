@@ -6,7 +6,7 @@
  */
 
 import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamvi/core-kit';
-import { connectionFieldSource, isConnectionReloadable } from './declared.ts';
+import { connectionFieldSource, isConnectionReloadAwaited } from './declared.ts';
 import { storedConnectionAccount } from '../../resolve.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
 import { isConnectionDeletable, isConnectionEditable } from './target.ts';
@@ -45,11 +45,7 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
     const missing = definition.fields.filter((field) => field.required && !isSet(field.key)).map((field) => field.label);
     // a pinned connection never loads the store: a leftover row is no pending change
     const pending = declared?.editable !== false && (stored?.revision !== declared?.loadedRevision || recreated);
-    const applying = pending && isConnectionReloadable(ctx, target) && !ctx.isReloadAbandoned?.({
-        name,
-        type: definition.type,
-        ...(stored && { revision: stored.revision, generation: stored.generation }),
-    });
+    const applying = pending && isConnectionReloadAwaited(ctx, target, stored);
     // what the last load refused stays true until a reload or a restart applied a save
     const refused = !pending && declared?.resolved.state === 'incomplete';
     // so does a module that declared itself idle (a policy in code without its credentials)

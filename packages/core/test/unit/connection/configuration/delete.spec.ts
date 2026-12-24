@@ -35,7 +35,7 @@ const ACCOUNT = {
 const creator = actorOf(Permission.CONNECTION_CREATE);
 
 /** The last start loaded the stored account `mail-work`. */
-function deletableWorld(options: Pick<ConfigWorldOptions, 'reload'> = {}) {
+function deletableWorld(options: Pick<ConfigWorldOptions, 'reload' | 'isReloadAbandoned'> = {}) {
     return configWorld({
         ...options,
         declared: (definition) => [declareMail(definition, 'mail-work', {}, {
@@ -103,6 +103,17 @@ describe('deleting', () => {
 
         expect(await withHook.service.delete('mail-work', admin, OWNER)).toEqual({ restartRequired: false });
         expect(await without.service.delete('mail-work', admin, OWNER)).toEqual({ restartRequired: true });
+    });
+
+    it('delete answers restartRequired true once the reload of its type was given up', async () => {
+        const isReloadAbandoned = vi.fn(() => true);
+        const { service, real } = deletableWorld({ reload: () => Promise.resolve(), isReloadAbandoned });
+
+        await real.create('mail-work', 'mail', STORED);
+
+        expect(await service.delete('mail-work', admin, OWNER)).toEqual({ restartRequired: true });
+        // asked for the state the delete left: no row
+        expect(isReloadAbandoned).toHaveBeenLastCalledWith({ name: 'mail-work', type: 'mail' });
     });
 
     it('treats a deleted account as gone, not as the snapshot of the last start', async () => {
