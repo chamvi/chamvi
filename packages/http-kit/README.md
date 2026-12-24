@@ -147,7 +147,7 @@ const failed = await client.run.getMany({
 // failed.meta: { total, limit, offset }
 ```
 
-The query is encoded in rapiq's bracket dialect, falling back to the expression dialect for what brackets cannot express. Filter values travel as text (`007`, `null` and `two words` arrive as written on a field the server types as a string). `run.getMany()` adds `sorts: '-createdAt'` (newest first) to a query object that names no order. `GET /runs` filters by `agent` and `status`, sorts by `createdAt` and caps `limit` at 100. `decodeRunListQuery(search)` parses a URL query string back against that schema (`RUN_LIST_QUERY_SCHEMA`); an invalid one decodes to the empty query. `buildQueryString(query)` gives the encoded `?...` string.
+The query is encoded in rapiq's bracket dialect, falling back to the expression dialect for what brackets cannot express. Filter values travel as text (`007`, `null` and `two words` arrive as written on a field the server types as a string). `run.getMany()` adds `sorts: '-createdAt'` (newest first) to a query object that names no order. `GET /runs` filters by `agent` and `status` and sorts by `createdAt`. `buildQueryString(query)` gives the encoded `?...` string.
 
 ## Streams
 
@@ -202,10 +202,10 @@ Per call (`APIRequestOptions`):
 | `toApiError`, `asApiError`, `retryDelayOf` | function | Build an `ApiError` from a response or any error; the retry delay of one |
 | `openConnectionStream` | function | A reconnecting reader of a connection's events |
 | `parseEventStream`, `sleep` | function | An SSE parser over a response body; an abortable wait |
-| `buildQueryString`, `decodeRunListQuery`, `encodePathSegment` | function | Encode a rapiq query; decode a run list query; encode one path segment (`''`, `.`, `..` refused with `ApiError` `path_segment_invalid`) |
+| `buildQueryString`, `encodePathSegment` | function | Encode a rapiq query; encode one path segment (`''`, `.`, `..` refused with `ApiError` `path_segment_invalid`) |
 | `PATH_SEGMENT_INVALID_ERROR_CODE` | constant | `'path_segment_invalid'` |
 | `buildRequestConfig` | function | The request config of `APIRequestOptions` (a fixed token as `bearerToken`) |
-| `REQUEST_TIMEOUT_MS`, `RATE_LIMIT_BACKOFF_MS`, `RECONNECT_DELAYS_MS`, `FATAL_STREAM_STATUSES`, `RUN_LIST_QUERY_SCHEMA` | constant | `45_000`, `60_000`, `[1000, 2000, 5000, 10_000]`, `[400, 401, 403, 404]`, the `GET /runs` schema |
+| `REQUEST_TIMEOUT_MS`, `RATE_LIMIT_BACKOFF_MS`, `RECONNECT_DELAYS_MS`, `FATAL_STREAM_STATUSES` | constant | `45_000`, `60_000`, `[1000, 2000, 5000, 10_000]`, `[400, 401, 403, 404]` |
 
 Types: `ClientOptions`, `CreateClientOptions`, `ClientAuthenticationHookOptions`, `APIRequestOptions`, `Wire`, `EntityQueryInput`, `SseEvent`, `RunWire`, `StepWire`, `RunDetail`, `RunPage`, `RunListQuery`, `RunStreamQuery`, `AgentWire`, `AgentIssueWire`, `AgentList`, `ArtifactWire`, `MeWire`, `AuthorizationCheckWire`, `ComponentWire`, `ScheduleWire`, `DocEntry`, `UiPageWire`, `ConnectionWire`, `ConnectionDetailWire`, `ConnectionWidgetWire`, `ConnectionSettingsWire`, `ConnectionTestWire`, `ConnectionTypeWire`, `ConnectionStreamEvent`, `ConnectionStreamOptions`, `IConnectionStream`. Request bodies and views (`StartRunRequestBody`, `StartRunView`, `ApproveBody`, `RunListFields`, `KvEntry`) are types of `@chamvi/core-kit`.
 

@@ -5,13 +5,23 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { RunStatusLiteral } from '@chamvi/core-kit';
+import { RUN_LIST_SORT_FIELDS } from '@chamvi/core-kit';
+import type { RunListFields, RunStatusLiteral } from '@chamvi/core-kit';
 import { TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import type { TranslateInput } from '@chamvi/ui-kit';
+import { defineSchema } from '@rapiq/core';
+import type { Schema } from '@rapiq/core';
 
 export const RUN_LIST_POLL_MS = 5000;
 
 export const RUN_LIST_PAGE_SIZE = 25;
+
+/** What the runs page keeps in its route query: the agent and status filters and the creation order. */
+export const RUN_ROUTE_QUERY_SCHEMA: Schema<Pick<RunListFields, 'agent' | 'status' | 'createdAt'>> = defineSchema({
+    filters: { allowed: ['agent', 'status'] },
+    sorts: { allowed: [...RUN_LIST_SORT_FIELDS] },
+    types: { agent: 'string' },
+});
 
 /** The runs page's status counters refresh slower than the list: three requests per pass. */
 export const RUN_COUNTS_POLL_MS = 15_000;

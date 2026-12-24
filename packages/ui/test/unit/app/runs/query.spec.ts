@@ -41,6 +41,13 @@ describe('run list query', () => {
         expect(filterFromQuery({ page: '3', agent: 'old' })).toEqual({ limit: 25, offset: 0 });
     });
 
+    it('ignores filters the route query never carries and never throws', () => {
+        expect(filterFromQuery({ 'filter[createdAt]': '>=2026-11-01T00:00:00.000Z' })).toEqual({ limit: 25, offset: 0 });
+        expect(filterFromQuery({ 'filter[parent]': 'r1', 'filter[waiting]': 'approval' })).toEqual({ limit: 25, offset: 0 });
+        expect(filterFromQuery({ 'page[limit]': '500', 'page[offset]': '50' })).toEqual({ limit: 25, offset: 50 });
+        expect(filterFromQuery({ filter: 'and(' })).toEqual({ limit: 25, offset: 0 });
+    });
+
     it('round-trips through the route query', () => {
         const filter = {
             agent: 'a',
@@ -132,7 +139,7 @@ describe('run list query', () => {
         expect(filterFromQuery({ from: ['2026-11-01', '2026-11-02'] })).toEqual({ limit: 25, offset: 0 });
     });
 
-    it.each(['null', '007', '1e5', '42'])('keeps the agent %s through the route query', (agent) => {
+    it.each(['null', '007', '1e5', '42', 'true', 'two words'])('keeps the agent %s through the route query', (agent) => {
         const query = queryFromFilter({
             agent, 
             status: ['failed'], 

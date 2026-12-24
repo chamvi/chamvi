@@ -13,7 +13,7 @@ import {
     lte,
 } from '@rapiq/core';
 import { describe, expect, it } from 'vitest';
-import { buildQueryString, decodeRunListQuery } from '@chamvi/http-kit';
+import { buildQueryString } from '@chamvi/http-kit';
 import { parseRunListQuery } from '../../../../http/src/runs/helpers/index.ts';
 
 /** What the server decodes from a client-built query (http cannot devDepend on http-kit: a cycle). */
@@ -79,12 +79,6 @@ describe('buildQueryString', () => {
             gte('createdAt', new Date('2026-11-01T00:00:00.000Z')),
             lte('createdAt', new Date('2026-11-07T23:59:59.999Z')),
         ]);
-    });
-
-    it.each(['007', 'true', 'null', 'two words'])('decodeRunListQuery reads the agent %s back as text', (name) => {
-        const { filters } = decodeRunListQuery(buildQueryString({ filters: { agent: name } }).slice(1));
-
-        expect(filters.value).toEqual([eq('agent', name)]);
     });
 
     it('round-trips parent and waiting', () => {

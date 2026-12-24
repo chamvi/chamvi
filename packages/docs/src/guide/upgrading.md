@@ -2,6 +2,14 @@
 
 chamvi is pre-1.0: a minor release may break the API. Each section lists what changed and the exact replacement.
 
+## Upgrading to 0.15
+
+### `@chamvi/http-kit` request types
+
+- `ApproveBody`, `KvEntry`, `RunListFields` and the start body come from `@chamvi/core-kit`: import `StartRunRequestBody` (was `StartRunBody`), `StartRunView` (was `StartRunResult`), `AttachmentRequestBody` (was `AttachmentWire`) and `PeerStartBody` (was `PeerStartWire`) there. `client.agent.startRun()` now takes `address`.
+- `decodeRunListQuery()` and `RUN_LIST_QUERY_SCHEMA` are gone: they described the dashboard's route query. Decode your own URL state with `@rapiq/codec-url` and a schema built from core-kit's `RUN_LIST_FILTER_FIELDS` and `RUN_LIST_SORT_FIELDS`.
+- `@chamvi/http`: `RunListQuery.waiting` is `'approval' | 'dispatch'`, what `filter[waiting]` takes.
+
 ## Upgrading to 0.14
 
 ### Dependency versions
