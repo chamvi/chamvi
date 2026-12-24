@@ -44,10 +44,10 @@ export function createDestinationGuard(options: DestinationGuardOptions = {}): I
             const url = URL.parse(String(input));
 
             if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
-                throw new DestinationRefusedError('redirect');
+                throw new DestinationRefusedError('unsupported');
             }
 
-            await assertHost(url.hostname, signal);
+            return assertHost(url.hostname, signal);
         },
     };
 }

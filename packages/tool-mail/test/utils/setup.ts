@@ -40,9 +40,7 @@ export function createRecordingGuard(refused: readonly string[] = [], addresses:
     return {
         hosts,
         assertHost,
-        assertUrl: async (url) => {
-            await assertHost(new URL(url).hostname);
-        },
+        assertUrl: (url) => assertHost(new URL(url).hostname),
     };
 }
 

@@ -20,6 +20,11 @@ describe('parseAddress', () => {
         expect(parseAddress('example.com')).toBeUndefined();
         expect(parseAddress('1.2.3')).toBeUndefined();
         expect(parseAddress('')).toBeUndefined();
+        // a zone id is no part of an address
+        expect(parseAddress('fe80::1%eth0')).toBeUndefined();
+        expect(parseAddress('::ffff:12345')).toBeUndefined();
+        expect(parseAddress('1:2:3:4:5:6:7')).toBeUndefined();
+        expect(parseAddress('1::2::3')).toBeUndefined();
     });
 });
 
@@ -55,6 +60,23 @@ describe('isBlockedAddress', () => {
         '2002:a00:1::',
         '[::1]',
         'not-an-ip',
+        // a zone id: a socket takes it, so the address behind it counts
+        '0:0:0:0:0:ffff:127.0.0.1%lo0',
+        '::ffff:127.0.0.1%lo0',
+        '[::ffff:127.0.0.1%lo0]',
+        '::ffff:169.254.169.254%en0',
+        '::ffff:192.168.1.1%en0',
+        '64:ff9b::10.0.0.1%en0',
+        'fe80::1%eth0',
+        '2606:4700::1111%en0',
+        // malformed groups
+        '2606:4700::11111',
+        '2606:4700::1g',
+        '2606:4700:1:2:3:4:5',
+        // SIIT and Teredo carry an IPv4 address
+        '::ffff:0:127.0.0.1',
+        '::ffff:0:8.8.8.8',
+        '2001:0:4136:e378:8000:63bf:3fff:fdd2',
     ])('refuses %s', (address) => {
         expect(isBlockedAddress(address)).toBe(true);
     });
@@ -65,6 +87,7 @@ describe('isBlockedAddress', () => {
         '172.32.0.1',
         '100.128.0.1',
         '2606:4700::1111',
+        '2001:4860:4860::8888',
         '2a00:1450:4001:80b::200e',
         '::ffff:8.8.8.8',
         '64:ff9b::808:808',

@@ -23,7 +23,8 @@ export async function verifyCalendarLogin(
     options: { signal: AbortSignal; fetch?: typeof fetch },
 ): Promise<void> {
     const { signal } = options;
-    const inner = options.fetch ?? fetch;
+    // passed on unwrapped: a guarded account pins the connections of the global fetch only
+    const send = calendarAccountFetch(options.fetch ?? fetch, account);
     let refused = false;
     let onAbort: (() => void) | undefined;
     const aborted = new Promise<never>((_resolve, reject) => {
@@ -40,17 +41,17 @@ export async function verifyCalendarLogin(
                 credentials: { username: account.user as string, password: account.password as string },
                 authMethod: 'Basic',
                 defaultAccountType: 'caldav',
-                fetch: guardedFetch(calendarAccountFetch(async (input, init) => {
+                fetch: guardedFetch(async (input, init) => {
                     // the request that ended the login decides: tsdav ignores what its `/.well-known` probe
                     // answers (a web server denying dot paths says 403), and a dropped connection is no refusal
                     refused = false;
 
-                    const response = await inner(input, init);
+                    const response = await send(input, init);
 
                     refused = response.status === 401 || response.status === 403;
 
                     return response;
-                }, account)),
+                }),
                 fetchOptions: { signal },
             }),
             aborted,

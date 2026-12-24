@@ -32,6 +32,7 @@ export const BLOCKED_IPV4: readonly string[] = [
 /**
  * IPv6 ranges no tool reaches: unspecified, loopback and the deprecated
  * IPv4-compatible block (`::/96`), discard, the local-use NAT64 block,
+ * Teredo and SIIT (`::ffff:0:0:0/96`), which carry an IPv4 address,
  * documentation, unique local (also AWS's metadata fd00:ec2::254),
  * link-local, site-local and multicast. IPv4-mapped (`::ffff:0:0/96`),
  * NAT64 (`64:ff9b::/96`) and 6to4 (`2002::/16`) addresses are judged by
@@ -41,12 +42,17 @@ export const BLOCKED_IPV6: readonly string[] = [
     '::/96',
     '100::/64',
     '64:ff9b:1::/48',
+    '::ffff:0:0:0/96',
+    '2001::/32',
     '2001:db8::/32',
     'fc00::/7',
     'fe80::/10',
     'fec0::/10',
     'ff00::/8',
 ];
+
+/** One group of an IPv6 address. */
+export const IPV6_GROUP = /^[\da-f]{1,4}$/;
 
 /** Redirects a guarded fetch follows, each checked like the first URL. */
 export const DESTINATION_MAX_REDIRECTS = 5;
@@ -66,3 +72,9 @@ export const REQUEST_BODY_HEADERS: readonly string[] = [
     'content-type',
     'transfer-encoding',
 ];
+
+/** The statuses a Response may not carry a body with. */
+export const NULL_BODY_STATUSES: readonly number[] = [204, 205, 304];
+
+/** How long a pinned connection may be idle, as in `fetch` (its headers and body timeouts). */
+export const PINNED_IDLE_TIMEOUT_MS = 300_000;

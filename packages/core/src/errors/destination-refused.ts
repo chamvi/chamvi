@@ -13,6 +13,7 @@ const MESSAGES: Record<DestinationRefusal, string> = {
     private: 'The destination is not a public address.',
     unresolved: 'The destination host cannot be resolved.',
     cleartext: 'A connection saved in the dashboard must use an encrypted transport.',
+    unsupported: 'The destination must be an http or https URL.',
     redirect: 'The destination redirected too often or to an unsupported URL.',
 };
 

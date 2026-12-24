@@ -6,7 +6,7 @@
  */
 
 import { isIP } from 'node:net';
-import { BLOCKED_IPV4, BLOCKED_IPV6 } from './constants.ts';
+import { BLOCKED_IPV4, BLOCKED_IPV6, IPV6_GROUP } from './constants.ts';
 
 type Range = { bytes: Uint8Array; prefix: number };
 
@@ -18,8 +18,9 @@ function parseIpv4(text: string): Uint8Array | undefined {
     return new Uint8Array(text.split('.').map(Number));
 }
 
+/** Fails closed: undefined for any shape it does not fully understand, also for a zone id (`fe80::1%eth0`), which `isIP` accepts. */
 function parseIpv6(text: string): Uint8Array | undefined {
-    if (isIP(text) !== 6) {
+    if (isIP(text) !== 6 || text.includes('%')) {
         return undefined;
     }
 
@@ -34,11 +35,17 @@ function parseIpv6(text: string): Uint8Array | undefined {
         source = source.slice(0, quad.index) + tail;
     }
 
-    const [head = '', rest] = source.split('::');
+    const [head = '', rest, ...more] = source.split('::');
     const left = head ? head.split(':') : [];
     const right = rest ? rest.split(':') : [];
-    const fill = rest === undefined ? [] : new Array<string>(8 - left.length - right.length).fill('0');
+    const fill = rest === undefined ? [] : new Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0');
     const groups = [...left, ...fill, ...right];
+    const isMalformed = groups.length !== 8 || more.length > 0 || groups.some((group) => !IPV6_GROUP.test(group));
+
+    if (isMalformed) {
+        return undefined;
+    }
+
     const bytes = new Uint8Array(16);
 
     groups.forEach((group, index) => {

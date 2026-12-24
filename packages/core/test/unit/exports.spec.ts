@@ -292,6 +292,7 @@ describe('public api', () => {
         'isBlockedAddress',
         'lookupHostAddresses',
         'parseAddress',
+        'pinnedLookup',
         'resolveHostAddresses',
         'resolveConnection',
         'declareConnection',
@@ -708,10 +709,10 @@ describe('public api', () => {
         expect(core).not.toHaveProperty('BLOCKED_IPV4');
         expect(core).not.toHaveProperty('BLOCKED_IPV6');
         expectTypeOf<core.AddressLookup>().toEqualTypeOf<(hostname: string, signal: AbortSignal) => Promise<core.HostAddress[]>>();
-        expectTypeOf<core.DestinationRefusal>().toEqualTypeOf<'private' | 'unresolved' | 'cleartext' | 'redirect'>();
+        expectTypeOf<core.DestinationRefusal>().toEqualTypeOf<'private' | 'unresolved' | 'cleartext' | 'unsupported' | 'redirect'>();
         expectTypeOf<core.IDestinationGuard>().toEqualTypeOf<{
             assertHost(host: string, signal: AbortSignal): Promise<string[]>;
-            assertUrl(url: string | URL, signal: AbortSignal): Promise<void>;
+            assertUrl(url: string | URL, signal: AbortSignal): Promise<string[]>;
         }>();
     });
 

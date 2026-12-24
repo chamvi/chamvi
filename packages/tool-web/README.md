@@ -77,7 +77,7 @@ The tool runs where chamvi runs, which usually reaches the database, cluster ser
 
 `allowUrl(url)` decides first: `true` allows a URL (also on a private address, e.g. an internal wiki), `false` refuses it, `undefined` leaves it to the check.
 
-The request resolves the name again, so a host that answers the check with a public address and the request with an internal one (DNS rebinding) is not caught here. Behind a proxy the proxy connects, not chamvi. Where that matters, give the chamvi pod an egress network policy.
+The default client connects to the addresses it checked, so a host that answers the check with a public address and a later lookup with an internal one (DNS rebinding) gains nothing. A `client` of your own resolves the name itself and is not covered, and behind a proxy the proxy connects, not chamvi. Where that matters, give the chamvi pod an egress network policy.
 
 ## Untrusted content
 

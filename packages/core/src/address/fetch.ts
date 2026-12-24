@@ -12,9 +12,13 @@ import {
     REDIRECT_STATUSES,
     REQUEST_BODY_HEADERS,
 } from './constants.ts';
-import type { IDestinationGuard } from './types.ts';
+import { createPinnedFetch } from './pinned.ts';
+import type { GuardedFetchOptions, IDestinationGuard } from './types.ts';
 
 type FetchInput = Parameters<typeof fetch>[0];
+
+/** Node's `fetch`, taken at load: a `fetch` a test or an app puts in its place later is a transport of its own. */
+const nodeFetch = fetch;
 
 function headersWithout(headers: RequestInit['headers'], names: readonly string[]): Headers {
     const rest = new Headers(headers);
@@ -49,7 +53,9 @@ function redirectTargetOf(response: Response, from: URL): URL | undefined {
 
     const target = URL.parse(location, from);
 
-    if (!target || target.username || target.password) {
+    const isHttp = target?.protocol === 'http:' || target?.protocol === 'https:';
+
+    if (!target || !isHttp || target.username || target.password) {
         throw new DestinationRefusedError('redirect');
     }
 
@@ -76,25 +82,36 @@ function redirectInitOf(init: RequestInit, status: number, isSameOrigin: boolean
  * hop: redirects are followed by hand (at most `DESTINATION_MAX_REDIRECTS`),
  * without credentials once the origin changes. A caller that handles
  * redirects itself (`redirect` `manual` or `error`) gets the answer as it is.
+ *
+ * With Node's global `fetch` as `inner`, each hop connects to the addresses
+ * the guard just checked (no second resolution, so no DNS rebinding) under
+ * the original host name. Any other `inner` is called as given: it resolves
+ * the name itself, so pass the global `fetch` unwrapped and wrap the result.
  */
-export function createGuardedFetch(inner: typeof fetch, guard: IDestinationGuard): typeof fetch {
+export function createGuardedFetch(inner: typeof fetch, guard: IDestinationGuard, options: GuardedFetchOptions = {}): typeof fetch {
+    const checkedFetch = async (url: string | URL, signal: AbortSignal): Promise<typeof fetch> => {
+        const addresses = await guard.assertUrl(url, signal);
+
+        return inner === nodeFetch ? createPinnedFetch(addresses, options) : inner;
+    };
+
     return async (input: FetchInput, init?: RequestInit): Promise<Response> => {
         const request = typeof input === 'string' || input instanceof URL ? undefined : input;
         const target = request ? request.url : String(input);
         const signal = (init?.signal === undefined ? request?.signal : init.signal) ?? new AbortController().signal;
         const redirect = init?.redirect ?? request?.redirect ?? 'follow';
 
-        await guard.assertUrl(target, signal);
+        let send = await checkedFetch(target, signal);
 
         if (redirect !== 'follow') {
-            return inner(input, init);
+            return send(input, init);
         }
 
         let url = new URL(target);
         let current = request ? await requestInitOf(request, init) : { ...init };
 
         for (let hop = 0; ; hop++) {
-            const response = await inner(url.href, { ...current, redirect: 'manual' });
+            const response = await send(url.href, { ...current, redirect: 'manual' });
             let next: URL | undefined;
 
             try {
@@ -114,8 +131,8 @@ export function createGuardedFetch(inner: typeof fetch, guard: IDestinationGuard
             }
 
             await response.body?.cancel().catch(() => undefined);
-            await guard.assertUrl(next, signal);
 
+            send = await checkedFetch(next, signal);
             current = redirectInitOf(current, response.status, next.origin === url.origin);
             url = next;
         }

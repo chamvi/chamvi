@@ -6,7 +6,8 @@
  */
 
 import { lookup as dnsLookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { isIP, isIPv6 } from 'node:net';
+import type { LookupFunction } from 'node:net';
 import type { AddressLookup } from './types.ts';
 
 /** `dns.lookup` with every address; the signal ends the wait, not the lookup. */
@@ -38,4 +39,25 @@ export async function resolveHostAddresses(host: string, lookup: AddressLookup, 
     }
 
     return (await lookup(name, signal)).map((entry) => entry.address);
+}
+
+/**
+ * A socket's lookup that answers `addresses` for any name: the connection
+ * reaches only what a guard checked, without a second resolution (DNS
+ * rebinding), while TLS still verifies the host name.
+ */
+export function pinnedLookup(addresses: readonly string[]): LookupFunction {
+    const answers = addresses.map((address) => ({ address, family: isIPv6(address) ? 6 : 4 }));
+
+    return (_hostname, options, callback) => {
+        const [first] = answers;
+
+        if (options.all || !first) {
+            callback(null, answers);
+
+            return;
+        }
+
+        callback(null, first.address, first.family);
+    };
 }

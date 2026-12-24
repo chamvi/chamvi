@@ -5,8 +5,15 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError, lookupHostAddresses, systemClock } from '@chamvi/core';
-import { createClient, isClient } from 'hapic';
+import {
+    InvalidAgentDefinitionError,
+    createDestinationGuard,
+    createGuardedFetch,
+    lookupHostAddresses,
+    systemClock,
+} from '@chamvi/core';
+import { FetchTransport, createClient, isClient } from 'hapic';
+import type { IClient } from 'hapic';
 import { isObject } from 'smob';
 import { WEB_FETCH_MAX_BYTES, WEB_TIMEOUT_MS } from '../request/constants.ts';
 import { TIMER_MAX_MS } from './constants.ts';
@@ -22,6 +29,23 @@ function positiveInteger(value: unknown, name: string, fallback: number, max = N
     }
 
     return value;
+}
+
+/**
+ * The default client: each request connects to the addresses checked for it
+ * (no DNS rebinding), a proxy of the environment connects itself. A URL
+ * `allowUrl` allows goes out unchecked, as `checkUrl()` lets it pass.
+ */
+function defaultClient({ lookup, allowUrl }: Pick<WebToolsOptionsNormalized, 'lookup' | 'allowUrl'>): IClient {
+    const guarded = createGuardedFetch(fetch, createDestinationGuard({ lookup }), { proxyEnv: process.env });
+
+    const send = (input: string, init?: RequestInit) => {
+        const isAllowed = allowUrl?.(new URL(input)) === true;
+
+        return isAllowed ? fetch(input, init) : guarded(input, init);
+    };
+
+    return createClient({ transport: new FetchTransport({ fetch: send }) });
 }
 
 /** The options checked, with their defaults (InvalidAgentDefinitionError). */
@@ -46,10 +70,13 @@ export function normalizeOptions(options: WebToolsOptions): WebToolsOptionsNorma
         throw new InvalidAgentDefinitionError('webTools() clock must have now() and setTimeout().');
     }
 
+    const lookup = options.lookup ?? lookupHostAddresses;
+    const { allowUrl } = options;
+
     return {
-        client: options.client ?? createClient(),
-        lookup: options.lookup ?? lookupHostAddresses,
-        allowUrl: options.allowUrl,
+        client: options.client ?? defaultClient({ lookup, allowUrl }),
+        lookup,
+        allowUrl,
         maxBytes: positiveInteger(options.maxBytes, 'maxBytes', WEB_FETCH_MAX_BYTES),
         timeoutMs: positiveInteger(options.timeoutMs, 'timeoutMs', WEB_TIMEOUT_MS, TIMER_MAX_MS),
         clock,

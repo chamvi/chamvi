@@ -42,7 +42,7 @@ describe('assertHost', () => {
         expect(lookup).not.toHaveBeenCalled();
     });
 
-    it.each(['127.0.0.1', '[::1]', '::ffff:127.0.0.1', '169.254.169.254', '10.0.0.5', 'fd00:ec2::254'])(
+    it.each(['127.0.0.1', '[::1]', '::ffff:127.0.0.1', '169.254.169.254', '10.0.0.5', 'fd00:ec2::254', '0:0:0:0:0:ffff:127.0.0.1%lo0', '::ffff:169.254.169.254%en0', 'fe80::1%eth0'])(
         'refuses the literal %s without a lookup',
         async (host) => {
             await expect(guard.assertHost(host, signal)).rejects.toMatchObject({ code: 'destination_refused', reason: 'private' });
@@ -94,13 +94,13 @@ describe('assertHost', () => {
 });
 
 describe('assertUrl', () => {
-    it('accepts an http(s) URL of a public host', async () => {
-        await expect(guard.assertUrl('https://example.com:8443/a', signal)).resolves.toBeUndefined();
+    it('returns the checked addresses of an http(s) URL', async () => {
+        await expect(guard.assertUrl('https://example.com:8443/a', signal)).resolves.toEqual(['93.184.216.34']);
         expect(lookup).toHaveBeenCalledWith('example.com', signal);
     });
 
-    it.each(['ftp://example.com/', 'file:///etc/passwd', 'no url'])('refuses %s as redirect without a lookup', async (url) => {
-        await expect(guard.assertUrl(url, signal)).rejects.toMatchObject({ reason: 'redirect' });
+    it.each(['ftp://example.com/', 'file:///etc/passwd', 'no url'])('refuses %s as unsupported without a lookup', async (url) => {
+        await expect(guard.assertUrl(url, signal)).rejects.toMatchObject({ reason: 'unsupported' });
         expect(lookup).not.toHaveBeenCalled();
     });
 
@@ -136,6 +136,7 @@ describe('DestinationRefusedError', () => {
         ['private', 'The destination is not a public address.'],
         ['unresolved', 'The destination host cannot be resolved.'],
         ['cleartext', 'A connection saved in the dashboard must use an encrypted transport.'],
+        ['unsupported', 'The destination must be an http or https URL.'],
         ['redirect', 'The destination redirected too often or to an unsupported URL.'],
     ] as const)('says a fixed sentence for %s', (reason, message) => {
         expect(new DestinationRefusedError(reason)).toMatchObject({

@@ -11,6 +11,9 @@ import {
     it,
     vi,
 } from 'vitest';
+import { createServer } from 'node:http';
+import { Socket } from 'node:net';
+import type { AddressInfo, LookupFunction } from 'node:net';
 import type { Tool } from 'ai';
 import type { ChamviError } from '@chamvi/errors';
 import type { ToolTrust } from '@chamvi/core';
@@ -272,5 +275,62 @@ describe('web_fetch', () => {
         await expect(fetchPage({ url: 'https://example.com', format: 'pdf' })).rejects.toThrow(ValidationError);
         await expect(fetchPage({ url: 'https://example.com', offset: -1 })).rejects.toThrow(ValidationError);
         await expect(fetchPage('https://example.com')).rejects.toThrow(ValidationError);
+    });
+});
+
+describe('the default client', () => {
+    const PUBLIC_ADDRESS = '93.184.215.14';
+
+    it('connects to a checked address, never to what the name answers later', async () => {
+        const answers = [PUBLIC_ADDRESS, PUBLIC_ADDRESS, '127.0.0.1'];
+        const lookup = vi.fn(async () => [{ address: answers.shift() ?? '127.0.0.1', family: 4 }]);
+        const connected: string[] = [];
+        const connect = vi.spyOn(Socket.prototype, 'connect').mockImplementation(function record(this: Socket, ...args: unknown[]) {
+            const [options] = args.flat() as { host: string; lookup: LookupFunction }[];
+
+            options!.lookup(options!.host, { all: true }, (_error, addresses) => {
+                connected.push(...(addresses as { address: string }[]).map((entry) => entry.address));
+            });
+            this.destroy(new Error('not connected in a test'));
+
+            return this;
+        });
+
+        try {
+            const { fetchPage } = setup({ client: undefined, lookup });
+            const first = await fetchPage({ url: 'http://rebind.invalid/' }).catch((error: unknown) => error);
+
+            expect(codeOf(first)).toBe(WEB_REQUEST_ERROR_CODE);
+            expect(connected).toEqual([PUBLIC_ADDRESS]);
+
+            // public to checkUrl(), private to the client's own check
+            answers.splice(0, answers.length, PUBLIC_ADDRESS);
+
+            const second = await fetchPage({ url: 'http://rebind.invalid/' }).catch((error: unknown) => error);
+
+            expect(codeOf(second)).toBe(WEB_REQUEST_ERROR_CODE);
+            expect(connected).toEqual([PUBLIC_ADDRESS]);
+        } finally {
+            connect.mockRestore();
+        }
+    });
+
+    it('reaches a private address allowUrl allows', async () => {
+        const server = createServer((_request, response) => {
+            response.writeHead(200, { 'content-type': 'text/plain' }).end('intranet');
+        });
+
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        try {
+            const { port } = server.address() as AddressInfo;
+            const { fetchPage } = setup({ client: undefined, allowUrl: () => true });
+
+            expect((await fetchPage({ url: `http://127.0.0.1:${port}/` })).content).toBe('intranet');
+        } finally {
+            server.close();
+        }
     });
 });

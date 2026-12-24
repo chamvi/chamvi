@@ -5,29 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isIPv6 } from 'node:net';
-import type { LookupFunction } from 'node:net';
+import { pinnedLookup } from '@chamvi/core';
 import { ChamviError } from '@chamvi/errors';
 import { ImapFlow } from 'imapflow';
 import { MAIL_REQUEST_ERROR_CODE } from '../errors/constants.ts';
 import type { MailAccountNormalized } from '../options/types.ts';
-
-/** A lookup that answers `addresses` for any name, so a socket reaches only what was checked. */
-function pinnedLookup(addresses: readonly string[]): LookupFunction {
-    const answers = addresses.map((address) => ({ address, family: isIPv6(address) ? 6 : 4 }));
-
-    return (_hostname, options, callback) => {
-        const [first] = answers;
-
-        if (options.all || !first) {
-            callback(null, answers);
-
-            return;
-        }
-
-        callback(null, first.address, first.family);
-    };
-}
 
 /**
  * An unconnected imapflow client of `account`, its host checked by the
