@@ -187,8 +187,13 @@ class ConnectionsWatcher implements IConnectionsWatcher {
         let rows: Connection[];
 
         try {
-            rows = await this.readBounded(() => this.options.connectionService.find());
+            rows = await this.readBounded(() => this.options.connectionService.find(), signal);
         } catch (error) {
+            if (signal.aborted) {
+                // stopped: no failure
+                return;
+            }
+
             this.recordFailure(this.reads, 'connections poll failed', error);
 
             throw error;
@@ -246,7 +251,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
         let entries: StoredEntry[];
 
         try {
-            entries = await this.readEntries(target.names);
+            entries = await this.readEntries(target.names, signal);
         } catch (error) {
             if (!signal.aborted) {
                 this.recordFailure(state, 'connection reload failed', error, target.context);
@@ -358,26 +363,35 @@ class ConnectionsWatcher implements IConnectionsWatcher {
         return state;
     }
 
-    /** `read()`, or a TimeoutError after CONNECTION_RELOAD_TIMEOUT_MS: a late answer is ignored. */
-    protected async readBounded<T>(read: () => Promise<T>): Promise<T> {
+    /**
+     * `read()`, or a TimeoutError after CONNECTION_RELOAD_TIMEOUT_MS, or the
+     * reason of `signal` once it aborts, so a stop does not wait for the
+     * store: a late answer is ignored.
+     */
+    protected async readBounded<T>(read: () => Promise<T>, signal: AbortSignal): Promise<T> {
+        signal.throwIfAborted();
+
         const expired = Promise.withResolvers<never>();
+        const onAbort = () => expired.reject(signal.reason);
         const timer = this.options.clock.setTimeout(() => {
             expired.reject(new TimeoutError(CONNECTION_RELOAD_TIMEOUT_MS, `The stored connections did not answer within ${CONNECTION_RELOAD_TIMEOUT_MS}ms.`));
         }, CONNECTION_RELOAD_TIMEOUT_MS);
 
         timer.unref?.();
+        signal.addEventListener('abort', onAbort, { once: true });
 
         try {
             return await Promise.race([read(), expired.promise]);
         } finally {
             timer.clear();
+            signal.removeEventListener('abort', onAbort);
         }
     }
 
     /** The rows of `names` as they are now; one deleted since the listing is left out. */
-    protected async readEntries(names: readonly string[]): Promise<StoredEntry[]> {
+    protected async readEntries(names: readonly string[], signal: AbortSignal): Promise<StoredEntry[]> {
         const views = await Promise.all(names.map(async (name) => {
-            const view = await this.readBounded(() => this.options.connectionConfigs.describe(name));
+            const view = await this.readBounded(() => this.options.connectionConfigs.describe(name), signal);
 
             return { name, view };
         }));

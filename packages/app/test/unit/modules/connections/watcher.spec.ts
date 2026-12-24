@@ -819,6 +819,42 @@ describe('the connections watcher', () => {
         expect(reload).not.toHaveBeenCalled();
     });
 
+    it.each(['find', 'describe'] as const)('a stop ends a pass whose store read (%s) never answers, without a failure', async (read) => {
+        const world = replica();
+        const reload = world.single('github');
+        const entered = Promise.withResolvers<void>();
+        const hang = () => {
+            entered.resolve();
+
+            return new Promise<never>(() => {});
+        };
+
+        await world.create('github', 'github');
+
+        if (read === 'find') {
+            vi.spyOn(world.store.connectionService, 'find').mockImplementation(hang);
+        } else {
+            vi.spyOn(world.configs, 'describe').mockImplementation(hang);
+        }
+
+        await world.component.start();
+        world.clock.advance(POLL_MS);
+        await entered.promise;
+
+        let settled = false;
+
+        await world.component.stop();
+        void world.component.settled().then(() => {
+            settled = true;
+        });
+        await flush();
+
+        // the clock did not move: the 60 s bound of the read is not what ended it
+        expect(settled).toBe(true);
+        expect(reload).not.toHaveBeenCalled();
+        expect(errorsOf(world.logger)).toEqual([]);
+    });
+
     it('a save through one config store reaches the hook of a second watcher sharing the memory store within one poll', async () => {
         const first = replica();
         const second = replica(first.store);
