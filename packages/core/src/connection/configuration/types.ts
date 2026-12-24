@@ -68,8 +68,9 @@ export interface IConnectionConfigService {
     delete(name: string, actor: ActorContext, owner: string): Promise<{ restartRequired: boolean }>;
     /**
      * Runs the connection's test over its saved values, env and code winning,
-     * bounded by `signal` and CONNECTION_TEST_TIMEOUT_MS on the clock. A
-     * failed test resolves with a message free of the secrets.
+     * bounded by CONNECTION_TEST_TIMEOUT_MS on the clock. `signal` is handed
+     * to the test, which stops on it or not: a test that ignores it runs to
+     * the timeout. A failed test resolves with a message free of the secrets.
      */
     test(name: string, signal: AbortSignal, actor: ActorContext): Promise<ConnectionTestView>;
 }
