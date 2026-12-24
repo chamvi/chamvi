@@ -344,6 +344,21 @@ describe('the destination check of the mail connection test', () => {
         expect(smtp.commands).toContain('AUTH PLAIN');
     });
 
+    it('falls back to the next checked address of the IMAP and the SMTP host', async () => {
+        const imap = await fake();
+        const smtp = await fakeSmtp();
+        const { test } = mailConnectionDefinition({ destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']) });
+
+        await test!(valuesOf(imap.port, {
+            smtpHost: 'smtp.example.test',
+            smtpPort: smtp.port,
+            smtpSecurity: 'plain',
+        }), signal, { stored: ['host', 'smtpHost'] });
+
+        expect(smtp.commands).toContain('AUTH PLAIN');
+        await expect.poll(() => smtp.connections()).toBe(0);
+    });
+
     it.each(['security', 'smtpSecurity'])('refuses a stored %s plain as cleartext before any socket opens', async (field) => {
         const imap = await fake();
         const smtp = await fakeSmtp();

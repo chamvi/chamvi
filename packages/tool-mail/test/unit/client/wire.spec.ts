@@ -210,6 +210,20 @@ describe('the destination of the read client', () => {
         expect(destinationGuard.hosts).toEqual(['imap.example.test']);
     });
 
+    it('falls back to the next checked address when the first refuses the connection', async () => {
+        // the fake listens on 127.0.0.1 only
+        const { call, imap } = await setup(false, {
+            account: {
+                host: 'imap.example.test',
+                destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']),
+            },
+        });
+
+        await call('mail_accounts');
+
+        expect(imap.commands.some((command) => nameOf(command) === 'LOGIN')).toBe(true);
+    });
+
     it('presents the name of the account to TLS at the checked address', async () => {
         const names: string[] = [];
         const server = tls.createServer({

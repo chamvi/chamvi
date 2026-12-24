@@ -278,6 +278,45 @@ describe('the SMTP destination of the write client', () => {
         expect(first.smtp.messages).toHaveLength(1);
     });
 
+    it('falls back to the next checked address when the first refuses the connection, sending once', async () => {
+        // the fake listens on 127.0.0.1 only
+        const first = await setupWrite(false);
+        const { client } = await setupWrite(false, {
+            account: {
+                smtp: {
+                    host: 'smtp.example.test',
+                    port: first.smtp.port,
+                    security: 'plain',
+                    destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']),
+                },
+            },
+        });
+
+        await client.send(REQUEST);
+
+        expect(first.smtp.messages).toHaveLength(1);
+    });
+
+    it('reports a host none of whose checked addresses answers as cannot connect', async () => {
+        const first = await setupWrite(false);
+        const { port } = first.smtp;
+
+        await first.smtp.close();
+
+        const { client } = await setupWrite(false, {
+            account: {
+                smtp: {
+                    host: 'smtp.example.test',
+                    port,
+                    security: 'plain',
+                    destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']),
+                },
+            },
+        });
+
+        await expect(client.send(REQUEST)).rejects.toMatchObject({ message: 'mail_send: work: cannot connect' });
+    });
+
     it('presents the name of the SMTP host to TLS at the checked address', async () => {
         const names: string[] = [];
         const server = tls.createServer({
