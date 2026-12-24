@@ -44,7 +44,9 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
     const hasValue = definition.fields.some((field) => isSet(field.key));
     const missing = definition.fields.filter((field) => field.required && !isSet(field.key)).map((field) => field.label);
     // a pinned connection never loads the store: a leftover row is no pending change
-    const pending = declared?.editable !== false && (stored?.revision !== declared?.loadedRevision || recreated);
+    // a session creates its row after the load: until the first save (revision 0) it holds no configuration to apply
+    const bare = declared !== undefined && declared.loadedRevision === undefined && stored?.revision === 0;
+    const pending = declared?.editable !== false && !bare && (stored?.revision !== declared?.loadedRevision || recreated);
     const applying = pending && isConnectionReloadAwaited(ctx, target, stored);
     // what the last load refused stays true until a reload or a restart applied a save
     const refused = !pending && declared?.resolved.state === 'incomplete';
