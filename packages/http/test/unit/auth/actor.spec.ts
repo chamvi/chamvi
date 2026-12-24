@@ -151,9 +151,9 @@ describe('buildActorContext', () => {
         const agents: [string, Agent | undefined][] = [
             ['echo', defineSimpleAgent({ name: 'echo', run: () => undefined })],
             ['secret', defineSimpleAgent({
-                name: 'secret', 
-                private: true, 
-                run: () => undefined, 
+                name: 'secret',
+                private: true,
+                run: () => undefined,
             })],
             ['gone', undefined],
         ];
