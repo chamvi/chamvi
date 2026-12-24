@@ -77,7 +77,7 @@ A change saved in the dashboard to a mail, calendar, GitHub, Discord or WhatsApp
 
 - **`discordModule()` always contributes its channel**, and in `start` its connection handle, configured or not. A bot configured on the dashboard goes live on its first save. Saving again also [retries a bot that gave up](/deployment/discord#changing-the-connection-while-the-app-runs).
 - **`policy` of `whatsappModule()` is optional.** Given, it behaves as before and cannot be edited on the dashboard. Without it the [policy saved on the WhatsApp page](/deployment/whatsapp#the-policy-on-the-dashboard) applies, and nobody can start a run until senders are saved.
-- **New in `@chamvi/chat`**: [`createReloadableChatChannel()`](/reference/chat#createreloadablechatchannel) and `CHAT_START_TIMEOUT_MS`. `createWhatsAppChat()` returns `setPolicy()` too.
+- **New in `@chamvi/chat`**: [`createReloadableChatChannel()`](/reference/chat#createreloadablechatchannel), `CHAT_START_TIMEOUT_MS` and `CHAT_START_BLOCKED_MESSAGE`. `createWhatsAppChat()` returns `setPolicy()` too.
 - **`openConnectionStream()` (`@chamvi/http-kit`)** reports a 404 to the new `onUnavailable`, not to `onError`: another replica may hold the connection. The new `onDisconnect` is called for each drop it reconnects after.
 - **`@chamvi/ui-kit`**: `ConnectionForm` takes `embedded`, `title` and `unconfiguredText` and emits `changed`, for a form below a `ConnectionPanel`; the panel takes `sessionOnly`, which leaves configuration problems to that form.
 
