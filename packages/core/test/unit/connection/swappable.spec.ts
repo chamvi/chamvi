@@ -165,9 +165,9 @@ describe('createSwappableClient', () => {
 
         swappable.swap(c);
         expect(c.closes).toBe(1);
-        // a second close (drained, then teardown) closes nothing again
+        // drained, then teardown: the client in place is closed again, no retired one
         await swappable.close();
-        expect([a.closes, b.closes, c.closes]).toEqual([1, 1, 1]);
+        expect([a.closes, b.closes, c.closes]).toEqual([1, 2, 1]);
     });
 
     it('close() ends the wait for a call that never settles and closes its client', async () => {

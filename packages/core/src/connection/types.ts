@@ -371,7 +371,10 @@ export type SwappableClient<T> = {
      * `onError`).
      */
     swap(next: T): void;
-    /** Closes the current client and the retiring ones, without waiting for calls still in flight; later calls return the first one's promise. */
+    /**
+     * Closes the current client and the retiring ones, without waiting for
+     * calls still in flight; from then on a swap closes the given client.
+     */
     close(): Promise<void>;
 };
 

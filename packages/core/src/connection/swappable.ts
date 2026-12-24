@@ -29,7 +29,7 @@ class ClientSwapper<T extends { close(): Promise<void> }> {
     /** The client a tool call uses until it ended, so a swap never reaches it halfway. */
     protected pinned = new WeakMap<ToolCallFrame, HeldClient<T>>();
 
-    protected closed: Promise<void> | undefined;
+    protected closed = false;
 
     protected onError: SwappableClientOptions['onError'];
 
@@ -96,15 +96,13 @@ class ClientSwapper<T extends { close(): Promise<void> }> {
         this.closeUnused(previous);
     }
 
-    close(): Promise<void> {
-        this.closed ??= (async () => {
-            const retired = [...this.retiring].map((held) => this.retire(held));
+    async close(): Promise<void> {
+        this.closed = true;
 
-            // its failure is the caller's
-            await Promise.all([this.current.client.close(), ...retired]);
-        })();
+        const retired = [...this.retiring].map((held) => this.retire(held));
 
-        return this.closed;
+        // its failure is the caller's
+        await Promise.all([this.current.client.close(), ...retired]);
     }
 
     protected release(held: HeldClient<T>): void {
