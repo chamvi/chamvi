@@ -18,7 +18,12 @@ import { ConnectionChangedError } from '../../errors/index.ts';
 import { assertConnectionCreate } from '../../permission/connection.ts';
 import { validateBody } from '../../service/helpers.ts';
 import { storedConnectionName } from '../resolve.ts';
-import type { ConnectionConfigUpdate, ConnectionValues, IConnectionConfigStore } from '../types.ts';
+import type {
+    ConnectionConfigUpdate,
+    ConnectionTestContext,
+    ConnectionValues,
+    IConnectionConfigStore,
+} from '../types.ts';
 import { assertConnectionName } from '../validate.ts';
 import {
     assertConnectionSecretsRebound,
@@ -198,7 +203,9 @@ export class ConnectionConfigService implements IConnectionConfigService {
         const stored = editable ?
             await refuseWithoutKeyring(async () => this.ctx.configs?.read(target.name)) :
             undefined;
-        const values: ConnectionValues = { ...stored?.values, ...lockedConnectionValues(target) };
+        const locked = lockedConnectionValues(target);
+        const values: ConnectionValues = { ...stored?.values, ...locked };
+        const context: ConnectionTestContext = { stored: Object.keys(stored?.values ?? {}).filter((key) => !Object.hasOwn(locked, key)) };
         const missing = definition.fields.filter((field) => field.required && !Object.hasOwn(values, field.key));
 
         if (missing.length > 0) {
@@ -211,7 +218,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
         }
 
         try {
-            await runConnectionTest(this.ctx.clock, test, values, signal);
+            await runConnectionTest(this.ctx.clock, test, values, signal, context);
 
             return { ok: true };
         } catch (error) {

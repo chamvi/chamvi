@@ -13,6 +13,7 @@ import {
     InvalidAgentDefinitionError,
     resolveConnection,
     storedConnectionAccount,
+    storedConnectionFields,
     storedConnectionName,
 } from '@chamvi/core';
 import type { ConnectionTypeDefinition, ResolveConnectionInput } from '@chamvi/core';
@@ -438,6 +439,38 @@ describe('resolveConnection', () => {
 
         expect(resolved.sources.toString).toEqual({ kind: 'unset' });
         expect(resolved.state).toBe('not_configured');
+    });
+});
+
+describe('storedConnectionFields', () => {
+    it('lists only keys whose source kind is store', () => {
+        const resolved = resolve({ MAIL_HOST: 'x' }, {
+            definition: {
+                ...definition,
+                fields: [
+                    ...definition.fields,
+                    {
+                        key: 'port',
+                        label: 'Port',
+                        kind: 'number',
+                    },
+                    {
+                        key: 'folder',
+                        label: 'Folder',
+                        kind: 'string',
+                    },
+                ],
+            },
+            preset: { password: { value: 'y', source: { kind: 'code' } } },
+            stored: {
+                host: 'stored',
+                password: 'stored',
+                port: 993,
+            },
+        });
+
+        expect(storedConnectionFields(resolved, ['host', 'port', 'password', 'folder', 'unknown', 'toString'])).toEqual(['port']);
+        expect(storedConnectionFields(resolved, ['host'])).toEqual([]);
     });
 });
 

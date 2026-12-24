@@ -150,6 +150,11 @@ export function resolveConnection(input: ResolveConnectionInput): ResolvedConnec
     };
 }
 
+/** The field keys of `keys` whose resolved source is the store. */
+export function storedConnectionFields(resolved: Pick<ResolvedConnection, 'sources'>, keys: readonly string[]): string[] {
+    return keys.filter((key) => Object.hasOwn(resolved.sources, key) && resolved.sources[key]?.kind === 'store');
+}
+
 /** The stored name of an account of a multi-instance type (`mail-work`). */
 export function storedConnectionName(type: string, account: string): string {
     return `${type}-${account}`;

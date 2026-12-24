@@ -302,6 +302,12 @@ export type ConnectionField = {
     env?: (connection: string) => string | undefined;
 };
 
+/** Where the values of a connection test came from. */
+export type ConnectionTestContext = {
+    /** The field keys whose tested value came from the store. */
+    stored: readonly string[];
+};
+
 /** The public contract of a configurable connection type, first or third party. */
 export type ConnectionTypeDefinition = {
     type: string;
@@ -311,8 +317,11 @@ export type ConnectionTypeDefinition = {
     fields: readonly ConnectionField[];
     /** The duplicate guard of a multi-instance type (one mail address cannot be added twice). */
     uniqueId?: (values: ConnectionValues) => string;
-    /** Checks saved values, never unsaved form input. */
-    test?: (values: ConnectionValues, signal: AbortSignal) => Promise<void>;
+    /**
+     * Checks saved values, never unsaved form input. A destination of
+     * `context.stored` was saved in the dashboard: check it before connecting.
+     */
+    test?: (values: ConnectionValues, signal: AbortSignal, context?: ConnectionTestContext) => Promise<void>;
 };
 
 

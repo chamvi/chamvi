@@ -114,6 +114,7 @@ export function readConfig(env: Env, options: ReadConfigOptions): AppConfig {
                 max: TIMER_MAX_MS,
             }),
         },
+        connections: { allowPrivate: envBoolean(env, 'CONNECTIONS_ALLOW_PRIVATE', { default: false }) },
         ...(typeof tokens !== 'undefined' ? { tokens } : {}),
     };
 }

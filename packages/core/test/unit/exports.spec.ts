@@ -296,6 +296,7 @@ describe('public api', () => {
         'resolveConnection',
         'declareConnection',
         'storedConnectionAccount',
+        'storedConnectionFields',
         'storedConnectionName',
         'createSystemActor',
         'isSystemActor',
@@ -712,6 +713,14 @@ describe('public api', () => {
             assertHost(host: string, signal: AbortSignal): Promise<string[]>;
             assertUrl(url: string | URL, signal: AbortSignal): Promise<void>;
         }>();
+    });
+
+    it('hands a connection test the stored field keys', () => {
+        expectTypeOf<core.ConnectionTestContext>().toEqualTypeOf<{ stored: readonly string[] }>();
+        expectTypeOf<NonNullable<core.ConnectionTypeDefinition['test']>>()
+            .toEqualTypeOf<(values: core.ConnectionValues, signal: AbortSignal, context?: core.ConnectionTestContext) => Promise<void>>();
+        expectTypeOf<core.DeclaredConnection['test']>().toEqualTypeOf<core.ConnectionTypeDefinition['test']>();
+        expect(core).not.toHaveProperty('runConnectionTest');
     });
 
     it('exports the sandbox error code', () => {

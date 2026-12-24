@@ -15,6 +15,7 @@ export {
     ModuleName,
 } from './constants.ts';
 export {
+    connectionDestinationGuard,
     loadConnectionAccounts,
     readStoredConnections,
     readUiAuth,

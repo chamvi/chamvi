@@ -20,6 +20,7 @@ import type {
     IConnectionService,
     IConnectionTypeProvider,
     IConversationService,
+    IDestinationGuard,
     IEffectService,
     IEngine,
     IIdempotencyService,
@@ -157,6 +158,8 @@ export type StoredConnectionFailure = {
 export type ConnectionAccountInput<DECLARED> = {
     id: string;
     values: ConnectionValues;
+    /** The keys of `values` whose resolved source is the store; empty for a pinned account. */
+    stored: readonly string[];
     declared?: DECLARED;
 };
 
@@ -322,6 +325,12 @@ export type AppTokens = {
      */
     CONVERSATION_SERVICE: IConversationService;
     DATA_SOURCE: DataSource;
+    /**
+     * Replaces the default check of destinations saved in the dashboard;
+     * optional: read it through `connectionDestinationGuard()`. Register it in
+     * the `setup` of a module that runs before the connection modules.
+     */
+    DESTINATION_GUARD: IDestinationGuard;
     ENGINE: IEngine;
     /** The engine module's model resolver (start and job mode, a check too): chat and, through `embedding()`, embedding models. */
     MODELS: IModelResolver;

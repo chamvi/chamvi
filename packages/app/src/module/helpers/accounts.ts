@@ -11,6 +11,7 @@ import {
     InvalidAgentDefinitionError,
     declareConnection,
     storedConnectionAccount,
+    storedConnectionFields,
     storedConnectionName,
 } from '@chamvi/core';
 import type {
@@ -25,7 +26,7 @@ import type { IContainer } from 'eldin';
 import { envSecret } from '../../env/index.ts';
 import type { Env } from '../../env/types.ts';
 import { AppToken } from '../constants.ts';
-import type { ConnectionAccountsSpec, StoredConnection } from '../types.ts';
+import type { ConnectionAccountInput, ConnectionAccountsSpec, StoredConnection } from '../types.ts';
 import { readStoredConnections, resolveStoredConnection } from './connection.ts';
 
 /** Only the stored secrets: what stays of a row whose settings the type refuses. */
@@ -58,6 +59,14 @@ function presetFrom(
     return Object.fromEntries(Object.entries(values)
         .filter((entry): entry is [string, ConnectionValue] => entry[1] !== undefined)
         .map(([key, value]) => [key, { value, source }]));
+}
+
+/** The values an account is built from, with the ones of them the store set. */
+function accountValuesOf(
+    resolved: ResolvedConnection,
+    values: ConnectionValues = resolved.values,
+): Pick<ConnectionAccountInput<unknown>, 'values' | 'stored'> {
+    return { values, stored: storedConnectionFields(resolved, Object.keys(values)) };
 }
 
 /** What `build` returns, or the InvalidAgentDefinitionError it refuses with; any other error is rethrown. */
@@ -163,7 +172,7 @@ export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
 
         const first = attemptAccount(() => spec.account({
             id,
-            values: resolved.values,
+            ...accountValuesOf(resolved),
             declared,
         }));
 
@@ -193,7 +202,7 @@ export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
                 resolved: rest,
                 account: spec.account({
                     id,
-                    values: rest.values,
+                    ...accountValuesOf(rest),
                     declared,
                 }),
             };
@@ -238,7 +247,7 @@ export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
             continue;
         }
 
-        const first = attemptAccount(() => spec.account({ id, values: resolved.values }));
+        const first = attemptAccount(() => spec.account({ id, ...accountValuesOf(resolved) }));
 
         if ('built' in first) {
             accounts.push(first.built);
@@ -251,7 +260,7 @@ export async function loadConnectionAccounts<DECLARED, ACCOUNT>(
         const reason = first.refusal.message;
         const recovered = firstAccepted(optional.map((group) => () => ({
             group,
-            account: spec.account({ id, values: valuesWithout(resolved.values, group.keys) }),
+            account: spec.account({ id, ...accountValuesOf(resolved, valuesWithout(resolved.values, group.keys)) }),
         })), first.refusal);
 
         if ('built' in recovered) {
