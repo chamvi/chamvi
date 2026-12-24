@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+export * from './accounts.ts';
 export * from './connection.ts';
 export * from './lifecycle.ts';
 export * from './schema.ts';

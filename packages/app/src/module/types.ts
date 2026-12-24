@@ -7,6 +7,8 @@
 
 import type {
     Agent,
+    ConnectionTypeDefinition,
+    ConnectionValue,
     ConnectionValues,
     IAgentRevisionService,
     IArtifactService,
@@ -149,6 +151,42 @@ export type StoredConnectionFailure = {
     secrets: string[];
     /** The cause with its code, naming at most a variable or key id. */
     reason: string;
+};
+
+/** Fields an account works without: refused, they are dropped and the account stays in use. */
+export type ConnectionAccountOptionalFields = {
+    keys: readonly string[];
+    /** The group as the warnings name it, plural (`SMTP settings`). */
+    label: string;
+    /** What a stored account is left with (`the account reads only`). */
+    consequence: string;
+};
+
+/** What `loadConnectionAccounts()` needs to know of a multi-instance connection type. */
+export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
+    definition: ConnectionTypeDefinition;
+    /** The variable that lists the declared accounts (`MAIL_ACCOUNTS`). */
+    variable: string;
+    /** The accounts of code (`pinned`) or of `variable`. */
+    declared: readonly DECLARED[];
+    /** Whether code fixes the set: the store is unread and nothing is editable. */
+    pinned: boolean;
+    env: Env;
+    idOf(declared: DECLARED): string;
+    /** The values code or `variable` sets, by field, which win over everything; an undefined one is unset. */
+    preset(declared: DECLARED): Record<string, ConnectionValue | undefined>;
+    /**
+     * Builds and checks one account; an InvalidAgentDefinitionError refuses it,
+     * naming a field, never a value (its message is logged and listed). Called
+     * again with fewer values when it refuses a stored one.
+     */
+    account(input: {
+        id: string; 
+        values: ConnectionValues; 
+        declared?: DECLARED 
+    }): ACCOUNT;
+    /** Tried in order: the first group whose removal makes the account pass is dropped. */
+    optional?: readonly ConnectionAccountOptionalFields[];
 };
 
 export interface ILifecycleHook {

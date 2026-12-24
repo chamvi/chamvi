@@ -35,6 +35,7 @@ describe('public api', () => {
         'readKeyring',
         'approvalUrlOf',
         'createLogger',
+        'loadConnectionAccounts',
         'readStoredConnections',
         'resolveStoredConnection',
         'readUiAuth',
