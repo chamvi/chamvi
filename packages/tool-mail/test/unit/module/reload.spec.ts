@@ -13,8 +13,13 @@ import {
     expect,
     it,
 } from 'vitest';
-import { createKeyring, defineSimpleAgent, defineTool } from '@chamvi/core';
-import type { ConnectionConfigUpdate, IDestinationGuard } from '@chamvi/core';
+import {
+    createKeyring,
+    defineSimpleAgent,
+    defineTool,
+    systemClock,
+} from '@chamvi/core';
+import type { ConnectionConfigUpdate, IClock, IDestinationGuard } from '@chamvi/core';
 import {
     AppToken,
     configModule,
@@ -83,6 +88,7 @@ type StartOptions = {
     module?: ToolMailModuleOptions;
     appEnv?: Record<string, string>;
     guard?: IDestinationGuard;
+    clock?: IClock;
 };
 
 /** The app with the mail module over an empty store and an agent that calls the tool its payload names. */
@@ -110,6 +116,7 @@ async function start(options: StartOptions = {}) {
         })],
         modules: [
             configModule({
+                ...(options.clock && { clock: options.clock }),
                 logger: createLogger({
                     level: 'debug',
                     write: (line) => {
@@ -341,6 +348,83 @@ describe('a stored mail account changed while the app runs', () => {
         await app.reload();
         expect(app.connection('work')!.resolved.state).toBe('configured');
         expect((await app.call('mail_accounts')).status).toBe('completed');
+    });
+
+    it('accounts the client factory refuses on a reload leave the tools not configured: the hook resolves and the listing says why', async () => {
+        const clock: IClock = { now: () => systemClock.now(), setTimeout: (fn, ms) => systemClock.setTimeout(fn, ms) };
+        const { setTimeout } = clock;
+        const app = await start({ clock });
+
+        await app.create('work', stored((await imap()).port));
+        await app.reload();
+        expect((await app.call('mail_accounts')).error).toBeUndefined();
+
+        await app.update('work', { secrets: { set: { password: NEW_PASSWORD } } });
+        // what the factory checks beyond the account itself
+        Object.assign(clock, { setTimeout: undefined });
+        await app.reload();
+        Object.assign(clock, { setTimeout });
+
+        expect(app.connection('work')!.resolved).toMatchObject({
+            state: 'incomplete',
+            reason: 'The account could not be used: the client refused the accounts (InvalidAgentDefinitionError).',
+        });
+        expect((await app.call('mail_accounts')).error).toMatchObject({ code: 'connection_not_configured' });
+
+        await app.reload();
+        expect(app.connection('work')!.resolved.state).toBe('configured');
+        expect((await app.call('mail_accounts')).error).toBeUndefined();
+    });
+
+    describe('mail_send approved after its account changed', () => {
+        const MAIL = {
+            account: 'work',
+            to: ['alice@x.test'],
+            subject: 'Hi',
+            text: 'Hello.',
+        };
+
+        /** Asks for a send of `work`, saves `change`, then approves; the settled run. */
+        async function approveAfter(change: Record<string, string | number>) {
+            const server = await imap();
+            const sender = await smtp();
+            const app = await start();
+            const settings = settingsOf(server.port, {
+                smtpHost: '127.0.0.1', 
+                smtpPort: sender.port, 
+                smtpSecurity: 'plain', 
+            });
+
+            await app.create('work', { settings, secrets: { set: { password: OLD_PASSWORD } } });
+            await app.reload();
+
+            const { id, waiting } = await app.call('mail_send', MAIL);
+
+            expect(waiting).toMatchObject({ body: expect.stringContaining('From: bob@y.test') });
+            await app.update('work', { settings: { ...settings, ...change } });
+            await app.reload();
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.idle();
+
+            return { run: await app.engine.runService.findOneOrFail(id), sender };
+        }
+
+        it('sends nothing when the sender address is another one', async () => {
+            const { run, sender } = await approveAfter({ address: 'mallory@y.test' });
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'mail_send: the sender address of the account changed after the approval was asked; nothing was sent. Call mail_send again to ask with the new sender.',
+            });
+            expect(sender.commands).toEqual([]);
+        });
+
+        it('sends when only other settings changed', async () => {
+            const { run, sender } = await approveAfter({ user: 'other-user' });
+
+            expect(run.error).toBeUndefined();
+            expect(sender.messages).toMatchObject([{ from: 'bob@y.test' }]);
+        });
     });
 
     it('a field from env survives the reload of another field from the store', async () => {

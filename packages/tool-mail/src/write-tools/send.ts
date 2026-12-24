@@ -7,8 +7,13 @@
 
 import type { Tool } from 'ai';
 import { ValidationError } from '@chamvi/errors';
-import { ToolDeniedError, defineEffectTool, effectMarker } from '@chamvi/core';
-import type { ApprovalDecision, ToolContext } from '@chamvi/core';
+import { 
+    ToolDeniedError, 
+    answeredApproval, 
+    defineEffectTool, 
+    effectMarker, 
+} from '@chamvi/core';
+import type { ApprovalDecision, ApprovalRequestInput, ToolContext } from '@chamvi/core';
 import { objectSchema, signalOf } from '../tools/asserts/index.ts';
 import type { MailSendResult } from '../write-client/types.ts';
 import { askMailApproval, sendApprovalOf } from './approval.ts';
@@ -33,6 +38,11 @@ async function decisionOf(ctx: ToolContext, request: ReturnType<typeof sendAppro
 
         throw error;
     }
+}
+
+/** The sender an approval request shows: the first line of its body (`sendApprovalOf()`). */
+function senderLineOf(request: Pick<ApprovalRequestInput, 'body'> | undefined): string | undefined {
+    return request?.body?.split('\n', 1)[0];
 }
 
 export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput, MailSendResult> {
@@ -110,12 +120,19 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
 
             const signal = signalOf(abortSignal, context);
             const reply = mail.inReplyTo !== undefined ? await client.replyHeaders(mail.inReplyTo, signal) : undefined;
-            const decision = await decisionOf(context, sendApprovalOf(view, mail, reply));
+            const request = sendApprovalOf(view, mail, reply);
+            const decision = await decisionOf(context, request);
 
             if (!decision.approved) {
                 const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
 
                 throw new ToolDeniedError(`mail_send: not approved; nothing was sent.${reason}`);
+            }
+
+            // the account may have been changed while the owner decided: they approved the sender they saw
+            if (senderLineOf(await answeredApproval(context)) !== senderLineOf(request)) {
+                throw new ValidationError('mail_send: the sender address of the account changed after the approval was asked; nothing was sent. ' +
+                    'Call mail_send again to ask with the new sender.');
             }
 
             const key = mailSendKey(input, context);
