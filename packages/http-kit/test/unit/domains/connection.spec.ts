@@ -169,6 +169,7 @@ describe('openConnectionStream', () => {
         const errors: ApiError[] = [];
         const delays: number[] = [];
         let unavailable = 0;
+        let drops = 0;
         const { promise: finished, resolve: done } = Promise.withResolvers<void>();
         const stream = openConnectionStream({
             api,
@@ -179,6 +180,9 @@ describe('openConnectionStream', () => {
             onError: (error) => {
                 errors.push(error);
                 done();
+            },
+            onDisconnect: () => {
+                drops++;
             },
             onUnavailable: () => {
                 unavailable++;
@@ -202,6 +206,7 @@ describe('openConnectionStream', () => {
             events,
             errors,
             delays,
+            drops: () => drops,
             unavailable: () => unavailable,
             finished,
         };
@@ -229,6 +234,7 @@ describe('openConnectionStream', () => {
     it('reconnects after a drop with the backoff', async () => {
         const {
             delays,
+            drops,
             finished,
             requests,
         } = follow([
@@ -240,6 +246,7 @@ describe('openConnectionStream', () => {
         await finished;
         expect(requests).toHaveLength(3);
         expect(delays).toEqual([RECONNECT_DELAYS_MS[0], RECONNECT_DELAYS_MS[1], RECONNECT_DELAYS_MS[0]]);
+        expect(drops()).toBe(3);
     });
 
     it('waits the Retry-After of a 503', async () => {
@@ -264,6 +271,7 @@ describe('openConnectionStream', () => {
 
     it('a 404 calls onUnavailable, not onError, and opens no further request', async () => {
         const {
+            drops,
             errors,
             finished,
             requests,
@@ -275,6 +283,7 @@ describe('openConnectionStream', () => {
             setImmediate(settled);
         });
         expect(unavailable()).toBe(1);
+        expect(drops()).toBe(0);
         expect(errors).toEqual([]);
         expect(requests).toHaveLength(1);
     });

@@ -236,6 +236,8 @@ describe('useConnection', () => {
             expect(get).toHaveBeenCalledTimes(2);
             expect(stream).toHaveBeenCalledTimes(1);
 
+            // as every stream opens
+            live.send('status', { status: 'connected' });
             await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS * 3);
             expect(get).toHaveBeenCalledTimes(2);
             expect(stream).toHaveBeenCalledTimes(1);
@@ -363,6 +365,65 @@ describe('useConnection', () => {
         await flush();
         expect(state.widgets.value).toEqual(held);
         scope.stop();
+    });
+
+    it.each([
+        ['is refused by a server that is down', async () => {
+            throw apiError(502);
+        }],
+        ['never answers', () => new Promise<never>(() => {})],
+    ])('drops a shown QR one poll interval after the stream dropped when the reconnect %s, and polls again', async (_name, reconnect) => {
+        vi.useFakeTimers();
+
+        try {
+            const live = liveStream();
+            let down = false;
+            const stream = vi.fn(async () => (down ? reconnect() : live.response.body!));
+            const get = vi.fn(async () => {
+                if (down) {
+                    throw apiError(502);
+                }
+
+                return DETAIL;
+            });
+            const scope = effectScope();
+            const state = scope.run(() => useConnection(fakeApi({ getOne: get, stream }), 'whatsapp', { write: true }))!;
+
+            await vi.advanceTimersByTimeAsync(0);
+            live.send('widgets', { widgets: DETAIL.widgets });
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS * 2);
+            expect(get).toHaveBeenCalledTimes(1);
+
+            down = true;
+            live.end();
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS - 1);
+            expect(state.widgets.value).toEqual(DETAIL.widgets);
+            expect(get).toHaveBeenCalledTimes(1);
+
+            await vi.advanceTimersByTimeAsync(1);
+            expect(state.widgets.value).toEqual([]);
+            expect(get).toHaveBeenCalledTimes(2);
+            expect(state.error.value?.status).toBe(502);
+
+            const opened = stream.mock.calls.length;
+
+            // the polls find the server again; until then no stream is asked for
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+            expect(get).toHaveBeenCalledTimes(3);
+            expect(stream).toHaveBeenCalledTimes(opened);
+
+            const next = liveStream();
+
+            down = false;
+            stream.mockImplementation(async () => next.response.body!);
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+            expect(state.widgets.value).toEqual(DETAIL.widgets);
+            expect(state.error.value).toBeUndefined();
+            expect(stream).toHaveBeenCalledTimes(opened + 1);
+            scope.stop();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('drops a shown QR when the reconnect is refused: the write permission is gone', async () => {

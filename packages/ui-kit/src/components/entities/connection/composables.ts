@@ -59,7 +59,9 @@ export function useConnections(api: IConnectionAPI) {
  * A stream that reaches a replica without the handle is no error: the
  * polling goes on and opens it again once a poll finds a handle.
  * The shown widgets stay while the stream is down, until the reconnected
- * stream (it opens with the current ones) or the next poll answers.
+ * stream (it opens with the current ones) or the next poll answers. A stream
+ * that delivers nothing for `CONNECTIONS_POLL_MS` after it opened or dropped
+ * is given up: the widgets go and the polling goes on.
  * The reset asks for a confirmation in the page (`askReset`, then
  * `confirmReset`).
  */
@@ -75,16 +77,37 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
     /** A stream is open or stopped for good: the polls pause. */
     let following = false;
     let disposed = false;
+    /** Runs from a stream's opening or drop to its next event. */
+    let silence: ReturnType<typeof setTimeout> | undefined;
     // counts the statuses the stream delivered: a reset response is older than any received since its request
     let statusRevision = 0;
 
+    function endSilence(): void {
+        clearTimeout(silence);
+        silence = undefined;
+    }
+
+    function beginSilence(): void {
+        silence ??= setTimeout(() => {
+            silence = undefined;
+            stream?.close();
+            following = false;
+            // a QR is stale by now
+            widgets.value = [];
+            void poller.refresh();
+        }, CONNECTIONS_POLL_MS);
+    }
+
     function follow(): void {
         following = true;
+        beginSilence();
         stream = openConnectionStream({
             api,
             name,
             sleep: options.sleep,
             onEvent: (event) => {
+                endSilence();
+
                 if (!connection.value) {
                     return;
                 }
@@ -96,11 +119,14 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
                     widgets.value = event.widgets;
                 }
             },
+            onDisconnect: beginSilence,
             // no replica is asked again before the next poll is due, whose answer replaces the widgets
             onUnavailable: () => {
+                endSilence();
                 following = false;
             },
             onError: (e) => {
+                endSilence();
                 // the stream stopped for good: a QR fetched before it would stay on the page, stale
                 widgets.value = [];
                 error.value = e;
@@ -146,6 +172,7 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
     poller.start();
     onScopeDispose(() => {
         disposed = true;
+        endSilence();
         poller.stop();
         stream?.close();
     });

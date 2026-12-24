@@ -41,7 +41,7 @@ function toConnectionEvent(event: SseEvent): ConnectionStreamEvent | undefined {
  * and `widgets` events go to `onEvent` (pings are skipped), a drop
  * reconnects with `RECONNECT_DELAYS_MS` (a 503 or 429 waits its
  * `Retry-After`); the stream opens with the current state, so nothing is
- * missed. 400, 401 and 403 stop and go to `onError`, a 404 stops and goes to
+ * missed; `onDisconnect` is told of each drop. 400, 401 and 403 stop and go to `onError`, a 404 stops and goes to
  * `onUnavailable`: another replica may hold the handle. `close()` aborts.
  */
 export function openConnectionStream(options: ConnectionStreamOptions): IConnectionStream {
@@ -98,6 +98,7 @@ export function openConnectionStream(options: ConnectionStreamOptions): IConnect
                 return;
             }
 
+            options.onDisconnect?.();
             delay ??= RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)]!;
             attempt++;
             await wait(delay, signal);
