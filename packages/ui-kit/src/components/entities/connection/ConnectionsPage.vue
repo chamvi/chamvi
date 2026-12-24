@@ -33,6 +33,8 @@ const { session } = useAppContext();
 const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.DELETED },
+    { key: TranslatorTranslationConnectionKey.DELETED_NO_RESTART },
+    { key: TranslatorTranslationConnectionKey.CREATED_APPLYING },
     { key: TranslatorTranslationConnectionKey.CREATED_UNREADABLE },
     { key: TranslatorTranslationConnectionKey.ACCOUNTS_EMPTY },
 ]);
@@ -50,7 +52,7 @@ const {
 const query = new URLSearchParams(globalThis.location.search);
 const chosen = shallowRef(query.get('connection') ?? undefined);
 const addRequested = shallowRef(query.has('add'));
-const deletedNotice = shallowRef(false);
+const deletedNotice = shallowRef<ConnectionDeleted>();
 // an account the principal added but may not read (chamvi_connection_create alone): confirmed here, never opened
 const createdNotice = shallowRef<ConnectionCreated>();
 // deleted here while the list may still hold them; a name leaves once a list arrives without it
@@ -124,7 +126,7 @@ function remember(): void {
 function open(name: string | undefined, add = false): void {
     chosen.value = name;
     addRequested.value = add;
-    deletedNotice.value = false;
+    deletedNotice.value = undefined;
     createdNotice.value = undefined;
     remember();
 }
@@ -147,7 +149,7 @@ function onCreated(result: ConnectionCreated): void {
 function onDeleted(result: ConnectionDeleted): void {
     forget(result.name, true);
     open(undefined);
-    deletedNotice.value = result.restartRequired;
+    deletedNotice.value = result;
     refresh();
 }
 </script>
@@ -175,7 +177,7 @@ function onDeleted(result: ConnectionDeleted): void {
             role="status"
             data-testid="connection-deleted"
         >
-            {{ t.deleted }}
+            {{ deletedNotice.restartRequired ? t.deleted : t.deletedNoRestart }}
         </div>
         <div
             v-if="createdNotice"
@@ -186,6 +188,10 @@ function onDeleted(result: ConnectionDeleted): void {
             {{ createdText }}
             <template v-if="createdNotice.restartRequired">
                 {{ common.restartToApply }}
+            </template>
+            <!-- a new row is never loaded yet: without a restart it is on its way -->
+            <template v-else>
+                {{ t.createdApplying }}
             </template>
             {{ t.createdUnreadable }}
         </div>
