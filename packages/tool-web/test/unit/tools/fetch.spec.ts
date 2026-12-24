@@ -456,6 +456,38 @@ describe('the default client', () => {
             }
         });
 
+        it('sends a URL allowUrl allows through the proxy, without resolving it', async () => {
+            const proxy = await startProxy();
+            const lookup = vi.fn(async () => []);
+
+            stubProxyEnv({ HTTPS_PROXY: proxy.url });
+
+            const { fetchPage } = setup({
+                client: undefined, 
+                lookup, 
+                allowUrl: () => true, 
+            });
+
+            expect((await fetchPage({ url: 'http://wiki.invalid/a' })).content).toBe('proxied');
+            await expect(fetchPage({ url: 'https://wiki.invalid/' })).rejects.toMatchObject({ code: WEB_REQUEST_ERROR_CODE });
+            expect(proxy.asked).toEqual(['GET http://wiki.invalid/a', 'CONNECT wiki.invalid:443']);
+            expect(lookup).not.toHaveBeenCalled();
+        });
+
+        it('reaches a URL allowUrl allows directly when NO_PROXY lists its host', async () => {
+            const proxy = await startProxy();
+            // answers as a plain server here: the path it is asked for is no absolute URL
+            const wiki = await startProxy();
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url, NO_PROXY: '127.0.0.1' });
+
+            const { fetchPage } = setup({ client: undefined, allowUrl: () => true });
+
+            await fetchPage({ url: `${wiki.url}/a` });
+            expect(wiki.asked).toEqual(['GET /a']);
+            expect(proxy.asked).toEqual([]);
+        });
+
         it('refuses a proxy it cannot use instead of connecting directly, without quoting it', async () => {
             stubProxyEnv({ HTTP_PROXY: 'socks5://user:secret@proxy.invalid' });
 
