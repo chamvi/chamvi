@@ -31,18 +31,49 @@ function positiveInteger(value: unknown, name: string, fallback: number, max = N
     return value;
 }
 
+/** Whether NO_PROXY keeps `host` off the proxy: an entry is the host itself, or the ending it starts with a dot for. */
+function isProxyBypassed(host: string, env: NodeJS.ProcessEnv): boolean {
+    return (env.no_proxy || env.NO_PROXY || '')
+        .split(',')
+        .some((entry) => entry === host || (entry.startsWith('.') && host.endsWith(entry.slice(1))));
+}
+
+/**
+ * The proxy variables for a request to `host`, chosen as hapic's own proxy
+ * is: one proxy for http and https pages alike, whichever variable names it
+ * (Node picks per scheme, so an https page would pass by a lone HTTP_PROXY),
+ * and none for a host NO_PROXY lists.
+ */
+function proxyEnvOf(host: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    const value = env.https_proxy || env.http_proxy || env.HTTPS_PROXY || env.HTTP_PROXY;
+
+    if (!value) {
+        return {};
+    }
+
+    // hapic refused a value that is no http(s) URL before this
+    const { href } = new URL(value);
+
+    return isProxyBypassed(host, env) ? {} : { HTTP_PROXY: href, HTTPS_PROXY: href };
+}
+
 /**
  * The default client: each request connects to the addresses checked for it
  * (no DNS rebinding), a proxy of the environment connects itself. A URL
  * `allowUrl` allows goes out unchecked, as `checkUrl()` lets it pass.
  */
 function defaultClient({ lookup, allowUrl }: Pick<WebToolsOptionsNormalized, 'lookup' | 'allowUrl'>): IClient {
-    const guarded = createGuardedFetch(fetch, createDestinationGuard({ lookup }), { proxyEnv: process.env });
+    const guard = createDestinationGuard({ lookup });
+    const inner = fetch;
 
-    const send = (input: string, init?: RequestInit) => {
-        const isAllowed = allowUrl?.(new URL(input)) === true;
+    const send = async (input: string, init?: RequestInit) => {
+        const url = new URL(input);
 
-        return isAllowed ? fetch(input, init) : guarded(input, init);
+        if (allowUrl?.(url) === true) {
+            return inner(input, init);
+        }
+
+        return createGuardedFetch(inner, guard, { proxyEnv: proxyEnvOf(url.hostname, process.env) })(input, init);
     };
 
     return createClient({ transport: new FetchTransport({ fetch: send }) });
