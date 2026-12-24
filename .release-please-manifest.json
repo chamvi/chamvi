@@ -18,6 +18,7 @@
     "packages/channel-openclaw": "0.14.1",
     "packages/chat": "0.14.1",
     "packages/chat-discord": "0.14.1",
+    "packages/chat-telegram": "0.14.1",
     "packages/chat-whatsapp": "0.14.1",
     "packages/ui": "0.14.1",
     "packages/ui-kit": "0.14.1",

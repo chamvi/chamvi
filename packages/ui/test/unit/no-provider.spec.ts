@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const PROVIDERS = ['chat-whatsapp', 'chat-discord', 'tool-mail', 'tool-calendar', '@chamvi/github'];
+const PROVIDERS = ['chat-whatsapp', 'chat-discord', 'chat-telegram', 'tool-mail', 'tool-calendar', '@chamvi/github'];
 
 function* files(dir: string): Generator<string> {
     for (const name of readdirSync(dir)) {
