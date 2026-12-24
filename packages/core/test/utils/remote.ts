@@ -33,7 +33,7 @@ export const REMOTE_START = new Date(Date.UTC(2026, 10, 3, 6));
 /** An engine that answers a stand-in's remote wait directly (the poll's job in production). */
 export class RemoteTestEngine extends Engine {
     answerRemote(runId: string, outcome: RemoteOutcome): Promise<boolean> {
-        return answerRemoteWait(this.dispatchContext(), runId, outcome);
+        return answerRemoteWait(this.dispatchEngineContext, runId, outcome);
     }
 }
 

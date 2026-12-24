@@ -679,8 +679,4 @@ export class Engine implements IEngine {
     checkAgent(agent: Agent): void {
         this.registry.checkAgent(agent);
     }
-
-    protected dispatchContext(): DispatchEngineContext {
-        return this.dispatchEngineContext;
-    }
 }
