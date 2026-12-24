@@ -21,6 +21,10 @@ import type { MailEnvelope, MailSmtpAccount, MailSmtpNormalized } from './types.
 
 const TIMED_OUT = Symbol('timed out');
 
+const CANNOT_CONNECT = 'cannot connect';
+
+const SMTP_UNREACHABLE = 'The SMTP server cannot be reached.';
+
 const HANDED_OVER = 'timed out after the message was handed over; it may have been sent';
 
 /** The nodemailer failures that mean the connection broke or stalled, not that the server refused. */
@@ -30,9 +34,9 @@ const CONNECTION_CODES = new Set(['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'EDNS']
  * An open TCP connection to an address the SMTP guard checked, undefined without a guard. nodemailer resolves a
  * name with its own resolver and cache, so only a socket given to it stays on what was checked (no DNS
  * rebinding). Node tries the addresses in turn until one connects, as for IMAP; nothing is sent before, so a
- * fallback never sends twice.
+ * fallback never sends twice. `unreachable` is thrown when none connects.
  */
-async function openCheckedSocket(smtp: MailSmtpNormalized, signal: AbortSignal): Promise<Socket | undefined> {
+async function openCheckedSocket(smtp: MailSmtpNormalized, signal: AbortSignal, unreachable: () => ChamviError): Promise<Socket | undefined> {
     if (!smtp.destinationGuard) {
         return undefined;
     }
@@ -42,9 +46,9 @@ async function openCheckedSocket(smtp: MailSmtpNormalized, signal: AbortSignal):
     signal.throwIfAborted();
 
     const socket = connect({
-        host: smtp.host, 
-        port: smtp.port, 
-        lookup: pinnedLookup(addresses), 
+        host: smtp.host,
+        port: smtp.port,
+        lookup: pinnedLookup(addresses),
     });
 
     // nodemailer listens once it has the socket: an error before that must not throw uncaught
@@ -52,11 +56,11 @@ async function openCheckedSocket(smtp: MailSmtpNormalized, signal: AbortSignal):
 
     try {
         await once(socket, 'connect', { signal });
-    } catch (error) {
+    } catch {
         socket.destroy();
         signal.throwIfAborted();
 
-        throw Object.assign(new Error('No checked address accepts a connection', { cause: error }), { code: 'ECONNECTION' });
+        throw unreachable();
     }
 
     return socket;
@@ -102,7 +106,7 @@ function reasonOf(error: unknown, handedOver: boolean): string {
 
     if (typeof code === 'string' && CONNECTION_CODES.has(code)) {
         // after the hand-over a broken connection may have lost only the 250
-        return handedOver ? HANDED_OVER : 'cannot connect';
+        return handedOver ? HANDED_OVER : CANNOT_CONNECT;
     }
 
     switch (code) {
@@ -146,7 +150,7 @@ export async function sendSmtp(
     interrupted.catch(() => undefined);
 
     const send = async () => {
-        socket = await openCheckedSocket(account.smtp, controller.signal);
+        socket = await openCheckedSocket(account.smtp, controller.signal, () => requestError('mail_send', account.id, CANNOT_CONNECT));
         transport = transportOf(account, socket, timing.timeoutMs, () => {
             handedOver = true;
         });
@@ -211,32 +215,36 @@ export async function verifySmtpLogin(account: MailSmtpAccount, signal: AbortSig
     signal.throwIfAborted();
 
     const { security } = account.smtp;
-    const socket = await openCheckedSocket(account.smtp, signal);
-    // its own connection (not a transport's verify()), so an abort closes the socket it opened
-    const connection = new SMTPConnection({
-        host: account.smtp.host,
-        ...(socket && { connection: socket }),
-        port: account.smtp.port,
-        secure: security === 'tls',
-        requireTLS: security === 'starttls',
-        ignoreTLS: security === 'plain',
-        connectionTimeout: MAIL_TIMEOUT_MS,
-        greetingTimeout: MAIL_TIMEOUT_MS,
-        socketTimeout: MAIL_TIMEOUT_MS,
-        logger: false,
-        debug: false,
-    });
+    let connection: SMTPConnection | undefined;
     let onAbort: (() => void) | undefined;
     let quit = false;
 
     try {
+        const socket = await openCheckedSocket(account.smtp, signal, () => failure(SMTP_UNREACHABLE));
+        // its own connection (not a transport's verify()), so an abort closes the socket it opened
+        const smtp = new SMTPConnection({
+            host: account.smtp.host,
+            ...(socket && { connection: socket }),
+            port: account.smtp.port,
+            secure: security === 'tls',
+            requireTLS: security === 'starttls',
+            ignoreTLS: security === 'plain',
+            connectionTimeout: MAIL_TIMEOUT_MS,
+            greetingTimeout: MAIL_TIMEOUT_MS,
+            socketTimeout: MAIL_TIMEOUT_MS,
+            logger: false,
+            debug: false,
+        });
+
+        connection = smtp;
+
         await new Promise<void>((resolve, reject) => {
             onAbort = () => reject(signal.reason);
             signal.addEventListener('abort', onAbort, { once: true });
             // every error (also one after the quit) is handled here
-            connection.on('error', reject);
-            connection.once('end', () => reject(new Error('Connection closed')));
-            connection.connect((error) => {
+            smtp.on('error', reject);
+            smtp.once('end', () => reject(new Error('Connection closed')));
+            smtp.connect((error) => {
                 if (error) {
                     reject(error);
 
@@ -244,15 +252,15 @@ export async function verifySmtpLogin(account: MailSmtpAccount, signal: AbortSig
                 }
 
                 // a server that offers no AUTH has nothing to log in to (as nodemailer's verify())
-                if (!connection.allowsAuth) {
+                if (!smtp.allowsAuth) {
                     quit = true;
-                    connection.quit();
+                    smtp.quit();
                     resolve();
 
                     return;
                 }
 
-                connection.login({ user: account.user, pass: account.password }, (failed) => {
+                smtp.login({ user: account.user, pass: account.password }, (failed) => {
                     if (failed) {
                         reject(failed);
 
@@ -260,7 +268,7 @@ export async function verifySmtpLogin(account: MailSmtpAccount, signal: AbortSig
                     }
 
                     quit = true;
-                    connection.quit();
+                    smtp.quit();
                     resolve();
                 });
             });
@@ -268,9 +276,13 @@ export async function verifySmtpLogin(account: MailSmtpAccount, signal: AbortSig
     } catch (error) {
         signal.throwIfAborted();
 
+        if (isChamviError(error)) {
+            throw error;
+        }
+
         throw failure((error as { code?: unknown }).code === 'EAUTH' ?
             'The SMTP server refused the user or password.' :
-            'The SMTP server cannot be reached.');
+            SMTP_UNREACHABLE);
     } finally {
         if (onAbort) {
             signal.removeEventListener('abort', onAbort);
@@ -278,7 +290,7 @@ export async function verifySmtpLogin(account: MailSmtpAccount, signal: AbortSig
 
         // a failed or aborted login closes the socket now; a quit one closes after the server's answer
         if (!quit) {
-            connection.close();
+            connection?.close();
         }
     }
 }

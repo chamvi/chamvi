@@ -359,6 +359,20 @@ describe('the destination check of the mail connection test', () => {
         await expect.poll(() => smtp.connections()).toBe(0);
     });
 
+    it('answers with the fixed sentence when no checked address of the SMTP host accepts a connection', async () => {
+        const imap = await fake();
+        const { test } = mailConnectionDefinition({ destinationGuard: createRecordingGuard([], ['::1', '127.0.0.1']) });
+
+        await expect(test!(valuesOf(imap.port, {
+            smtpHost: 'smtp.example.test',
+            smtpPort: await freePort(),
+            smtpSecurity: 'plain',
+        }), signal, { stored: ['host', 'smtpHost'] })).rejects.toMatchObject({
+            code: 'mail_request',
+            message: 'The SMTP server cannot be reached.',
+        });
+    });
+
     it.each(['security', 'smtpSecurity'])('refuses a stored %s plain as cleartext before any socket opens', async (field) => {
         const imap = await fake();
         const smtp = await fakeSmtp();
