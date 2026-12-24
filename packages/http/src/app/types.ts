@@ -7,6 +7,7 @@
 
 import type {
     Agent,
+    ConnectionConfigServiceContext,
     IAgentRegistry,
     IChannel,
     IClock,
@@ -168,6 +169,11 @@ export type HttpAppOptions = {
      * accepted.
      */
     connectionConfigs?: IConnectionConfigStore;
+    /**
+     * Whether the caller of the connections' reload hooks gave up on a stored
+     * state, so its settings view asks for a restart. Default: never.
+     */
+    isConnectionReloadAbandoned?: ConnectionConfigServiceContext['isReloadAbandoned'];
     /** The separately built pages `GET /ui-pages` lists, read per request. Default: none. */
     uiPages?: () => readonly UiPage[];
     /**

@@ -10,6 +10,14 @@ import type { ActorContext } from '../../actor/types.ts';
 import type { IClock } from '../../clock/types.ts';
 import type { IConnectionConfigStore, IConnectionService, IConnectionTypeProvider } from '../types.ts';
 
+/** The stored state of a connection as a view read it; no revision and generation without a row. */
+export type StoredConnectionState = {
+    name: string;
+    type: string;
+    revision?: number;
+    generation?: string;
+};
+
 export type ConnectionConfigServiceContext = {
     /** Read per call: the providers' lists are the last start's. */
     types: () => readonly IConnectionTypeProvider[];
@@ -18,6 +26,11 @@ export type ConnectionConfigServiceContext = {
     /** The stored connection rows. */
     connectionService?: Pick<IConnectionService, 'findOne' | 'find'>;
     clock: IClock;
+    /**
+     * Whether the caller of the reload hooks gave up on this stored state: a
+     * restart applies it, or another save. Absent: a hook always gets there.
+     */
+    isReloadAbandoned?: (connection: StoredConnectionState) => boolean;
 };
 
 /** A connection as `list()` shows it: what a listing needs, no setting, no field source, no secret name. */

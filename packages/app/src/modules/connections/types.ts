@@ -11,6 +11,7 @@ import type {
     IConnectionService,
     IConnectionTypeProvider,
     ILogger,
+    StoredConnectionState,
 } from '@chamvi/core';
 import type { IScheduledComponent } from 'hubwire';
 
@@ -26,9 +27,18 @@ export type ConnectionsWatcherOptions = {
 
 export interface IConnectionsWatcher {
     /**
-     * One pass, never two at once; the component runs it every `pollMs`.
-     * Rejects once every hook settled when a read or a hook failed (logged).
+     * One pass; the component runs it every `pollMs`. It starts the hooks that
+     * are due and waits for none, `component.settled()` does. Passes may
+     * overlap, the calls of one hook never do. Rejects when the rows cannot be
+     * read, or while the last reload of some connection failed (logged).
+     * `signal` aborts the hooks it started.
      */
     poll(signal: AbortSignal): Promise<void>;
+    /**
+     * Whether no reload applies this stored state: its hook resolved without
+     * loading it, or ran into the timeout and has not settled yet.
+     */
+    isReloadAbandoned(connection: StoredConnectionState): boolean;
+    /** Its `stop()` aborts every hook in flight, its `settled()` waits for them. */
     readonly component: IScheduledComponent;
 }

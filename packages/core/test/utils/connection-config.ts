@@ -20,6 +20,7 @@ import {
 } from '@chamvi/core';
 import type {
     ActorContext,
+    ConnectionConfigServiceContext,
     ConnectionReload,
     ConnectionTypeDefinition,
     DeclaredConnection,
@@ -113,6 +114,7 @@ export type ConfigWorldOptions = {
     creatable?: boolean;
     /** The provider's reload hook. */
     reload?: ConnectionReload;
+    isReloadAbandoned?: ConnectionConfigServiceContext['isReloadAbandoned'];
     declared?: (definition: ConnectionTypeDefinition) => DeclaredConnection[];
     /** Wraps the config store the service gets. */
     configs?: (real: IConnectionConfigStore) => IConnectionConfigStore;
@@ -157,6 +159,7 @@ export function configWorld(options: ConfigWorldOptions = {}): ConfigWorld {
         ...(!options.noConfigs && { configs: options.configs?.(real) ?? real }),
         connectionService: connections,
         clock,
+        ...(options.isReloadAbandoned && { isReloadAbandoned: options.isReloadAbandoned }),
     });
 
     return {

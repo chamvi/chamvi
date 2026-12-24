@@ -366,6 +366,40 @@ describe('the settings view', () => {
             });
         });
 
+        it('asks for a restart once the reload of the stored state was given up, and is applying again after another save', async () => {
+            const asked: unknown[] = [];
+            const { service, real } = configWorld({
+                reload,
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })],
+                isReloadAbandoned: (connection) => {
+                    asked.push(connection);
+
+                    return connection.revision === 2;
+                },
+            });
+
+            await real.create('mail-work', 'mail', STORED);
+            await describeOnly(service);
+            // nothing is pending: nobody asks
+            expect(asked).toEqual([]);
+
+            await real.update('mail-work', { settings: { host: 'h2' } });
+
+            const abandoned = await describeOnly(service);
+
+            expect(abandoned.restartRequired).toBe(true);
+            expect(abandoned).not.toHaveProperty('applying');
+            expect(asked.at(-1)).toEqual({
+                name: 'mail-work',
+                type: 'mail',
+                revision: 2,
+                generation: abandoned.generation,
+            });
+
+            await real.update('mail-work', { settings: { host: 'h3' } });
+            expect(await describeOnly(service)).toMatchObject({ applying: true, restartRequired: false });
+        });
+
         it('a pinned connection is never applying: its leftover row is no pending change', async () => {
             const { service, real } = configWorld({ reload, declared: (definition) => [declareMail(definition, 'mail-work', {}, { editable: false })] });
 

@@ -5,5 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { TypedToken } from 'eldin';
+import type { IConnectionsWatcher } from './types.ts';
+
 /** The polls of the stored connections among the app's components. */
 export const CONNECTIONS_WATCHER_COMPONENT_NAME = 'connections-watcher';
+
+/** How long one reload hook may take on the app clock before its signal aborts. */
+export const CONNECTION_RELOAD_TIMEOUT_MS = 60_000;
+
+/** The watcher the connections module contributes; the http module asks it what it gave up (internal, not exported). */
+export const CONNECTIONS_WATCHER = new TypedToken<IConnectionsWatcher>('chamvi.connections-watcher');

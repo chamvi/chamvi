@@ -7,6 +7,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { createConnectionConfigStore, createKeyring } from '@chamvi/core';
+import { ConflictError } from '@chamvi/errors';
 import type {
     ConnectionReload,
     ConnectionTypeDefinition,
@@ -26,6 +27,16 @@ import { createTestStore } from '../../../utils/store.ts';
 import type { TestStore } from '../../../utils/store.ts';
 
 const POLL_MS = 1_000;
+const TIMEOUT_MS = 60_000;
+
+/** Lets a pass run without waiting for its hooks. */
+async function flush(): Promise<void> {
+    for (let i = 0; i < 5; i++) {
+        await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+        });
+    }
+}
 const keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
 
 function definitionOf(type: string, multiple: boolean): ConnectionTypeDefinition {
@@ -90,7 +101,20 @@ function replica(store: TestStore = createTestStore()) {
         providers,
         watcher,
         component: watcher.component,
-        poll: () => watcher.poll(new AbortController().signal),
+        /** One pass and the hooks it started. */
+        async poll() {
+            try {
+                await watcher.poll(new AbortController().signal);
+            } finally {
+                await watcher.component.settled();
+            }
+        },
+        /** `poll()` whose hooks fail: the pass rejects already when they failed before it ended, the next one does for sure. */
+        async failingPoll() {
+            await this.poll().catch((error: unknown) => {
+                expect(error).toBeInstanceOf(AggregateError);
+            });
+        },
         /** One interval of the started component. */
         async tick() {
             clock.advance(POLL_MS);
@@ -295,8 +319,11 @@ describe('the connections watcher', () => {
         world.clock.advance(POLL_MS);
         await entered.promise;
         await world.save('github', 'two');
+        await flush();
         world.clock.advance(POLL_MS);
+        await flush();
         world.clock.advance(POLL_MS);
+        await flush();
         expect(reload).toHaveBeenCalledTimes(1);
 
         gate.resolve();
@@ -310,7 +337,7 @@ describe('the connections watcher', () => {
         await world.component.stop();
     });
 
-    it('retries a rejecting hook on the next pass, still reloads the other connections in that pass, and the pass rejects', async () => {
+    it('retries a rejecting hook on every pass, still reloads the other connections, rejects those passes and logs the first failure and the recovery', async () => {
         const world = replica();
         let failing = true;
         const broken = world.single('github', async () => {
@@ -323,16 +350,33 @@ describe('the connections watcher', () => {
         await world.create('github', 'github');
         await world.create('discord', 'discord');
 
-        await expect(world.poll()).rejects.toBeInstanceOf(AggregateError);
+        await world.failingPoll();
         expect(other).toHaveBeenCalledTimes(1);
-        expect(errorsOf(world.logger)).toEqual([expect.objectContaining({ msg: 'connection reload failed', connection: 'github' })]);
+        // a pass does not wait for its hooks: the next one reports the failure at the latest, while it retries
+        await expect(world.poll()).rejects.toBeInstanceOf(AggregateError);
+        await expect(world.poll()).rejects.toBeInstanceOf(AggregateError);
+        expect(broken).toHaveBeenCalledTimes(3);
 
         failing = false;
+        // the hook succeeds in this pass or right after it
+        await world.failingPoll();
         await world.poll();
-        await world.poll();
-        expect(broken).toHaveBeenCalledTimes(2);
+        expect(broken).toHaveBeenCalledTimes(4);
         expect(other).toHaveBeenCalledTimes(1);
-        expect(errorsOf(world.logger)).toHaveLength(1);
+        expect(errorsOf(world.logger)).toEqual([expect.objectContaining({ msg: 'connection reload failed', connection: 'github' })]);
+        expect(world.logger.entries.filter((entry) => entry.level === 'info')).toEqual([
+            expect.objectContaining({
+                msg: 'connection reload recovered', 
+                connection: 'github', 
+                failures: 3, 
+            }),
+        ]);
+
+        // a later failure is a new one
+        failing = true;
+        await world.save('github', 'two');
+        await world.failingPoll();
+        expect(errorsOf(world.logger)).toHaveLength(2);
     });
 
     it('a failed read of the rows calls no hook and is recorded in the component status', async () => {
@@ -340,12 +384,15 @@ describe('the connections watcher', () => {
         const reload = world.single('github');
 
         await world.create('github', 'github');
-        vi.spyOn(world.store.connectionService, 'find').mockRejectedValueOnce(new Error('store down'));
+        vi.spyOn(world.store.connectionService, 'find')
+            .mockRejectedValueOnce(new Error('store down'))
+            .mockRejectedValueOnce(new Error('store down'));
         await world.component.start();
+        await world.tick();
         await world.tick();
 
         expect(reload).not.toHaveBeenCalled();
-        expect(errorsOf(world.logger).map((entry) => entry.msg)).toEqual(['connections poll failed']);
+        expect(errorsOf(world.logger)).toEqual([expect.objectContaining({ msg: 'connections poll failed', reason: 'Error' })]);
         expect(world.component.status().lastErrorAt).toBe(world.clock.now());
 
         await world.tick();
@@ -369,12 +416,196 @@ describe('the connections watcher', () => {
             await world.poll();
         }
 
+        const { revision, generation } = (await world.configs.describe('github'))!;
+        const connection = {
+            name: 'github',
+            type: 'github',
+            revision,
+            generation,
+        };
+
         expect(reload).toHaveBeenCalledTimes(1);
         expect(warningsOf(world.logger)).toEqual([expect.objectContaining({ connection: 'github' })]);
+        // the view asks for the restart that alone applies this state
+        expect(world.watcher.isReloadAbandoned(connection)).toBe(true);
+        expect(world.watcher.isReloadAbandoned({ ...connection, revision: revision + 1 })).toBe(false);
+        expect(world.watcher.isReloadAbandoned({ ...connection, name: 'other' })).toBe(false);
 
         await world.save('github', 'two');
         await world.poll();
         expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('a hook that never settles holds up no other connection; it is aborted after 60 s, logged once and retried', async () => {
+        const world = replica();
+        const signals: AbortSignal[] = [];
+        let stuck = true;
+        const github = world.single('github', (signal) => {
+            signals.push(signal);
+
+            return stuck ?
+                new Promise((_resolve, reject) => {
+                    signal.addEventListener('abort', () => reject(signal.reason));
+                }) :
+                Promise.resolve();
+        });
+        const discord = world.single('discord');
+
+        await world.create('github', 'github');
+        await world.component.start();
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(github).toHaveBeenCalledTimes(1);
+
+        await world.create('discord', 'discord');
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(discord).toHaveBeenCalledTimes(1);
+        expect(github).toHaveBeenCalledTimes(1);
+
+        world.clock.advance(TIMEOUT_MS - POLL_MS - 1);
+        await flush();
+        expect(signals[0]!.aborted).toBe(false);
+        expect(errorsOf(world.logger)).toEqual([]);
+        world.clock.advance(1);
+        await flush();
+        expect(signals[0]!.aborted).toBe(true);
+        expect(errorsOf(world.logger)).toEqual([expect.objectContaining({
+            msg: 'connection reload failed',
+            connection: 'github',
+            code: 'Timeout',
+        })]);
+
+        // retried, and stuck again: no second line
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(github).toHaveBeenCalledTimes(2);
+        // the pass due meanwhile runs before the abort, not beside it
+        world.clock.advance(TIMEOUT_MS - 1);
+        await flush();
+        world.clock.advance(1);
+        await flush();
+        expect(signals[1]!.aborted).toBe(true);
+        expect(errorsOf(world.logger)).toHaveLength(1);
+
+        stuck = false;
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(github).toHaveBeenCalledTimes(3);
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(github).toHaveBeenCalledTimes(3);
+        expect(world.component.status().lastSuccessAt).toBe(world.clock.now());
+        await world.component.stop();
+    });
+
+    it('a hook that ignores its abort is never overlapped: abandoned until it settles, then retried', async () => {
+        const world = replica();
+        const gate = Promise.withResolvers<void>();
+        const reload = world.single('github', () => (reload.mock.calls.length === 1 ? gate.promise : Promise.resolve()));
+        const stored = async () => {
+            const view = (await world.configs.describe('github'))!;
+
+            return {
+                name: 'github',
+                type: 'github',
+                revision: view.revision,
+                generation: view.generation,
+            };
+        };
+
+        await world.create('github', 'github');
+        await world.component.start();
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(world.watcher.isReloadAbandoned(await stored())).toBe(false);
+        world.clock.advance(TIMEOUT_MS);
+        await flush();
+        world.clock.advance(POLL_MS);
+        await flush();
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(world.watcher.isReloadAbandoned(await stored())).toBe(true);
+
+        gate.resolve();
+        await world.component.settled();
+        expect(world.watcher.isReloadAbandoned(await stored())).toBe(false);
+        await world.save('github', 'two');
+        await world.tick();
+        expect(reload).toHaveBeenCalledTimes(2);
+        await world.component.stop();
+    });
+
+    it('settled() waits for the hooks in flight after a stop', async () => {
+        const world = replica();
+        const gate = Promise.withResolvers<void>();
+
+        world.single('github', () => gate.promise);
+        await world.create('github', 'github');
+        await world.component.start();
+        world.clock.advance(POLL_MS);
+        await flush();
+        await world.component.stop();
+
+        let settled = false;
+        const settling = world.component.settled().then(() => {
+            settled = true;
+        });
+
+        await flush();
+        expect(settled).toBe(false);
+        gate.resolve();
+        await settling;
+    });
+
+    it('a hook that throws at once is a failed reload like any other and is retried', async () => {
+        const world = replica();
+        const reload = vi.fn<ConnectionReload>(() => {
+            throw new TypeError('not a promise');
+        });
+
+        world.providers.push({
+            definition: definitionOf('github', false),
+            creatable: () => false,
+            connections: () => [declare('github', { reload })],
+        });
+        await world.create('github', 'github');
+        await world.failingPoll();
+        await expect(world.poll()).rejects.toBeInstanceOf(AggregateError);
+        expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    it('two passes at once start one hook', async () => {
+        const world = replica();
+        const reload = world.single('github');
+
+        await world.create('github', 'github');
+        await Promise.all([world.poll(), world.poll()]);
+        expect(reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('logs a ChamviError with its code and message, any other error by its class only', async () => {
+        const world = replica();
+
+        world.single('github', async () => {
+            throw new ConflictError({ message: 'The connection "github" is busy.' });
+        });
+        world.single('discord', async () => {
+            throw new TypeError('connect ECONNREFUSED imap.internal as peter');
+        });
+        await world.create('github', 'github');
+        await world.create('discord', 'discord');
+        await world.failingPoll();
+
+        expect(errorsOf(world.logger)).toEqual([
+            expect.objectContaining({
+                connection: 'github', 
+                code: 'conflict', 
+                reason: 'The connection "github" is busy.', 
+            }),
+            expect.objectContaining({ connection: 'discord', reason: 'TypeError' }),
+        ]);
+        expect(world.logger.lines.join('\n')).not.toContain('imap.internal');
+        expect(world.logger.lines.join('\n')).not.toContain('stack');
     });
 
     it('aborts the hook signal when the component stops', async () => {

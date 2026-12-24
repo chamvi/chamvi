@@ -158,6 +158,10 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         throw new InvalidAgentDefinitionError('connectionTypes must be a function returning the connection type providers.');
     }
 
+    if (options.isConnectionReloadAbandoned !== undefined && typeof options.isConnectionReloadAbandoned !== 'function') {
+        throw new InvalidAgentDefinitionError('isConnectionReloadAbandoned must be a function.');
+    }
+
     if (options.uiPages !== undefined && typeof options.uiPages !== 'function') {
         throw new InvalidAgentDefinitionError('uiPages must be a function returning the pages.');
     }
@@ -204,6 +208,7 @@ export function buildContext(options: HttpAppOptions): HttpContext {
             ...(options.connectionConfigs && { configs: options.connectionConfigs }),
             ...(connectionService && { connectionService }),
             clock: options.engine.clock,
+            ...(options.isConnectionReloadAbandoned && { isReloadAbandoned: options.isConnectionReloadAbandoned }),
         }),
         uiPages: options.uiPages ?? (() => []),
         components: options.components ?? (() => []),
