@@ -9,8 +9,7 @@ import { Agent as HttpAgent, globalAgent, request as httpRequest } from 'node:ht
 import type { AgentOptions, IncomingMessage } from 'node:http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
-import { Readable, Transform, pipeline } from 'node:stream';
-import type { Duplex } from 'node:stream';
+import { Duplex, Readable, pipeline } from 'node:stream';
 import {
     constants,
     createBrotliDecompress,
@@ -35,8 +34,12 @@ function processProxyEnv(): AgentOptions['proxyEnv'] {
     return (globalAgent as { options?: AgentOptions }).options?.proxyEnv;
 }
 
-/** `deflate` as servers send it: with the zlib header the standard asks for, or raw. The first byte tells. */
-function createDeflateDecoder(): Transform {
+/**
+ * `deflate` as servers send it: with the zlib header the standard asks for,
+ * or raw. The first byte tells. zlib is paused while the reader is behind, so
+ * a small body that decodes to gigabytes is decoded only as far as it is read.
+ */
+function createDeflateDecoder(): Duplex {
     const options = { flush: constants.Z_SYNC_FLUSH, finishFlush: constants.Z_SYNC_FLUSH };
     let inflate: Inflate | InflateRaw | undefined;
     let isEnded = false;
@@ -48,8 +51,11 @@ function createDeflateDecoder(): Transform {
         next?.();
     };
 
-    return new Transform({
-        transform(chunk: Buffer, _encoding, callback) {
+    return new Duplex({
+        read() {
+            inflate?.resume();
+        },
+        write(chunk: Buffer, _encoding, callback) {
             if (isEnded) {
                 callback();
 
@@ -58,11 +64,16 @@ function createDeflateDecoder(): Transform {
 
             if (!inflate) {
                 inflate = (chunk[0]! & 0x0F) === 0x08 ? createInflate(options) : createInflateRaw(options);
-                inflate.on('data', (data) => this.push(data));
+                inflate.on('data', (data) => {
+                    if (!this.push(data)) {
+                        inflate?.pause();
+                    }
+                });
                 inflate.on('error', (error) => this.destroy(error));
                 // zlib ends early, without answering the write, when bytes follow the compressed data
                 inflate.once('end', () => {
                     isEnded = true;
+                    this.push(null);
                     proceed();
                 });
             }
@@ -70,15 +81,14 @@ function createDeflateDecoder(): Transform {
             waiting = callback;
             inflate.write(chunk, proceed);
         },
-        flush(callback) {
-            if (!inflate || isEnded) {
-                callback();
-
-                return;
+        final(callback) {
+            if (inflate) {
+                inflate.end();
+            } else {
+                this.push(null);
             }
 
-            waiting = callback;
-            inflate.end();
+            callback();
         },
         destroy(error, callback) {
             inflate?.destroy();

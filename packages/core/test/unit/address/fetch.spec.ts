@@ -16,6 +16,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, RequestListener } from 'node:http';
 import { Socket, createServer as createSocketServer } from 'node:net';
 import type { AddressInfo, LookupFunction, Server } from 'node:net';
+import { Readable } from 'node:stream';
 import {
     brotliCompressSync,
     deflateRawSync,
@@ -290,6 +291,22 @@ async function realWorld(listener: RequestListener) {
     };
 }
 
+/** Counts what every stream of node:zlib hands out from now on, over all stages of a stacked body. */
+function countDecodedBytes(): () => number {
+    const { push } = Readable.prototype;
+    let bytes = 0;
+
+    vi.spyOn(Readable.prototype, 'push').mockImplementation(function count(this: Readable, ...args: Parameters<typeof push>) {
+        if ('bytesWritten' in this && '_handle' in this && !(this instanceof Socket)) {
+            bytes += (args[0] as Buffer | null)?.byteLength ?? 0;
+        }
+
+        return push.apply(this, args);
+    });
+
+    return () => bytes;
+}
+
 describe('createGuardedFetch over the global fetch', () => {
     it('never connects to the address a name answers after the check', async () => {
         const listener = vi.fn<RequestListener>((_request, response) => {
@@ -502,6 +519,32 @@ describe('createGuardedFetch over the global fetch', () => {
 
         expect(await (await guarded(origin)).text()).toBe(long);
         await expect((await guarded(`${origin}/broken`)).text()).rejects.toThrow();
+    });
+
+    it.each([
+        ['gzip', gzipSync],
+        ['deflate', deflateSync],
+        ['deflate', deflateRawSync],
+        ['br', brotliCompressSync],
+        ['zstd', zstdCompressSync],
+        ['deflate, deflate', (body: Buffer) => deflateSync(deflateSync(body))],
+    ])('decodes a compression bomb (%s) only as far as it is read (%#)', async (encoding, compress) => {
+        const bomb = compress(Buffer.alloc(64 * 1_048_576));
+        const { guarded, origin } = await realWorld((_request, response) => {
+            response.writeHead(200, { 'content-encoding': encoding }).end(bomb);
+        });
+        const reader = (await guarded(origin)).body!.getReader();
+        const decoded = countDecodedBytes();
+
+        await reader.read();
+        // time to decode on, were nothing to hold it back
+        await new Promise((resolve) => {
+            setTimeout(resolve, 100);
+        });
+        await reader.cancel();
+
+        expect(decoded()).toBeGreaterThan(0);
+        expect(decoded()).toBeLessThan(1_048_576);
     });
 
     it('asks for the encodings it decodes', async () => {

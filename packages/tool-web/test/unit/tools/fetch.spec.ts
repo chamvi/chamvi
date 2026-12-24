@@ -16,6 +16,8 @@ import { createServer } from 'node:http';
 import type { RequestListener, Server } from 'node:http';
 import { Socket } from 'node:net';
 import type { AddressInfo, LookupFunction } from 'node:net';
+import { Readable } from 'node:stream';
+import { deflateSync } from 'node:zlib';
 import type { Tool } from 'ai';
 import type { ChamviError } from '@chamvi/errors';
 import type { ToolTrust } from '@chamvi/core';
@@ -472,6 +474,40 @@ describe('the default client', () => {
             stubProxyEnv({ HTTP_PROXY: proxy.url });
 
             expect(await fetchDefault('http://page.invalid/')).toMatchObject({ status: 999, content: 'blocked' });
+        });
+
+        it.each([
+            ['deflate', (body: Buffer) => deflateSync(body)],
+            ['deflate, deflate', (body: Buffer) => deflateSync(deflateSync(body))],
+        ])('stops decoding a compression bomb (%s) soon after maxBytes', async (encoding, compress) => {
+            const bomb = compress(Buffer.alloc(64 * 1_048_576, 'a'));
+            const proxy = await startProxy((_request, response) => {
+                response.writeHead(200, { 'content-type': 'text/plain', 'content-encoding': encoding }).end(bomb);
+            });
+
+            stubProxyEnv({ HTTP_PROXY: proxy.url });
+
+            const { push } = Readable.prototype;
+            let decoded = 0;
+
+            // what the streams of node:zlib hand out, over every stage
+            vi.spyOn(Readable.prototype, 'push').mockImplementation(function count(this: Readable, ...args: Parameters<typeof push>) {
+                if ('bytesWritten' in this && '_handle' in this && !(this instanceof Socket)) {
+                    decoded += (args[0] as Buffer | null)?.byteLength ?? 0;
+                }
+
+                return push.apply(this, args);
+            });
+
+            try {
+                const { fetchPage } = setup({ client: undefined, maxBytes: 65_536 });
+
+                expect(await fetchPage({ url: 'http://page.invalid/' })).toMatchObject({ truncated: true, totalChars: 65_536 });
+                expect(decoded).toBeGreaterThanOrEqual(65_536);
+                expect(decoded).toBeLessThan(1_048_576);
+            } finally {
+                vi.restoreAllMocks();
+            }
         });
 
         it('returns a body in an encoding nothing decodes as it came', async () => {
