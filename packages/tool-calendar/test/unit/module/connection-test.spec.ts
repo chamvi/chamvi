@@ -229,7 +229,7 @@ describe('the destination check of the calendar connection test', () => {
 
                 return pathname.startsWith('/.well-known/') ?
                     new Response('', { status: 404 }) :
-                    new Response('', { status: 302, headers: { location: 'http://169.254.169.254/' } });
+                    new Response('', { status: 302, headers: { location: 'https://169.254.169.254/' } });
             },
         });
 

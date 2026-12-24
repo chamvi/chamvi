@@ -7,7 +7,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { CALENDAR_REQUEST_ERROR_CODE } from '@chamvi/tool-calendar';
-import { credentialGuardedFetch, isCalendarCredentialOrigin } from '../../../src/client/origin.ts';
+import type { CalendarAccount } from '@chamvi/tool-calendar';
+import { calendarAccountFetch, credentialGuardedFetch, isCalendarCredentialOrigin } from '../../../src/client/origin.ts';
+import { createLookupGuard } from '../../utils/tools.ts';
 
 describe('isCalendarCredentialOrigin', () => {
     it.each([
@@ -60,5 +62,44 @@ describe('credentialGuardedFetch', () => {
         await fetch('https://evil.example/');
 
         expect(urls).toEqual(['https://p12-caldav.icloud.com/', 'https://evil.example/']);
+    });
+});
+
+describe('calendarAccountFetch', () => {
+    const account: CalendarAccount = {
+        id: 'me',
+        url: 'https://dav.example.org/',
+        user: 'me',
+        password: 'secret',
+    };
+
+    /** A server that moves every https request to http with a 307, which sends the body again. */
+    function movingToHttp() {
+        const urls: string[] = [];
+        const inner: typeof fetch = async (input) => {
+            const url = String(input);
+
+            urls.push(url);
+
+            return url.startsWith('https:') ?
+                new Response(null, { status: 307, headers: { location: url.replace('https:', 'http:') } }) :
+                new Response('');
+        };
+
+        return { urls, inner };
+    }
+
+    it('refuses a redirect of a guarded account from https to http, before the body goes out in clear', async () => {
+        const { urls, inner } = movingToHttp();
+        const send = calendarAccountFetch(inner, { ...account, destinationGuard: createLookupGuard() });
+
+        await expect(send(account.url, { method: 'PUT', body: 'BEGIN:VCALENDAR' })).rejects.toMatchObject({ reason: 'cleartext' });
+        expect(urls).toEqual(['https://dav.example.org/']);
+    });
+
+    it('leaves the fetch of an unguarded account (env, code, the switch) as it is', () => {
+        const { inner } = movingToHttp();
+
+        expect(calendarAccountFetch(inner, account)).toBe(inner);
     });
 });
