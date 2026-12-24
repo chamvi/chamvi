@@ -34,6 +34,7 @@ describe('parseRunListQuery', () => {
         }
 
         expect(() => parse('filter[waiting]=remote')).toThrow('filter[waiting] takes approval or dispatch.');
+        expect(() => parse('filter[secret]=x')).toThrow();
     });
 
     it('defaults the page', () => {
