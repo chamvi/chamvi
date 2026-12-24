@@ -11,7 +11,6 @@ import type { ModelAgent, RemoteAgent, SimpleAgent } from '../../agent/types.ts'
 import { conversationKey } from '../../agent/asserts.ts';
 import { InvalidRunStateError, LeaseLostError } from '../../errors/index.ts';
 import type { SkillContribution } from '../../skill/types.ts';
-import { onRunSettled } from '../dispatch/module.ts';
 import { toRunError } from '../execute/helpers/index.ts';
 import { executeRun } from '../execute/module.ts';
 import { executeRemoteRun } from '../execute/remote/module.ts';
@@ -285,11 +284,7 @@ export class EngineRunner implements IEngineRunner {
         const updated = await this.ownedUpdate(id, settled);
 
         if (updated) {
-            this.ctx.emit({ type: 'run.updated', run: updated });
-            await this.ctx.conversationOperations.reconcile(updated);
-            this.ctx.remote?.cancelSettled(updated);
-            this.ctx.peerReceiver?.onRunEvent(updated);
-            await onRunSettled(this.ctx.dispatchContext(), updated);
+            await this.ctx.settlement.publish(updated);
         }
 
         return updated;

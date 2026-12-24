@@ -8,7 +8,6 @@
 import { RunStatus } from '@chamvi/core-kit';
 import type { Run } from '@chamvi/core-kit';
 import { InvalidRunStateError } from '../../errors/index.ts';
-import { onRunSettled } from '../dispatch/module.ts';
 import { agentCancelReason } from '../registry/helpers.ts';
 import type { CancelReason } from '../registry/types.ts';
 import type { EngineCancelContext, IEngineCancel } from './types.ts';
@@ -106,11 +105,7 @@ export class EngineCancel implements IEngineCancel {
         );
 
         this.ctx.checkedRuns.delete(runId);
-        this.ctx.emit({ type: 'run.updated', run: updated });
-        await this.ctx.reconcileConversation(updated);
-        this.ctx.remote?.cancelSettled(updated);
-        this.ctx.peerReceiver?.onRunEvent(updated);
-        await onRunSettled(this.ctx.dispatchContext(), updated);
+        await this.ctx.settlement.publish(updated);
     }
 
     /**

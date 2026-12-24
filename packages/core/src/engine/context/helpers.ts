@@ -7,11 +7,17 @@
 
 import { assertChannelName, assertDefaultAddress } from '../../channel/helpers.ts';
 import type { IChannel } from '../../channel/types.ts';
+import { CLOCK_KEY } from '../../clock/context.ts';
+import type { IClock } from '../../clock/index.ts';
 import { contextKeyName, isContextKey } from '../../context/helpers.ts';
 import type { ContextKey } from '../../context/types.ts';
 import { Conversations } from '../../conversation/module.ts';
 import type { IConversations } from '../../conversation/types.ts';
+import { DISPATCH_CONTEXT } from '../../dispatch/constants.ts';
+import type { DispatchHost } from '../../dispatch/types.ts';
 import { InvalidAgentDefinitionError } from '../../errors/index.ts';
+import { MODEL_CONTEXT } from '../../model/constants.ts';
+import type { ModelContext } from '../../model/types.ts';
 import type { EngineEvent, EngineOptions } from '../types.ts';
 import type { EngineContext, EngineServices } from './types.ts';
 
@@ -74,6 +80,18 @@ export function provideEngineContextValue<T>(provided: EngineContext['provided']
     }
 
     provided.set(key, value);
+}
+
+/** Provides the engine's own values, set directly: their keys are module-private, so no provide() can collide. */
+export function provideEngineInternals(
+    provided: EngineContext['provided'],
+    models: ModelContext,
+    clock: IClock,
+    dispatchHost: DispatchHost,
+): void {
+    provided.set(MODEL_CONTEXT, models);
+    provided.set(CLOCK_KEY, clock);
+    provided.set(DISPATCH_CONTEXT, dispatchHost);
 }
 
 /** Adds `listener` for events of type `event` to `listeners`; the returned function removes it. */
