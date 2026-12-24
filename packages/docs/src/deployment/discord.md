@@ -48,9 +48,10 @@ With `discordModule()`, a change saved on the dashboard (token, application id, 
 
 - **The bot logs in again only when a value it uses changed.** Reordering a list or saving the same values keeps the connection.
 - **A bot that gave up is retried by saving again**, also without a change: a refused token, a disallowed intent you have enabled in the Developer Portal since, a login whose retries ran out, or a channel that could not start. For a bot set from env alone that save stores a row, so it needs `ENCRYPTION_KEYS`; without it, restart the app.
+- **With several replicas, saving again retries only where the bot gave up.** The save counts as a retry when it reaches a replica whose bot failed; one that reaches a healthy replica without a change writes nothing, so save again or change a value.
 - **Messages sent during the switch are lost.** What people write between the end of the old login and the new one never reaches the app, as with a restart.
 - **Removing somebody from an allowlist is not instant.** It takes up to one poll, and a message being accepted at that moment still starts its run.
-- **A login that never answers** is given up after 30 seconds (`CHAT_START_TIMEOUT_MS`). The connection is then `incomplete` with the reason.
+- **A login that never answers** is given up after 30 seconds (`CHAT_START_TIMEOUT_MS`). The connection is then `incomplete` with the reason. The next start waits until the one given up has shut down: until then saving again leaves the connection `incomplete`, saying that the previous start is still shutting down. When the Chat `state` backend never answers, restart the app.
 - **Another bot's token**: a send that is retried across the change can post twice, since Discord deduplicates per bot.
 - **Stopping the app during a switch** can take about twice the usual bound (`CHAT_STOP_TIMEOUT_MS`, 30 s).
 - A refused value leaves the bot idle and the connection `incomplete`, naming the option. Values from env or code change with a restart only.

@@ -174,6 +174,7 @@ For a platform module whose connection changes while the app runs: the engine's 
 
 - **`replace(next)`** installs `next` at once; `undefined` leaves the channel idle. Its promise follows the change: the previous channel stops as in a drain, then `next` starts if the app runs. Two channels never take messages at once. `next` must be a `chatChannel()` of the same name (`InvalidAgentDefinitionError`, thrown).
 - **A [reload hook](/guide/app#connections-that-reload) must not await that promise**, only handle its rejection: the stop alone may take longer than a reload may. It rejects with the error of the start, or with a `TimeoutError` when the start did not settle within `CHAT_START_TIMEOUT_MS`; the channel is idle then. It resolves when a later `replace()` or `stop()` cancelled the start.
+- **A start that was given up blocks the next one** until it has shut down, since both may use one Chat `state` adapter: `replace()` and `start()` reject with a `TimeoutError` whose message is `CHAT_START_BLOCKED_MESSAGE`, and the channel stays idle. A state backend that never answers needs a restart of the app.
 - **`settled()`** resolves once no change is in flight and never rejects. Tests await it.
 - **Sends** go to the installed channel from `replace()` on and fail with `chat_request` until it started; a retry may succeed. A send already in flight finishes on the previous channel.
 - **Idle**, a send fails with `ConnectionNotConfiguredError` and a webhook gets a 404.
