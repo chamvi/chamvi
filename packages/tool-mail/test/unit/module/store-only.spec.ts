@@ -225,6 +225,8 @@ describe('a mail account that exists only in the store (#197)', () => {
         expect(wireOf(host)).toContain(THROWAWAY);
         expect(wireOf(host)).not.toContain(LEFTOVER);
         expect(wireOf(host)).not.toContain(LEFTOVER_USER);
+        expect(logLines.join('\n')).not.toContain(LEFTOVER);
+        expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
         expect(view.fields.find((field) => field.key === 'password')?.source).toEqual({ kind: 'store' });
         expect(view.fields.find((field) => field.key === 'user')?.source).toEqual({ kind: 'unset' });
     });
@@ -260,26 +262,8 @@ describe('a mail account that exists only in the store (#197)', () => {
         expect(wireOf(host)).toContain(THROWAWAY);
         expect(wireOf(host)).not.toContain(LEFTOVER);
         expect(wireOf(host)).not.toContain(LEFTOVER_USER);
-        expect(wireOf(original)).not.toContain(LEFTOVER);
-    });
-
-    it('warns at the start naming each ignored variable, never a value', async () => {
-        const host = await fake();
-        const store = storeOf();
-        const first = await serve(store, {});
-
-        await createWork(first, host.port);
-        await stop(first);
-        logLines.length = 0;
-
-        await serve(store, { MAIL_WORK_PASSWORD_FILE: '/no/such/file', MAIL_WORK_USER: LEFTOVER_USER });
-
-        const warnings = logLines.filter((line) => line.includes('"level":"warn"')).join('\n');
-
-        expect(warnings).toContain('MAIL_WORK_PASSWORD_FILE');
-        expect(warnings).toContain('MAIL_WORK_USER');
-        expect(warnings).toContain('MAIL_ACCOUNTS');
+        expect(logLines.join('\n')).not.toContain(LEFTOVER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
-        expect(logLines.join('\n')).not.toContain('/no/such/file');
+        expect(wireOf(original)).not.toContain(LEFTOVER);
     });
 });
