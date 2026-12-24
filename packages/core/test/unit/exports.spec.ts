@@ -820,11 +820,14 @@ describe('public api', () => {
         expectTypeOf<ConstructorParameters<typeof core.ConnectionConfigService>>().toEqualTypeOf<[ctx: core.ConnectionConfigServiceContext]>();
         expectTypeOf<core.IConnectionConfigService['getOne']>()
             .toEqualTypeOf<(name: string, actor: core.ActorContext) => Promise<kit.ConnectionSettingsView>>();
-        expectTypeOf<core.ConnectionTarget>().toEqualTypeOf<{
-            name: string;
-            definition: core.ConnectionTypeDefinition;
-            declared?: core.DeclaredConnection;
-        }>();
+        // plain data only: a target holds env and code secrets, so no method hands one out
+        expectTypeOf<keyof core.IConnectionConfigService>()
+            .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'delete' | 'test'>();
+        expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<() => Promise<core.ConnectionListEntry[]>>();
+        expectTypeOf<keyof core.ConnectionListEntry>()
+            .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>();
+        // @ts-expect-error internal to the service
+        expectTypeOf<core.ConnectionTarget>().toBeAny();
 
         // the rules' helpers stay inside the service
         for (const name of ['findConnectionTarget', 'requireConnectionTarget', 'toConnectionConfigUpdate', 'isConnectionEditable']) {

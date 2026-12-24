@@ -45,7 +45,7 @@ export interface IConnectionHttpService {
 }
 
 /** What `ConnectionConfigHttpService` needs of the http context. */
-export type ConnectionConfigHttpServiceContext = Pick<HttpContext, 'connectionTypes' | 'connectionConfig' | 'connectionConfigs' | 'clock' | 'uiPages' | 'basePath'>;
+export type ConnectionConfigHttpServiceContext = Pick<HttpContext, 'connectionTypes' | 'connectionConfig' | 'clock' | 'uiPages' | 'basePath'>;
 
 /**
  * The configuration API of a principal: core's `ConnectionConfigService`

@@ -8,7 +8,8 @@
 import { ConflictError } from '@chamvi/errors';
 import { isDeclaredConnectionDeleted } from '../../declared.ts';
 import type { ConnectionConfigView, ConnectionTypeDefinition, ConnectionValues } from '../../types.ts';
-import type { ConnectionConfigServiceContext, ConnectionTarget } from '../types.ts';
+import type { ConnectionConfigServiceContext } from '../types.ts';
+import type { ConnectionTarget } from './types.ts';
 
 /** The values a test or a duplicate check sees: stored, with env and code winning. */
 export function lockedConnectionValues(target: ConnectionTarget): ConnectionValues {

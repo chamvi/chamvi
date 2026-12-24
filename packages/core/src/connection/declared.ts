@@ -6,7 +6,6 @@
  */
 
 import type { Connection, ConnectionFieldSource } from '@chamvi/core-kit';
-import type { ConnectionTarget } from './configuration/types.ts';
 import type { ConnectionConfigView, ConnectionField, DeclaredConnection } from './types.ts';
 
 /**
@@ -53,12 +52,4 @@ export function connectionFieldSource(
     stored: ConnectionConfigView | undefined,
 ): ConnectionFieldSource {
     return connectionFieldLock(declared, field) ?? (isConnectionFieldStored(field, stored) ? { kind: 'store' } : { kind: 'unset' });
-}
-
-export function isConnectionEditable(target: ConnectionTarget, hasStore: boolean): boolean {
-    return hasStore && (target.declared?.editable ?? true);
-}
-
-export function isConnectionDeletable(target: ConnectionTarget, hasStore: boolean): boolean {
-    return hasStore && (target.declared?.deletable ?? target.definition.multiple);
 }

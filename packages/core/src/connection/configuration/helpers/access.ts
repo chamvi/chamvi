@@ -9,8 +9,9 @@ import { ConflictError, NotFoundError } from '@chamvi/errors';
 import type { ActorContext } from '../../../actor/types.ts';
 import { assertConnectionAccess, connectionResource } from '../../../permission/connection.ts';
 import type { IConnectionConfigStore } from '../../types.ts';
-import type { ConnectionConfigServiceContext, ConnectionTarget } from '../types.ts';
+import type { ConnectionConfigServiceContext } from '../types.ts';
 import { findConnectionTarget } from './target.ts';
+import type { ConnectionTarget } from './types.ts';
 
 const NO_STORE_MESSAGE = 'This app stores no connections: its settings come from the environment or code.';
 

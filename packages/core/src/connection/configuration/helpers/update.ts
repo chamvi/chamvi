@@ -17,7 +17,8 @@ import type {
     ConnectionTypeDefinition,
     ConnectionValue,
 } from '../../types.ts';
-import type { ConnectionFormInput, ConnectionTarget } from '../types.ts';
+import type { ConnectionFormInput } from '../types.ts';
+import type { ConnectionTarget } from './types.ts';
 import { normalizeConnectionSetting } from './fields.ts';
 
 /**

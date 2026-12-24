@@ -8,13 +8,7 @@
 import type { ConnectionSettingsView, ConnectionTestView } from '@chamvi/core-kit';
 import type { ActorContext } from '../../actor/types.ts';
 import type { IClock } from '../../clock/types.ts';
-import type {
-    ConnectionTypeDefinition,
-    DeclaredConnection,
-    IConnectionConfigStore,
-    IConnectionService,
-    IConnectionTypeProvider,
-} from '../types.ts';
+import type { IConnectionConfigStore, IConnectionService, IConnectionTypeProvider } from '../types.ts';
 
 export type ConnectionConfigServiceContext = {
     /** Read per call: the providers' lists are the last start's. */
@@ -26,12 +20,12 @@ export type ConnectionConfigServiceContext = {
     clock: IClock;
 };
 
-/** What a configuration operation addresses: a declared connection, or a stored account no process loaded yet. */
-export type ConnectionTarget = {
+/** A connection as `list()` shows it: what a listing needs, no setting, no field source, no secret name. */
+export type ConnectionListEntry = {
     name: string;
-    definition: ConnectionTypeDefinition;
-    declared?: DeclaredConnection;
-};
+    /** The account id tools and variables use, for a multi-instance type. */
+    account?: string;
+} & Pick<ConnectionSettingsView, 'type' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>;
 
 /** The form a save or create turns into a store update. */
 export type ConnectionFormInput = {
@@ -46,19 +40,21 @@ export type ConnectionFormInput = {
  * The configuration of the app's connections: what is declared by its
  * modules joined with what is stored. Reading needs `chamvi_connection_read`,
  * saving, deleting and testing `chamvi_connection_write` for the connection's
- * `{ name, type }`, checked on the looked-up target before its
+ * `{ name, type }`, checked on the looked-up connection before its
  * NotFoundError, and before a lookup error, so a refusal says nothing about
  * the name; creating needs `chamvi_connection_create` for `{ type }`. A secret never leaves: a view carries its name and whether it is
  * set, and every issue or message is free of submitted values.
  */
 export interface IConnectionConfigService {
     /**
-     * Unfiltered, no access check: the declared connections (minus deleted
-     * ones), then the stored accounts of a creatable type.
+     * The declared connections (minus deleted ones), then the stored accounts
+     * of a creatable type, their state read from the store on every call. No
+     * access check: the caller filters by what its principal may read. State
+     * only, never a value.
      */
-    getTargets(): Promise<ConnectionTarget[]>;
-    /** No access check; reads the store on every call. Secrets by name only, an env or code value never. */
-    describe(target: ConnectionTarget): Promise<ConnectionSettingsView>;
+    list(): Promise<ConnectionListEntry[]>;
+    /** Whether `create` accepts accounts of `type`, the actor's permission aside. */
+    isCreatable(type: string): boolean;
     /**
      * Adds an account of a type with several instances; the check runs
      * before the type's NotFoundError. `data` is untrusted, a

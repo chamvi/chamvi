@@ -298,8 +298,7 @@ export type HttpContext = {
     /** The connection handles, read per request. */
     connections: () => readonly IConnectionHandle[];
     connectionTypes: () => readonly IConnectionTypeProvider[];
-    connectionConfigs?: IConnectionConfigStore;
-    /** Core's configuration rules over the two above and the engine's stored connection rows. */
+    /** Core's configuration rules over `connectionTypes`, the config store and the engine's stored connection rows. */
     connectionConfig: IConnectionConfigService;
     uiPages: () => readonly UiPage[];
     /** The background jobs of `GET /components`, read per request. */

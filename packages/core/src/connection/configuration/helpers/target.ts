@@ -7,7 +7,8 @@
 
 import { isDeclaredConnectionDeleted } from '../../declared.ts';
 import type { IConnectionTypeProvider } from '../../types.ts';
-import type { ConnectionConfigServiceContext, ConnectionTarget } from '../types.ts';
+import type { ConnectionConfigServiceContext } from '../types.ts';
+import type { ConnectionTarget } from './types.ts';
 
 /** Whether the last start loaded `name`: the process holds it until a restart, whatever the store says now. */
 export function isConnectionLoaded(ctx: ConnectionConfigServiceContext, name: string): boolean {
@@ -84,4 +85,12 @@ export async function listConnectionTargets(ctx: ConnectionConfigServiceContext)
     }
 
     return targets;
+}
+
+export function isConnectionEditable(target: ConnectionTarget, hasStore: boolean): boolean {
+    return hasStore && (target.declared?.editable ?? true);
+}
+
+export function isConnectionDeletable(target: ConnectionTarget, hasStore: boolean): boolean {
+    return hasStore && (target.declared?.deletable ?? target.definition.multiple);
 }

@@ -6,8 +6,11 @@
  */
 
 import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamvi/core-kit';
-import { connectionFieldSource, isConnectionDeletable, isConnectionEditable } from '../../declared.ts';
-import type { ConnectionConfigServiceContext, ConnectionTarget } from '../types.ts';
+import { connectionFieldSource } from '../../declared.ts';
+import { storedConnectionAccount } from '../../resolve.ts';
+import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
+import { isConnectionDeletable, isConnectionEditable } from './target.ts';
+import type { ConnectionTarget } from './types.ts';
 
 /** Read from the store on every call: a provider's snapshot is the state of the last start. */
 export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceContext, target: ConnectionTarget): Promise<ConnectionSettingsView> {
@@ -68,5 +71,30 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
         restartRequired,
         editable: isConnectionEditable(target, ctx.configs !== undefined),
         deletable: isConnectionDeletable(target, ctx.configs !== undefined),
+    };
+}
+
+/** The target as plain data: never the target itself, whose declaration holds secrets. */
+export async function buildConnectionListEntry(ctx: ConnectionConfigServiceContext, target: ConnectionTarget): Promise<ConnectionListEntry> {
+    const { name, declared } = target;
+    const {
+        type,
+        state,
+        missing,
+        reason,
+        editable,
+        deletable,
+    } = await buildConnectionSettingsView(ctx, target);
+    const account = declared ? declared.account : storedConnectionAccount(type, name);
+
+    return {
+        name,
+        type,
+        ...(account !== undefined && { account }),
+        state,
+        ...(missing && { missing }),
+        ...(reason !== undefined && { reason }),
+        editable,
+        deletable,
     };
 }

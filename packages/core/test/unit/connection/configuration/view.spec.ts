@@ -11,22 +11,23 @@ import { resolveConnection } from '@chamvi/core';
 import type { ConnectionTypeDefinition } from '@chamvi/core';
 import {
     PASSWORD,
+    admin,
     configWorld,
     declareMail,
     mailDefinition,
 } from '../../../utils/connection-config.ts';
 import type { ConfigWorld } from '../../../utils/connection-config.ts';
 
-/** The view of the only target there is. */
+/** The view of the only connection there is. */
 async function describeOnly(service: ConfigWorld['service']): Promise<ConnectionSettingsView> {
-    const targets = await service.getTargets();
+    const entries = await service.list();
 
-    expect(targets).toHaveLength(1);
+    expect(entries).toHaveLength(1);
 
-    return service.describe(targets[0]!);
+    return service.getOne(entries[0]!.name, admin);
 }
 
-describe('getTargets', () => {
+describe('list', () => {
     it('lists declared connections, then stored accounts of a creatable type, and skips a deleted declaration', async () => {
         const { service, real } = configWorld({
             declared: (definition) => [
@@ -39,11 +40,33 @@ describe('getTargets', () => {
         await real.create('mail-kept', 'mail', { settings: { host: 'kept' } });
         await real.create('mail-a', 'mail', { settings: { host: 'a' } });
 
-        const targets = await service.getTargets();
-
-        expect(targets.map((target) => target.name)).toEqual(['mail-z', 'mail-kept', 'mail-a']);
-        expect(targets.map((target) => target.declared?.name)).toEqual(['mail-z', 'mail-kept', undefined]);
-        expect(targets.every((target) => target.definition.type === 'mail')).toBe(true);
+        // the declarations name no account; a stored account's is read from its name
+        expect(await service.list()).toEqual([
+            {
+                name: 'mail-z',
+                type: 'mail',
+                state: 'not_configured',
+                editable: true,
+                deletable: false,
+            },
+            {
+                name: 'mail-kept',
+                type: 'mail',
+                state: 'incomplete',
+                missing: ['Password'],
+                editable: true,
+                deletable: true,
+            },
+            {
+                name: 'mail-a',
+                type: 'mail',
+                account: 'a',
+                state: 'incomplete',
+                missing: ['Password'],
+                editable: true,
+                deletable: true,
+            },
+        ]);
     });
 
     it('lists declared connections without a store', async () => {
@@ -56,19 +79,69 @@ describe('getTargets', () => {
             ],
         });
 
-        expect((await service.getTargets()).map((target) => target.name)).toEqual(['mail-work', 'mail-other']);
+        expect((await service.list()).map((entry) => entry.name)).toEqual(['mail-work', 'mail-other']);
     });
 
-    it('a row of a type whose provider is not creatable is no target', async () => {
+    it('a row of a type whose provider is not creatable is not listed', async () => {
         const { service, real } = configWorld({ creatable: false });
 
         await real.create('mail-work', 'mail', { settings: { host: 'h' } });
 
-        expect(await service.getTargets()).toEqual([]);
+        expect(await service.list()).toEqual([]);
+    });
+
+    it('holds no secret and no resolved value, whatever its source', async () => {
+        const secrets = {
+            env: 'env-plaintext-secret', 
+            code: 'code-plaintext-secret', 
+            stored: 'stored-plaintext-secret', 
+        };
+        const values = ['env-host.example', 'code-host.example', 'stored-host.example'];
+        const { service, real } = configWorld({
+            declared: (definition) => [
+                declareMail(definition, 'mail-env', { MAIL_HOST: 'env-host.example', MAIL_PASSWORD: secrets.env }),
+                declareMail(definition, 'mail-code', {}, {
+                    resolved: resolveConnection({
+                        definition,
+                        name: 'mail-code',
+                        readVariable: () => undefined,
+                        preset: {
+                            host: { value: 'code-host.example', source: { kind: 'code' } },
+                            password: { value: secrets.code, source: { kind: 'code' } },
+                        },
+                    }),
+                }),
+            ],
+        });
+
+        await real.create('mail-stored', 'mail', { settings: { host: 'stored-host.example' }, secrets: { set: { password: secrets.stored } } });
+
+        const entries = await service.list();
+        const shown = JSON.stringify(entries);
+
+        expect(entries.map((entry) => [entry.name, entry.state])).toEqual([
+            ['mail-env', 'configured'],
+            ['mail-code', 'configured'],
+            ['mail-stored', 'configured'],
+        ]);
+
+        for (const value of [...Object.values(secrets), ...values]) {
+            expect(shown).not.toContain(value);
+        }
     });
 });
 
-describe('describe', () => {
+describe('isCreatable', () => {
+    it('needs a store, a type of several instances and a creatable provider', () => {
+        expect(configWorld().service.isCreatable('mail')).toBe(true);
+        expect(configWorld().service.isCreatable('unknown')).toBe(false);
+        expect(configWorld({ noConfigs: true }).service.isCreatable('mail')).toBe(false);
+        expect(configWorld({ creatable: false }).service.isCreatable('mail')).toBe(false);
+        expect(configWorld({ definition: mailDefinition({ multiple: false }) }).service.isCreatable('mail')).toBe(false);
+    });
+});
+
+describe('the settings view', () => {
     it('reports sources, never an env value', async () => {
         const { service, real } = configWorld({ declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host.example', MAIL_PASSWORD: PASSWORD }, { loadedRevision: 1 })] });
 
@@ -137,7 +210,14 @@ describe('describe', () => {
 
             await real.create('mail-late', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            expect(await service.getTargets()).toEqual([{ name: 'mail-late', definition: expect.objectContaining({ type: 'mail' }) }]);
+            expect(await service.list()).toEqual([{
+                name: 'mail-late',
+                type: 'mail',
+                account: 'late',
+                state: 'configured',
+                editable: true,
+                deletable: true,
+            }]);
             expect(await describeOnly(service)).toMatchObject({ state: 'configured' });
         });
 

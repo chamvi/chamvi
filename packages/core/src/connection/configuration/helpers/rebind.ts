@@ -11,7 +11,7 @@ import type { Issue } from '@ebec/core';
 import { ValidupError } from 'validup';
 import { connectionFieldLock, isConnectionFieldStored } from '../../declared.ts';
 import type { ConnectionConfigUpdate, ConnectionConfigView } from '../../types.ts';
-import type { ConnectionTarget } from '../types.ts';
+import type { ConnectionTarget } from './types.ts';
 
 /**
  * A save moving a field that decides where secrets go must bring every secret

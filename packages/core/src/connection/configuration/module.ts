@@ -17,18 +17,20 @@ import type { ActorContext } from '../../actor/types.ts';
 import { ConnectionChangedError } from '../../errors/index.ts';
 import { assertConnectionCreate } from '../../permission/connection.ts';
 import { validateBody } from '../../service/helpers.ts';
-import { isConnectionDeletable, isConnectionEditable } from '../declared.ts';
 import { storedConnectionName } from '../resolve.ts';
 import type { ConnectionConfigUpdate, ConnectionValues, IConnectionConfigStore } from '../types.ts';
 import { assertConnectionName } from '../validate.ts';
 import {
     assertConnectionSecretsRebound,
     assertConnectionUnique,
+    buildConnectionListEntry,
     buildConnectionSettingsView,
     connectionIdentityValues,
     connectionTestFailureMessage,
     findDeclaredTarget,
     isConnectionConfigUnchanged,
+    isConnectionDeletable,
+    isConnectionEditable,
     isConnectionLoaded,
     listConnectionTargets,
     lockedConnectionValues,
@@ -38,7 +40,7 @@ import {
     runConnectionTest,
     toConnectionConfigUpdate,
 } from './helpers/index.ts';
-import type { ConnectionConfigServiceContext, ConnectionTarget, IConnectionConfigService } from './types.ts';
+import type { ConnectionConfigServiceContext, ConnectionListEntry, IConnectionConfigService } from './types.ts';
 
 /** The configuration rules over the connection types, the config store and the stored rows. */
 export class ConnectionConfigService implements IConnectionConfigService {
@@ -51,12 +53,20 @@ export class ConnectionConfigService implements IConnectionConfigService {
         this.validator = new ConnectionValidator();
     }
 
-    getTargets(): Promise<ConnectionTarget[]> {
-        return listConnectionTargets(this.ctx);
+    async list(): Promise<ConnectionListEntry[]> {
+        const entries: ConnectionListEntry[] = [];
+
+        for (const target of await listConnectionTargets(this.ctx)) {
+            entries.push(await buildConnectionListEntry(this.ctx, target));
+        }
+
+        return entries;
     }
 
-    describe(target: ConnectionTarget): Promise<ConnectionSettingsView> {
-        return buildConnectionSettingsView(this.ctx, target);
+    isCreatable(type: string): boolean {
+        const provider = this.ctx.types().find((candidate) => candidate.definition.type === type);
+
+        return this.ctx.configs !== undefined && provider !== undefined && provider.definition.multiple && provider.creatable();
     }
 
     async create(type: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView & { name: string }> {
@@ -72,7 +82,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
         const { definition } = provider;
         const configs = requireConnectionConfigs(this.ctx);
 
-        if (!definition.multiple || !provider.creatable()) {
+        if (!this.isCreatable(type)) {
             throw new ConflictError({ message: `Accounts of the type "${type}" cannot be added here.` });
         }
 
@@ -97,13 +107,13 @@ export class ConnectionConfigService implements IConnectionConfigService {
             }
         });
 
-        return { name, ...await this.describe({ name, definition }) };
+        return { name, ...await buildConnectionSettingsView(this.ctx, { name, definition }) };
     }
 
     async getOne(name: string, actor: ActorContext): Promise<ConnectionSettingsView> {
         const target = await requireConnectionTarget(this.ctx, actor, name);
 
-        return this.describe(target);
+        return buildConnectionSettingsView(this.ctx, target);
     }
 
     async save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView> {
@@ -141,7 +151,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
         }
 
         if (isConnectionConfigUnchanged(update, stored)) {
-            return this.describe(target);
+            return buildConnectionSettingsView(this.ctx, target);
         }
 
         await refuseWithoutKeyring(async () => {
@@ -156,7 +166,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
             }
         });
 
-        return this.describe(target);
+        return buildConnectionSettingsView(this.ctx, target);
     }
 
     async delete(name: string, actor: ActorContext, owner: string): Promise<{ restartRequired: boolean }> {

@@ -84,7 +84,7 @@ describe('an account created again after the start (#197)', () => {
         await recreate(context);
 
         const view = await context.service.getOne('mail-work', admin);
-        const targets = await context.service.getTargets();
+        const entries = await context.service.list();
 
         expect(view.fields).toEqual([
             { key: 'host', source: { kind: 'store' } },
@@ -98,8 +98,15 @@ describe('an account created again after the start (#197)', () => {
         expect(view.state).toBe('configured');
         expect(view.restartRequired).toBe(true);
         expect(view.deletable).toBe(true);
-        // one stored account, no declaration of the last start
-        expect(targets.map((target) => [target.name, target.declared])).toEqual([['mail-work', undefined]]);
+        // one stored account, no declaration of the last start: its state comes from the store
+        expect(entries).toEqual([{
+            name: 'mail-work',
+            type: 'mail',
+            account: 'work',
+            state: 'configured',
+            editable: true,
+            deletable: true,
+        }]);
     });
 
     it('compares identities by its stored values, not the env values of the last start', async () => {
