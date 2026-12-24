@@ -88,6 +88,7 @@ export const ModuleName = {
     ENGINE: 'chamvi:engine',
     AGENTS: 'chamvi:agents',
     SCHEDULER: 'chamvi:scheduler',
+    CONNECTIONS: 'chamvi:connections',
     COMPONENTS: 'chamvi:components',
     HTTP: 'chamvi:http',
     CONSOLE: 'chamvi:console',

@@ -48,6 +48,8 @@ export type AppConfig = {
          * may point at a private address or use an unencrypted transport.
          */
         allowPrivate: boolean;
+        /** CONNECTIONS_POLL_MS: how often the stored connections are checked for changes. */
+        pollMs: number;
     };
     /** TOKENS */
     tokens?: StaticToken[];

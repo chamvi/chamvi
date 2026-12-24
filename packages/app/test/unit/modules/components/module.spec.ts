@@ -485,6 +485,8 @@ describe('componentsModule', () => {
                 },
                 // the store module's purge, before its first pass
                 { name: 'store-purge', kind: 'job' },
+                // the watcher of the stored connections, before its first poll
+                { name: 'connections-watcher', kind: 'job' },
                 // the scheduler module's cron channel, before its first tick
                 { name: 'cron', kind: 'channel' },
             ],
