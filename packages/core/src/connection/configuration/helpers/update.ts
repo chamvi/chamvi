@@ -17,9 +17,8 @@ import type {
     ConnectionTypeDefinition,
     ConnectionValue,
 } from '../../types.ts';
-import type { ConnectionFormInput } from '../types.ts';
-import type { ConnectionTarget } from './types.ts';
 import { normalizeConnectionSetting } from './fields.ts';
+import type { ConnectionFormInput, ConnectionTarget } from './types.ts';
 
 /**
  * Turns a form into a store update, or throws a ValidupError with one issue

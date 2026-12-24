@@ -27,15 +27,6 @@ export type ConnectionListEntry = {
     account?: string;
 } & Pick<ConnectionSettingsView, 'type' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>;
 
-/** The form a save or create turns into a store update. */
-export type ConnectionFormInput = {
-    settings?: Record<string, unknown>;
-    /** The secrets to set. */
-    set?: Record<string, unknown>;
-    /** The names of the secrets to clear. */
-    clear?: readonly string[];
-};
-
 /**
  * The configuration of the app's connections: what is declared by its
  * modules joined with what is stored. Reading needs `chamvi_connection_read`,

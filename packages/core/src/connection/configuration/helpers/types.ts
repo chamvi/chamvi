@@ -17,3 +17,12 @@ export type ConnectionTarget = {
     definition: ConnectionTypeDefinition;
     declared?: DeclaredConnection;
 };
+
+/** The form a save or create turns into a store update. */
+export type ConnectionFormInput = {
+    settings?: Record<string, unknown>;
+    /** The secrets to set. */
+    set?: Record<string, unknown>;
+    /** The names of the secrets to clear. */
+    clear?: readonly string[];
+};

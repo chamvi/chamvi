@@ -153,6 +153,13 @@ export type StoredConnectionFailure = {
     reason: string;
 };
 
+/** One account to build: its resolved values, and what code or the variable declares of it (absent for a stored account). */
+export type ConnectionAccountInput<DECLARED> = {
+    id: string;
+    values: ConnectionValues;
+    declared?: DECLARED;
+};
+
 /** Fields an account works without: refused, they are dropped and the account stays in use. */
 export type ConnectionAccountOptionalFields = {
     keys: readonly string[];
@@ -180,11 +187,7 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
      * naming a field, never a value (its message is logged and listed). Called
      * again with fewer values when it refuses a stored one.
      */
-    account(input: {
-        id: string; 
-        values: ConnectionValues; 
-        declared?: DECLARED 
-    }): ACCOUNT;
+    account(input: ConnectionAccountInput<DECLARED>): ACCOUNT;
     /** Tried in order: the first group whose removal makes the account pass is dropped. */
     optional?: readonly ConnectionAccountOptionalFields[];
 };

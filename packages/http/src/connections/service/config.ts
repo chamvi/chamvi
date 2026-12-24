@@ -52,23 +52,23 @@ export class ConnectionConfigHttpService implements IConnectionConfigHttpService
     }
 
     async create(type: string, data: ConnectionCreateBody, principal: Principal): Promise<ConnectionSettingsView & { name: string }> {
-        return this.ctx.connectionConfig.create(type, data, this.actor(principal));
+        return this.ctx.connectionConfigService.create(type, data, this.actor(principal));
     }
 
     async read(name: string, principal: Principal): Promise<ConnectionSettingsView> {
-        return this.ctx.connectionConfig.getOne(name, this.actor(principal));
+        return this.ctx.connectionConfigService.getOne(name, this.actor(principal));
     }
 
     async update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView> {
-        return this.ctx.connectionConfig.save(name, data, this.actor(principal));
+        return this.ctx.connectionConfigService.save(name, data, this.actor(principal));
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {
-        return this.ctx.connectionConfig.delete(name, this.actor(principal), `http:${principal.id}`);
+        return this.ctx.connectionConfigService.delete(name, this.actor(principal), `http:${principal.id}`);
     }
 
     async test(name: string, signal: AbortSignal, principal: Principal): Promise<ConnectionTestView> {
-        return this.ctx.connectionConfig.test(name, signal, this.actor(principal));
+        return this.ctx.connectionConfigService.test(name, signal, this.actor(principal));
     }
 
     /** The actor core's connection rule checks the principal with. */

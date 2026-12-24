@@ -113,7 +113,7 @@ export type ConfigWorldOptions = {
     declared?: (definition: ConnectionTypeDefinition) => DeclaredConnection[];
     /** Wraps the config store the service gets. */
     configs?: (real: IConnectionConfigStore) => IConnectionConfigStore;
-    /** A service without a config store and without stored rows. */
+    /** A service without a config store, on an engine that still has a connection service, as `createHttpApp()` builds it. */
     noConfigs?: boolean;
     keyring?: () => IKeyring;
 };
@@ -150,7 +150,8 @@ export function configWorld(options: ConfigWorldOptions = {}): ConfigWorld {
     });
     const service = new ConnectionConfigService({
         types: () => [provider],
-        ...(!options.noConfigs && { configs: options.configs?.(real) ?? real, connectionService: connections }),
+        ...(!options.noConfigs && { configs: options.configs?.(real) ?? real }),
+        connectionService: connections,
         clock,
     });
 

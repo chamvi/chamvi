@@ -199,7 +199,7 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         channels,
         connections: options.connections ?? (() => []),
         connectionTypes,
-        connectionConfig: new ConnectionConfigService({
+        connectionConfigService: new ConnectionConfigService({
             types: connectionTypes,
             ...(options.connectionConfigs && { configs: options.connectionConfigs }),
             ...(connectionService && { connectionService }),

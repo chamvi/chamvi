@@ -17,14 +17,14 @@ export function serializeConnection(handle: IConnectionHandle): ConnectionView {
     };
 }
 
-export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'connectionConfig'>, provider: IConnectionTypeProvider): ConnectionTypeView {
+export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'connectionConfigService'>, provider: IConnectionTypeProvider): ConnectionTypeView {
     const { definition } = provider;
 
     return {
         type: definition.type,
         label: definition.label,
         multiple: definition.multiple,
-        creatable: ctx.connectionConfig.isCreatable(definition.type),
+        creatable: ctx.connectionConfigService.isCreatable(definition.type),
         testable: definition.test !== undefined,
         fields: definition.fields.map((field) => ({
             key: field.key,
@@ -47,10 +47,10 @@ export async function listConnections(ctx: ConnectionHttpServiceContext): Promis
     const views = new Map<string, ConnectionView>(ctx.connections().map((handle) => [handle.name, serializeConnection(handle)]));
 
     for (const {
-        name, 
-        type, 
-        ...configuration 
-    } of await ctx.connectionConfig.list()) {
+        name,
+        type,
+        ...configuration
+    } of await ctx.connectionConfigService.list()) {
         views.set(name, {
             ...(views.get(name) ?? {
                 name,

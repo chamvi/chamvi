@@ -15,8 +15,15 @@ import {
     EntityRelationError,
 } from '@chamvi/errors';
 import { describe, expect, it } from 'vitest';
-import { CONNECTION_TEST_MESSAGE_MAX_LENGTH } from '@chamvi/core';
-import { admin, configWorld, twoSecretsDefinition } from '../../../utils/connection-config.ts';
+import { CONNECTION_TEST_MESSAGE_MAX_LENGTH, resolveConnection } from '@chamvi/core';
+import {
+    PASSWORD,
+    admin,
+    configWorld,
+    declareMail,
+    mailDefinition,
+    twoSecretsDefinition,
+} from '../../../utils/connection-config.ts';
 
 function failure(message: string): ChamviError {
     return new ChamviError({ message, code: 'mail_request' });
@@ -54,6 +61,30 @@ describe('the message of a failed connection test', () => {
 
     it('keeps the shorter secret out where it stands alone', async () => {
         expect(await messageOf(failure('sk- and sk-live-123'), 'sk-', 'sk-live-123')).toBe('[secret] and [secret]');
+    });
+
+    it.each(['env', 'code'] as const)('removes a secret set in %s, which the store does not hold', async (kind) => {
+        const { service } = configWorld({
+            definition: mailDefinition({
+                test: async (values) => {
+                    throw failure(`login refused for ${String(values.password)}`);
+                },
+            }),
+            declared: (definition) => [declareMail(definition, 'mail-work', kind === 'env' ? { MAIL_HOST: 'h', MAIL_PASSWORD: PASSWORD } : {}, kind === 'code' ? {
+                resolved: resolveConnection({
+                    definition,
+                    name: 'mail-work',
+                    readVariable: () => undefined,
+                    preset: {
+                        host: { value: 'h', source: { kind } },
+                        password: { value: PASSWORD, source: { kind } },
+                    },
+                }),
+            } : {})],
+        });
+
+        expect(await service.test('mail-work', new AbortController().signal, admin))
+            .toEqual({ ok: false, message: 'login refused for [secret]' });
     });
 
     it('is generic for a foreign error', async () => {

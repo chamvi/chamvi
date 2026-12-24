@@ -92,9 +92,9 @@ describe('list', () => {
 
     it('holds no secret and no resolved value, whatever its source', async () => {
         const secrets = {
-            env: 'env-plaintext-secret', 
-            code: 'code-plaintext-secret', 
-            stored: 'stored-plaintext-secret', 
+            env: 'env-plaintext-secret',
+            code: 'code-plaintext-secret',
+            stored: 'stored-plaintext-secret',
         };
         const values = ['env-host.example', 'code-host.example', 'stored-host.example'];
         const { service, real } = configWorld({

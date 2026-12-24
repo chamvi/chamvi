@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { ConnectionAccountInput } from '@chamvi/app';
 import {
     InvalidAgentDefinitionError,
     storedConnectionAccount,
@@ -97,17 +98,13 @@ function toAccount(id: string, values: ConnectionValues): CalendarAccount {
  * account without a user or address is refused naming its user variable.
  */
 export function calendarAccountOf(
-    input: {
-        id: string; 
-        values: ConnectionValues; 
-        declared?: CalendarEnvEntry 
-    },
+    input: ConnectionAccountInput<CalendarEnvEntry>,
     pinned: boolean,
 ): CalendarAccount {
     const {
-        id, 
-        values, 
-        declared, 
+        id,
+        values,
+        declared,
     } = input;
     const account = pinned && declared ? declared.account as CalendarAccount : toAccount(id, values);
 

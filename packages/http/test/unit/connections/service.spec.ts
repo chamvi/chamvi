@@ -38,7 +38,7 @@ function setup(handles: IConnectionHandle[]) {
     const onError = vi.fn();
     const service = new ConnectionHttpService({
         connections: () => handles,
-        connectionConfig: new ConnectionConfigService({ types: () => [], clock }),
+        connectionConfigService: new ConnectionConfigService({ types: () => [], clock }),
         clock,
         onError,
     });

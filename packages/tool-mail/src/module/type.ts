@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ConnectionAccountsSpec, Env } from '@chamvi/app';
+import type { ConnectionAccountInput, ConnectionAccountsSpec, Env } from '@chamvi/app';
 import { storedConnectionAccount } from '@chamvi/core';
 import type {
     ConnectionField,
@@ -172,17 +172,13 @@ function toAccount(id: string, values: ConnectionValues, declared?: MailEnvAccou
  * naming the field, never a value); an account given in code is taken as is.
  */
 export function mailAccountOf(
-    input: {
-        id: string; 
-        values: ConnectionValues; 
-        declared?: MailEnvAccount 
-    },
+    input: ConnectionAccountInput<MailEnvAccount>,
     pinned: boolean,
 ): MailWriteAccount {
     const {
-        id, 
-        values, 
-        declared, 
+        id,
+        values,
+        declared,
     } = input;
     const account = pinned && declared ? declared as MailWriteAccount : toAccount(id, values, declared);
 
@@ -199,9 +195,9 @@ export function mailAccountsSpec(input: {
     env: Env;
 }): ConnectionAccountsSpec<MailEnvAccount, MailWriteAccount> {
     const {
-        declared, 
-        pinned, 
-        env, 
+        declared,
+        pinned,
+        env,
     } = input;
 
     return {

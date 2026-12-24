@@ -298,6 +298,22 @@ describe('saving', () => {
         await expect(saveAsForm(service, 'mail-work', saveBody())).rejects.toBeInstanceOf(ConnectionChangedError);
     });
 
+    it('is a ConnectionChangedError when another save created the row meanwhile', async () => {
+        const { service, real } = declaredWorld({
+            configs: (store) => ({
+                ...store,
+                create: async (name, type, update) => {
+                    await store.create(name, type, { ...STORED, settings: { host: 'theirs' } });
+
+                    return store.create(name, type, update);
+                },
+            }),
+        });
+
+        await expect(saveAsForm(service, 'mail-work', saveBody())).rejects.toBeInstanceOf(ConnectionChangedError);
+        expect((await real.describe('mail-work'))?.settings).toEqual({ host: 'theirs' });
+    });
+
     it('names the variable when a save needs the missing keyring', async () => {
         const { service } = declaredWorld({
             keyring: () => {
