@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { HolderPermissionEvaluator } from '@chamvi/access';
+import { createHolderActor } from '@chamvi/core';
 import type { ActorContext, IClock } from '@chamvi/core';
 import type { Invoker } from '@chamvi/core-kit';
 import type { Principal } from '../types.ts';
@@ -22,7 +22,7 @@ export function buildActorContext(principal: Principal, clock: IClock): ActorCon
     let identity: Invoker | undefined;
 
     return {
-        permissionEvaluator: new HolderPermissionEvaluator(principal, { now: () => new Date(clock.now()) }),
+        permissionEvaluator: createHolderActor(principal, clock).permissionEvaluator,
         get identity(): Invoker {
             identity ??= toInvoker(principal);
 
