@@ -147,7 +147,7 @@ const failed = await client.run.getMany({
 // failed.meta: { total, limit, offset }
 ```
 
-The query is encoded in rapiq's bracket dialect, falling back to the expression dialect for what brackets cannot express. Filter values travel as text (`007`, `null` and `two words` arrive as written on a field the server types as a string). `run.getMany()` adds `sorts: '-createdAt'` (newest first) to a query object that names no order. `GET /runs` filters by `agent` and `status` and sorts by `createdAt`. `buildQueryString(query)` gives the encoded `?...` string.
+The query is encoded in rapiq's bracket dialect, falling back to the expression dialect for what brackets cannot express. Filter values travel as text (`007`, `null` and `two words` arrive as written on a field the server types as a string). `run.getMany()` adds `sorts: '-createdAt'` (newest first) to a query object that names no order. `GET /runs` filters by `agent`, `createdAt`, `parent`, `status` and `waiting` and sorts by `createdAt`. `buildQueryString(query)` gives the encoded `?...` string.
 
 ## Streams
 

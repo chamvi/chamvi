@@ -36,8 +36,6 @@ const RUN_LIST_SCHEMA = defineSchema({
 
 const RUN_STATUSES = new Set<string>(Object.values(RunStatus));
 
-const FILTER_FIELDS: ReadonlySet<string> = new Set(RUN_LIST_FILTER_FIELDS);
-
 const SORT_FIELDS: ReadonlySet<string> = new Set(RUN_LIST_SORT_FIELDS);
 
 const WAIT_KINDS: ReadonlySet<unknown> = new Set(RUN_LIST_WAIT_KINDS);
@@ -137,7 +135,7 @@ const RUN_FILTER_RULES: Record<RunListFilterField, (filter: IFilter) => IFilter>
 };
 
 function isRunListFilterField(field: string): field is RunListFilterField {
-    return FILTER_FIELDS.has(field);
+    return Object.hasOwn(RUN_FILTER_RULES, field);
 }
 
 /** A decoded `GET /runs` filter checked by its field's rule, else 400. */
