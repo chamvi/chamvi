@@ -452,12 +452,13 @@ describe('ConnectionForm', () => {
             expect(reads()).toBe(settled);
         });
 
-        it('falls back to the restart notice', async () => {
+        it('falls back to the restart notice, and follows a later retry that applied the change', async () => {
             const {
                 form,
                 server,
                 saved,
                 notice,
+                reads,
                 poll,
             } = await mountApplying();
 
@@ -470,6 +471,41 @@ describe('ConnectionForm', () => {
             await poll();
 
             expect(notice()).toBe(RESTART);
+
+            form.type(form.input('host')!, 'imap.typed');
+            await poll();
+            expect(notice()).toBe(RESTART);
+
+            server.current = { ...saved, applying: undefined };
+            await poll();
+            expect(notice()).toBe(APPLIED);
+            expect(form.input('host')!.value).toBe('imap.typed');
+
+            const settled = reads();
+
+            await poll();
+            expect(reads()).toBe(settled);
+        });
+
+        it('never reads again for a change only a restart applies', async () => {
+            const {
+                form, 
+                server, 
+                saved, 
+                notice, 
+                reads, 
+                poll, 
+            } = await mountApplying();
+
+            Object.assign(saved, { applying: undefined, restartRequired: true });
+            await form.submit();
+            expect(server.current).toBe(saved);
+            expect(notice()).toBe(RESTART);
+
+            const before = reads();
+
+            await poll();
+            expect(reads()).toBe(before);
         });
 
         it('shows why the app refused the change instead of calling it applied', async () => {

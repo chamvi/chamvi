@@ -134,7 +134,10 @@ const notice = computed(() => {
     return view.value && view.value === applied.value && !problem.value ? t.applied : undefined;
 });
 
-/** Reads the connection again until its change is applied or needs a restart; the edits in the form stay. */
+/**
+ * Reads the connection again until its change is applied, also after a fallback to the restart notice, since the
+ * app goes on trying; the edits in the form stay.
+ */
 const applyingPoller = createPoller(async () => {
     const before = view.value;
 
@@ -162,10 +165,12 @@ const applyingPoller = createPoller(async () => {
         stale.value = true;
     }
 
-    if (!next.applying) {
+    const applying = next.applying === true;
+
+    if (applying !== (before.applying === true) || next.restartRequired !== before.restartRequired) {
         view.value = same ? next : {
             ...before,
-            applying: false,
+            applying,
             restartRequired: next.restartRequired,
         };
         applied.value = same ? next : undefined;
@@ -174,10 +179,11 @@ const applyingPoller = createPoller(async () => {
     return undefined;
 }, CONNECTIONS_POLL_MS);
 
-watch(() => view.value?.applying === true, (applying) => {
+watch(() => [view.value?.applying === true, view.value?.restartRequired === true], ([applying, restartRequired]) => {
     if (applying) {
         applyingPoller.start();
-    } else {
+    } else if (!restartRequired) {
+        // a restart notice alone starts nothing: a connection without a reload only ever shows that
         applyingPoller.stop();
     }
 });
