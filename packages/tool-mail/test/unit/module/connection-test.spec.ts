@@ -280,6 +280,18 @@ describe('the mail connection test', () => {
         await expect.poll(() => imap.closed()).toBeGreaterThan(0);
     });
 
+    it('does not connect when the signal aborts while the connection is prepared', async () => {
+        const imap = await fake({ hold: /LOGIN/ });
+        const controller = new AbortController();
+        const reason = new Error('stop');
+        const pending = verifyMailLogin(account(imap.port), controller.signal);
+
+        queueMicrotask(() => controller.abort(reason));
+
+        await expect(pending).rejects.toBe(reason);
+        expect(imap.commands).toEqual([]);
+    }, 2000);
+
     it('answers from the login: a logout the server never answers does not hold the result', async () => {
         const imap = await fake({ hold: /LOGOUT/ });
         const controller = new AbortController();

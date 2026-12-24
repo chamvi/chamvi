@@ -61,6 +61,8 @@ export async function verifyMailLogin(account: MailAccountNormalized, signal: Ab
 
     try {
         try {
+            // an abort while the connection was awaited came before the listener
+            signal.throwIfAborted();
             await Promise.race([connection.connect(), aborted]);
         } catch (error) {
             signal.throwIfAborted();
