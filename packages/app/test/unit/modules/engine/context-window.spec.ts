@@ -25,7 +25,7 @@ import {
 } from 'vitest';
 import { AppToken, configModule, engineModule } from '@chamvi/app';
 import type { AppMode } from '@chamvi/app';
-import { NO_CONTEXT_WINDOW_MESSAGE } from '../../../../src/modules/engine/constants.ts';
+import { unknownContextWindowMessage } from '../../../../src/modules/engine/module.ts';
 import { buildHarness } from '../../../utils/harness.ts';
 import type { Harness } from '../../../utils/harness.ts';
 import { createRecordingLogger } from '../../../utils/logger.ts';
@@ -96,11 +96,11 @@ describe('context window warning', () => {
     }
 
     it('names the config file setting and the agent option, or the agent option alone without a model string', () => {
-        expect(NO_CONTEXT_WINDOW_MESSAGE('ops', 'anthropic/m')).toBe(
+        expect(unknownContextWindowMessage('ops', 'anthropic/m')).toBe(
             'Agent "ops": no context window is known for its model, so its runs are not compacted. ' +
             'Set modelSettings["anthropic/m"].contextWindow in chamvi.json or context.contextWindow on the agent.',
         );
-        expect(NO_CONTEXT_WINDOW_MESSAGE('ops')).toBe(
+        expect(unknownContextWindowMessage('ops')).toBe(
             'Agent "ops": no context window is known for its model, so its runs are not compacted. ' +
             'Set context.contextWindow on the agent.',
         );
@@ -117,9 +117,9 @@ describe('context window warning', () => {
             defineSimpleAgent({ name: 'simple', run: () => 'ok' }),
         ], { model: REF, file: { modelSettings: { 'fake/known': { contextWindow: 1_000 } } } });
         const expected = [
-            NO_CONTEXT_WINDOW_MESSAGE('unknown', REF),
-            NO_CONTEXT_WINDOW_MESSAGE('default', REF),
-            NO_CONTEXT_WINDOW_MESSAGE('object'),
+            unknownContextWindowMessage('unknown', REF),
+            unknownContextWindowMessage('default', REF),
+            unknownContextWindowMessage('object'),
         ];
 
         expect(warnings()).toEqual(expected);
@@ -128,13 +128,13 @@ describe('context window warning', () => {
         await engine.putAgent(agentOf('later'));
         await engine.putAgent(agentOf('later-known', { model: 'fake/known' }));
         await engine.putAgent(agentOf('unknown'));
-        expected.push(NO_CONTEXT_WINDOW_MESSAGE('later', REF));
+        expected.push(unknownContextWindowMessage('later', REF));
         expect(warnings()).toEqual(expected);
 
         // a replacement that loses its window warns, a removal does not
         await engine.putAgent(agentOf('own'));
         await engine.removeAgent('later');
-        expected.push(NO_CONTEXT_WINDOW_MESSAGE('own', REF));
+        expected.push(unknownContextWindowMessage('own', REF));
         expect(warnings()).toEqual(expected);
     });
 

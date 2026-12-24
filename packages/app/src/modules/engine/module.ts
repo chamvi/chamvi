@@ -26,8 +26,17 @@ import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
 import { runHooks } from '../../module/helpers/index.ts';
 import { registerStartStep } from '../../module/start.ts';
-import { NO_CONTEXT_WINDOW_MESSAGE } from './constants.ts';
 import type { EngineModuleOptions } from './types.ts';
+
+/**
+ * Logged (warn) once per model agent whose context window is unknown; `ref`
+ * is its model string, absent for a LanguageModel object (no setting names it).
+ */
+export function unknownContextWindowMessage(name: string, ref?: string): string {
+    const setting = ref === undefined ? '' : `modelSettings["${ref}"].contextWindow in chamvi.json or `;
+
+    return `Agent "${name}": no context window is known for its model, so its runs are not compacted. Set ${setting}context.contextWindow on the agent.`;
+}
 
 /**
  * Builds the `Engine` (start and job mode; nothing in migrate mode). `setup`
@@ -189,7 +198,7 @@ export class EngineModule implements IModule {
             const ref = agent.definition.model ?? options.model;
 
             warned.add(agent.name);
-            logger.warn(NO_CONTEXT_WINDOW_MESSAGE(agent.name, typeof ref === 'string' ? ref : undefined));
+            logger.warn(unknownContextWindowMessage(agent.name, typeof ref === 'string' ? ref : undefined));
         };
 
         for (const agent of engine.listAgents()) {
