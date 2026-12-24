@@ -154,7 +154,10 @@ export type RunDelta = {
 export type RunEvent = { type: 'run.updated'; run: Run } |
     { type: 'step.appended'; step: Step } |
     { type: 'run.delta'; delta: RunDelta } |
-    /** The run's history was compacted; `step` is its `compaction` step (also sent as `step.appended`). */
+    /**
+     * The run's history was compacted and stored; `step` is its `compaction`
+     * step (also sent as `step.appended`, alone when a failed summary changed nothing).
+     */
     {
         type: 'run.compacted';
         runId: string;

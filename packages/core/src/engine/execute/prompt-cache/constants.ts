@@ -7,7 +7,7 @@
 
 import type { CacheBreakpoint } from './types.ts';
 
-/** Anthropic refuses a request with more; the AI SDK drops the later ones. */
+/** Anthropic refuses a request with more; the AI SDK reads system and messages before the tools and drops the later ones. */
 export const PROMPT_CACHE_MAX_BREAKPOINTS = 4;
 
 export const ANTHROPIC_CACHE_OPTIONS: CacheBreakpoint = { anthropic: { cacheControl: { type: 'ephemeral' } } };

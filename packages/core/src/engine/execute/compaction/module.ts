@@ -8,6 +8,7 @@
 import type { ModelMessage, StepResult, ToolSet } from 'ai';
 import type { CompactionStepOutput, Usage } from '@chamvi/core-kit';
 import { DEFAULT_CONTEXT_KEEP_RECENT, DEFAULT_CONTEXT_THRESHOLD_PERCENT } from '../../../agent/constants.ts';
+import { IncompleteResponseError } from '../../../errors/index.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import { resolveContextWindow } from '../../../model/module.ts';
 import { hasAnthropicReasoning, isAnthropicModel } from '../../../model/provider.ts';
@@ -114,12 +115,13 @@ export class ExecutionCompaction {
         const dropReasoning = settings.dropReasoning || hasAnthropicReasoning(stored);
         const rewritten = (messages: ModelMessage[]) => (dropReasoning ? withoutReasoning(messages) : messages);
         const trimmed = changed ? rewritten(cut) : stored;
+        const trimmedTokens = estimateMessageTokens(trimmed);
         const trim: CompactionPass = {
             stage: 'trim',
             messages: trimmed,
             changed,
             counts: { before: stored.length, after: trimmed.length },
-            tokens: { before, after: tokensWith(estimateMessageTokens(trimmed)) },
+            tokens: { before, after: tokensWith(trimmedTokens) },
         };
         const trimOnly = changed ? trim : undefined;
 
@@ -156,13 +158,19 @@ export class ExecutionCompaction {
                 },
             });
             const messages = rewritten([...trigger, toSummaryMessage(summary.text), ...kept, ...tail]);
+            const summarizedTokens = estimateMessageTokens(messages);
+
+            // a small window can hold less to replace than the call may write
+            if (summarizedTokens >= trimmedTokens) {
+                throw new IncompleteResponseError('The summary is not smaller than the history it replaces.');
+            }
 
             return {
                 stage: 'summary',
                 messages,
                 changed: true,
                 counts: { before: stored.length, after: messages.length },
-                tokens: { before, after: tokensWith(estimateMessageTokens(messages)) },
+                tokens: { before, after: tokensWith(summarizedTokens) },
                 usage: summary.usage,
             };
         } catch (error) {
@@ -179,7 +187,7 @@ export class ExecutionCompaction {
     }
 
     /**
-     * Usage, then the step, then the checkpoint: a crash in between repeats the
+     * Usage, then the step, then the checkpoint: a crash before the last repeats the
      * compaction and leaves a second step, never a compaction without one. The
      * execution takes the messages only once they are stored.
      */
@@ -230,7 +238,11 @@ export class ExecutionCompaction {
 
         this.estimateAtLastCompaction = pass.tokens.after;
         execution.stepStartedAt = new Date(ctx.clock.now());
-        ctx.onCompacted(step);
+
+        // a failed summary that changed nothing is only an appended step
+        if (pass.changed) {
+            ctx.onCompacted(step);
+        }
 
         return pass.changed;
     }

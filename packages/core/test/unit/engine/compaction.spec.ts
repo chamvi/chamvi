@@ -274,7 +274,46 @@ describe('compaction, stage 2', () => {
             error: { code: 'incomplete_response' },
         });
         expect(step?.output.tokens.after).toBe(step?.output.tokens.before);
-        expect(events).toHaveLength(1);
+        expect(events).toEqual([]);
+    });
+
+    it.each<[string, string, string]>([
+        // both replace about 2600 estimated tokens, above the minimum of this window
+        ['keeps the history', 'small', 'n'.repeat(10_000)],
+        ['keeps the trimmed history', 'big', 'n'.repeat(8000)],
+    ])('refuses a summary larger than what it replaces: %s', async (_name, toolName, text) => {
+        const summary = 'S'.repeat(16_000);
+        const response = callTurn(toolName, 100);
+        const {
+            run,
+            steps,
+            checkpoint,
+            events,
+        } = await runWorker({
+            model: mockModel([
+                { ...response, parts: [{ type: 'text', text }, ...response.parts] },
+                callTurn('small', 12_000),
+                textTurn('done'),
+            ]),
+            context: {
+                contextWindow: 10_000,
+                keepRecent: 2,
+                summaryModel: mockModel([textTurn(summary, 300, 3900)]),
+            },
+        });
+        const [step] = compactionSteps(steps);
+        const history = transcriptText(checkpoint.messages);
+
+        expect(run).toMatchObject({ status: 'completed', usage: { inputTokens: 100 + 12_000 + 300 + 100, outputTokens: 3930 } });
+        expect(step).toMatchObject({
+            name: 'trim',
+            output: { messages: { before: 5, after: 5 }, usage: { inputTokens: 300, outputTokens: 3900 } },
+            error: { code: 'incomplete_response', message: 'The summary is not smaller than the history it replaces.' },
+        });
+        expect(history).toContain(text);
+        expect(history).not.toContain(summary);
+        expect(history.includes('removed by compaction')).toBe(toolName === 'big');
+        expect(events).toHaveLength(toolName === 'big' ? 1 : 0);
     });
 
     it('settles cancelled when a cancel arrives during the summary', async () => {
