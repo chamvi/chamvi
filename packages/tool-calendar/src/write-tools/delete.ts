@@ -30,6 +30,7 @@ import {
 } from './constants.ts';
 import { calendarDeleteKey, sha256Hex } from './keys.ts';
 import {
+    assertCalendarAccountIdentified,
     assertDeleteAccount,
     calendarDeleteLimitOf,
     calendarIdentityOf,
@@ -179,6 +180,7 @@ export function calendarDeleteTool(
                         return { gone: true };
                     }
 
+                    assertCalendarAccountIdentified(source, context, ref.account, 'delete');
                     read.item = found;
 
                     // recorded: a call resumed before its plan was keeps the verdict
@@ -216,6 +218,9 @@ export function calendarDeleteTool(
                 return goneResult();
             }
 
+            // before the backup, whose record names the account
+            assertCalendarAccountIdentified(source, context, ref.account, 'delete');
+
             const key = calendarDeleteKey(input, context);
             const backup = await recordedDeleteBackup(context, () => context.artifacts.put({
                 key: `calendar_delete:${sha256Hex(key).slice(0, 32)}`,
@@ -226,6 +231,7 @@ export function calendarDeleteTool(
 
             // whoever allowed the delete, nobody or an agent's own limit included, meant the account of the first run
             await assertDeleteAccount(source, context, ref.account);
+            assertCalendarAccountIdentified(source, context, ref.account, 'delete');
 
             const status = await client.remove(event, signal);
 

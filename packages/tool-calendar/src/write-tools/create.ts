@@ -30,7 +30,12 @@ import {
     CALENDAR_CREATE_REQUEST_ONCE,
 } from './constants.ts';
 import { calendarCreateKey } from './keys.ts';
-import { calendarCreateLimitOf, createLimitShown, isCalendarAccountReplaced } from './limit.ts';
+import { 
+    assertCalendarAccountIdentified, 
+    calendarCreateLimitOf, 
+    createLimitShown, 
+    isCalendarAccountReplaced, 
+} from './limit.ts';
 import type { CalendarCreateInput, CalendarCreateToolOptions, CalendarWriteClientSource } from './types.ts';
 
 /** The owner's decision; a request the source chat cannot show is the model's to shorten. */
@@ -201,6 +206,8 @@ export function calendarCreateTool(
 
                     const { view, organizer } = await lookup();
 
+                    assertCalendarAccountIdentified(source, context, calendarAccountOf(parsed.calendar), 'create');
+
                     // an approved limit approval that showed the whole create is the owner's decision on it; an agent's
                     // own limit shows nothing and another organizer is another invitation, so both are still asked
                     return limitShown?.whole && limitShown.organizer === organizer ?
@@ -246,6 +253,7 @@ export function calendarCreateTool(
 
             // whoever allowed the create, nobody or an agent's own limit included, meant the account of the first run
             await assertCreateAccount(source, context, parsed.calendar);
+            assertCalendarAccountIdentified(source, context, calendarAccountOf(parsed.calendar), 'create');
 
             const { uid, name } = calendarResourceOf(calendarCreateKey(input, context));
 

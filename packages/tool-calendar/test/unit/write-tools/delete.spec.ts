@@ -555,6 +555,50 @@ describe('a write client without identity()', () => {
     });
 });
 
+describe('a write client whose identity() does not tell the account', () => {
+    it.each([
+        ['calendar_delete', () => ({ event: idOf(FUTURE) }), undefined],
+        ['calendar_delete', () => ({ event: idOf(PAST) }), null],
+        ['calendar_create', () => ({
+            calendar: 'icloud:home',
+            title: 'x',
+            start: '2026-11-05T09:00',
+            end: '2026-11-05T10:00',
+        }), undefined],
+        ['calendar_create', () => ({
+            calendar: 'icloud:home',
+            title: 'x',
+            start: '2026-11-05T09:00',
+            end: '2026-11-05T10:00',
+            attendees: ['alice@example.com'],
+        }), null],
+    ])('%s is refused before the owner is asked (case %#)', async (toolName, inputOf, answer) => {
+        const server = fake();
+        const client = createCalendarWriteClient([WRITE_ACCOUNT], { fetch: server.fetch });
+        const write = createWriteEngine({
+            client: Object.assign(Object.create(client) as ICalendarWriteClient, { identity: () => answer as undefined }),
+            model: mockModel([{
+                parts: [{
+                    type: 'tool-call',
+                    toolName,
+                    input: inputOf(),
+                    toolCallId: 'c1',
+                }],
+            }, done]),
+            classifierModel: mockModel([decision('routine')]),
+        });
+        const runId = await write.dispatch();
+
+        expect((await write.steps(runId, toolName))[0]?.error).toMatchObject({
+            code: 'validation_error',
+            message: `${toolName}: the calendar client did not identify the account; nothing was ${toolName === 'calendar_create' ? 'created' : 'deleted'}.`,
+        });
+        expect(write.sent).toEqual([]);
+        expect(server.requests.filter(({ method }) => method === 'PUT' || method === 'DELETE')).toEqual([]);
+        expect(await write.engine.artifactService.find(runId)).toEqual([]);
+    });
+});
+
 describe('the writable calendars', () => {
     it('takes a list of calendar ids', () => {
         expect(() => calendarWriteTools({ calendars: [''] })).toThrow(InvalidAgentDefinitionError);

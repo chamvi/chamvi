@@ -26,7 +26,7 @@ import {
     MAIL_SEND_TEXT_MAX_CHARS,
 } from './constants.ts';
 import { mailMessageIdOf, mailSendKey } from './keys.ts';
-import { isMailAccountReplaced } from './limit.ts';
+import { assertMailAccountIdentified, isMailAccountReplaced } from './limit.ts';
 import type { MailSendInput, MailWriteClientSource } from './types.ts';
 
 const ADDRESSES = {
@@ -60,6 +60,19 @@ function sendingAccountOf(client: IMailWriteClient, id: string): MailWriteAccoun
     }
 
     return view;
+}
+
+/**
+ * Refuses a send whose account was replaced since the call was first made, or is not identified: the same address on
+ * another server or user is another account, whose Sent folder was not searched either.
+ */
+async function assertSendAccount(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
+    if (await isMailAccountReplaced(source, ctx, account, 'send')) {
+        throw new ValidationError('mail_send: the mail account was replaced after this mail was asked; nothing was sent. ' +
+            'Call mail_send again to ask with the current account.');
+    }
+
+    assertMailAccountIdentified(source, ctx, account, 'send');
 }
 
 /** The sender an approval request shows: the first line of its body (`sendApprovalOf()`). */
@@ -141,6 +154,8 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
             const request = await once(context, MAIL_SEND_REQUEST_ONCE, async () => {
                 const sender = sendingAccountOf(client, mail.account);
 
+                assertMailAccountIdentified(source, context, mail.account, 'send');
+
                 return sendApprovalOf(sender, mail, await replyOf());
             });
             const decision = await decisionOf(context, request);
@@ -166,13 +181,13 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                     'Call mail_send again to ask with the new sender.');
             }
 
-            // the same address on another server or user is another account: its Sent folder was not searched either
-            if (await isMailAccountReplaced(source, context, mail.account, 'send')) {
-                throw new ValidationError('mail_send: the mail account was replaced after this mail was asked; nothing was sent. ' +
-                    'Call mail_send again to ask with the current account.');
-            }
+            // before the answered mail is read from the account, and again right before the send
+            await assertSendAccount(source, context, mail.account);
 
             const reply = await replyOf();
+
+            await assertSendAccount(source, context, mail.account);
+
             const key = mailSendKey(input, context);
 
             return client.send({

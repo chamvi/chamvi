@@ -44,7 +44,7 @@ function identityOf(source: MailWriteClientSource, ctx: ToolContext, account: st
             'to its account; nothing was sent or moved.');
     }
 
-    return client.identity(account, action) ?? null;
+    return client.identity(account, action) || null;
 }
 
 /**
@@ -58,9 +58,27 @@ export async function isMailAccountReplaced(
     account: string,
     action: 'send' | 'delete',
 ): Promise<boolean> {
-    const current = identityOf(source, ctx, account, action);
+    const recorded = await once(ctx, MAIL_ACCOUNT_ONCE, async () => identityOf(source, ctx, account, action));
 
-    return await once(ctx, MAIL_ACCOUNT_ONCE, async () => current) !== current;
+    // read after the wait: the account as late as possible before what follows
+    return recorded !== identityOf(source, ctx, account, action);
+}
+
+/**
+ * Refuses (ValidationError) a call on an account the client knows but does not identify: two empty identities compare
+ * equal, so an approval would be bound to nothing. An unknown account and a client without accounts refuse by themselves.
+ */
+export function assertMailAccountIdentified(
+    source: MailWriteClientSource,
+    ctx: ToolContext,
+    account: string,
+    action: 'send' | 'delete',
+): void {
+    const client = source(ctx);
+
+    if (client.configured !== false && client.account(account) && identityOf(source, ctx, account, action) === null) {
+        throw new ValidationError(`mail_${action}: the mail client did not identify the account; nothing was ${action === 'send' ? 'sent' : 'moved'}.`);
+    }
 }
 
 /** The account the first of `ids` names (the client refuses ids of two accounts); '' for a malformed one. */
@@ -73,7 +91,7 @@ export function deleteAccountOf(input: unknown): string {
 }
 
 /**
- * Refuses (ValidationError) a delete whose account was replaced since the call was first made. A client without
+ * Refuses (ValidationError) a delete whose account was replaced since the call was first made or is not identified. A client without
  * accounts refuses by itself.
  */
 export async function assertDeleteAccount(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<void> {
@@ -83,6 +101,8 @@ export async function assertDeleteAccount(source: MailWriteClientSource, ctx: To
         throw new ValidationError('mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +
             'Find the mails again with mail_search before you call mail_delete again.');
     }
+
+    assertMailAccountIdentified(source, ctx, deleteAccountOf({ ids }), 'delete');
 }
 
 /** `<folder> uid <uid>` per id, from the id alone. */

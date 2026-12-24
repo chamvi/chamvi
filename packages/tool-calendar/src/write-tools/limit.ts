@@ -132,7 +132,7 @@ export function calendarIdentityOf(source: CalendarWriteClientSource, ctx: ToolC
             'to its account; nothing was created or deleted.');
     }
 
-    return client.identity(account) ?? null;
+    return client.identity(account) || null;
 }
 
 /**
@@ -141,9 +141,25 @@ export function calendarIdentityOf(source: CalendarWriteClientSource, ctx: ToolC
  * before any approval of `execute` or of a limit, the agent's own included.
  */
 export async function isCalendarAccountReplaced(source: CalendarWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
-    const current = calendarIdentityOf(source, ctx, account);
+    const recorded = await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => calendarIdentityOf(source, ctx, account));
 
-    return await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => current) !== current;
+    // read after the wait: the account as late as possible before what follows
+    return recorded !== calendarIdentityOf(source, ctx, account);
+}
+
+/**
+ * Refuses (ValidationError) a call on an account the client does not identify: two empty identities compare equal, so an
+ * approval would be bound to nothing. For an account the client read from only: an unknown one refuses by itself.
+ */
+export function assertCalendarAccountIdentified(
+    source: CalendarWriteClientSource,
+    ctx: ToolContext,
+    account: string,
+    action: 'create' | 'delete',
+): void {
+    if (calendarIdentityOf(source, ctx, account) === null) {
+        throw new ValidationError(`calendar_${action}: the calendar client did not identify the account; nothing was ${action}d.`);
+    }
 }
 
 /** The account a delete input names; '' for a malformed one. */

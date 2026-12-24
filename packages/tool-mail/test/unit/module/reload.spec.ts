@@ -401,6 +401,99 @@ describe('a write client without identity()', () => {
     });
 });
 
+describe('a write client whose identity() does not tell the account', () => {
+    /** The settled call of `tool` on `client`, whatever the owner is asked approved. */
+    async function callOn(client: IMailWriteClient, tool: string, input: Record<string, unknown>) {
+        const write = createWriteEngine({
+            client,
+            model: mockModel([
+                {
+                    parts: [{
+                        type: 'tool-call',
+                        toolName: tool,
+                        input,
+                        toolCallId: 'c1',
+                    }],
+                },
+                { parts: [{ type: 'text', text: 'Done.' }] },
+            ]),
+            classifierModel: mockModel([{ parts: [{ type: 'text', text: '{"decision":"routine"}' }] }]),
+        });
+        const runId = await write.dispatch();
+
+        if (await write.waiting(runId)) {
+            await write.answer(runId, true);
+        }
+
+        return { step: (await write.steps(runId, tool))[0], asked: write.sent.length };
+    }
+
+    const deleteInput = (account: string) => ({
+        ids: [encodeMailId({
+            account,
+            folder: 'INBOX',
+            uidValidity: '42',
+            uid: 1,
+        })],
+    });
+
+    it.each([
+        ['mail_send', SEND_INPUT, undefined],
+        ['mail_send', SEND_INPUT, null],
+        ['mail_delete', deleteInput('work'), undefined],
+        ['mail_delete', deleteInput('work'), null],
+    ])('%s is refused before the owner is asked (case %#)', async (tool, input, answer) => {
+        const {
+            client, 
+            imap: server, 
+            smtp: relay, 
+        } = await setupWrite(false);
+        const silent = Object.assign(Object.create(client) as IMailWriteClient, { identity: () => answer as undefined });
+        const { step, asked } = await callOn(silent, tool, input);
+
+        expect(step?.error).toMatchObject({
+            code: 'validation_error',
+            message: `${tool}: the mail client did not identify the account; nothing was ${tool === 'mail_send' ? 'sent' : 'moved'}.`,
+        });
+        expect(asked).toBe(0);
+        expect(untagged(server.commands).filter((command) => /MOVE|APPEND/.test(command))).toEqual([]);
+        expect(relay.messages).toEqual([]);
+    });
+
+    it('an account the client does not know keeps its own refusal', async () => {
+        const { client } = await setupWrite(false);
+
+        expect((await callOn(client, 'mail_send', { ...SEND_INPUT, account: 'home' })).step?.error?.message).not.toContain('did not identify');
+        expect((await callOn(client, 'mail_delete', deleteInput('home'))).step?.error?.message).toContain('names no mail account');
+    });
+
+    it('an account replaced while the send reads the answered mail is noticed', async () => {
+        const { client, smtp: relay } = await setupWrite(false);
+        let current = 'first';
+        let reads = 0;
+        const changing = Object.assign(Object.create(client) as IMailWriteClient, {
+            identity: () => current,
+            // read for the approval, then as the last request before the send
+            replyHeaders: async () => {
+                reads += 1;
+                current = reads === 1 ? 'first' : 'second';
+
+                return {
+                    messageId: '<m@x.test>',
+                    references: [],
+                    from: 'alice@x.test',
+                    subject: 'Hello',
+                };
+            },
+        });
+        const { step } = await callOn(changing, 'mail_send', { ...SEND_INPUT, inReplyTo: deleteInput('work').ids[0] });
+
+        expect(reads).toBe(2);
+        expect(step?.error?.message).toContain('the mail account was replaced');
+        expect(relay.messages).toEqual([]);
+    });
+});
+
 describe('a stored mail account changed while the app runs', () => {
     it('an account created in the store after the start is read by mail_accounts after the provider\'s reload; the injected client is the same object', async () => {
         const server = await imap();
