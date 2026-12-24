@@ -61,7 +61,8 @@ export function useConnections(api: IConnectionAPI) {
  * The shown widgets stay while the stream is down, until the reconnected
  * stream (it opens with the current ones) or the next poll answers. A stream
  * that delivers nothing for `CONNECTIONS_POLL_MS` after it opened or dropped
- * is given up: the widgets go and the polling goes on.
+ * is given up: the widgets go and the polling goes on. The same limit holds
+ * after a 404, however long the next poll takes to answer.
  * The reset asks for a confirmation in the page (`askReset`, then
  * `confirmReset`).
  */
@@ -77,7 +78,7 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
     /** A stream is open or stopped for good: the polls pause. */
     let following = false;
     let disposed = false;
-    /** Runs from a stream's opening or drop to its next event. */
+    /** Runs from a stream's opening or drop to its next event, past a 404 to the next poll's answer. */
     let silence: ReturnType<typeof setTimeout> | undefined;
     // counts the statuses the stream delivered: a reset response is older than any received since its request
     let statusRevision = 0;
@@ -90,10 +91,16 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
     function beginSilence(): void {
         silence ??= setTimeout(() => {
             silence = undefined;
-            stream?.close();
-            following = false;
             // a QR is stale by now
             widgets.value = [];
+
+            // after a 404 the polls go on already
+            if (!following) {
+                return;
+            }
+
+            stream?.close();
+            following = false;
             void poller.refresh();
         }, CONNECTIONS_POLL_MS);
     }
@@ -120,9 +127,9 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
                 }
             },
             onDisconnect: beginSilence,
-            // no replica is asked again before the next poll is due, whose answer replaces the widgets
+            // no replica is asked again before the next poll is due, whose answer replaces the widgets;
+            // the silence runs on, since that answer may take longer than a QR is current
             onUnavailable: () => {
-                endSilence();
                 following = false;
             },
             onError: (e) => {
@@ -142,6 +149,7 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
         try {
             const detail = await api.getOne(name);
 
+            endSilence();
             connection.value = detail;
             // write may be held for another connection only: the server sends widgets to a writer of this one
             writable.value = options.write && detail.widgets !== undefined;
@@ -158,6 +166,7 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
         } catch (e) {
             error.value = asApiError(e);
             // a QR kept since the stream ended may be stale by now, or the permission gone
+            endSilence();
             widgets.value = [];
 
             if (error.value.status === 404) {

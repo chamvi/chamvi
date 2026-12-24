@@ -486,6 +486,40 @@ describe('useConnection', () => {
         }
     });
 
+    it('drops a QR kept after a 404 of the stream one poll interval later while the polled read is still pending', async () => {
+        vi.useFakeTimers();
+
+        try {
+            const slow = Promise.withResolvers<ConnectionDetailWire>();
+            const get = vi.fn(async () => (get.mock.calls.length === 2 ? slow.promise : DETAIL));
+            const scope = effectScope();
+            const state = scope.run(() => useConnection(fakeApi({
+                getOne: get,
+                stream: async () => {
+                    throw apiError(404, 'not_found');
+                },
+            }), 'whatsapp', { write: true }))!;
+
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS - 1);
+            expect(state.widgets.value).toEqual(DETAIL.widgets);
+
+            await vi.advanceTimersByTimeAsync(1);
+            expect(get).toHaveBeenCalledTimes(2);
+            expect(state.widgets.value).toEqual([]);
+
+            // the answer brings the current one, with a time limit of its own
+            slow.resolve({ ...DETAIL, widgets: [{ kind: 'qr', value: 'second' }] });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(state.widgets.value).toEqual([{ kind: 'qr', value: 'second' }]);
+            await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS - 1);
+            expect(state.widgets.value).toEqual([{ kind: 'qr', value: 'second' }]);
+            expect(get).toHaveBeenCalledTimes(2);
+            scope.stop();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('a stream refused for good starts no polling', async () => {
         vi.useFakeTimers();
 
