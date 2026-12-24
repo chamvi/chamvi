@@ -128,4 +128,4 @@ chamvi marks the last tool, the last system message and the last message of each
 
 `true` is needed where the model does not show as Anthropic's: a Bedrock inference profile ARN, an Anthropic provider created with a custom `name`, or a gateway that passes Anthropic's options on.
 
-Breakpoints you set yourself through `providerOptions` are never changed. They count towards the provider's limit of 4, and chamvi adds only what still fits. It also adds none before a breakpoint of yours with `ttl: '1h'`, because Anthropic requires longer lifetimes first.
+Breakpoints you set yourself through `providerOptions` are never changed. They count towards the provider's limit of 4, and chamvi adds only what still fits. It also adds none before a breakpoint of yours with `ttl: '1h'`, because Anthropic requires longer lifetimes first. This looks at your tools, instructions and example messages only: a `ttl: '1h'` breakpoint inside the trigger message or a tool result is not reordered, so it follows chamvi's 5 minute ones and Anthropic refuses the call.
