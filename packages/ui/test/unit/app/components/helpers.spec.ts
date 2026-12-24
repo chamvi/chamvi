@@ -92,6 +92,21 @@ describe('compaction step labels', () => {
             .toBe('1.0 s · 9k → 2.1k tokens · 12 messages');
     });
 
+    it('leaves out the figures of a compaction that changed nothing', () => {
+        const same = { before: 9000, after: 9000 };
+        const step = wireStep(0, 'compaction', {
+            name: 'trim',
+            output: {
+                stage: 'trim',
+                messages: { before: 5, after: 5 },
+                tokens: same,
+            },
+            error: 'x',
+        });
+
+        expect(stepMeta(step, translate)).toBe('1.0 s · error');
+    });
+
     it('leaves out the figures of a step without an output', () => {
         const step = wireStep(0, 'compaction', { name: 'trim', output: undefined });
 

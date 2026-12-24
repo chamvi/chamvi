@@ -10,11 +10,12 @@ import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@il
 import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import { computed } from 'vue';
 import type { StepWire } from '@chamvi/http-kit';
+import { formatTokens } from '../../runs/helpers/index.ts';
 import JsonBlock from '../json-block/JsonBlock.vue';
 import {
     approverName,
     beforeAfter,
-    compactionOutput,
+    compactionFigures,
     errorText,
     llmOutput,
     selectedLabels,
@@ -27,7 +28,7 @@ const props = defineProps<{ step: StepWire }>();
 
 const llm = computed(() => llmOutput(props.step));
 const wait = computed(() => waitOutput(props.step));
-const compaction = computed(() => compactionOutput(props.step));
+const figures = computed(() => compactionFigures(props.step));
 const selected = computed(() => (props.step.kind === 'wait' ? selectedLabels(props.step) : []));
 const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
@@ -149,20 +150,18 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
                     </template>
                 </template>
                 <template v-else-if="step.kind === 'compaction'">
-                    <span class="ch-field-label">{{ t.labelCompaction }}</span>
-                    <div class="ch-step-text">
-                        {{ title }}
-                    </div>
-                    <template v-if="compaction.messages">
+                    <template v-if="figures">
+                        <span class="ch-field-label">{{ t.labelCompaction }}</span>
+                        <div class="ch-step-text">
+                            {{ title }}
+                        </div>
                         <span class="ch-field-label">{{ t.labelMessages }}</span>
                         <div class="ch-step-text ch-mono">
-                            {{ beforeAfter(compaction.messages) }}
+                            {{ beforeAfter(figures.messages) }}
                         </div>
-                    </template>
-                    <template v-if="compaction.tokens">
                         <span class="ch-field-label">{{ t.tokens }}</span>
                         <div class="ch-step-text ch-mono">
-                            {{ beforeAfter(compaction.tokens) }}
+                            {{ beforeAfter(figures.tokens, formatTokens) }}
                         </div>
                     </template>
                 </template>

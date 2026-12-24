@@ -26,9 +26,9 @@ describe('StepItem', () => {
                         approved: true,
                         reason: 'ship {it}',
                         approver: {
-                            id: 'u1', 
-                            kind: '{name}', 
-                            name: 'Ada', 
+                            id: 'u1',
+                            kind: '{name}',
+                            name: 'Ada',
                         },
                     },
                 }),
@@ -54,7 +54,7 @@ describe('StepItem', () => {
                     name: 'trim',
                     output: {
                         stage: 'trim',
-                        messages: { before: 40, after: 38 },
+                        messages: { before: 1200, after: 38 },
                         tokens: { before: 9000, after: 2100 },
                     },
                     error: { code: 'incomplete_response', message: 'The summary was cut.' },
@@ -72,10 +72,37 @@ describe('StepItem', () => {
         expect(texts('.ch-kind.ch-kind-compaction')).toEqual(['compaction']);
         expect(texts('.ch-title')).toEqual(['trimmed old tool results']);
         expect(texts('.ch-field-label')).toEqual(['Compaction', 'Messages', 'Tokens']);
-        expect(texts('.ch-step-text')).toEqual(['trimmed old tool results', '40 → 38', '9k → 2.1k']);
+        expect(texts('.ch-step-text')).toEqual(['trimmed old tool results', '1200 → 38', '9k → 2.1k']);
         // not "tool error": no tool failed
         expect(texts('.ch-tag-error')).toEqual(['error']);
         expect(texts('.ch-err-line')).toEqual(['incomplete_response · The summary was cut.']);
+        app.unmount();
+    });
+
+    it('shows only the error of a compaction that changed nothing', async () => {
+        const root = document.createElement('div');
+        const app = createApp({
+            render: () => h(StepItem, {
+                step: wireStep(3, 'compaction', {
+                    name: 'trim',
+                    output: {
+                        stage: 'trim',
+                        messages: { before: 5, after: 5 },
+                        tokens: { before: 9000, after: 9000 },
+                    },
+                    error: { code: 'incomplete_response', message: 'The summary was cut.' },
+                }),
+            }),
+        });
+
+        installVuecs(app);
+        app.mount(root);
+        root.querySelector<HTMLElement>('.ch-step-sum')!.click();
+        await settle(30);
+
+        expect(root.querySelectorAll('.ch-field-label, .ch-step-text')).toHaveLength(0);
+        expect(root.querySelector('.ch-err-line')?.textContent?.trim()).toBe('incomplete_response · The summary was cut.');
+        expect(root.textContent).not.toContain('→');
         app.unmount();
     });
 });
