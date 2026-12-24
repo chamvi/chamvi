@@ -299,6 +299,7 @@ describe('public api', () => {
         'storedConnectionAccount',
         'storedConnectionFields',
         'storedConnectionName',
+        'createSwappableClient',
         'createSystemActor',
         'isSystemActor',
         'createHolderActor',

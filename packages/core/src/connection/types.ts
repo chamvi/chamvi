@@ -350,6 +350,31 @@ export type ResolvedConnection = {
  */
 export type ConnectionReload = (signal: AbortSignal) => Promise<void>;
 
+/** The options of `createSwappableClient()`. */
+export type SwappableClientOptions = {
+    /** Gets what the close of a retired client rejected with. */
+    onError?: (error: unknown) => void;
+};
+
+/** A client a `ConnectionReload` replaces behind one stable reference. */
+export type SwappableClient<T> = {
+    /**
+     * A stable proxy: a property is read from, and a call runs on, the client
+     * current at that moment; a returned promise keeps that client open until
+     * it settles. Inside a tool call the client of the first use stays the
+     * current one until the call ended.
+     */
+    readonly client: T;
+    /**
+     * Installs `next` at once; the previous client is closed in the
+     * background once its calls in flight settled (a failing close goes to
+     * `onError`).
+     */
+    swap(next: T): void;
+    /** Closes the current client and the retiring ones, without waiting for calls still in flight; later calls return the first one's promise. */
+    close(): Promise<void>;
+};
+
 /** One connection a module declares, resolved for the API. */
 export type DeclaredConnection = {
     name: string;

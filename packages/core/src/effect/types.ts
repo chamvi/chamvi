@@ -69,6 +69,8 @@ export type ToolCallFrame = {
      * ToolContext writes once the execution ended too.
      */
     abandoned?: boolean;
+    /** What to release once the call ended (`onToolCallEnd()`). */
+    onEnd?: (() => void)[];
     /** True once the execution the call runs in ended, though the call itself may still run (it ignored its signal): refused like `abandoned`. */
     ended?: () => boolean;
 };

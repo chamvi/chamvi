@@ -8,7 +8,7 @@
 import { ValidationError } from '@chamvi/errors';
 import type { SimpleRunContext } from '../../agent/types.ts';
 import { bindRunSnapshot } from '../../dispatch/helpers/index.ts';
-import { runToolCall } from '../../effect/frame.ts';
+import { endToolCall, runToolCall } from '../../effect/frame.ts';
 import type { ToolCallFrame } from '../../effect/types.ts';
 import { InvalidAgentDefinitionError } from '../../errors/index.ts';
 import { RunStatus } from '@chamvi/core-kit';
@@ -190,7 +190,7 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
         await untilAborted(Promise.allSettled([...inflight]), signal).catch(() => {});
     }
 
-    frame.abandoned = true;
+    endToolCall(frame);
     gate.ended = true;
     local.abort();
     timeout?.clear();

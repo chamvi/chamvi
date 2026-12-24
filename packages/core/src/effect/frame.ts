@@ -29,6 +29,20 @@ export function currentToolCall(): ToolCallFrame | undefined {
     return storage.getStore();
 }
 
+/** Runs `fn` once the call of `frame` ended; `fn` must not throw. */
+export function onToolCallEnd(frame: ToolCallFrame, fn: () => void): void {
+    (frame.onEnd ??= []).push(fn);
+}
+
+/** Ends the call of `frame`: work it left behind is refused, and what waited for its end runs. */
+export function endToolCall(frame: ToolCallFrame): void {
+    frame.abandoned = true;
+
+    for (const fn of frame.onEnd?.splice(0) ?? []) {
+        fn();
+    }
+}
+
 /** Refuses `name` (InvalidRunStateError) once the execution of run `runId` it belongs to `ended`. */
 export function assertExecutionActive(ended: boolean, runId: string, name: string): void {
     if (ended) {

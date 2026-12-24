@@ -16,7 +16,12 @@ import { assertTrust, gateOutbound, markUntrusted } from '../trust/module.ts';
 import { SUSPENDED_RESULT } from '../approval/constants.ts';
 import { SuspendSignal } from '../approval/request.ts';
 import { EFFECT, EFFECT_HOOKS } from './constants.ts';
-import { assertExecutionActive, currentToolCall, runToolCall } from './frame.ts';
+import {
+    assertExecutionActive,
+    currentToolCall,
+    endToolCall,
+    runToolCall,
+} from './frame.ts';
 import { stableHash, validateToolInput } from './helpers.ts';
 import type {
     EffectHooks,
@@ -58,7 +63,7 @@ async function* guardIterable(
             yield suspend();
         }
     } finally {
-        frame.abandoned = true;
+        endToolCall(frame);
     }
 }
 
@@ -161,7 +166,7 @@ export function wrapToolsForRun(
             // the call ends when it settles: a dispatch, emit or approve that
             // work it left behind (a timer, a callback) starts afterwards is refused
             const end = () => {
-                frame.abandoned = true;
+                endToolCall(frame);
             };
             let result: unknown;
 

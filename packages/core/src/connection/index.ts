@@ -12,5 +12,6 @@ export * from './declare.ts';
 export * from './module.ts';
 export * from './resolve.ts';
 export * from './service.ts';
+export * from './swappable.ts';
 export type * from './types.ts';
 export * from './validate.ts';
