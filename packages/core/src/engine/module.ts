@@ -6,8 +6,6 @@
  */
 
 import type { LanguageModel, TranscriptionModel } from 'ai';
-import { hostname } from 'node:os';
-import { pid } from 'node:process';
 import type { Agent } from '../agent/types.ts';
 import type { ChannelContext, DispatchResult, IChannel } from '../channel/types.ts';
 import type { ConversationInspection, IConversationService, IConversations } from '../conversation/types.ts';
@@ -45,8 +43,10 @@ import type { IEngineApprovals } from './approvals/types.ts';
 import { EngineCancel } from './cancel/module.ts';
 import type { IEngineCancel } from './cancel/types.ts';
 import {
+    createDispatchEngineContext,
     createEngineConversations,
     engineServicesOf,
+    engineSettingsOf,
     provideEngineContextValue,
     provideEngineInternals,
     subscribeEngineEvent,
@@ -167,6 +167,9 @@ export class Engine implements IEngine {
     /** What the parts of this engine share. */
     protected readonly context: EngineContext;
 
+    /** What the dispatch-wait operations need from this engine. */
+    protected readonly dispatchEngineContext: DispatchEngineContext;
+
     /** The live agent registry and its checks. */
     protected readonly registry: IEngineRegistry;
 
@@ -218,16 +221,19 @@ export class Engine implements IEngine {
         this.models = opts.models;
         this.context = createEngineContext({
             ...engineServicesOf(this),
+            ...engineSettingsOf(opts),
             peers: this.peers,
             clock: this.clock,
-            owner: opts.owner ?? `${hostname()}-${pid}`,
-            claimTtlMs: opts.claimTtlMs ?? 60_000,
             // forwards the arguments as given: a caller's onError(error) stays a one-argument call
             onError: (...args) => this.onError(...args),
             isStarted: () => this.lifecycle.isStarted(),
             isDraining: () => this.lifecycle.isDraining(),
             getAgent: (name) => this.agents.get(name),
             getChannel: (name) => this.channels.get(name),
+        });
+        this.dispatchEngineContext = createDispatchEngineContext(this.context, {
+            resume: (run, waitId, record, step, stale) => this.approvals.resume(run, waitId, record, step, stale),
+            cancel: (runId, reason) => this.cancelRun(runId, reason),
         });
         this.registry = new EngineRegistry({
             ...this.context,
@@ -249,8 +255,6 @@ export class Engine implements IEngine {
             checkedRuns: this.checkedRuns,
             cancelReplaced: (runId, name) => this.cancellation.cancelReplaced(runId, name),
             pump: () => this.queue.pump(),
-            resume: (run, waitId, record, step, stale) => this.approvals.resume(run, waitId, record, step, stale),
-            cancel: (runId, reason) => this.cancelRun(runId, reason),
             createRun: (envelope, parent, conversation, taintSource) => this.createRun(envelope, parent, conversation, taintSource),
         });
         provideEngineInternals(this.context.provided, this.registry.modelContext, this.clock, this.createDispatchHost());
@@ -261,7 +265,7 @@ export class Engine implements IEngine {
             const remoteContext: RemoteEngineContext = {
                 // the context's lockService, effectService, getAgent, getChannel and detach, under the dispatch context
                 ...this.context,
-                ...this.dispatchContext(),
+                ...this.dispatchEngineContext,
                 peers: opts.peers,
                 // through the engine's public lookups, so a subclass or a spy sees them
                 getAgent: (name) => this.getAgent(name),
@@ -278,7 +282,7 @@ export class Engine implements IEngine {
             reconcileConversation: (run) => this.conversationOperations.reconcile(run),
             remote: this.remote,
             peerReceiver: this.peerReceiver,
-            dispatch: this.dispatchContext(),
+            dispatch: this.dispatchEngineContext,
         });
 
         for (const agent of opts.agents) {
@@ -356,7 +360,7 @@ export class Engine implements IEngine {
             pump: () => this.queue.pump(),
             cancelStored: (runId, expectStatus, reason) => this.cancellation.cancelStored(runId, expectStatus, reason),
             ownedUpdate: (id, patch) => this.runner.ownedUpdate(id, patch),
-            dispatchContext: () => this.dispatchContext(),
+            dispatch: this.dispatchEngineContext,
         });
         this.lifecycle = new EngineLifecycle({
             ...this.context,
@@ -677,6 +681,6 @@ export class Engine implements IEngine {
     }
 
     protected dispatchContext(): DispatchEngineContext {
-        return this.intake.dispatchContext();
+        return this.dispatchEngineContext;
     }
 }
