@@ -73,6 +73,23 @@ describe('StepItem', () => {
         app.unmount();
     });
 
+    it('leaves out the message count of a compaction that kept it', async () => {
+        const { app, root } = await mountStep(wireStep(3, 'compaction', {
+            name: 'trim',
+            output: {
+                stage: 'trim',
+                messages: { before: 48, after: 48 },
+                tokens: { before: 9000, after: 2100 },
+            },
+        }));
+
+        const texts = (selector: string) => Array.from(root.querySelectorAll(selector)).map((element) => element.textContent?.trim());
+
+        expect(texts('.ch-field-label')).toEqual(['Compaction', 'Tokens']);
+        expect(texts('.ch-step-text')).toEqual(['trimmed old tool results', '9k → 2.1k']);
+        app.unmount();
+    });
+
     it('titles a compaction that changed nothing as a failed summary and shows only its error', async () => {
         const { app, root } = await mountStep(wireStep(3, 'compaction', {
             name: 'trim',

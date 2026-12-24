@@ -36,6 +36,7 @@
         .ch-run-title h1 { font-size: 24px; }
         .ch-run-title h1 .ch-mono { font-size: 19px; }
         .ch-run-title > .ch-btn { margin-left: 0; }
+        .ch-step-sum .ch-meta { white-space: normal; text-align: right; }
         .ch-callout-body, .ch-split { grid-template-columns: minmax(0, 1fr); }
         .ch-callout-head, .ch-callout-body, .ch-callout-foot { padding-left: 16px; padding-right: 16px; }
         .ch-timer { justify-items: start; text-align: left; }

@@ -33,6 +33,7 @@ import { useRunChildren, useRunDetail } from '../runs/composables.ts';
 import { RUN_VIEW_TEXTS } from '../runs/constants.ts';
 import {
     canCancel,
+    countDoneSteps,
     formatDuration,
     formatInOut,
     landedModelSteps,
@@ -98,7 +99,7 @@ const liveSteps = computed(() => {
         .sort((a, b) => a.step - b.step);
 });
 const stepsCount = computed(() => {
-    const count = state.value?.steps.length ?? 0;
+    const count = countDoneSteps(state.value?.steps ?? []);
 
     return liveSteps.value.length > 0 ?
         runText(TranslatorTranslationRunKey.STEPS_DONE_STREAMING, { count, streaming: liveSteps.value.length }) :

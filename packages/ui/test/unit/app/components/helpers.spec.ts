@@ -16,7 +16,7 @@ import {
     stepTitle,
     waitOutput,
 } from '../../../../app/components/step-item/helpers.ts';
-import { landedModelSteps } from '../../../../app/runs/helpers/index.ts';
+import { countDoneSteps, landedModelSteps } from '../../../../app/runs/helpers/index.ts';
 import { wireStep } from '../../../utils/runs.ts';
 import { translate } from '../../../utils/translate.ts';
 
@@ -112,6 +112,13 @@ describe('compaction step labels', () => {
 
         expect(compactionOutput(step)).toEqual({});
         expect(stepMeta(step, translate)).toBe('1.0 s');
+    });
+
+    it('does not count a compaction step as done', () => {
+        const steps = [wireStep(0, 'llm'), wireStep(1, 'tool'), wireStep(2, 'compaction', { name: 'trim', output }), wireStep(3, 'wait')];
+
+        expect(countDoneSteps(steps)).toBe(3);
+        expect(countDoneSteps([])).toBe(0);
     });
 
     it('does not count a compaction step as a model step', () => {

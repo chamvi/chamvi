@@ -155,10 +155,13 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
                         <div class="ch-step-text">
                             {{ title }}
                         </div>
-                        <span class="ch-field-label">{{ t.labelMessages }}</span>
-                        <div class="ch-step-text ch-mono">
-                            {{ beforeAfter(figures.messages) }}
-                        </div>
+                        <!-- a trim keeps every message -->
+                        <template v-if="figures.messages.before !== figures.messages.after">
+                            <span class="ch-field-label">{{ t.labelMessages }}</span>
+                            <div class="ch-step-text ch-mono">
+                                {{ beforeAfter(figures.messages) }}
+                            </div>
+                        </template>
                         <span class="ch-field-label">{{ t.tokens }}</span>
                         <div class="ch-step-text ch-mono">
                             {{ beforeAfter(figures.tokens, formatTokens) }}
