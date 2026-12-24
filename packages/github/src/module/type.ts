@@ -43,19 +43,20 @@ function baseUrlGuardOf(stored: readonly string[], guard: IDestinationGuard | un
     return stored.includes('baseUrl') ? guard : undefined;
 }
 
-function isCleartextBaseUrl(values: ConnectionValues): boolean {
-    return URL.parse(String(values.baseUrl))?.protocol === 'http:';
+/** A stored `http:` API URL, refused with or without a guard: dropped, the App would send its JWT to github.com. */
+function hasCleartextBaseUrl(stored: readonly string[], values: ConnectionValues): boolean {
+    return stored.includes('baseUrl') && URL.parse(String(values.baseUrl))?.protocol === 'http:';
 }
 
-/** `options` with its fetch checked by `guard` on every request and redirect hop. */
+/** `options` with its fetch checked by `guard` on every request and redirect hop, none of which leaves https. */
 function withGuardedFetch<T extends Pick<GithubAppOptions, 'fetch'>>(options: T, guard: IDestinationGuard | undefined): T {
-    return guard ? { ...options, fetch: createGuardedFetch(options.fetch ?? fetch, guard) } : options;
+    return guard ? { ...options, fetch: createGuardedFetch(options.fetch ?? fetch, guard, { refuseCleartextRedirects: true }) } : options;
 }
 
 /**
  * The GitHub connection type: one App per module, its name the module's. With
- * `destinationGuard` its test refuses a stored API URL the guard refuses, and
- * a stored `http:` one.
+ * `destinationGuard` its test refuses a stored API URL the guard refuses; it
+ * always refuses a stored `http:` one.
  */
 export function githubConnectionDefinition(
     options: Pick<GithubAppOptions, 'fetch' | 'clock'> & { destinationGuard?: IDestinationGuard } = {},
@@ -105,9 +106,10 @@ export function githubConnectionDefinition(
         // saved values only; a normalizer's message may quote the value
         test: async (values, signal, context) => {
             // without a context nothing says where the API URL comes from: it is checked
-            const guard = baseUrlGuardOf(context?.stored ?? Object.keys(values), destinationGuard);
+            const stored = context?.stored ?? Object.keys(values);
+            const guard = baseUrlGuardOf(stored, destinationGuard);
 
-            if (guard && isCleartextBaseUrl(values)) {
+            if (hasCleartextBaseUrl(stored, values)) {
                 throw new DestinationRefusedError('cleartext');
             }
 
@@ -208,8 +210,8 @@ type LoadInput = {
  * env and store while another comes from env throws naming the variable
  * (`resolveConnection`), as does a refused value that is not stored or a
  * refusal that names no field. With `destinationGuard` a stored API URL is
- * checked on every request; a stored `http:` one leaves the connection idle,
- * since without it the App would send its JWT to github.com.
+ * checked on every request; a stored `http:` one leaves the connection idle
+ * with or without it.
  */
 export function loadGithubConnection(input: LoadInput): { resolved: ResolvedConnection; app?: IGithubApp } {
     const {
@@ -221,9 +223,9 @@ export function loadGithubConnection(input: LoadInput): { resolved: ResolvedConn
         options,
         destinationGuard,
     } = input;
-    const guardOf = (resolved: ResolvedConnection) => baseUrlGuardOf(storedConnectionFields(resolved, ['baseUrl']), destinationGuard);
+    const storedOf = (resolved: ResolvedConnection) => storedConnectionFields(resolved, ['baseUrl']);
     const build = (resolved: ResolvedConnection) => createGithubApp(
-        withGuardedFetch({ ...options, ...appOptionsOf(resolved.values) }, guardOf(resolved)),
+        withGuardedFetch({ ...options, ...appOptionsOf(resolved.values) }, baseUrlGuardOf(storedOf(resolved), destinationGuard)),
     );
 
     const resolved = resolveStoredConnection({
@@ -239,7 +241,7 @@ export function loadGithubConnection(input: LoadInput): { resolved: ResolvedConn
         return { resolved };
     }
 
-    if (guardOf(resolved) && isCleartextBaseUrl(resolved.values)) {
+    if (hasCleartextBaseUrl(storedOf(resolved), resolved.values)) {
         // the stored values as they are, for the repair
         const reason = `baseUrl: ${new DestinationRefusedError('cleartext').message}`;
 

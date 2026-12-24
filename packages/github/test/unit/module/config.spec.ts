@@ -502,7 +502,7 @@ describe('githubModule configuration', () => {
             settings: {
                 appId: '7',
                 slug: 'Not A Slug',
-                baseUrl: 'http://plain.example',
+                baseUrl: 'https://ghe.example.com?tenant=1',
             },
             secrets: { set: { privateKey: fake.privateKey, webhookSecret: 'stored' } },
         });
@@ -805,7 +805,7 @@ describe('the API URL of a GitHub App (#239)', () => {
     }
 
     /** One start with the default switch and the guard of `privateHosts`, the module's requests recorded by URL. */
-    async function start(baseUrl: string, env: Record<string, string>, privateHosts: string[] = []) {
+    async function start(baseUrl: string, env: Record<string, string>, privateHosts: string[] = [], appEnv: Record<string, string> = {}) {
         const urls: string[] = [];
         const guard = createLookupGuard(privateHosts);
         const module = githubModule({
@@ -825,7 +825,7 @@ describe('the API URL of a GitHub App (#239)', () => {
                 },
             },
             module,
-        ], { store: await seeded(baseUrl), env: {} });
+        ], { store: await seeded(baseUrl), env: appEnv });
 
         return {
             guard,
@@ -905,14 +905,16 @@ describe('the API URL of a GitHub App (#239)', () => {
     });
 
     it.each([
-        ['every value stored', {}],
-        ['the rest from a complete env', envOf('GITHUB_')],
-    ])('leaves a connection with a stored http: baseUrl idle and incomplete with the cleartext sentence (%s)', async (_, env) => {
+        ['every value stored', {}, {}],
+        ['the rest from a complete env', envOf('GITHUB_'), {}],
+        ['every value stored, private destinations allowed', {}, ALLOW_PRIVATE_ENV],
+        ['the rest from a complete env, private destinations allowed', envOf('GITHUB_'), ALLOW_PRIVATE_ENV],
+    ])('leaves a connection with a stored http: baseUrl idle and incomplete with the cleartext sentence (%s)', async (_, env, appEnv) => {
         const {
             module, 
             resolved, 
             urls, 
-        } = await start('http://ghe.example.com/api/v3', env);
+        } = await start('http://ghe.example.com/api/v3', env, [], appEnv);
 
         expect(resolved).toMatchObject({
             state: 'incomplete',

@@ -56,8 +56,6 @@ export async function verifyGithubApp(
         fetch: options.fetch,
     });
 
-    const octokit = await tokens.app();
-
     /** `send`'s answer; a 404 is `missing`, when what it means is known. */
     const answerOf = async <T>(send: () => Promise<T>, missing?: string): Promise<T> => {
         try {
@@ -70,6 +68,9 @@ export async function verifyGithubApp(
             throw destinationRefusalOf(error) ?? failure(status === 404 && missing ? missing : refusalOf(status));
         }
     };
+
+    // signing the JWT can fail too
+    const octokit = await answerOf(() => tokens.app());
 
     await answerOf(() => octokit.request('GET /app', { request: { signal } }));
 

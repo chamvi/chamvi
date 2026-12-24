@@ -314,16 +314,53 @@ describe('what the GitHub connection test checks', () => {
         expect(fake.requests).toEqual([]);
     });
 
-    it('refuses a stored http: baseUrl as cleartext', async () => {
+    it.each([
+        ['with a guard', createLookupGuard()],
+        ['with CONNECTIONS_ALLOW_PRIVATE', undefined],
+    ])('refuses a stored http: baseUrl as cleartext %s', async (_, destinationGuard) => {
         const {
-            fake, 
-            test, 
-            values, 
-        } = world(createLookupGuard());
+            fake,
+            test,
+            values,
+        } = world(destinationGuard);
 
         await expect(test({ ...values, baseUrl: 'http://ghe.example.com/api/v3' }, signal, { stored: ['baseUrl'] }))
             .rejects.toMatchObject({ code: 'destination_refused', reason: 'cleartext' });
         expect(fake.requests).toEqual([]);
+    });
+
+    it('refuses a redirect of a stored baseUrl from https to http, sending nothing in clear', async () => {
+        const { values } = world();
+        const urls: string[] = [];
+        const guarded = githubConnectionDefinition({
+            clock,
+            destinationGuard: createLookupGuard(),
+            fetch: async (input) => {
+                urls.push(String(input));
+
+                return new Response(null, { status: 307, headers: { location: 'http://ghe.example.com/api/v3/app' } });
+            },
+        });
+
+        await expect(guarded.test!({ ...values, baseUrl: GHE }, signal, { stored: ['baseUrl'] })).rejects.toMatchObject({ reason: 'cleartext' });
+        expect(urls).toEqual([`${GHE}/app`]);
+    });
+
+    it('answers a JWT that cannot be signed with a fixed sentence', async () => {
+        const { values } = world();
+        const { test } = githubConnectionDefinition({
+            clock: {
+                now: () => {
+                    throw new TypeError('secret detail');
+                },
+                setTimeout: clock.setTimeout.bind(clock),
+            },
+        });
+
+        await expect(test!(values, signal, { stored: [] })).rejects.toMatchObject({
+            code: 'github_request',
+            message: 'GitHub cannot be reached at the configured API URL.',
+        });
     });
 
     it('checks each request to an accepted stored baseUrl, and none to one from env', async () => {
