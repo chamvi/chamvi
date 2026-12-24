@@ -11,7 +11,12 @@ import type { RunListFilterField } from '@chamvi/core-kit';
 import { http } from '@chamvi/http';
 import { ApiError, createClient } from '@chamvi/http-kit';
 import type { RunListQuery } from '@chamvi/http-kit';
-import { and, gte, lte } from '@rapiq/core';
+import {
+    and,
+    eq,
+    gte,
+    lte,
+} from '@rapiq/core';
 import {
     afterEach,
     beforeEach,
@@ -20,11 +25,15 @@ import {
     it,
     vi,
 } from 'vitest';
+import { toRunQuery } from '../../../../app/runs/query.ts';
 import { ADMIN_TOKEN, createUiTestApp } from '../../../utils/app.ts';
 import { appTransport } from '../../../utils/transport.ts';
 
 /** Agent names, most of which read as another type. */
 const NAMES = ['a', 'null', '007', '1e5', '42', 'true'];
+
+/** Filter texts no agent can have as its name. */
+const ODD_NAMES = ['two words', ' padded ', 'a,b', '~a', '!a', '"7"', 'it\'s'];
 
 /** One completed run per agent, all created at 1 000 000 ms. */
 async function setup() {
@@ -54,9 +63,9 @@ async function setup() {
     }, { interval: 5 });
 
     return {
-        client, 
-        clock, 
-        engine, 
+        client,
+        clock,
+        engine,
     };
 }
 
@@ -80,8 +89,49 @@ describe('client and http app', () => {
         expect(page.data[0]!.agent).toBe(name);
     });
 
-    it.each(['two words', ' padded ', 'a,b', '~a', '!a', '"7"', 'it\'s'])('takes a text the bracket dialect cannot carry: %s', async (name) => {
+    it.each(NAMES)('lists the runs of the agent %s through the query of the dashboard', async (name) => {
+        const page = await ctx.client.run.getMany(toRunQuery({
+            agent: name,
+            status: ['completed'],
+            // local days: the run's instant lies within them in every time zone
+            from: '1969-12-30',
+            to: '1970-01-03',
+        }));
+
+        expect(page.meta.total).toBe(1);
+        expect(page.data[0]!.agent).toBe(name);
+    });
+
+    it.each(ODD_NAMES)('carries the filter text %s to the server as written', async (name) => {
+        const getMany = vi.spyOn(ctx.engine.runService, 'getMany');
+
         expect(await totalOf({ filters: { agent: name } })).toBe(0);
+        expect(getMany).toHaveBeenCalledTimes(1);
+        expect(getMany.mock.lastCall![0]).toMatchObject({ agent: name, filters: [eq('agent', name)] });
+
+        expect(await totalOf(toRunQuery({
+            agent: name,
+            status: ['completed'],
+            from: '1969-12-30',
+            to: '1970-01-03',
+        }))).toBe(0);
+        expect(getMany).toHaveBeenCalledTimes(2);
+        expect(getMany.mock.lastCall![0].agent).toBe(name);
+        expect(getMany.mock.lastCall![0].filters).toHaveLength(4);
+        expect(getMany.mock.lastCall![0].filters).toContainEqual(eq('agent', name));
+    });
+
+    it('pages by limit and offset', async () => {
+        const page = await ctx.client.run.getMany({ pagination: { limit: 2, offset: 3 } });
+        const all = await ctx.client.run.getMany();
+
+        expect(page.meta).toMatchObject({
+            total: NAMES.length,
+            limit: 2,
+            offset: 3,
+        });
+        expect(page.data).toHaveLength(2);
+        expect(page.data.map((run) => run.id)).toEqual(all.data.slice(3, 5).map((run) => run.id));
     });
 
     it('takes every filter field core-kit names', async () => {
@@ -94,6 +144,7 @@ describe('client and http app', () => {
         };
 
         for (const field of RUN_LIST_FILTER_FIELDS) {
+            expect(samples[field], field).toBeDefined();
             await expect(ctx.client.run.getMany(samples[field]), field).resolves.toHaveProperty('meta');
         }
     });
