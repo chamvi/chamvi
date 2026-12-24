@@ -22,7 +22,7 @@ import { parseMailDeleteInput } from './asserts.ts';
 import { classifyMailDelete } from './classify.ts';
 import { MAIL_DELETE_MAX_IDS } from './constants.ts';
 import { mailDeleteKey } from './keys.ts';
-import { limitListingCovers, mailDeleteLimitOf } from './limit.ts';
+import { assertDeleteAccount, limitListingCovers, mailDeleteLimitOf } from './limit.ts';
 import type { MailDeleteInput, MailDeleteToolOptions, MailWriteClientSource } from './types.ts';
 
 // validated by the AI SDK before the call is counted or run: 21 ids never reach the limit
@@ -79,6 +79,9 @@ export function mailDeleteTool(source: MailWriteClientSource, options: MailDelet
             const { ids } = parseMailDeleteInput(input);
             const client = source(context);
             const signal = signalOf(abortSignal, context);
+
+            // before any request: ids of a replaced account would only look gone in the current one
+            await assertDeleteAccount(source, context, ids);
 
             // an approved limit approval that listed every mail is the owner's decision on the call; one that
             // showed less (a fallback, an agent's own limit) is not, and the checks below still run

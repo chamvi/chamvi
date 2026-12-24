@@ -31,12 +31,13 @@ import {
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import {
+    encodeMailId,
     injectMailContext,
     injectMailWriteContext,
     mailTools,
     mailWriteTools,
 } from '@chamvi/tool-mail';
-import type { IMailClient, IMailWriteClient } from '@chamvi/tool-mail';
+import type { IMailClient, IMailWriteClient, MailWriteToolsOptions } from '@chamvi/tool-mail';
 import { MAIL_CONNECTION_TYPE, ToolMailModule } from '@chamvi/tool-mail/module';
 import type { ToolMailModuleOptions } from '@chamvi/tool-mail/module';
 import { createFakeImap } from '../../utils/imap.ts';
@@ -97,6 +98,7 @@ type StartOptions = {
     appEnv?: Record<string, string>;
     guard?: IDestinationGuard;
     clock?: IClock;
+    deleteLimit?: MailWriteToolsOptions['deleteLimit'];
 };
 
 /** The app with the mail module over an empty store and an agent that calls the tool its payload names. */
@@ -111,7 +113,7 @@ async function start(options: StartOptions = {}) {
             name: 'assistant',
             tools: {
                 ...mailTools(),
-                ...mailWriteTools(),
+                ...mailWriteTools({ ...(options.deleteLimit !== undefined && { deleteLimit: options.deleteLimit }) }),
                 probe: defineTool<Record<string, never>, unknown>({
                     inputSchema: jsonSchema<Record<string, never>>({ type: 'object' }),
                     execute: async (_input, { context }) => probe.run(injectMailContext(context), injectMailWriteContext(context)),
@@ -464,6 +466,58 @@ describe('a stored mail account changed while the app runs', () => {
 
             expect(run.error).toBeUndefined();
             expect(sender.messages).toMatchObject([{ from: 'bob@y.test' }]);
+        });
+    });
+
+    describe.each([
+        ['its own approval', false as const, 'Delete 2 mails from work?'],
+        ['its limit approval', { max: 1 }, 'Limit reached for mail_delete'],
+    ])('mail_delete after its account changed, asked by %s', (_, deleteLimit, title) => {
+        const ids = [['INBOX', 1], ['Archive', 7]].map(([folder, uid]) => encodeMailId({
+            account: 'work',
+            folder: folder as string,
+            uidValidity: '42',
+            uid: uid as number,
+        }));
+
+        /** Asks for a delete in `work`, saves `change`, then answers; the settled run and the server. */
+        async function answerAfter(change: (port: number) => ConnectionConfigUpdate) {
+            const server = await imap();
+            const app = await start({ deleteLimit });
+
+            await app.create('work', stored(server.port));
+            await app.reload();
+
+            const { id, waiting } = await app.call('mail_delete', { ids });
+
+            expect(waiting).toMatchObject({ title: expect.stringContaining(title) });
+            await app.update('work', change(server.port));
+            await app.reload();
+            server.commands.length = 0;
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.idle();
+
+            return { run: await app.engine.runService.findOneOrFail(id), server };
+        }
+
+        it('moves nothing when the address is another one', async () => {
+            const { run, server } = await answerAfter((port) => ({ settings: settingsOf(port, { address: 'mallory@y.test', user: 'bob@y.test' }) }));
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +
+                    'Find the mails again with mail_search before you call mail_delete again.',
+            });
+            // the replaced account is not even signed in to
+            expect(server.commands).toEqual([]);
+        });
+
+        it('moves the mails when only the password changed', async () => {
+            const { run, server } = await answerAfter(() => ({ secrets: { set: { password: NEW_PASSWORD } } }));
+
+            expect(run.error).toBeUndefined();
+            expect(run.output).toMatchObject({ moved: ids, missing: [] });
+            expect(loginsOf(server)[0]).toContain(NEW_PASSWORD);
         });
     });
 

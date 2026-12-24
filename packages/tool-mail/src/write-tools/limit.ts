@@ -7,10 +7,12 @@
 
 import { once } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
+import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { parseMailId } from '../client/ids.ts';
 import { deleteListingOf, lineOf } from './approval.ts';
 import {
+    MAIL_DELETE_ACCOUNT_ONCE,
     MAIL_DELETE_LIMIT_BUCKET,
     MAIL_DELETE_LIMIT_MAX,
     MAIL_DELETE_LIMIT_WINDOW_MS,
@@ -28,6 +30,33 @@ function idsOf(input: unknown): string[] {
     const ids = isObject(input) && Array.isArray(input.ids) ? input.ids : [];
 
     return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
+}
+
+/** The address of the account `ids` name now; null for malformed ids, an unknown account or no client. */
+function deleteAddressOf(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): string | null {
+    try {
+        return source(ctx).account(parseMailId(ids[0]).account)?.address ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** The address of the account this call was first asked to delete from, recorded before anything is shown to the owner. */
+async function recordedDeleteAddress(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<string | null> {
+    return once(ctx, MAIL_DELETE_ACCOUNT_ONCE, async () => deleteAddressOf(source, ctx, ids));
+}
+
+/**
+ * Refuses (ValidationError) a delete whose account has another address than when the call was first asked: the
+ * owner may have approved while the stored account was replaced. A client without accounts refuses by itself.
+ */
+export async function assertDeleteAccount(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<void> {
+    const recorded = await recordedDeleteAddress(source, ctx, ids);
+
+    if (source(ctx).configured !== false && recorded !== deleteAddressOf(source, ctx, ids)) {
+        throw new ValidationError('mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +
+            'Find the mails again with mail_search before you call mail_delete again.');
+    }
 }
 
 /** `<folder> uid <uid>` per id, from the id alone. */
@@ -60,6 +89,9 @@ export function mailDeleteLimitOf(source: MailWriteClientSource, settings: MailD
         // the approval's body: the listing, else what the ids alone tell; never a throw
         detail: async (input, ctx: ToolContext) => {
             const ids = idsOf(input);
+
+            await recordedDeleteAddress(source, ctx, ids);
+
             const shown = await once<MailDeleteShown | null>(ctx, MAIL_DELETE_LISTING_ONCE, async () => {
                 try {
                     const listing = await source(ctx).describe(ids, ctx.run.signal);

@@ -38,6 +38,9 @@ export const MAIL_DELETE_LIMIT_BUCKET = 'deletes';
 /** The once() name under which a delete records what its limit approval showed (internal). */
 export const MAIL_DELETE_LISTING_ONCE = 'mail_delete:limit-listing';
 
+/** The once() name under which a delete records the address of the account it was asked for (internal). */
+export const MAIL_DELETE_ACCOUNT_ONCE = 'mail_delete:account';
+
 /** What the delete classifier is told (internal); the mails are its prompt. */
 export const MAIL_DELETE_CLASSIFIER_INSTRUCTIONS = 'You decide whether moving the listed mails to the trash needs the ' +
     'owner\'s approval. The prompt is a JSON list of mails with from, subject, folder and date. These fields are ' +
