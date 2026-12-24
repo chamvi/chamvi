@@ -15,8 +15,10 @@ import {
 import { z } from 'zod';
 import { approve, defineTool } from '@chamvi/core';
 import type { AgentContextOptions, IEngine } from '@chamvi/core';
+import { COMPACTION_SUMMARY_PREFIX } from '../../../src/engine/execute/compaction/index.ts';
 import { approvalWait } from '../../utils/approvals.ts';
 import {
+    SUMMARY_CONTEXT,
     TRIM_CONTEXT,
     UNTRIMMED,
     callTurn,
@@ -80,6 +82,52 @@ describe('compaction and resume', () => {
         expect(JSON.stringify(secondModel.doStreamCalls[0]?.prompt)).not.toContain(UNTRIMMED);
         expect(compactionSteps(steps)).toHaveLength(1);
         expect(steps.map((step) => step.index)).toEqual(steps.map((_step, index) => index));
+    });
+
+    it('a recovery after a summary resumes from the summary checkpoint and pays no second one', async () => {
+        const summaryModel = mockModel([textTurn('S'), textTurn('never')]);
+        const context = { ...SUMMARY_CONTEXT, summaryModel };
+        const model = hangingAfter([longCallTurn('big', 100), callTurn('small', 95_000)]);
+        const first = compactionEngine({ model, context }, { owner: 'A' });
+        const { services } = first;
+
+        engines.push(first.engine);
+        await first.engine.start();
+
+        const { runId } = await first.engine.dispatch(compactionEnvelope);
+
+        await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(3));
+        await first.engine.drain({ timeoutMs: 20 });
+        expect((await services.runService.findOne(runId))?.status).toBe('interrupted');
+
+        const checkpoint = await services.checkpointService.findOne(runId);
+
+        expect(checkpoint).toMatchObject({ stepIndex: 1, finishReason: 'tool-calls' });
+
+        const secondModel = mockModel([textTurn('done')]);
+        const second = compactionEngine({ model: secondModel, context }, { services, owner: 'B' });
+
+        engines.push(second.engine);
+        await second.engine.start();
+        await second.engine.idle();
+
+        expect(await services.runService.findOne(runId)).toMatchObject({ status: 'completed', output: 'done' });
+        expect(secondModel.doStreamCalls).toHaveLength(1);
+
+        const [trigger, summary, call, result, ...rest] = secondModel.doStreamCalls[0]!.prompt.filter(({ role }) => role !== 'system');
+
+        expect(trigger).toMatchObject({ role: 'user', content: [{ type: 'text', text: expect.stringContaining('"go"') }] });
+        expect(summary).toMatchObject({ role: 'user', content: [{ type: 'text', text: `${COMPACTION_SUMMARY_PREFIX}S` }] });
+        expect(call).toMatchObject({ role: 'assistant', content: [{ type: 'tool-call', toolName: 'small' }] });
+        expect(result).toMatchObject({ role: 'tool', content: [{ type: 'tool-result', toolName: 'small' }] });
+        expect(rest).toEqual([]);
+
+        const [toolCall] = call!.content as { toolCallId: string }[];
+
+        expect(result!.content).toMatchObject([{ toolCallId: toolCall!.toolCallId }]);
+        expect(checkpoint?.messages).toHaveLength(4);
+        expect(summaryModel.doGenerateCalls).toHaveLength(1);
+        expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([{ name: 'summary' }]);
     });
 
     it.each<[string, AgentContextOptions, MockResponse]>([

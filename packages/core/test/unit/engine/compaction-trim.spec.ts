@@ -87,6 +87,24 @@ describe('compaction estimate and boundary', () => {
         expect(estimateMessageTokens([])).toBe(0);
     });
 
+    it.each<[string, Uint8Array | ArrayBuffer]>([
+        ['a Uint8Array', new Uint8Array(4000).fill(200)],
+        ['a Buffer', Buffer.alloc(4000, 200)],
+        ['an ArrayBuffer', new ArrayBuffer(4000)],
+        ['a view of a larger buffer', new Uint8Array(new ArrayBuffer(9000), 100, 4000)],
+    ])('counts %s by its byte length', (_name, data) => {
+        const file = (content: Uint8Array | ArrayBuffer | string): ModelMessage[] => [{
+            role: 'user',
+            content: [{
+                type: 'file', 
+                mediaType: 'application/pdf', 
+                data: content, 
+            }],
+        }];
+
+        expect(estimateMessageTokens(file(data))).toBe(Math.ceil((JSON.stringify(file('')).length + 4000) / 4));
+    });
+
     it('moves the boundary before the assistant message of a result it would cut off', () => {
         const messages = transcriptWith('1', '2');
 
