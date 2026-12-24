@@ -410,7 +410,7 @@ describe('the settings view', () => {
             expect(bare).toMatchObject({
                 state: 'not_configured',
                 revision: 0,
-                restartRequired: false, 
+                restartRequired: false,
             });
             expect(bare).not.toHaveProperty('applying');
 
