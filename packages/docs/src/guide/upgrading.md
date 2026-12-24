@@ -38,6 +38,28 @@ What else changes:
 - **Compaction is on once the window is known**, at 90 % of it. See [Context Window & Prompt Cache](/guide/context-management).
 - **`Step.kind` has a fourth value, `compaction`.** Code that switches over step kinds (over the API, the run stream or `step.appended`) and a custom store that constrains the column must accept it.
 
+### Destinations of connections saved in the dashboard
+
+**Breaking for a mail, calendar or GitHub connection saved in the dashboard that points at a server inside your network, or that uses an unencrypted transport.** Set `CONNECTIONS_ALLOW_PRIVATE=true` before you upgrade if you have one. A host or URL set from env or code is not checked and behaves as before.
+
+| Saved in the dashboard | Without the switch | With `CONNECTIONS_ALLOW_PRIVATE=true` |
+|---|---|---|
+| IMAP or SMTP host, calendar URL or GitHub API URL on a private, loopback or link-local address | **Test** and the tools refuse it (`destination_refused`) | Works |
+| IMAP security `plain`, an `http:` calendar URL | The account is `incomplete` and not used | Works |
+| SMTP security `plain` | The account is listed `incomplete` and still reads, its SMTP settings are not used | Works |
+| An `http:` GitHub API URL | The connection is `incomplete` and idle | Not supported: the URL is dropped, and the App calls `api.github.com` |
+
+[Where a saved connection may go](/guide/ui#where-a-saved-connection-may-go) lists the addresses and the limits of the check. Also changed:
+
+- A calendar URL saved in the dashboard keeps its credentials on its own site, with the switch too. An account whose server sends clients to another site (`https://dav.example.com` to `https://example.net`) stops working in the tools: save the final URL, or set the URL from env.
+- **Test** checks more. GitHub also needs a webhook secret set on the App and, when an installation ID is configured, an installation of this App with that ID. Discord also compares the configured application ID with the one of the bot token.
+- `ConnectionTypeDefinition.test` gets a third argument, `{ stored }`: the keys of the values that came from the store. The `account` callback of `loadConnectionAccounts()` gets the same list as `stored`. An own connection type that connects to a saved host checks it with `connectionDestinationGuard(container)` of `@chamvi/app`.
+- An `AppConfig` built by hand needs `connections: { allowPrivate: false }`; `readConfig()` sets it.
+
+### `web_fetch` connects to the address it checked
+
+The default client of `webTools()` connects to the addresses the check saw, so a host name that changes its answer in between (DNS rebinding) no longer gets past it. It also refuses Teredo and IPv4-translated (`::ffff:0:0:0/96`) IPv6 addresses. Requests go over `node:http(s)` instead of `fetch`: an undici dispatcher set with `setGlobalDispatcher()` does not apply to them, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` still do. A `client` of your own is used as before and resolves names itself.
+
 ## Upgrading to 0.14
 
 ### Dependency versions

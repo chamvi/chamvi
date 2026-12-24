@@ -61,13 +61,39 @@ A page shows one state per field:
 
 Saved values take effect at the next start; the page shows "Saved. Restart the app to apply." until a process has loaded them. Saving a secret, or anything that creates a stored connection, needs `ENCRYPTION_KEYS` and is refused with a message naming it otherwise. Clearing a required secret is allowed and leaves the connection `incomplete` (a `chamvi start --check` issue, not a failed start, unless an env field is set too). A stored connection whose secrets cannot be read at the start (a key removed from `ENCRYPTION_KEYS` that sealed it, or `ENCRYPTION_KEYS` unset) does not stop the app: unless the environment sets each of those secrets, it is listed `failed` with the reason (`decryption_failed` or the variable), its tools and channel act as not configured, and `chamvi start --check` reports it. Put the key back as a later entry of `ENCRYPTION_KEYS` and restart, or delete a mail or calendar account and add it again.
 
-The accounts column and the Connections overview show `not configured`, `incomplete` (with what is missing or why the last start refused it, such as a missing `PUBLIC_URL`), `failed` or `configured`; a connection with nothing running in this process, as mail and calendar always are, reads `configured` and not `disconnected`. **Test** checks the saved values only, never what is typed in the form: mail logs in over IMAP and out again, calendar logs in over CalDAV, GitHub calls `GET /app` with the App JWT and Discord calls `GET /users/@me`, each within 30 seconds and answering a generic reason on failure. Changing a field that decides where a secret is sent (the mail host, port or security, the calendar URL, the GitHub API URL) needs every stored secret entered again, and is refused while one of them comes from the environment.
+The accounts column and the Connections overview show `not configured`, `incomplete` (with what is missing or why the last start refused it, such as a missing `PUBLIC_URL`), `failed` or `configured`; a connection with nothing running in this process, as mail and calendar always are, reads `configured` and not `disconnected`. **Test** checks the saved values only, never what is typed in the form: mail logs in over IMAP (and SMTP, when the account sends) and out again; calendar logs in over CalDAV; GitHub calls `GET /app` with the App JWT, then checks that the App has a webhook secret set (GitHub does not reveal it, so its value is not compared) and that the installation ID, when one is configured, is an installation of the App; Discord calls `GET /users/@me` and compares the application ID with the one of the token. Each runs within 30 seconds and answers a generic reason on failure. Changing a field that decides where a secret is sent (the mail host, port or security, the calendar URL, the GitHub API URL) needs every stored secret entered again, and is refused while one of them comes from the environment.
 
 Editing and deleting need `chamvi_connection_write`, adding an account of a multi-account type (mail, calendar) `chamvi_connection_create` for the type. Deleting is offered for stored accounts only; an account declared in env or a module cannot be deleted.
 
 ::: tip An account added here takes its secrets from the store alone
 Env wins over a stored value field by field only for an account the environment declares (one listed in `MAIL_ACCOUNTS` or `CALENDAR_ACCOUNTS`). An account that exists only in the store never reads `MAIL_<ID>_USER`, `MAIL_<ID>_PASSWORD`, their `_FILE` forms or the calendar equivalents: a leftover `MAIL_WORK_PASSWORD` is not the password of an account `work` someone adds here, and the start logs a warning naming each ignored variable. An account deleted and added again is tested with its stored values only. Whoever holds `chamvi_connection_create` still chooses where the secrets they enter are sent, so grant it deliberately and keep the app's outbound network limited (the chart's egress policy).
 :::
+
+### Where a saved connection may go
+
+An IMAP host, SMTP host, calendar URL or GitHub API URL saved in the dashboard must be a public address, and the transport must be encrypted. **Test** and the tools both check it. A host or URL set from env or code is the operator's choice and is never checked.
+
+A host is refused when it is, or when any address of its name is, one of these:
+
+- loopback, private (RFC 1918, `fc00::/7`), link-local (with the cloud metadata addresses) or carrier-grade NAT
+- unspecified, multicast, reserved, documentation, benchmarking, IPv6 site-local, Teredo or IPv4-translated
+- an IPv4-mapped, NAT64 or 6to4 IPv6 address that carries such an IPv4 address
+- an IPv6 address with a zone (`fe80::1%eth0`)
+
+The refusal is a fixed sentence (`The destination is not a public address.`) that names neither the host nor the address.
+
+`CONNECTIONS_ALLOW_PRIVATE` turns the check off for every saved connection, for mail, calendar or GitHub servers on your own network. `true` and `1` turn it on; unset, `false` and `0` leave it off, and any other value fails the start.
+
+| | Default | `CONNECTIONS_ALLOW_PRIVATE=true` |
+|---|---|---|
+| Private, loopback and link-local addresses | Refused | Allowed |
+| Mail security `plain` (IMAP, SMTP), an `http:` calendar URL | Refused | Allowed: the password is sent in cleartext |
+| An `http:` GitHub API URL | Refused | Still not used: the App calls `api.github.com` |
+| Calendar credentials sent to another site | Refused | Still refused |
+
+The connection goes to the address that was checked, so a name that answers differently a moment later gains nothing; TLS still verifies the host name. HTTP redirects are checked the same way, hop by hop. Two cases are not covered: an app that passes its own `fetch` to the calendar or GitHub module (the URL is checked, but that `fetch` resolves the name again), and HTTP requests through a proxy (`NODE_USE_ENV_PROXY`), where the proxy resolves and connects. Limit the app's outbound network where that matters.
+
+The credentials of a saved calendar URL go only to the same origin or, over https, to hosts of the same site: `caldav.icloud.com` may hand over to `p12-caldav.icloud.com`, not to another domain. **Test** does not open the calendars, so an account whose server keeps them on another site passes the test and fails in the tools.
 
 ## Sign-in
 
