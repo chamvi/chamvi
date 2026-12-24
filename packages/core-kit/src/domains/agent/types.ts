@@ -47,6 +47,12 @@ export type AgentIssue = {
     at: Date;
 };
 
+/** `GET /agents`: the agents, and their load issues, whose runs the caller may read. */
+export type AgentListView = {
+    data: AgentSummary[];
+    issues: AgentIssue[];
+};
+
 /** A cron subscription as `GET /schedules` lists it (definitions only, not scheduler health). */
 export type ScheduleSummary = {
     agent: string;

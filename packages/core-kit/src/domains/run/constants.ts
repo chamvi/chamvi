@@ -14,3 +14,12 @@ export enum RunStatus {
     CANCELLED = 'cancelled',
     INTERRUPTED = 'interrupted',
 }
+
+/** The fields `GET /runs` filters by (`filter[<field>]`). */
+export const RUN_LIST_FILTER_FIELDS = ['agent', 'createdAt', 'parent', 'status', 'waiting'] as const;
+
+/** The fields `GET /runs` sorts by (`sort=<field>`, `sort=-<field>`). */
+export const RUN_LIST_SORT_FIELDS = ['createdAt'] as const;
+
+/** The wait point kinds `filter[waiting]` takes. */
+export const RUN_LIST_WAIT_KINDS = ['approval', 'dispatch'] as const;
