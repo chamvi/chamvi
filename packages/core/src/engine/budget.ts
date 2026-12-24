@@ -29,13 +29,13 @@ export function stepTokens(step: Pick<StepResult<ToolSet>, 'usage'>): Usage {
     };
 }
 
-/** True once `spent` plus the tokens of this call's steps reach `maxTokens`. */
-export function tokensExceeded(maxTokens: number, spent = 0): StopCondition<ToolSet> {
+/** True once `spent` (a function is read at each check) plus the tokens of this call's steps reach `maxTokens`. */
+export function tokensExceeded(maxTokens: number, spent: number | (() => number) = 0): StopCondition<ToolSet> {
     return ({ steps }) => steps.reduce((sum, step) => {
         const { inputTokens, outputTokens } = stepTokens(step);
 
         return sum + inputTokens + outputTokens;
-    }, spent) >= maxTokens;
+    }, typeof spent === 'function' ? spent() : spent) >= maxTokens;
 }
 
 /** Aborts after `ms` on the given clock (so tests can drive it); call `clear` when done. */

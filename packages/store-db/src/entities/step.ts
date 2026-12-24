@@ -45,7 +45,7 @@ export class StepEntity {
     @Column({
         name: 'kind',
         type: 'varchar',
-        length: 8,
+        length: 16,
     })
     kind!: StepRecord['kind'];
 

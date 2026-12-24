@@ -153,7 +153,16 @@ export type RunDelta = {
 
 export type RunEvent = { type: 'run.updated'; run: Run } |
     { type: 'step.appended'; step: Step } |
-    { type: 'run.delta'; delta: RunDelta };
+    { type: 'run.delta'; delta: RunDelta } |
+    /**
+     * The run's history was compacted and stored; `step` is its `compaction`
+     * step (also sent as `step.appended`, alone when a failed summary changed nothing).
+     */
+    {
+        type: 'run.compacted';
+        runId: string;
+        step: Step
+    };
 
 /** An agent was added, replaced or removed on this engine; local like the run events. */
 export type AgentChange = {

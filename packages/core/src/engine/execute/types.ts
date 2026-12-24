@@ -14,7 +14,7 @@ import type {
     Step,
     Usage,
 } from '@chamvi/core-kit';
-import type { ToolSet } from 'ai';
+import type { ToolCallPart, ToolSet } from 'ai';
 import type { ModelAgent, RemoteAgent, SimpleAgent } from '../../agent/types.ts';
 import type { IPeerResolver } from '../../peer/types.ts';
 import type { IClock } from '../../clock/index.ts';
@@ -57,6 +57,14 @@ export type PendingToolCall = {
     input: unknown;
 };
 
+/** A tool call of a transcript with the message positions of both halves (internal). */
+export type ToolCallPair = {
+    call: ToolCallPart;
+    callIndex: number;
+    /** Absent while the call has no result. */
+    resultIndex?: number;
+};
+
 export type ExecuteContext = {
     /** The executing engine, handed to the execution's ToolContext as `engine`. */
     engine: IEngine;
@@ -85,6 +93,8 @@ export type ExecuteContext = {
     /** Patches the still `running` run and emits `run.updated`. */
     update: (patch: Partial<Run>) => Promise<Run>;
     onStepAppended: (step: Step) => void;
+    /** A compaction of the run's history whose messages (and step) are stored. */
+    onCompacted: (step: Step) => void;
     /** A text or reasoning delta of the model output, while the execution was not abandoned. */
     onDelta: (delta: RunDelta) => void;
     /**

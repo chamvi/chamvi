@@ -87,7 +87,7 @@ This returns the Markdown body after frontmatter. A reference can be requested d
 
 Both return `LoadedSkill`: `{ name, version, hash, reference, content, references }`. `reference` is `null` for the body; `references` is the sorted list of approved supporting paths in both forms. Reference paths use exact relative POSIX spelling. Absolute paths, backslashes, NUL, empty segments, `.`/`..`, unknown names/paths and `SKILL.md` as a reference fail with `ValidationError`, without reading the filesystem.
 
-References are never followed automatically and Markdown URLs never fetch anything. Repeated or parallel calls return the same snapshot content, without an activation flag. Ordinary tool policy, hooks and durable approvals apply. Results reach the next model call and persisted run checkpoints; loading is per-run context, not remembered cross-run authorization. Future message compaction must preserve needed results and their identity; automatic compaction retention and delegation are outside this feature.
+References are never followed automatically and Markdown URLs never fetch anything. Repeated or parallel calls return the same snapshot content, without an activation flag. Ordinary tool policy, hooks and durable approvals apply. Results reach the next model call and persisted run checkpoints; loading is per-run context, not remembered cross-run authorization. A [compaction](/guide/context-management) of the run's history never cuts or summarizes a `load_skill` result. Delegation is outside this feature.
 
 ## Restart and deployment
 

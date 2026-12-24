@@ -14,7 +14,7 @@ import {
     it,
 } from 'vitest';
 import { STEP_STORED_ORDER } from '@chamvi/core-kit';
-import type { StepRecord } from '@chamvi/core-kit';
+import type { CompactionStepOutput, StepRecord } from '@chamvi/core-kit';
 import type { IRunRepository, IStepRepository } from '@chamvi/store';
 import {
     UUID_V7,
@@ -91,6 +91,23 @@ export function describeStepRepositoryContract(input: StepRepositoryContractInpu
             for (const field of ['name', 'input', 'output', 'error', STEP_STORED_ORDER]) {
                 expect(data[1]).not.toHaveProperty(field);
             }
+        });
+
+        it('stores a compaction step', async () => {
+            const output: CompactionStepOutput = {
+                stage: 'summary',
+                messages: { before: 40, after: 12 },
+                tokens: { before: 9_000, after: 2_100 },
+                usage: { inputTokens: 8_000, outputTokens: 300 },
+            };
+            const step = stepOf(testUuid('r1'), 0, {
+                kind: 'compaction',
+                name: 'summary',
+                output,
+            });
+
+            expect(await steps.save(steps.create(step))).toEqual(step);
+            expect(await steps.findOneById(step.id)).toEqual(step);
         });
 
         it('steps of one index read in the order they were stored, not by id: two ids of one millisecond stored in reverse', async () => {

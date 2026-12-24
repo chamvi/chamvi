@@ -5,8 +5,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { Engine, InvalidAgentDefinitionError, agentChannel } from '@chamvi/core';
-import type { IEngine, IModelResolver, ModelRef } from '@chamvi/core';
+import {
+    Engine,
+    InvalidAgentDefinitionError,
+    agentChannel,
+    resolveContextWindow,
+} from '@chamvi/core';
+import type {
+    Agent,
+    IEngine,
+    ILogger,
+    IModelResolver,
+    ModelRef,
+} from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import { createModelResolver } from '../../models/resolver.ts';
@@ -18,6 +29,16 @@ import { registerStartStep } from '../../module/start.ts';
 import type { EngineModuleOptions } from './types.ts';
 
 /**
+ * Logged (warn) once per model agent whose context window is unknown; `ref`
+ * is its model string, absent for a LanguageModel object (no setting names it).
+ */
+export function unknownContextWindowMessage(name: string, ref?: string): string {
+    const setting = ref === undefined ? '' : `modelSettings["${ref}"].contextWindow in chamvi.json or `;
+
+    return `Agent "${name}": no context window is known for its model, so its runs are not compacted. Set ${setting}context.contextWindow on the agent.`;
+}
+
+/**
  * Builds the `Engine` (start and job mode; nothing in migrate mode). `setup`
  * reads the model settings (env over the config file over createApp's
  * `model`/`providers`; every issue in one InvalidAgentDefinitionError) and
@@ -27,6 +48,8 @@ import type { EngineModuleOptions } from './types.ts';
  * the `PEERS` resolver when a module registered one (else a remote agent is
  * refused) and every `CHANNELS` contribution (two of one name, or a subscription of a
  * channel nobody contributed, is InvalidAgentDefinitionError),
+ * warns, in start mode, once per name about a model agent without a known
+ * context window, registered now or later (not in a check),
  * prepares skills with the app signal (a check skips providers), registers
  * `ENGINE`, runs the `engineCreated` hooks and, in start mode,
  * registers its start step (run once every module's `onReady` checked its
@@ -46,6 +69,8 @@ export class EngineModule implements IModule {
     protected model: ModelRef | undefined;
 
     protected models: IModelResolver | undefined;
+
+    protected unwatchContextWindows: (() => void) | undefined;
 
     constructor(options: EngineModuleOptions = {}) {
         this.options = options;
@@ -121,6 +146,10 @@ export class EngineModule implements IModule {
 
         this.engine = engine;
 
+        if (context.mode === 'start' && !context.check) {
+            this.watchContextWindows(engine, logger);
+        }
+
         if (!context.check) {
             await engine.prepare({ signal: context.signal });
             context.signal.throwIfAborted();
@@ -140,6 +169,8 @@ export class EngineModule implements IModule {
         const { engine } = this;
 
         this.engine = undefined;
+        this.unwatchContextWindows?.();
+        this.unwatchContextWindows = undefined;
 
         if (!engine) {
             return;
@@ -152,6 +183,30 @@ export class EngineModule implements IModule {
             // also after a failed drain: a hook closes what nothing else would (a database, a sandbox)
             await runHooks(container, 'drained');
         }
+    }
+
+    /** Warns once per name about a model agent without a known context window, registered now or later. */
+    protected watchContextWindows(engine: IEngine, logger: ILogger): void {
+        const warned = new Set<string>();
+        const options = { model: this.model, models: this.models };
+        const warnUnknown = (agent: Agent | undefined) => {
+            if (agent?.kind !== 'model' || agent.definition.context === false || warned.has(agent.name) ||
+                resolveContextWindow(agent, options) !== undefined) {
+                return;
+            }
+
+            const ref = agent.definition.model ?? options.model;
+
+            warned.add(agent.name);
+            logger.warn(unknownContextWindowMessage(agent.name, typeof ref === 'string' ? ref : undefined));
+        };
+
+        for (const agent of engine.listAgents()) {
+            warnUnknown(agent);
+        }
+
+        // a removed agent is gone from the registry already
+        this.unwatchContextWindows = engine.on('agents.changed', (event) => warnUnknown(engine.getAgent(event.name)));
     }
 }
 

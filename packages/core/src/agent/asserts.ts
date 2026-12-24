@@ -24,10 +24,21 @@ import type {
 } from './types.ts';
 import { InvalidAgentDefinitionError } from '../errors/index.ts';
 import { assertAgentLimits } from '../limit/asserts.ts';
+import { isModelRef } from '../model/asserts.ts';
 import { hasToolContext } from '../tool/helpers.ts';
 
 /** Fields a simple agent does not take. */
-const SIMPLE_AGENT_REFUSED = ['model', 'instructions', 'skills', 'output', 'conversation', 'toolsContext', 'limits'] as const;
+const SIMPLE_AGENT_REFUSED = [
+    'model',
+    'instructions',
+    'skills',
+    'output',
+    'conversation',
+    'toolsContext',
+    'limits',
+    'context',
+    'promptCache',
+] as const;
 
 /** Fields a remote agent does not take: what runs here is a stand-in, the peer executes the agent. */
 const REMOTE_AGENT_REFUSED = [
@@ -44,7 +55,11 @@ const REMOTE_AGENT_REFUSED = [
     'conversation',
     'toolsContext',
     'limits',
+    'context',
+    'promptCache',
 ] as const;
+
+const CONTEXT_KEYS = ['contextWindow', 'thresholdPercent', 'keepRecent', 'summaryModel'];
 
 /**
  * A remote agent names its peer, the remote agent and role by the
@@ -120,9 +135,63 @@ export function assertSimpleAgent(def: SimpleAgentDefinition): void {
     }
 }
 
+function isPositiveInteger(value: unknown): boolean {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
+
+/**
+ * `context`, when given, is false or an object of the known options with
+ * valid values, and `promptCache` a boolean (InvalidAgentDefinitionError).
+ */
+export function assertAgentContext(def: Pick<ModelAgentDefinition, 'name' | 'context' | 'promptCache'>): void {
+    const invalid = (message: string) => new InvalidAgentDefinitionError(`Agent "${def.name}": ${message}.`);
+    const { context }: { context?: unknown } = def;
+
+    if (def.promptCache !== undefined && typeof def.promptCache !== 'boolean') {
+        throw invalid('promptCache must be a boolean');
+    }
+
+    if (context === undefined || context === false) {
+        return;
+    }
+
+    if (!isObject(context)) {
+        throw invalid('context must be an object or false');
+    }
+
+    for (const key of Object.keys(context)) {
+        if (!CONTEXT_KEYS.includes(key)) {
+            throw invalid(`context.${key} is no context option (${CONTEXT_KEYS.join(', ')})`);
+        }
+    }
+
+    const {
+        contextWindow,
+        thresholdPercent,
+        keepRecent,
+        summaryModel,
+    } = context;
+
+    if (contextWindow !== undefined && !isPositiveInteger(contextWindow)) {
+        throw invalid('context.contextWindow must be a positive integer');
+    }
+
+    if (thresholdPercent !== undefined && !(typeof thresholdPercent === 'number' && thresholdPercent > 0 && thresholdPercent <= 1)) {
+        throw invalid('context.thresholdPercent must be a number above 0 and at most 1');
+    }
+
+    if (keepRecent !== undefined && !isPositiveInteger(keepRecent)) {
+        throw invalid('context.keepRecent must be an integer of at least 1');
+    }
+
+    if (summaryModel !== undefined && !isModelRef(summaryModel)) {
+        throw invalid('context.summaryModel must be a non-empty model string or a LanguageModel');
+    }
+}
+
 /**
  * A model agent declares no `run` (that is a simple agent) and valid
- * `limits` (InvalidAgentDefinitionError).
+ * `limits`, `context` and `promptCache` (InvalidAgentDefinitionError).
  */
 export function assertModelAgent(def: ModelAgentDefinition): void {
     if ((def as { run?: unknown }).run !== undefined) {
@@ -130,6 +199,7 @@ export function assertModelAgent(def: ModelAgentDefinition): void {
     }
 
     assertAgentLimits(def.limits);
+    assertAgentContext(def);
 }
 
 /**

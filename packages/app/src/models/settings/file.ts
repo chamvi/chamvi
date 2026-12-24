@@ -8,7 +8,7 @@
 import type { Env } from '../../env/types.ts';
 import { CONFIG_FILE_VARIABLE } from '../constants.ts';
 import { locateConfigFile, readConfigFile } from '../file.ts';
-import type { ProviderConfig } from '../types.ts';
+import type { PerModelSettings, ProviderConfig } from '../types.ts';
 import { issueMessageOf, reportSettingIssue } from './issues.ts';
 import type { SettingIssues } from './types.ts';
 
@@ -19,7 +19,8 @@ export async function readFileLayer(
 ): Promise<{
     path?: string;
     model?: string;
-    providers: Record<string, ProviderConfig>
+    providers: Record<string, ProviderConfig>;
+    modelSettings?: Record<string, PerModelSettings>;
 }> {
     const located = await locateConfigFile(env, cwd);
 

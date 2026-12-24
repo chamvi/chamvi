@@ -262,13 +262,20 @@ describe('domain records', () => {
         expectTypeOf<kit.Step>().toEqualTypeOf<{
             runId: string;
             index: number;
-            kind: 'llm' | 'tool' | 'wait';
+            kind: 'llm' | 'tool' | 'wait' | 'compaction';
             name?: string;
             input?: unknown;
             output?: unknown;
             error?: unknown;
             startedAt: Date;
             finishedAt: Date;
+        }>();
+        expectTypeOf<kit.CompactionStage>().toEqualTypeOf<'trim' | 'summary'>();
+        expectTypeOf<kit.CompactionStepOutput>().toEqualTypeOf<{
+            stage: kit.CompactionStage;
+            messages: { before: number; after: number };
+            tokens: { before: number; after: number };
+            usage?: kit.Usage;
         }>();
     });
 

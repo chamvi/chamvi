@@ -28,6 +28,8 @@ export function defineEffectTool<I, O, S extends StateSchema = StateSchema>(def:
     trust?: ToolTrust<I, S>;
     /** The default rate limit of the tool; the agent's `limits` entry replaces it. */
     limit?: ToolLimit<I, S>;
+    /** Keeps the tool's results out of a compaction of the run's history; default false. */
+    retain?: boolean;
     /**
      * Default: `${ctx.run.runId}:${toolName}:${stableHash(input)}`.
      * `options` are the AI SDK call options (`toolCallId`, `messages`), e.g. to key by model step.

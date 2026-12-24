@@ -11,8 +11,18 @@ import {
     expect,
     it,
 } from 'vitest';
-import { defineModelAgent } from '@chamvi/core';
-import type { IEngine, IModelResolver, ModelRef } from '@chamvi/core';
+import {
+    InvalidAgentDefinitionError,
+    defineModelAgent,
+    defineSimpleAgent,
+    resolveContextWindow,
+} from '@chamvi/core';
+import type {
+    IEngine,
+    IModelResolver,
+    ModelAgentDefinition,
+    ModelRef,
+} from '@chamvi/core';
 import { ControllableClock } from '../../utils/clock.ts';
 import { mockModel } from '../../utils/mock-model.ts';
 import type { MockResponse } from '../../utils/mock-model.ts';
@@ -142,6 +152,60 @@ describe('model resolution at execution start', () => {
         expect(run?.output).toBe('plain');
         await expect(runAgent({ model: 'anthropic/m' })).rejects.toThrow(
             'Agent "ops" uses the model string "anthropic/m", but the engine has no model resolver (EngineOptions.models); pass a LanguageModel object.',
+        );
+    });
+});
+
+describe('context window', () => {
+    const agentOf = (extra: Partial<ModelAgentDefinition>) => defineModelAgent({
+        name: 'ops',
+        instructions: 'You operate.',
+        ...extra,
+    });
+
+    it('resolves the window: agent option, then the resolver by the effective model string', () => {
+        const models: IModelResolver = {
+            check: () => {},
+            resolve: () => mockModel([]),
+            contextWindow: (ref) => (ref === 'p/default' ? 1_000 : undefined),
+        };
+        const options = { model: 'p/default', models };
+
+        expect(resolveContextWindow(agentOf({ context: { contextWindow: 500 } }), options)).toBe(500);
+        expect(resolveContextWindow(agentOf({}), options)).toBe(1_000);
+        expect(resolveContextWindow(agentOf({ context: {} }), options)).toBe(1_000);
+        expect(resolveContextWindow(agentOf({ model: 'p/other' }), options)).toBeUndefined();
+        expect(resolveContextWindow(agentOf({ context: false }), options)).toBeUndefined();
+        // an object has a window only through the agent option
+        expect(resolveContextWindow(agentOf({ model: mockModel([]) }), options)).toBeUndefined();
+        expect(resolveContextWindow(agentOf({ model: mockModel([]), context: { contextWindow: 500 } }), options)).toBe(500);
+        expect(resolveContextWindow(defineSimpleAgent({ name: 'fan', run: () => 'ok' }), options)).toBeUndefined();
+        // no resolver, or one that knows no window
+        expect(resolveContextWindow(agentOf({}), { model: 'p/default' })).toBeUndefined();
+        expect(resolveContextWindow(agentOf({}), { model: 'p/default', models: resolver(() => mockModel([])).models })).toBeUndefined();
+    });
+
+    it('checks a string summaryModel through the resolver at registration', () => {
+        const models: IModelResolver = {
+            check: (ref, agent) => {
+                if (ref.startsWith('unknown/')) {
+                    throw new InvalidAgentDefinitionError(`Agent "${agent}" uses an unknown provider.`);
+                }
+            },
+            resolve: () => mockModel([]),
+        };
+        const register = (summaryModel: ModelRef, resolved?: IModelResolver) => createTestEngine({
+            services: createTestServices({ clock: new ControllableClock(new Date(0)) }),
+            agents: [agentOf({ model: mockModel([]), context: { summaryModel } })],
+            models: resolved,
+        });
+
+        expect(() => register('unknown/x', models)).toThrow(InvalidAgentDefinitionError);
+        expect(() => register('unknown/x', models)).toThrow('Agent "ops" uses an unknown provider.');
+        expect(() => register('known/x', models)).not.toThrow();
+        expect(() => register(mockModel([]))).not.toThrow();
+        expect(() => register('known/x')).toThrow(
+            'Agent "ops" uses the model string "known/x", but the engine has no model resolver (EngineOptions.models); pass a LanguageModel object.',
         );
     });
 });

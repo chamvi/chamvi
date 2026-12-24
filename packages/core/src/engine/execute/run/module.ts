@@ -29,6 +29,8 @@ import { toLanguageModel } from '../../../model/asserts.ts';
 import type { RunContext } from '../../../run/types.ts';
 import { bindTrust, markUntrusted } from '../../../trust/module.ts';
 import { resolveBudget, timeoutSignal } from '../../budget.ts';
+import { createExecutionCompaction } from '../compaction/index.ts';
+import type { ExecutionCompaction } from '../compaction/index.ts';
 import { CONVERSATION_SEND_GRACE_MS } from '../constants.ts';
 import {
     assembleTools,
@@ -37,6 +39,7 @@ import {
     pendingToolCalls,
     toRunError,
 } from '../helpers/index.ts';
+import { ExecutionPromptCache, resolveCacheBreakpoint } from '../prompt-cache/index.ts';
 import type {
     CallSuspendRequest,
     ExecuteContext,
@@ -107,12 +110,25 @@ export class RunExecution {
 
     readonly responseMessages: ModelMessage[] = [];
 
+    /** Undefined when the agent turned it off or no context window is known. */
+    compaction: ExecutionCompaction | undefined;
+
+    /** Undefined when the model gets no cache breakpoints. */
+    promptCache: ExecutionPromptCache | undefined;
+
+    /** Tokens of the summary calls, which the AI SDK's steps do not hold. */
+    extraTokens = 0;
+
+    /** The finish reason of the last completed step, kept by a checkpoint a compaction replaces. */
+    lastFinishReason: string | undefined;
+
     /** AI SDK swallows onStepEnd errors; a fatal one is kept here and stops the loop. */
     fatal: { error: unknown } | undefined;
 
     /** Set once the run settles on abort; a still running stream must not write anymore. */
     abandoned = false;
 
+    /** The step-end or compaction writes in flight; never rejects. An abort waits for them before settling. */
     pendingStepEnd: Promise<void> = Promise.resolve();
 
     stepStartedAt!: Date;
@@ -184,6 +200,7 @@ export class RunExecution {
         }
 
         this.usage = { ...run.usage };
+        this.lastFinishReason = checkpoint?.finishReason;
         this.stepIndex = checkpoint ? checkpoint.stepIndex + 1 : 0;
         this.stepSeq = (await ctx.stepService.find(run.id)).length;
         this.pending = checkpoint ? pendingToolCalls(checkpoint.messages) : [];
@@ -273,6 +290,7 @@ export class RunExecution {
                 },
                 stepIndex: () => (this.replaying ? this.checkpoint!.stepIndex : this.stepIndex),
             });
+            this.compaction = createExecutionCompaction(this, assembled.tools);
         } catch (error) {
             this.local.abort();
             this.timeout?.clear();
@@ -289,6 +307,15 @@ export class RunExecution {
         this.tools = assembled.tools;
         this.activeTools = assembled.activeTools;
         this.toolsContext = assembled.toolsContext;
+
+        const breakpoint = resolveCacheBreakpoint(this.model, agent.definition.promptCache);
+
+        this.promptCache = breakpoint && new ExecutionPromptCache({
+            breakpoint,
+            configured: this.configured,
+            tools: this.tools,
+            activeTools: this.activeTools,
+        });
         this.stepStartedAt = new Date(clock.now());
 
         return true;
@@ -319,7 +346,8 @@ export class RunExecution {
         return true;
     }
 
-    async append(step: Omit<Step, 'runId' | 'index'>): Promise<void> {
+    /** The appended step; undefined when the execution may not write any more. */
+    async append(step: Omit<Step, 'runId' | 'index'>): Promise<Step | undefined> {
         const full: Step = {
             ...step,
             runId: this.ctx.run.id,
@@ -327,11 +355,13 @@ export class RunExecution {
         };
 
         if (!await this.guarded(() => this.ctx.stepService.create(full))) {
-            return;
+            return undefined;
         }
 
         this.stepSeq++;
         this.ctx.onStepAppended(full);
+
+        return full;
     }
 
     onStepEnd(step: StepResult<ToolSet>): Promise<void> {

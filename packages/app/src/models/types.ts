@@ -48,10 +48,18 @@ export type ProviderSettings = {
     };
 };
 
+/** The settings of one model, keyed by its model string (`modelSettings` of the config file). */
+export type PerModelSettings = {
+    /** The model's context window in tokens. */
+    contextWindow?: number;
+};
+
 /** The app's model settings: the default model and the providers that were read without an issue. */
 export type ModelSettings = {
     model?: { ref: ModelRef; source: SettingSource };
     providers: ReadonlyMap<string, ProviderSettings>;
+    /** Per model string (`<provider>/<model id>`), when the config file has `modelSettings`. */
+    perModel?: ReadonlyMap<string, PerModelSettings>;
     /** The config file read (absolute), when one was. */
     configFile?: string;
 };
@@ -94,4 +102,6 @@ export type ModelResolver = IModelResolver & {
     embedding(ref: string): EmbeddingModel;
     /** Always present on the app's resolver: the provider's `transcriptionModel(id)`. */
     transcription(ref: string): TranscriptionModel;
+    /** Always present on the app's resolver: `contextWindow` of the exact model string's settings. */
+    contextWindow(ref: string): number | undefined;
 };

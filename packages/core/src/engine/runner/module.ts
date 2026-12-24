@@ -151,6 +151,11 @@ export class EngineRunner implements IEngineRunner {
             finish: (patch) => this.ctx.finish(run.id, patch),
             update: (patch) => this.executionUpdate(run.id, patch),
             onStepAppended: (step) => this.ctx.emit({ type: 'step.appended', step }),
+            onCompacted: (step) => this.ctx.emit({
+                type: 'run.compacted',
+                runId: run.id,
+                step,
+            }),
             onDelta: (delta) => this.ctx.emit({ type: 'run.delta', delta }),
             pause: (request, usage) => this.ctx.pause(run, request, usage),
             ownsRun: () => this.ownsRun(run.id),

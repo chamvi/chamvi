@@ -8,6 +8,7 @@
 import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationAgentKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import { isObject } from 'smob';
+import type { CompactionStepOutput } from '@chamvi/core-kit';
 import type { StepWire } from '@chamvi/http-kit';
 import { formatTokens } from '../../runs/helpers/index.ts';
 
@@ -35,6 +36,26 @@ export function llmOutput(step: StepWire): LlmOutput {
 
 export function waitOutput(step: StepWire): WaitOutput {
     return isObject(step.output) ? step.output as WaitOutput : {};
+}
+
+export function compactionOutput(step: StepWire): Partial<CompactionStepOutput> {
+    return isObject(step.output) ? step.output as Partial<CompactionStepOutput> : {};
+}
+
+/** What a compaction step removed; undefined without figures or when it changed nothing (a failed summary). */
+export function compactionFigures(step: StepWire): Pick<CompactionStepOutput, 'messages' | 'tokens'> | undefined {
+    const { messages, tokens } = compactionOutput(step);
+
+    if (!messages || !tokens || (messages.before === messages.after && tokens.before === tokens.after)) {
+        return undefined;
+    }
+
+    return { messages, tokens };
+}
+
+/** `9k → 2.1k`: a figure before and after a compaction. */
+export function beforeAfter(figure: { before: number; after: number }, format: (count: number) => string = String): string {
+    return `${format(figure.before)} → ${format(figure.after)}`;
 }
 
 /** `code · message` of a step or run error. */
@@ -66,6 +87,17 @@ export function stepTitle(step: StepWire, translate: TranslateSyncFn): string {
         return tool();
     }
 
+    if (step.kind === 'compaction') {
+        // only a summary call can fail; without figures the trim before it changed nothing either
+        if (step.error !== undefined && !compactionFigures(step)) {
+            return runText(translate, TranslatorTranslationRunKey.STEP_COMPACTION_FAILED);
+        }
+
+        return runText(translate, step.name === 'summary' ?
+            TranslatorTranslationRunKey.STEP_COMPACTION_SUMMARY :
+            TranslatorTranslationRunKey.STEP_COMPACTION_TRIM);
+    }
+
     const output = llmOutput(step);
     const calls = output.toolCalls?.map((call) => call.toolName) ?? [];
 
@@ -85,7 +117,19 @@ export function stepMeta(step: StepWire, translate: TranslateSyncFn): string {
             data: { value: (ms / 1000).toFixed(1) },
         }) :
         runText(translate, TranslatorTranslationRunKey.STEP_MILLISECONDS, { value: Math.max(0, ms) })];
-    const usage = step.kind === 'llm' ? llmOutput(step).usage : undefined;
+    const isCompaction = step.kind === 'compaction';
+    const figures = isCompaction ? compactionFigures(step) : undefined;
+
+    if (figures) {
+        parts.push(runText(translate, TranslatorTranslationRunKey.STEP_COMPACTION_SAVED, {
+            before: formatTokens(figures.tokens.before),
+            after: formatTokens(figures.tokens.after),
+            messages: figures.messages.after,
+        }));
+    }
+
+    // an llm and a compaction step carry their usage under the same key
+    const usage = step.kind === 'llm' || isCompaction ? llmOutput(step).usage : undefined;
 
     if (usage) {
         const tokens = formatTokens((usage.inputTokens ?? 0) + (usage.outputTokens ?? 0));

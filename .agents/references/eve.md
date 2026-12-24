@@ -40,8 +40,8 @@ eve is a compiled, filesystem-first framework: an `agent/` folder (`agent.ts`, `
 | `apply_patch` with introduced-only diagnostics (`packages/eve-code/extension/tools/apply_patch.ts`) | `edit_file` (oldString/newString) | Plan 019. |
 | `@eve/git` credential leases: placeholder token, header rewrite at egress (`packages/eve-git/lib/github-shell.ts:209-264`) | scoped token deferred | Plan 014. |
 | Subagents as tasks: tool `{ message, taskId? }`, child is its own session, HITL relayed (`subagents/adapter.ts`, `hitl-proxy.ts`, research/eve-tasks.md) | none | Later. |
-| Compaction: trim old tool results, then LLM checkpoint summary at 0.9 of the window (`harness/compaction/engine.ts`) | none | Plan 024. |
-| Prompt cache breakpoints (`harness/prompt-cache.ts`) | none | Plan 024. |
+| Compaction: trim old tool results, then LLM checkpoint summary at 0.9 of the window (`harness/compaction/engine.ts`) | `ExecutionCompaction` (`packages/core/src/engine/execute/compaction/`) | Same two stages and threshold; chamvi also keeps `retain` results and the trigger message, records a `compaction` step and takes the window from configuration (#84). |
+| Prompt cache breakpoints (`harness/prompt-cache.ts`) | `ExecutionPromptCache` (`packages/core/src/engine/execute/prompt-cache/`) | Anthropic and Bedrock, see [ai-sdk.md](ai-sdk.md) (#84). |
 | Deferred tools `eve__search`/`eve__tool` (research/deferred-tools.md, `execution/catalog/`) | `toolPolicy` / `activeTools` | Plan 024. |
 | Evals: `defineEval({ test(t) })`, assertions, `.gate/.soft`, verdicts, tool stubs, reporters, `eve eval` (`evals/`, `tool-stubs/`, `cli/eval.ts`) | none (spec v1 non-goal) | Plan 022 (proposal). |
 | `@vercel/agent-runs`: `createAgentRun`, `aiSdkTelemetry`, `gen_ai.*` spans, `TraceCheckpointer` (`packages/tracing/src/`) | engine events only | Plan 021. Peer `@opentelemetry/api` only; 0.0.1, `engines: node >=24`. |

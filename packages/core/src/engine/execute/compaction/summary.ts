@@ -1,0 +1,141 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { generateText } from 'ai';
+import type { ModelMessage, ToolResultPart } from 'ai';
+import { IncompleteResponseError } from '../../../errors/index.ts';
+import { untilAborted } from '../../../run/helpers.ts';
+import { stepTokens } from '../../budget.ts';
+import {
+    COMPACTION_SUMMARY_INSTRUCTIONS,
+    COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
+    COMPACTION_SUMMARY_PREFIX,
+    COMPACTION_SUMMARY_TASK_LABEL,
+    COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
+    COMPACTION_TASK_HEAD_CHARS,
+    COMPACTION_TASK_MAX_CHARS,
+    COMPACTION_TASK_TAIL_CHARS,
+} from './constants.ts';
+import { trimText } from './text.ts';
+import type { CompactionSummary, CompactionSummaryInput } from './types.ts';
+
+type MessagePart = Exclude<ModelMessage['content'], string>[number];
+
+/** A file as text: what it is, never its bytes or its artifact marker. */
+function renderFile(file: {
+    type: string;
+    mediaType?: string;
+    filename?: string
+}): string {
+    return `[file ${[file.mediaType ?? file.type, file.filename].filter((entry) => entry !== undefined).join(' ')}]`;
+}
+
+/** What a tool answered, as a JSON value without file payloads. */
+function renderToolOutput(output: ToolResultPart['output']): unknown {
+    if (output.type === 'execution-denied') {
+        return output.reason ?? 'denied';
+    }
+
+    if (output.type === 'content') {
+        return output.value.map((item) => (item.type === 'text' ? item.text : renderFile(item)));
+    }
+
+    return output.value;
+}
+
+/** One line of a message part; undefined for a part that holds no facts (reasoning, provider metadata). */
+function renderMessagePart(part: MessagePart): string | undefined {
+    switch (part.type) {
+        case 'text': {
+            return part.text;
+        }
+        case 'file':
+        case 'image': {
+            return renderFile(part);
+        }
+        case 'tool-call': {
+            return JSON.stringify({ toolCall: part.toolName, input: part.input });
+        }
+        case 'tool-result': {
+            const failed = part.output.type === 'error-text' || part.output.type === 'error-json';
+
+            return JSON.stringify({ [failed ? 'toolError' : 'toolResult']: part.toolName, output: renderToolOutput(part.output) });
+        }
+        default: {
+            return undefined;
+        }
+    }
+}
+
+/** A message's content as text, without its role. */
+function renderMessageContent({ content }: ModelMessage): string {
+    return typeof content === 'string' ?
+        content :
+        content.map((part) => renderMessagePart(part)).filter((line) => line !== undefined).join('\n');
+}
+
+/** The messages as one text: a `role:` line per message, tool calls and results as JSON, a file part as `[file <mediaType> <filename>]`. */
+export function renderCompactionTranscript(messages: readonly ModelMessage[]): string {
+    return messages.map((message) => `${message.role}: ${renderMessageContent(message)}`).join('\n');
+}
+
+/** The transcript to summarize, after the task it belongs to. */
+function renderSummaryPrompt({ messages, task }: Pick<CompactionSummaryInput, 'messages' | 'task'>): string {
+    const transcript = renderCompactionTranscript(messages);
+
+    if (!task) {
+        return transcript;
+    }
+
+    const text = renderMessageContent(task);
+    const cut = trimText(text, {
+        max: COMPACTION_TASK_MAX_CHARS,
+        head: COMPACTION_TASK_HEAD_CHARS,
+        tail: COMPACTION_TASK_TAIL_CHARS,
+    });
+
+    return `${COMPACTION_SUMMARY_TASK_LABEL}\n${cut ?? text}\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${transcript}`;
+}
+
+/** One tool-less model call. Rejects on a model error, an abort, an empty text or finish reason `length`. */
+export async function summarizeTranscript(input: CompactionSummaryInput): Promise<CompactionSummary> {
+    const { signal } = input;
+
+    signal.throwIfAborted();
+
+    // a model that ignores the signal must not hold a cancelled run
+    const result = await untilAborted(generateText({
+        model: input.model,
+        instructions: COMPACTION_SUMMARY_INSTRUCTIONS,
+        prompt: renderSummaryPrompt(input),
+        abortSignal: signal,
+        maxOutputTokens: COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
+    }), signal);
+    const usage = stepTokens(result);
+
+    input.onUsage?.(usage);
+
+    if (result.finishReason === 'length') {
+        throw new IncompleteResponseError('The summary was cut off at its output token limit (finish reason length).');
+    }
+
+    if (result.text.trim().length === 0) {
+        throw new IncompleteResponseError('The summary call answered without text.');
+    }
+
+    return { text: result.text, usage };
+}
+
+/** Whether a message is an earlier compaction's summary. */
+export function isSummaryMessage(message: ModelMessage): boolean {
+    return message.role === 'user' && typeof message.content === 'string' && message.content.startsWith(COMPACTION_SUMMARY_PREFIX);
+}
+
+/** The user message that replaces the summarized part. */
+export function toSummaryMessage(text: string): ModelMessage {
+    return { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}${text}` };
+}

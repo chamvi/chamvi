@@ -16,6 +16,11 @@ export function landedModelSteps(steps: readonly StepWire[]): number {
     return steps.filter((step) => step.kind === 'llm').length;
 }
 
+/** The steps the timeline heads as done: a compaction is no work of the run and does not count for `maxSteps`. */
+export function countDoneSteps(steps: readonly StepWire[]): number {
+    return steps.filter((step) => step.kind !== 'compaction').length;
+}
+
 function pruneLive(live: Record<number, LiveText>, landed: number): Record<number, LiveText> {
     const next: Record<number, LiveText> = {};
 

@@ -257,6 +257,7 @@ describe('public api', () => {
         'AgentReplacedError',
         'PeerStartBusyError',
         'checkAgentModel',
+        'resolveContextWindow',
         'resolveModel',
         'extract',
         'agentChannel',
@@ -329,6 +330,19 @@ describe('public api', () => {
         expectTypeOf<ReturnType<core.ISkillRuntimeProvider['create']>>().toEqualTypeOf<core.ISkillRuntime>();
         expect(core).not.toHaveProperty('createSkillCatalog');
         expectTypeOf<core.IEngine['prepare']>().parameter(0).toEqualTypeOf<{ signal?: AbortSignal; agents?: readonly core.Agent[] } | undefined>();
+    });
+
+    it('exports the context options of an agent and their defaults', () => {
+        expect(core.DEFAULT_CONTEXT_THRESHOLD_PERCENT).toBe(0.9);
+        expect(core.DEFAULT_CONTEXT_KEEP_RECENT).toBe(10);
+        expectTypeOf<core.AgentContextOptions>().toEqualTypeOf<{
+            contextWindow?: number;
+            thresholdPercent?: number;
+            keepRecent?: number;
+            summaryModel?: core.ModelRef;
+        }>();
+        expectTypeOf<NonNullable<core.IModelResolver['contextWindow']>>().toEqualTypeOf<(ref: string) => number | undefined>();
+        expect(core).not.toHaveProperty('assertAgentContext');
     });
 
     it('exports transcription model resolution', () => {

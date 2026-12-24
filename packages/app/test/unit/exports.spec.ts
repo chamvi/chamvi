@@ -275,6 +275,10 @@ describe('public api', () => {
         ]);
     });
 
+    it('exports the per-model settings type', () => {
+        expectTypeOf<app.PerModelSettings>().toEqualTypeOf<{ contextWindow?: number }>();
+    });
+
     it('exports the check types', () => {
         expectTypeOf<IApp['check']>().returns.resolves.toEqualTypeOf<AppCheckResult>();
         expectTypeOf<AppCheckResult>().toEqualTypeOf<{ issues: AgentIssue[] }>();

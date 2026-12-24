@@ -10,9 +10,12 @@ import { ITranslateT, useTranslateSync, useTranslationsForNamespace  } from '@il
 import { TranslatorTranslationApprovalKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import { computed } from 'vue';
 import type { StepWire } from '@chamvi/http-kit';
+import { formatTokens } from '../../runs/helpers/index.ts';
 import JsonBlock from '../json-block/JsonBlock.vue';
 import {
     approverName,
+    beforeAfter,
+    compactionFigures,
     errorText,
     llmOutput,
     selectedLabels,
@@ -25,10 +28,12 @@ const props = defineProps<{ step: StepWire }>();
 
 const llm = computed(() => llmOutput(props.step));
 const wait = computed(() => waitOutput(props.step));
+const figures = computed(() => compactionFigures(props.step));
 const selected = computed(() => (props.step.kind === 'wait' ? selectedLabels(props.step) : []));
 const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.TOOL_ERROR },
+    { key: TranslatorTranslationRunKey.STEP_ERROR },
     { key: TranslatorTranslationRunKey.TAG_APPROVED },
     { key: TranslatorTranslationRunKey.TAG_DENIED },
     { key: TranslatorTranslationRunKey.LABEL_FINISH_REASON },
@@ -37,6 +42,9 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.LABEL_INPUT },
     { key: TranslatorTranslationRunKey.LABEL_DECISION },
     { key: TranslatorTranslationRunKey.LABEL_OUTPUT },
+    { key: TranslatorTranslationRunKey.LABEL_COMPACTION },
+    { key: TranslatorTranslationRunKey.LABEL_MESSAGES },
+    { key: TranslatorTranslationRunKey.TOKENS },
 ]);
 const approval = useTranslationsForNamespace(TranslatorTranslationNamespace.APPROVAL, [
     { key: TranslatorTranslationApprovalKey.APPROVED },
@@ -99,11 +107,11 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
             <VCCollapseTrigger class="ch-step-sum">
                 <span class="ch-step-idx">#{{ step.index }}</span>
                 <span :class="['ch-kind', `ch-kind-${step.kind}`]">{{ step.kind }}</span>
-                <span :class="['ch-title', { 'ch-mono': step.kind !== 'llm' }]">{{ title }}</span>
+                <span :class="['ch-title', { 'ch-mono': step.kind === 'tool' || step.kind === 'wait' }]">{{ title }}</span>
                 <span
                     v-if="step.error !== undefined"
                     class="ch-tag ch-tag-error"
-                >{{ t.toolError }}</span>
+                >{{ step.kind === 'compaction' ? t.stepError : t.toolError }}</span>
                 <span
                     v-if="step.kind === 'wait'"
                     :class="['ch-tag', wait.approved ? 'ch-tag-effect' : 'ch-tag-error']"
@@ -139,6 +147,25 @@ const classes = computed(() => ['ch-step', `ch-step-${props.step.kind}`, { 'ch-s
                     <template v-if="llm.toolCalls?.length">
                         <span class="ch-field-label">{{ t.labelToolCalls }}</span>
                         <JsonBlock :value="llm.toolCalls" />
+                    </template>
+                </template>
+                <template v-else-if="step.kind === 'compaction'">
+                    <template v-if="figures">
+                        <span class="ch-field-label">{{ t.labelCompaction }}</span>
+                        <div class="ch-step-text">
+                            {{ title }}
+                        </div>
+                        <!-- a trim keeps every message -->
+                        <template v-if="figures.messages.before !== figures.messages.after">
+                            <span class="ch-field-label">{{ t.labelMessages }}</span>
+                            <div class="ch-step-text ch-mono">
+                                {{ beforeAfter(figures.messages) }}
+                            </div>
+                        </template>
+                        <span class="ch-field-label">{{ t.tokens }}</span>
+                        <div class="ch-step-text ch-mono">
+                            {{ beforeAfter(figures.tokens, formatTokens) }}
+                        </div>
                     </template>
                 </template>
                 <template v-else>

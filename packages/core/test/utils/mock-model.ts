@@ -11,11 +11,18 @@ import type {
     LanguageModelV4StreamPart,
     LanguageModelV4ToolCall,
     LanguageModelV4Usage,
+    SharedV4ProviderMetadata,
 } from '@ai-sdk/provider';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 
 export type MockPart =    | { type: 'text'; text: string } |
+    /** `metadata`: what the provider needs back with it, e.g. `{ anthropic: { signature } }`. */
+    {
+        type: 'reasoning';
+        text: string;
+        metadata?: SharedV4ProviderMetadata
+    } |
     {
         type: 'tool-call';
         toolName: string;
@@ -55,6 +62,14 @@ function contentOf(r: MockResponse, turn: number): Array<LanguageModelV4Content>
             return { type: 'text', text: p.text };
         }
 
+        if (p.type === 'reasoning') {
+            return {
+                type: 'reasoning',
+                text: p.text,
+                providerMetadata: p.metadata,
+            };
+        }
+
         return {
             type: 'tool-call',
             toolCallId: p.toolCallId ?? `call-${turn}-${i}`,
@@ -73,8 +88,9 @@ function finishOf(r: MockResponse): LanguageModelV4FinishReason {
 /**
  * Mock language model answering turn N with responses[N], for generate and
  * stream alike (one shared counter). Throws "mock script exhausted" past the end.
+ * `options` name the provider and the model id it reports.
  */
-export function mockModel(responses: MockResponse[]) {
+export function mockModel(responses: MockResponse[], options: { provider?: string; modelId?: string } = {}) {
     let turn = 0;
     const next = () => {
         const index = turn++;
@@ -88,6 +104,7 @@ export function mockModel(responses: MockResponse[]) {
     };
 
     return new MockLanguageModelV4({
+        ...options,
         doGenerate: async () => {
             const { response, index } = next();
 
@@ -112,6 +129,20 @@ export function mockModel(responses: MockResponse[]) {
                             delta: part.text,
                         },
                         { type: 'text-end', id: `t${i}` },
+                    );
+                } else if (part.type === 'reasoning') {
+                    chunks.push(
+                        { type: 'reasoning-start', id: `r${i}` },
+                        {
+                            type: 'reasoning-delta',
+                            id: `r${i}`,
+                            delta: part.text,
+                        },
+                        {
+                            type: 'reasoning-end',
+                            id: `r${i}`,
+                            providerMetadata: part.providerMetadata,
+                        },
                     );
                 } else if (part.type === 'tool-call') {
                     chunks.push(part satisfies LanguageModelV4ToolCall);
