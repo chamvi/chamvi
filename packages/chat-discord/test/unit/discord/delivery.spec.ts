@@ -180,9 +180,13 @@ describe('Discord inbound', () => {
             release = () => resolve(publicThread(THREAD, CHANNEL));
         });
 
-        value.deliver(discordMessage({ channel: stalled }));
+        value.deliver(discordMessage({ channel: stalled }), discordMessage({ id: '300000000000000002', channel: stalled }));
         await settle();
         await value.engine.stop();
+        // never silently
+        expect(value.errors.map((error) => (error as Error).message)).toEqual([
+            expect.stringContaining('stopped with 2 message(s) waiting for their hand-over'),
+        ]);
         await value.engine.start();
         value.ready();
         release();

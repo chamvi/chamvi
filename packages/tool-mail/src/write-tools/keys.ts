@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import type { MailDeleteInput, MailSendInput } from './types.ts';
 
-function sha256Hex(value: string): string {
+export function sha256Hex(value: string): string {
     return createHash('sha256').update(value).digest('hex');
 }
 

@@ -240,8 +240,11 @@ export function createChatChannel(options: ChatChannelOptions, intake: ChatIntak
             throw new InvalidRunStateError(`Chat channel "${name}" is already started.`);
         }
 
-        // a stop still settling finishes before the next start takes the Chat
-        await current?.teardown;
+        // a stop still settling finishes before the next start takes the Chat; without one
+        // the start registers in this very call, so a stop() right after it finds it
+        if (current) {
+            await current.teardown;
+        }
 
         // a voice model that does not resolve fails the start before anything binds
         const voice = resolved.voice && limiter ?

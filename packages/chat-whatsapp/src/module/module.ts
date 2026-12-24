@@ -10,17 +10,22 @@ import {
     InvalidRunStateError,
     assertConnectionName,
     createConnectionVault,
+    declareConnection,
 } from '@chamvi/core';
 import type {
     ChannelSubscription,
     ConversationRef,
+    DeclaredConnection,
     IConnectionHandle,
     ILogger,
+    ResolvedConnection,
 } from '@chamvi/core';
 import {
     AppToken,
     ModuleName,
     approvalUrlOf,
+    readStoredConnections,
+    resolveStoredConnection,
 } from '@chamvi/app';
 import type { IContainer, IModule } from '@chamvi/app';
 import type {
@@ -30,6 +35,7 @@ import type {
     ChatTarget,
 } from '@chamvi/chat';
 import { isObject } from 'smob';
+import { WHATSAPP_CONNECTION_TYPE } from '../auth/constants.ts';
 import { createStoreWhatsAppAuth } from '../auth/module.ts';
 import { createWhatsAppChat } from '../whatsapp/module.ts';
 import type {
@@ -39,10 +45,17 @@ import type {
     WhatsAppConversationInput,
 } from '../whatsapp/types.ts';
 import { createWhatsAppHandle } from './helpers.ts';
+import { whatsappConnectionDefinition, whatsappPolicyOf, whatsappPresetOf } from './type.ts';
 import type { WhatsAppModuleOptions } from './types.ts';
 
 /** The connection vault's limit (the longest timer). */
 const LEASE_TTL_MAX_MS = 2_147_483_647;
+
+/** The policy of a session nobody may write to. */
+const NOBODY = { senders: [] } as const;
+
+/** The WhatsApp modules set up per app, behind one connection type provider. */
+const MODULES = new WeakMap<IContainer, WhatsAppModule[]>();
 
 function invalid(message: string): InvalidAgentDefinitionError {
     return new InvalidAgentDefinitionError(`whatsappModule: ${message}`);
@@ -61,7 +74,10 @@ function invalid(message: string): InvalidAgentDefinitionError {
  * starts the channel, so a check, a job and a migration acquire and write
  * nothing. The handle shows the latest QR while pairing, to the
  * dashboard's `chamvi_connection_write` holders for this connection only;
- * nothing logs it.
+ * nothing logs it. Without a `policy` option the policy is the one stored
+ * with the connection, which the dashboard edits: a save replaces it for the
+ * next message and never touches the session, its entries or its lease; no
+ * stored policy, and one the channel refuses, admits nobody.
  */
 export class WhatsAppModule implements IModule {
     readonly name: string;
@@ -83,6 +99,12 @@ export class WhatsAppModule implements IModule {
     protected approvalUrl?: (ref: ChatApprovalRef) => string;
 
     protected logger?: ILogger;
+
+    /** The connection as the last load of its policy lists it. */
+    protected declared?: DeclaredConnection;
+
+    /** The missing policy was logged; a reload says it again only after a policy existed. */
+    protected missingPolicyLogged = false;
 
     constructor(options: WhatsAppModuleOptions) {
         if (!isObject(options)) {
@@ -118,7 +140,8 @@ export class WhatsAppModule implements IModule {
         let handle: ReturnType<typeof createWhatsAppHandle> | undefined;
 
         this.setupValue = createWhatsAppChat({
-            ...chatOptions as Omit<WhatsAppModuleOptions, 'connection' | 'leaseTtlMs' | 'approvalUrl'>,
+            ...chatOptions as Omit<WhatsAppModuleOptions, 'connection' | 'leaseTtlMs' | 'approvalUrl' | 'policy'>,
+            policy: options.policy === undefined ? NOBODY : options.policy,
             // the store provider exists once setup has the store and the keyring
             auth: {
                 // delegates to createStoreWhatsAppAuth(), which honours a reset
@@ -188,6 +211,7 @@ export class WhatsAppModule implements IModule {
         }
 
         this.approvalUrl = approvalUrl;
+        await this.loadPolicy(container);
 
         if (context.mode === 'start') {
             if (!container.has(AppToken.CONNECTION_SERVICE)) {
@@ -209,7 +233,102 @@ export class WhatsAppModule implements IModule {
             container.registerMany(AppToken.CONNECTIONS, { useValue: this.handle });
         }
 
+        this.declare(container);
         container.registerMany(AppToken.CHANNELS, { useValue: this.channel });
+    }
+
+    /**
+     * Reads the stored policy and applies it to the next message, at the
+     * start and as the connection's reload hook. Only a failed read of the
+     * store or the aborted `signal` rejects, changing nothing. The session is
+     * never touched: its lease belongs to the running connection, and a
+     * policy needs none of it.
+     */
+    protected async loadPolicy(container: IContainer, signal?: AbortSignal): Promise<void> {
+        const { connection: name, policy } = this.options;
+        const editable = policy === undefined && container.has(AppToken.CONNECTION_SERVICE);
+        const [row] = editable ?
+            await readStoredConnections(container, WHATSAPP_CONNECTION_TYPE, { name, ...(signal && { signal }) }) :
+            [];
+
+        signal?.throwIfAborted();
+
+        const resolved = resolveStoredConnection({
+            definition: whatsappConnectionDefinition(),
+            name,
+            // the policy comes from code or the store: no field has a variable
+            readVariable: () => undefined,
+            preset: whatsappPresetOf(policy),
+        }, row);
+
+        this.declared = {
+            ...declareConnection(name, policy === undefined ? this.applyPolicy(resolved) : resolved, row, { editable, deletable: false }),
+            ...(editable && { reload: (reloadSignal: AbortSignal) => this.loadPolicy(container, reloadSignal) }),
+        };
+    }
+
+    /**
+     * Applies the resolved policy; a refused one admits nobody (never the
+     * previous one) and is `incomplete` with the reason. Without senders
+     * nobody is admitted, whatever else is stored: `not_configured`.
+     */
+    protected applyPolicy(resolved: ResolvedConnection): ResolvedConnection {
+        const { connection: name } = this.options;
+        const policy = whatsappPolicyOf(resolved.values);
+
+        try {
+            this.setupValue.setPolicy(policy);
+        } catch (error) {
+            this.setupValue.setPolicy(NOBODY);
+
+            // our message names the option and an index, never the value; any other could quote one
+            const reason = error instanceof InvalidAgentDefinitionError ?
+                error.message :
+                `The connection could not be loaded: an unexpected error (${Error.isError(error) ? error.constructor.name : 'unknown'}).`;
+
+            this.logger?.warn(`The policy of the WhatsApp connection "${name}" cannot be used (${reason}); nobody may write until it is repaired.`);
+
+            return {
+                ...resolved,
+                state: 'incomplete',
+                reason,
+            };
+        }
+
+        if (policy.senders.length > 0) {
+            this.missingPolicyLogged = false;
+
+            return resolved;
+        }
+
+        if (!this.missingPolicyLogged) {
+            this.missingPolicyLogged = true;
+            this.logger?.warn(`The WhatsApp connection "${name}" has no policy: nobody may write until senders are saved.`);
+        }
+
+        return { ...resolved, state: 'not_configured' };
+    }
+
+    /** One provider for every module, whichever is set up first. */
+    protected declare(container: IContainer): void {
+        const known = MODULES.get(container);
+
+        if (known) {
+            known.push(this);
+
+            return;
+        }
+
+        const modules: WhatsAppModule[] = [this];
+
+        MODULES.set(container, modules);
+        container.registerMany(AppToken.CONNECTION_TYPES, {
+            useValue: {
+                definition: whatsappConnectionDefinition(),
+                creatable: () => false,
+                connections: () => modules.flatMap((module) => module.declared ?? []),
+            },
+        });
     }
 
     protected report(error: unknown): void {
@@ -224,7 +343,7 @@ export class WhatsAppModule implements IModule {
     }
 }
 
-/** The WhatsApp channel module: `whatsappModule({ connection, account, policy, ... })`. */
+/** The WhatsApp channel module: `whatsappModule({ connection, account, ... })`; see `WhatsAppModule`. */
 export function whatsappModule(options: WhatsAppModuleOptions): WhatsAppModule {
     return new WhatsAppModule(options);
 }

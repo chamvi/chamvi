@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { hash } from 'node:crypto';
 import type { IClock } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import type { CalendarAccount } from '../client/types.ts';
@@ -35,10 +36,20 @@ class CalendarWriteClient implements ICalendarWriteClient {
 
     protected sessions: CalendarWriteSessions;
 
+    protected identities: Map<string, string>;
+
     constructor(accounts: CalendarAccount[], options: CalendarClientOptionsNormalized) {
         this.timezone = options.timezone;
         this.clock = options.clock;
         this.sessions = new CalendarWriteSessions(accounts, options);
+        this.identities = new Map(accounts.map((account) => [
+            account.id,
+            hash('sha256', JSON.stringify([new URL(account.url).href, account.user])),
+        ]));
+    }
+
+    identity(account: string): string | undefined {
+        return this.identities.get(account);
     }
 
     async calendar(id: string, signal?: AbortSignal): Promise<CalendarWriteView> {

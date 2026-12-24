@@ -15,7 +15,11 @@ import {
 import { createApp, defineComponent, h } from 'vue';
 import ConnectionPanel from '../../../../../src/components/entities/connection/ConnectionPanel.vue';
 import { installTranslator } from '../../../../../src/core/translator/install.ts';
-import type { ConnectionDetailWire, ConnectionWidgetWire, IConnectionAPI } from '@chamvi/http-kit';
+import type {
+    ConnectionDetailWire,
+    ConnectionWidgetWire,
+    IConnectionAPI,
+} from '@chamvi/http-kit';
 import { fakeClient } from '../../../../utils/client.ts';
 import { flush } from '../../../../utils/timers.ts';
 
@@ -44,12 +48,14 @@ function fakeApi(detail: ConnectionDetailWire = DETAIL): IConnectionAPI {
 async function mount(
     slots: Record<string, (props: { widgets: ConnectionWidgetWire[] }) => unknown>,
     detail: ConnectionDetailWire = DETAIL,
+    sessionOnly = false,
 ) {
     const root = document.createElement('div');
     const app = createApp(defineComponent(() => () => h(ConnectionPanel, {
         api: fakeApi(detail),
         name: 'whatsapp',
         write: true,
+        sessionOnly,
     }, slots)));
 
     installTranslator(app);
@@ -96,5 +102,25 @@ describe('ConnectionPanel', () => {
         expect(root.querySelector('[data-testid="custom"]')).toBeNull();
         expect(root.querySelector('[data-testid="connection-reset"]')).toBeNull();
         unmount();
+    });
+
+    it('sessionOnly shows the status of the session and leaves the configuration to the form below', async () => {
+        const detail = {
+            ...DETAIL,
+            status: 'pairing',
+            state: 'not_configured',
+        } as ConnectionDetailWire;
+        const chip = (root: HTMLElement) => root.querySelector('[data-testid="connection-status"]')?.textContent;
+        const page = await mount({}, detail);
+
+        expect(chip(page.root)).toBe('not configured');
+        expect(page.root.querySelector('[data-testid="connection-state"]')).not.toBeNull();
+        page.unmount();
+
+        const session = await mount({}, detail, true);
+
+        expect(chip(session.root)).toBe('pairing');
+        expect(session.root.querySelector('[data-testid="connection-state"]')).toBeNull();
+        session.unmount();
     });
 });

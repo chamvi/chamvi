@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IClock, ModelRef, ToolContext } from '@chamvi/core';
+import type {
+    ApprovalRequestInput,
+    IClock,
+    ModelRef,
+    ToolContext,
+} from '@chamvi/core';
 import type { CalendarAccount } from '../client/types.ts';
 import type { CalendarClientOptions } from '../options/types.ts';
 import type { CalendarTime, ICalendarWriteClient } from '../write-client/types.ts';
@@ -111,6 +116,22 @@ export type CalendarDeleteShown = {
     event: string;
     /** Absent in a record of an earlier version. */
     text?: string;
+};
+
+/** What a delete found before anything was asked (internal), recorded so a resumed call reads the answer first. */
+export type CalendarDeletePlan = {
+    /** The approval to ask; absent for a routine delete. */
+    request?: ApprovalRequestInput;
+    /** The event was gone already. */
+    gone?: boolean;
+};
+
+/** The backup a delete saved before its DELETE (internal). */
+export type CalendarDeleteBackup = {
+    /** The artifact id of the event's iCalendar. */
+    artifact: string;
+    /** The identity of the account the event was read from (`ICalendarWriteClient.identity()`); absent in a record of an earlier version. */
+    account?: string | null;
 };
 
 /** What `calendar_delete` takes besides its client (internal). */

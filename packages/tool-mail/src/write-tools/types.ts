@@ -5,8 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IClock, ModelRef, ToolContext } from '@chamvi/core';
-import type { IMailWriteClient, MailWriteAccount } from '../write-client/types.ts';
+import type {
+    ApprovalRequestInput,
+    IClock,
+    ModelRef,
+    ToolContext,
+} from '@chamvi/core';
+import type { IMailWriteClient, MailDeleteResult, MailWriteAccount } from '../write-client/types.ts';
 
 export type MailWriteToolsOptions = {
     /** The accounts the tools write through a client of their own. */
@@ -55,6 +60,14 @@ export type MailDeleteShown = {
     ids: string[];
     /** Absent in a record of an earlier version. */
     text?: string;
+};
+
+/** What a delete found before anything was asked (internal), recorded so a resumed call reads the answer first. */
+export type MailDeletePlan = {
+    /** The approval to ask; absent for a routine delete. */
+    request?: ApprovalRequestInput;
+    /** The result when every mail was gone already. */
+    gone?: MailDeleteResult;
 };
 
 /** The write client a tool call uses: the given one, or the one provided on the engine. */

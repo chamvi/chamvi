@@ -5,17 +5,20 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { once } from '@chamvi/core';
+import { InvalidAgentDefinitionError, once } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
+import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { parseCalendarEventId } from '../event-id/module.ts';
 import { createBodyOf, deleteListingOf, lineOf } from './approval.ts';
 import { parseCalendarCreateInput } from './asserts.ts';
 import {
+    CALENDAR_ACCOUNT_ONCE,
     CALENDAR_CREATE_LIMIT_BUCKET,
     CALENDAR_CREATE_LIMIT_MAX,
     CALENDAR_CREATE_LIMIT_WINDOW_MS,
     CALENDAR_CREATE_SHOWN_ONCE,
+    CALENDAR_DELETE_BACKUP_ONCE,
     CALENDAR_DELETE_LIMIT_BUCKET,
     CALENDAR_DELETE_LIMIT_MAX,
     CALENDAR_DELETE_LIMIT_WINDOW_MS,
@@ -24,6 +27,7 @@ import {
 import type {
     CalendarCreateInput,
     CalendarCreateShown,
+    CalendarDeleteBackup,
     CalendarDeleteInput,
     CalendarDeleteShown,
     CalendarLimitSettings,
@@ -40,11 +44,7 @@ async function createDetailOf(
     writable: CalendarWritable,
     input: unknown,
     ctx: ToolContext,
-): Promise<{
-    body: string; 
-    whole: boolean; 
-    organizer?: string 
-} | undefined> {
+): Promise<(CalendarCreateShown & { body: string }) | undefined> {
     try {
         const client = source(ctx);
         const parsed = parseCalendarCreateInput(input, client.timezone);
@@ -108,20 +108,102 @@ export function calendarCreateLimitOf(
     };
 }
 
-/**
- * Whether this call's limit approval showed the whole create with `organizer` as its sender (read in `execute`;
- * false when it never ran, showed less or named another organizer).
- */
-export async function createLimitShown(ctx: ToolContext, organizer: string): Promise<boolean> {
+/** What this call's limit approval showed of the create (read in `execute`; nothing when it never ran). */
+export async function createLimitShown(ctx: ToolContext): Promise<CalendarCreateShown> {
     const shown = await once<CalendarCreateShown | boolean>(ctx, CALENDAR_CREATE_SHOWN_ONCE, async () => ({ whole: false }));
 
-    // the invitation shown must be the one sent: the organizer read now is the one the approval named
-    return typeof shown === 'object' && shown.whole && shown.organizer === organizer;
+    return typeof shown === 'object' ? shown : { whole: false };
 }
 
 /** The event id of a delete input; '' for a malformed one (the tool refuses it). */
 function eventOf(input: unknown): string {
     return isObject(input) && typeof input.event === 'string' ? input.event : '';
+}
+
+/**
+ * The identity of `account` now, null for an unknown one. A client without the method (one provided on the engine is not
+ * checked before) fails the call: without it an approval would be bound to no account.
+ */
+export function calendarIdentityOf(source: CalendarWriteClientSource, ctx: ToolContext, account: string): string | null {
+    const client = source(ctx);
+
+    if (typeof client.identity !== 'function') {
+        throw new InvalidAgentDefinitionError('The calendar write client has no identity(account) method, so an approval cannot be bound ' +
+            'to its account; nothing was created or deleted.');
+    }
+
+    return client.identity(account) || null;
+}
+
+/**
+ * Whether `account` is another server or user than when this call was first made: a stored account can be replaced
+ * while the owner decides. The first use in a call records the identity (`once()`), so `alreadyApplied` calls it
+ * before any approval of `execute` or of a limit, the agent's own included.
+ */
+export async function isCalendarAccountReplaced(source: CalendarWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
+    const recorded = await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => calendarIdentityOf(source, ctx, account));
+
+    // read after the wait: the account as late as possible before what follows
+    return recorded !== calendarIdentityOf(source, ctx, account);
+}
+
+/**
+ * Refuses (ValidationError) a call on an account the client does not identify: two empty identities compare equal, so an
+ * approval would be bound to nothing. For an account the client read from only: an unknown one refuses by itself.
+ */
+export function assertCalendarAccountIdentified(
+    source: CalendarWriteClientSource,
+    ctx: ToolContext,
+    account: string,
+    action: 'create' | 'delete',
+): void {
+    if (calendarIdentityOf(source, ctx, account) === null) {
+        throw new ValidationError(`calendar_${action}: the calendar client did not identify the account; nothing was ${action}d.`);
+    }
+}
+
+/** The account a delete input names; '' for a malformed one. */
+export function deleteAccountOf(input: unknown): string {
+    try {
+        return parseCalendarEventId(eventOf(input)).account;
+    } catch {
+        return '';
+    }
+}
+
+/** The backup this call saved, now through `save` or before a crash; null without one. */
+export async function recordedDeleteBackup(
+    ctx: ToolContext,
+    save: () => Promise<CalendarDeleteBackup | null> = async () => null,
+): Promise<CalendarDeleteBackup | null> {
+    const recorded = await once<CalendarDeleteBackup | string | null>(ctx, CALENDAR_DELETE_BACKUP_ONCE, save);
+
+    // a record of an earlier version holds the artifact id only
+    return typeof recorded === 'string' ? { artifact: recorded } : recorded;
+}
+
+/** The refusal of a delete that got as far as its backup on another account. */
+export function deleteUnverifiedError(): ValidationError {
+    return new ValidationError('calendar_delete: the calendar account was replaced while this delete ran; whether the event was deleted ' +
+        'cannot be verified. Tell the owner to check the calendar.');
+}
+
+/**
+ * Refuses (ValidationError) a delete whose account was replaced since the call was first made. A client without
+ * accounts refuses by itself.
+ */
+export async function assertDeleteAccount(source: CalendarWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
+    if (!await isCalendarAccountReplaced(source, ctx, account) || source(ctx).configured === false) {
+        return;
+    }
+
+    // with a backup the DELETE may have reached the replaced account
+    if (await recordedDeleteBackup(ctx)) {
+        throw deleteUnverifiedError();
+    }
+
+    throw new ValidationError('calendar_delete: the calendar account was replaced after this delete was asked; nothing was deleted. ' +
+        'Read the event again with calendar_events before you call calendar_delete again.');
 }
 
 /** `<calendar id> event <resource name>` from the id alone; an unreadable id as one cut line. */

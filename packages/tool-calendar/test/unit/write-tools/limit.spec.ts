@@ -7,7 +7,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { jsonSchema } from 'ai';
-import { InvalidAgentDefinitionError, defineTool, once } from '@chamvi/core';
+import {
+    InvalidAgentDefinitionError,
+    createSwappableClient,
+    defineTool,
+    once,
+} from '@chamvi/core';
 import type { ToolLimit } from '@chamvi/core';
 import { mockModel } from '@chamvi/test-kit';
 import type { MockResponse } from '@chamvi/test-kit';
@@ -156,6 +161,7 @@ describe('calendar_create\'s own limit', () => {
         const changing: ICalendarWriteClient = {
             timezone: client.timezone,
             clock: client.clock,
+            identity: (account) => client.identity(account),
             calendar: (id, signal) => client.calendar(id, signal),
             organizer: async () => organizers.shift() ?? 'other@example.com',
             create: (request, signal) => client.create(request, signal),
@@ -280,6 +286,7 @@ function flakyDescribe(client: ICalendarWriteClient, failing: number): ICalendar
     return {
         timezone: client.timezone,
         clock: client.clock,
+        identity: (account) => client.identity(account),
         calendar: (id, signal) => client.calendar(id, signal),
         organizer: (account, signal) => client.organizer(account, signal),
         create: (request, signal) => client.create(request, signal),
@@ -547,3 +554,71 @@ describe('calendar_delete\'s own limit', () => {
     });
 });
 
+
+describe('an agent\'s own limit approved after the account changed', () => {
+    const OTHER_USER = { user: 'other@example.com' };
+    const NEW_PASSWORD = { password: 'changed' };
+
+    /** Runs `first` under the limit and `second` over it, then changes the account and the calendar's name and approves. */
+    async function approveAfter(
+        tool: 'calendar_create' | 'calendar_delete',
+        calls: MockResponse[],
+        next: Partial<typeof WRITE_ACCOUNT>,
+        name = 'Home',
+    ) {
+        const server = deleteFake();
+        const options = { fetch: server.fetch, timezone: 'Europe/Berlin' };
+        const swappable = createSwappableClient(createCalendarWriteClient([WRITE_ACCOUNT], options));
+        const write = createWriteEngine({
+            client: swappable.client,
+            model: mockModel([...calls, done]),
+            classifierModel: mockModel([decision('routine'), decision('routine')]),
+            limits: { [tool]: { max: 1, windowMs: 3_600_000 } },
+        });
+        const runId = await write.dispatch();
+
+        expect(write.sent[0]!.message.title).toContain(`Limit reached for ${tool}`);
+        server.calendars[0]!.name = name;
+        swappable.swap(createCalendarWriteClient([{ ...WRITE_ACCOUNT, ...next }], options));
+        server.requests.length = 0;
+        await write.answer(runId, true);
+
+        return { step: (await write.steps(runId, tool)).at(-1), server };
+    }
+
+    const deletes = [deleteCall(ONE, 'd1'), deleteCall(TWO, 'd2')];
+    const creates = [createCall(plain('One'), 'c1'), createCall(plain('Two'), 'c2')];
+
+    it('calendar_delete deletes nothing on another account, whatever the classifier says', async () => {
+        const { step, server } = await approveAfter('calendar_delete', deletes, OTHER_USER);
+
+        expect(step?.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the calendar account was replaced') });
+        expect(server.requests).toEqual([]);
+        expect(kept(server)).toEqual(['two.ics']);
+    });
+
+    it('calendar_delete deletes when only the password changed', async () => {
+        const { server } = await approveAfter('calendar_delete', deletes, NEW_PASSWORD);
+
+        expect(kept(server)).toEqual([]);
+    });
+
+    it('calendar_create without attendees creates nothing on another account', async () => {
+        const { step, server } = await approveAfter('calendar_create', creates, OTHER_USER);
+
+        expect(step?.error).toMatchObject({
+            code: 'validation_error',
+            message: 'calendar_create: the calendar account was replaced after this event was asked; nothing was created in the current account. ' +
+                'Call calendar_create again to use the current account.',
+        });
+        expect(server.writes).toBe(1);
+    });
+
+    it.each([['Team', 1], ['Home', 2]])('calendar_create without attendees in the calendar now named %s: %i events created', async (name, writes) => {
+        const { step, server } = await approveAfter('calendar_create', creates, NEW_PASSWORD, name);
+
+        expect((step?.error as Error | undefined)?.message).toBe(name === 'Home' ? undefined : 'calendar_create: the calendar is not the one the approval was asked for; ' +
+            'nothing was created. Call calendar_create again to ask with the current calendar.');
+        expect(server.writes).toBe(writes);
+    });
+});

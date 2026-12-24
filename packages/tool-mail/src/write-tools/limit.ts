@@ -5,12 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { once } from '@chamvi/core';
+import { InvalidAgentDefinitionError, once } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
+import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { parseMailId } from '../client/ids.ts';
 import { deleteListingOf, lineOf } from './approval.ts';
 import {
+    MAIL_ACCOUNT_ONCE,
     MAIL_DELETE_LIMIT_BUCKET,
     MAIL_DELETE_LIMIT_MAX,
     MAIL_DELETE_LIMIT_WINDOW_MS,
@@ -28,6 +30,79 @@ function idsOf(input: unknown): string[] {
     const ids = isObject(input) && Array.isArray(input.ids) ? input.ids : [];
 
     return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
+}
+
+/**
+ * The identity of `account` now, null for an unknown one. A client without the method (one provided on the engine is not
+ * checked before) fails the call: without it an approval would be bound to no account.
+ */
+function identityOf(source: MailWriteClientSource, ctx: ToolContext, account: string, action: 'send' | 'delete'): string | null {
+    const client = source(ctx);
+
+    if (typeof client.identity !== 'function') {
+        throw new InvalidAgentDefinitionError('The mail write client has no identity(account) method, so an approval cannot be bound ' +
+            'to its account; nothing was sent or moved.');
+    }
+
+    return client.identity(account, action) || null;
+}
+
+/**
+ * Whether `account` is another server, user or address (for a `send` also another SMTP server) than when this call was
+ * first made: a stored account can be replaced while the owner decides. The first use in a call records the identity
+ * (`once()`), so `alreadyApplied` calls it before any approval of `execute` or of a limit, the agent's own included.
+ */
+export async function isMailAccountReplaced(
+    source: MailWriteClientSource,
+    ctx: ToolContext,
+    account: string,
+    action: 'send' | 'delete',
+): Promise<boolean> {
+    const recorded = await once(ctx, MAIL_ACCOUNT_ONCE, async () => identityOf(source, ctx, account, action));
+
+    // read after the wait: the account as late as possible before what follows
+    return recorded !== identityOf(source, ctx, account, action);
+}
+
+/**
+ * Refuses (ValidationError) a call on an account the client knows but does not identify: two empty identities compare
+ * equal, so an approval would be bound to nothing. An unknown account and a client without accounts refuse by themselves.
+ */
+export function assertMailAccountIdentified(
+    source: MailWriteClientSource,
+    ctx: ToolContext,
+    account: string,
+    action: 'send' | 'delete',
+): void {
+    const client = source(ctx);
+
+    if (client.configured !== false && client.account(account) && identityOf(source, ctx, account, action) === null) {
+        throw new ValidationError(`mail_${action}: the mail client did not identify the account; nothing was ${action === 'send' ? 'sent' : 'moved'}.`);
+    }
+}
+
+/** The account the first of `ids` names (the client refuses ids of two accounts); '' for a malformed one. */
+export function deleteAccountOf(input: unknown): string {
+    try {
+        return parseMailId(idsOf(input)[0]).account;
+    } catch {
+        return '';
+    }
+}
+
+/**
+ * Refuses (ValidationError) a delete whose account was replaced since the call was first made or is not identified. A client without
+ * accounts refuses by itself.
+ */
+export async function assertDeleteAccount(source: MailWriteClientSource, ctx: ToolContext, ids: string[]): Promise<void> {
+    const replaced = await isMailAccountReplaced(source, ctx, deleteAccountOf({ ids }), 'delete');
+
+    if (replaced && source(ctx).configured !== false) {
+        throw new ValidationError('mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +
+            'Find the mails again with mail_search before you call mail_delete again.');
+    }
+
+    assertMailAccountIdentified(source, ctx, deleteAccountOf({ ids }), 'delete');
 }
 
 /** `<folder> uid <uid>` per id, from the id alone. */

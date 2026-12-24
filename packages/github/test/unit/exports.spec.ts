@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+} from 'vitest';
 import * as pkg from '@chamvi/github';
 
 describe('public api', () => {
@@ -39,6 +44,10 @@ describe('public api', () => {
         expect(pkg.DEFAULT_MERGE_METHOD).toBe('squash');
         expect(pkg.MERGE_METHODS).toEqual(['merge', 'squash', 'rebase']);
         expect(pkg.MERGE_STATES).toEqual(['clean', 'unstable', 'has_hooks']);
+    });
+
+    it('types the App id a delivery of a replaceable App stores', () => {
+        expectTypeOf<pkg.GithubEvent['appId']>().toEqualTypeOf<string | undefined>();
     });
 
     it('exports the request error code and the repository pattern', () => {

@@ -20,10 +20,21 @@ import type { MailDeleteResult } from '../write-client/types.ts';
 import { askMailApproval, deleteApprovalOf } from './approval.ts';
 import { parseMailDeleteInput } from './asserts.ts';
 import { classifyMailDelete } from './classify.ts';
-import { MAIL_DELETE_MAX_IDS } from './constants.ts';
+import { MAIL_DELETE_MAX_IDS, MAIL_DELETE_PLAN_ONCE } from './constants.ts';
 import { mailDeleteKey } from './keys.ts';
-import { limitListingCovers, mailDeleteLimitOf } from './limit.ts';
-import type { MailDeleteInput, MailDeleteToolOptions, MailWriteClientSource } from './types.ts';
+import {
+    assertDeleteAccount,
+    deleteAccountOf,
+    isMailAccountReplaced,
+    limitListingCovers,
+    mailDeleteLimitOf,
+} from './limit.ts';
+import type {
+    MailDeleteInput,
+    MailDeletePlan,
+    MailDeleteToolOptions,
+    MailWriteClientSource,
+} from './types.ts';
 
 // validated by the AI SDK before the call is counted or run: 21 ids never reach the limit
 const INPUT_SCHEMA = jsonSchema<MailDeleteInput>({
@@ -75,6 +86,12 @@ export function mailDeleteTool(source: MailWriteClientSource, options: MailDelet
         inputSchema: INPUT_SCHEMA,
         effectKey: (input, ctx) => mailDeleteKey(parseMailDeleteInput(input), ctx),
         ...(options.limit !== false && { limit: mailDeleteLimitOf(source, options.limit) }),
+        // runs before every limit, so the account is recorded before any approval; it finds nothing itself
+        alreadyApplied: async (_key, input, ctx) => {
+            await isMailAccountReplaced(source, ctx, deleteAccountOf(input), 'delete');
+
+            return undefined;
+        },
         execute: async (input, { abortSignal, context }) => {
             const { ids } = parseMailDeleteInput(input);
             const client = source(context);
@@ -83,26 +100,39 @@ export function mailDeleteTool(source: MailWriteClientSource, options: MailDelet
             // an approved limit approval that listed every mail is the owner's decision on the call; one that
             // showed less (a fallback, an agent's own limit) is not, and the checks below still run
             if (!toolLimitApproved(context) || !await limitListingCovers(context, ids)) {
-                const listing = await client.describe(ids, signal);
+                // recorded: a resumed call reads the answer before it reads any mail
+                const plan = await once<MailDeletePlan>(context, MAIL_DELETE_PLAN_ONCE, async () => {
+                    await assertDeleteAccount(source, context, ids);
 
-                if (listing.mails.length === 0) {
-                    return {
-                        account: listing.account,
-                        trash: listing.trash,
-                        moved: [],
-                        missing: listing.missing,
-                    };
+                    const listing = await client.describe(ids, signal);
+
+                    if (listing.mails.length === 0) {
+                        return {
+                            gone: {
+                                account: listing.account,
+                                trash: listing.trash,
+                                moved: [],
+                                missing: listing.missing,
+                            },
+                        };
+                    }
+
+                    // recorded: a call resumed before its plan was keeps the verdict
+                    const classified = await once(context, 'mail_delete:classify', () => classifyMailDelete(context, listing.mails, {
+                        clock: options.clock,
+                        timeoutMs: options.timeoutMs,
+                        ...(options.classifier?.model !== undefined && { model: options.classifier.model }),
+                    }));
+
+                    return classified === 'ask' ? { request: deleteApprovalOf(listing) } : {};
+                });
+
+                if (plan.gone) {
+                    return plan.gone;
                 }
 
-                // recorded: a resumed call reaches the answer of the approval it asked, whatever a new verdict says
-                const classified = await once(context, 'mail_delete:classify', () => classifyMailDelete(context, listing.mails, {
-                    clock: options.clock,
-                    timeoutMs: options.timeoutMs,
-                    ...(options.classifier?.model !== undefined && { model: options.classifier.model }),
-                }));
-
-                if (classified === 'ask') {
-                    const decision = await decisionOf(context, deleteApprovalOf(listing));
+                if (plan.request) {
+                    const decision = await decisionOf(context, plan.request);
 
                     if (!decision.approved) {
                         const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
@@ -111,6 +141,9 @@ export function mailDeleteTool(source: MailWriteClientSource, options: MailDelet
                     }
                 }
             }
+
+            // whoever allowed the delete, nobody or an agent's own limit included, meant the account of the first run
+            await assertDeleteAccount(source, context, ids);
 
             return client.trash(ids, signal);
         },

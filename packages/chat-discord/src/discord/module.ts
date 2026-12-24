@@ -219,6 +219,8 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
     // the hand-over chain of each conversation (keyed by the Discord channel or thread id):
     // its tail and how many messages wait in it
     const queues = new Map<string, { tail: Promise<void>; pending: number }>();
+    // the messages the channel does not know yet: a disconnect drops and reports them
+    const waiting = new Set<DiscordInboundMessage>();
     // bumped on every disconnect: a hand-over queued by an earlier connection never reaches a later one
     let generation = 0;
     const ctx = () => ({ account: options.account });
@@ -258,6 +260,8 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
         const parsed = toChatMessage(adapter, message, identity);
 
         identities.set(parsed, identity);
+        // from here on the channel accepts or reports it
+        waiting.delete(message);
         await instance.processMessage(ingress, identity.chat, parsed);
     };
 
@@ -281,6 +285,7 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
         const run = generation;
 
         queue.pending += 1;
+        waiting.add(message);
         // one after another per conversation: their runs are created in arrival order;
         // a refused or failed message is the channel's to report
         queue.tail = queue.tail
@@ -288,6 +293,7 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
             .catch(() => undefined)
             .finally(() => {
                 queue.pending -= 1;
+                waiting.delete(message);
 
                 if (queue.pending === 0 && queues.get(key) === queue) {
                     queues.delete(key);
@@ -346,7 +352,20 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
             generation += 1;
             queues.clear();
 
-            return connection.close();
+            const dropped = waiting.size;
+
+            waiting.clear();
+
+            const closing = connection.close();
+
+            if (dropped === 0) {
+                return closing;
+            }
+
+            // after the close, so a throwing onError (the channel contains it) keeps no client open
+            return closing.then(() => {
+                onError(new InvalidRunStateError(`Discord channel "${channel.name}" stopped with ${dropped} message(s) waiting for their hand-over; they were dropped.`));
+            });
         },
         allowMessage,
         resolveInvoker: (incoming) => invokers.get(incoming.message),

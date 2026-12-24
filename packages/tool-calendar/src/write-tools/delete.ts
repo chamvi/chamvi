@@ -19,14 +19,30 @@ import { isObject } from 'smob';
 import { parseCalendarEventId } from '../event-id/module.ts';
 import { signalOf } from '../tools/asserts.ts';
 import { CALENDAR_CHANGED_MESSAGE } from '../write-client/constants.ts';
+import type { CalendarDeleteItem } from '../write-client/types.ts';
 import { askCalendarApproval, deleteApprovalOf } from './approval.ts';
 import { notWritableError } from './asserts.ts';
 import { deleteVerdictOf } from './classify.ts';
-import { CALENDAR_DELETE_BACKUP_ONCE, CALENDAR_DELETE_CLASSIFY_ONCE, CALENDAR_SERIES_MESSAGE } from './constants.ts';
+import {
+    CALENDAR_DELETE_CLASSIFY_ONCE,
+    CALENDAR_DELETE_PLAN_ONCE,
+    CALENDAR_SERIES_MESSAGE,
+} from './constants.ts';
 import { calendarDeleteKey, sha256Hex } from './keys.ts';
-import { calendarDeleteLimitOf, limitListingCovers } from './limit.ts';
+import {
+    assertCalendarAccountIdentified,
+    assertDeleteAccount,
+    calendarDeleteLimitOf,
+    calendarIdentityOf,
+    deleteAccountOf,
+    deleteUnverifiedError,
+    isCalendarAccountReplaced,
+    limitListingCovers,
+    recordedDeleteBackup,
+} from './limit.ts';
 import type {
     CalendarDeleteInput,
+    CalendarDeletePlan,
     CalendarDeleteResult,
     CalendarDeleteToolOptions,
     CalendarWriteClientSource,
@@ -103,6 +119,12 @@ export function calendarDeleteTool(
         inputSchema: INPUT_SCHEMA,
         effectKey: (input, ctx) => calendarDeleteKey(input, ctx),
         ...(options.limit !== false && { limit: calendarDeleteLimitOf(source, options.writable, options.limit) }),
+        // runs before every limit, so the account is recorded before any approval; it finds nothing itself
+        alreadyApplied: async (_key, input, ctx) => {
+            await isCalendarAccountReplaced(source, ctx, deleteAccountOf(input));
+
+            return undefined;
+        },
         execute: async (input, { abortSignal, context }) => {
             const { event, series } = parseCalendarDeleteInput(input);
             const ref = parseCalendarEventId(event);
@@ -113,46 +135,70 @@ export function calendarDeleteTool(
 
             const client = source(context);
             const signal = signalOf(abortSignal, context);
-            const item = await client.describe(event, signal);
 
-            if (!item) {
-                // gone: deleted by this call before a crash (its backup is recorded), else by someone else
-                const backup = await once<string | null>(context, CALENDAR_DELETE_BACKUP_ONCE, async () => null);
+            const readEvent = async (): Promise<CalendarDeleteItem | undefined> => {
+                const found = await client.describe(event, signal);
 
-                return backup ?
-                    {
-                        event,
-                        calendar: ref.calendar,
-                        status: 'deleted',
-                        backup,
-                    } :
-                    {
-                        event,
-                        calendar: ref.calendar,
-                        status: 'missing',
-                    };
-            }
+                if (found && found.etag !== ref.etag) {
+                    throw new ValidationError(CALENDAR_CHANGED_MESSAGE);
+                }
 
-            if (item.etag !== ref.etag) {
-                throw new ValidationError(CALENDAR_CHANGED_MESSAGE);
-            }
+                if (found?.recurring && series !== true) {
+                    throw new ValidationError(CALENDAR_SERIES_MESSAGE);
+                }
 
-            if (item.recurring && series !== true) {
-                throw new ValidationError(CALENDAR_SERIES_MESSAGE);
-            }
+                return found;
+            };
+            // deleted by this call before a crash (its backup is recorded), else gone by someone else
+            const goneResult = async (): Promise<CalendarDeleteResult> => {
+                const backup = await recordedDeleteBackup(context);
+
+                if (backup?.account !== undefined && backup.account !== calendarIdentityOf(source, context, ref.account)) {
+                    throw deleteUnverifiedError();
+                }
+
+                return {
+                    event,
+                    calendar: ref.calendar,
+                    status: backup ? 'deleted' : 'missing',
+                    ...(backup && { backup: backup.artifact }),
+                };
+            };
+            // what this run read for the plan, so a routine delete reads the event once
+            const read: { item?: CalendarDeleteItem } = {};
 
             // an approved limit approval that listed this event is the owner's decision on the call; one that
             // showed less (a fallback, an agent's own limit) is not, and the checks below still run
             if (!toolLimitApproved(context) || !await limitListingCovers(context, event)) {
-                // recorded: a resumed call reaches the answer of the approval it asked, whatever a new verdict says
-                const verdict = await once(context, CALENDAR_DELETE_CLASSIFY_ONCE, () => deleteVerdictOf(context, item, {
-                    clock: options.clock,
-                    timeoutMs: options.timeoutMs,
-                    ...(options.model !== undefined && { model: options.model }),
-                }));
+                // recorded: a resumed call reads the answer before it reads the event
+                const plan = await once<CalendarDeletePlan>(context, CALENDAR_DELETE_PLAN_ONCE, async () => {
+                    await assertDeleteAccount(source, context, ref.account);
 
-                if (verdict === 'ask') {
-                    const decision = await decisionOf(context, deleteApprovalOf(item, client.timezone));
+                    const found = await readEvent();
+
+                    if (!found) {
+                        return { gone: true };
+                    }
+
+                    assertCalendarAccountIdentified(source, context, ref.account, 'delete');
+                    read.item = found;
+
+                    // recorded: a call resumed before its plan was keeps the verdict
+                    const verdict = await once(context, CALENDAR_DELETE_CLASSIFY_ONCE, () => deleteVerdictOf(context, found, {
+                        clock: options.clock,
+                        timeoutMs: options.timeoutMs,
+                        ...(options.model !== undefined && { model: options.model }),
+                    }));
+
+                    return verdict === 'ask' ? { request: deleteApprovalOf(found, client.timezone) } : {};
+                });
+
+                if (plan.gone) {
+                    return goneResult();
+                }
+
+                if (plan.request) {
+                    const decision = await decisionOf(context, plan.request);
 
                     if (!decision.approved) {
                         const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
@@ -162,20 +208,38 @@ export function calendarDeleteTool(
                 }
             }
 
+            // before the read: an event of a replaced account would only look gone in the current one
+            await assertDeleteAccount(source, context, ref.account);
+
+            const account = calendarIdentityOf(source, context, ref.account);
+            const item = read.item ?? await readEvent();
+
+            if (!item) {
+                return goneResult();
+            }
+
+            // before the backup, whose record names the account
+            assertCalendarAccountIdentified(source, context, ref.account, 'delete');
+
             const key = calendarDeleteKey(input, context);
-            const backup = await once<string | null>(context, CALENDAR_DELETE_BACKUP_ONCE, () => context.artifacts.put({
+            const backup = await recordedDeleteBackup(context, () => context.artifacts.put({
                 key: `calendar_delete:${sha256Hex(key).slice(0, 32)}`,
                 mediaType: 'text/calendar',
                 filename: item.name,
                 data: item.data,
-            }).then((artifact) => artifact.id));
+            }).then((artifact) => ({ artifact: artifact.id, account })));
+
+            // whoever allowed the delete, nobody or an agent's own limit included, meant the account of the first run
+            await assertDeleteAccount(source, context, ref.account);
+            assertCalendarAccountIdentified(source, context, ref.account, 'delete');
+
             const status = await client.remove(event, signal);
 
             return {
                 event,
                 calendar: item.calendar,
                 status,
-                ...(backup && { backup }),
+                ...(backup && { backup: backup.artifact }),
             };
         },
     });

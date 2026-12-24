@@ -400,6 +400,24 @@ describe('the settings view', () => {
             expect(await describeOnly(service)).toMatchObject({ applying: true, restartRequired: false });
         });
 
+        it('a row a session created after the load holds no saved change: neither applying nor a restart', async () => {
+            const { service, real } = configWorld({ reload, declared: (definition) => [declareMail(definition, 'mail-work')] });
+
+            await real.create('mail-work', 'mail', {});
+
+            const bare = await describeOnly(service);
+
+            expect(bare).toMatchObject({
+                state: 'not_configured',
+                revision: 0,
+                restartRequired: false,
+            });
+            expect(bare).not.toHaveProperty('applying');
+
+            await real.update('mail-work', STORED);
+            expect(await describeOnly(service)).toMatchObject({ applying: true });
+        });
+
         it('a pinned connection is never applying: its leftover row is no pending change', async () => {
             const { service, real } = configWorld({ reload, declared: (definition) => [declareMail(definition, 'mail-work', {}, { editable: false })] });
 

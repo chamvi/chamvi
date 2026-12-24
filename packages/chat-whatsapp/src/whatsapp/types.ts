@@ -273,6 +273,12 @@ export type WhatsAppChatSetup = {
      * for anything but a normalized phone number or group jid.
      */
     conversation(input: WhatsAppConversationInput): ConversationRef;
+    /**
+     * Replaces the policy for the next message; InvalidAgentDefinitionError
+     * (the previous one kept) for a malformed one. Never touches the
+     * connection.
+     */
+    setPolicy(policy: WhatsAppPolicy): void;
 };
 
 /** The checked policy (internal). */

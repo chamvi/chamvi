@@ -5,12 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { hash } from 'node:crypto';
 import { ValidationError } from '@chamvi/errors';
 import ICAL from 'ical.js';
 import { calendarError } from '../client/asserts.ts';
 import { encodeCalendarEventId } from '../event-id/module.ts';
 import { instantOf } from '../expand/module.ts';
-import { sha256Hex } from '../write-tools/keys.ts';
 import { calendarAccountOf, isCalendarAddress } from './asserts.ts';
 import { buildEventIcs } from './ics.ts';
 import {
@@ -34,9 +34,9 @@ type IcalTime = InstanceType<typeof ICAL.Time>;
 
 /** The UID and resource name of the create with effect key `key`: a replay names the same resource. */
 export function calendarResourceOf(key: string): { uid: string; name: string } {
-    const hash = sha256Hex(key).slice(0, 32);
+    const id = hash('sha256', key).slice(0, 32);
 
-    return { uid: `${hash}@chamvi`, name: `chamvi-${hash}.ics` };
+    return { uid: `${id}@chamvi`, name: `chamvi-${id}.ics` };
 }
 
 /** `time` as `calendar_events` prints it: ISO with the offset of `zone`, or the plain date. */

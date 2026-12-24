@@ -91,4 +91,23 @@ describe('a save that changes nothing', () => {
         expect((await saveAsForm(service, 'mail-work', {})).restartRequired).toBe(false);
         expect(await connections.findOne('mail-work')).toBeUndefined();
     });
+
+    it.each([true, false])('is written as another revision only while the provider wants a retry: %s', async (retry) => {
+        const { service, real } = configWorld({
+            declared: (definition) => [declareMail(definition, 'mail-work', {}, {
+                loadedRevision: 1,
+                reload: async () => {},
+                wantsRetry: () => retry,
+            })],
+        });
+
+        await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+        await saveAsForm(service, 'mail-work', { settings: { host: 'h' } });
+
+        expect(await real.describe('mail-work')).toMatchObject({
+            settings: { host: 'h' },
+            secretsSet: ['password'],
+            revision: retry ? 2 : 1,
+        });
+    });
 });

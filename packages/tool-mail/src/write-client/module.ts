@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { hash } from 'node:crypto';
 import type { IClock } from '@chamvi/core';
 import { ValidationError, isChamviError } from '@chamvi/errors';
 import { requestError } from '../client/asserts.ts';
@@ -45,12 +46,24 @@ const CALLER = 'createMailWriteClient()';
 class MailWriteClient implements IMailWriteClient {
     private readonly accountsById: Map<string, MailWriteAccountNormalized>;
 
+    private readonly identities: Map<string, { send: string; delete: string }>;
+
     private readonly timing: { clock: IClock; timeoutMs: number };
 
     private readonly pool: MailConnectionPool;
 
     constructor(accounts: MailWriteAccountNormalized[], timing: { clock: IClock; timeoutMs: number }) {
         this.accountsById = new Map(accounts.map((account) => [account.id, account]));
+        this.identities = new Map(accounts.map((account) => {
+            // with the ports: one host can run two mail services
+            const parts = [account.host.toLowerCase(), account.port, account.user, account.address];
+
+            return [account.id, {
+                // `user` logs in to SMTP too
+                send: hash('sha256', JSON.stringify([...parts, account.smtp?.host.toLowerCase() ?? null, account.smtp?.port ?? null])),
+                delete: hash('sha256', JSON.stringify(parts)),
+            }];
+        }));
         this.timing = timing;
         this.pool = new MailConnectionPool(timing);
     }
@@ -68,6 +81,10 @@ class MailWriteClient implements IMailWriteClient {
             gmail: account.gmail,
             smtp: account.smtp !== undefined,
         };
+    }
+
+    identity(account: string, action: 'send' | 'delete' = 'delete'): string | undefined {
+        return this.identities.get(account)?.[action];
     }
 
     async send(request: MailSendRequest, signal?: AbortSignal): Promise<MailSendResult> {

@@ -73,12 +73,14 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
                 role="img"
                 :aria-label="account.badge.label"
             />
-            {{ account.label }}
-            <span
-                v-if="account.problem"
-                class="ch-hint"
-                data-testid="account-problem"
-            >{{ account.badge.label }}</span>
+            <span class="ch-account-text">
+                <span class="ch-account-name">{{ account.label }}</span>
+                <span
+                    v-if="account.problem"
+                    class="ch-hint"
+                    data-testid="account-problem"
+                >{{ account.badge.label }}</span>
+            </span>
         </button>
         <p
             v-if="accounts.length === 0"

@@ -18,6 +18,7 @@ import type { Attachment } from 'chat';
 import type {
     ChatAnswerOptions,
     ChatAudioAttachment,
+    ChatChannel,
     ChatChannelOptions,
     ChatPayload,
     ChatPlatformPost,
@@ -25,6 +26,8 @@ import type {
     ChatVoiceOptions,
     ChatVoicePayload,
     IChatPlatform,
+    IReloadableChatChannel,
+    ReloadableChatChannelOptions,
 } from '@chamvi/chat';
 
 describe('public api', () => {
@@ -42,6 +45,8 @@ describe('public api', () => {
             'CHAT_EVENTS',
             'CHAT_INTAKE_FAILED_ERROR_CODE',
             'CHAT_REQUEST_ERROR_CODE',
+            'CHAT_START_BLOCKED_MESSAGE',
+            'CHAT_START_TIMEOUT_MS',
             'CHAT_STOP_TIMEOUT_ERROR_CODE',
             'CHAT_STOP_TIMEOUT_MS',
             'CHAT_TEXT_MAX_CHARS',
@@ -57,6 +62,7 @@ describe('public api', () => {
             'chatChannel',
             'createChatIngressAdapter',
             'createChatSubscription',
+            'createReloadableChatChannel',
         ]);
     });
 
@@ -66,6 +72,7 @@ describe('public api', () => {
         expect(pkg.chat.on).toBeTypeOf('function');
         expect(pkg.chat.to).toBeTypeOf('function');
         expect(pkg.CHAT_CHANNEL_NAME).toBe('chat');
+        expect(pkg.CHAT_START_TIMEOUT_MS).toBe(30_000);
         expect(pkg.CHAT_STOP_TIMEOUT_MS).toBe(30_000);
         expect(pkg.CHAT_INTAKE_FAILED_ERROR_CODE).toBe('chat_intake_failed');
         expect(pkg.CHAT_REQUEST_ERROR_CODE).toBe('chat_request');
@@ -114,6 +121,12 @@ describe('public api', () => {
             seconds?: number
         }>();
         expectTypeOf<ChatPayload['voice']>().toEqualTypeOf<ChatVoicePayload | undefined>();
+    });
+
+    it('exports the reloadable channel', () => {
+        expectTypeOf(pkg.createReloadableChatChannel).toEqualTypeOf<(options: ReloadableChatChannelOptions) => IReloadableChatChannel>();
+        expectTypeOf<IReloadableChatChannel>().toExtend<ChatChannel>();
+        expectTypeOf<IReloadableChatChannel['replace']>().toEqualTypeOf<(next: ChatChannel | undefined) => Promise<void>>();
     });
 
     it.each([

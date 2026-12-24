@@ -156,7 +156,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
             }
         }
 
-        if (isConnectionConfigUnchanged(update, stored)) {
+        if (isConnectionConfigUnchanged(update, stored) && !target.declared?.wantsRetry?.()) {
             return buildConnectionSettingsView(this.ctx, target);
         }
 

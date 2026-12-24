@@ -12,14 +12,21 @@ import {
     answeredApproval, 
     defineEffectTool, 
     effectMarker, 
+    once, 
 } from '@chamvi/core';
 import type { ApprovalDecision, ApprovalRequestInput, ToolContext } from '@chamvi/core';
 import { objectSchema, signalOf } from '../tools/asserts/index.ts';
-import type { MailSendResult } from '../write-client/types.ts';
+import type { IMailWriteClient, MailSendResult, MailWriteAccountView } from '../write-client/types.ts';
 import { askMailApproval, sendApprovalOf } from './approval.ts';
 import { parseMailSendInput } from './asserts.ts';
-import { MAIL_SEND_MAX_RECIPIENTS, MAIL_SEND_SUBJECT_MAX_CHARS, MAIL_SEND_TEXT_MAX_CHARS } from './constants.ts';
+import {
+    MAIL_SEND_MAX_RECIPIENTS,
+    MAIL_SEND_REQUEST_ONCE,
+    MAIL_SEND_SUBJECT_MAX_CHARS,
+    MAIL_SEND_TEXT_MAX_CHARS,
+} from './constants.ts';
 import { mailMessageIdOf, mailSendKey } from './keys.ts';
+import { assertMailAccountIdentified, isMailAccountReplaced } from './limit.ts';
 import type { MailSendInput, MailWriteClientSource } from './types.ts';
 
 const ADDRESSES = {
@@ -38,6 +45,34 @@ async function decisionOf(ctx: ToolContext, request: ReturnType<typeof sendAppro
 
         throw error;
     }
+}
+
+/** The account `id`; a ValidationError for an unknown one and one that cannot send. */
+function sendingAccountOf(client: IMailWriteClient, id: string): MailWriteAccountView {
+    const view = client.account(id);
+
+    if (!view) {
+        throw new ValidationError(`mail_send: account "${id}" is unknown: see mail_accounts.`);
+    }
+
+    if (!view.smtp) {
+        throw new ValidationError(`mail_send: account "${view.id}" has no smtp settings and cannot send.`);
+    }
+
+    return view;
+}
+
+/**
+ * Refuses a send whose account was replaced since the call was first made, or is not identified: the same address on
+ * another server or user is another account, whose Sent folder was not searched either.
+ */
+async function assertSendAccount(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
+    if (await isMailAccountReplaced(source, ctx, account, 'send')) {
+        throw new ValidationError('mail_send: the mail account was replaced after this mail was asked; nothing was sent. ' +
+            'Call mail_send again to ask with the current account.');
+    }
+
+    assertMailAccountIdentified(source, ctx, account, 'send');
 }
 
 /** The sender an approval request shows: the first line of its body (`sendApprovalOf()`). */
@@ -95,6 +130,11 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
             const client = source(ctx);
             const view = client.account(mail.account);
 
+            // replaced while the owner decided: execute reads the answer first, and refuses an approved send
+            if (await isMailAccountReplaced(source, ctx, mail.account, 'send')) {
+                return undefined;
+            }
+
             // execute refuses these; the unconfigured client's lookup refuses with its connection error
             if (client.configured !== false && !view?.smtp) {
                 return undefined;
@@ -108,19 +148,16 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
         execute: async (input, { abortSignal, context }) => {
             const mail = parseMailSendInput(input);
             const client = source(context);
-            const view = client.account(mail.account);
-
-            if (!view) {
-                throw new ValidationError(`mail_send: account "${mail.account}" is unknown: see mail_accounts.`);
-            }
-
-            if (!view.smtp) {
-                throw new ValidationError(`mail_send: account "${view.id}" has no smtp settings and cannot send.`);
-            }
-
             const signal = signalOf(abortSignal, context);
-            const reply = mail.inReplyTo !== undefined ? await client.replyHeaders(mail.inReplyTo, signal) : undefined;
-            const request = sendApprovalOf(view, mail, reply);
+            const replyOf = async () => (mail.inReplyTo !== undefined ? client.replyHeaders(mail.inReplyTo, signal) : undefined);
+            // recorded: a resumed call reads the answer before it looks at the account
+            const request = await once(context, MAIL_SEND_REQUEST_ONCE, async () => {
+                const sender = sendingAccountOf(client, mail.account);
+
+                assertMailAccountIdentified(source, context, mail.account, 'send');
+
+                return sendApprovalOf(sender, mail, await replyOf());
+            });
             const decision = await decisionOf(context, request);
 
             if (!decision.approved) {
@@ -136,11 +173,20 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                 throw new ValidationError('mail_send: the approval cannot be verified; nothing was sent. Call mail_send again to ask for a new approval.');
             }
 
+            const view = sendingAccountOf(client, mail.account);
+
             // the account may have been changed while the owner decided: they approved the sender they saw
-            if (senderLineOf(shown) !== senderLineOf(request)) {
+            if (senderLineOf(shown) !== senderLineOf(sendApprovalOf(view, mail))) {
                 throw new ValidationError('mail_send: the sender address of the account changed after the approval was asked; nothing was sent. ' +
                     'Call mail_send again to ask with the new sender.');
             }
+
+            // before the answered mail is read from the account, and again right before the send
+            await assertSendAccount(source, context, mail.account);
+
+            const reply = await replyOf();
+
+            await assertSendAccount(source, context, mail.account);
 
             const key = mailSendKey(input, context);
 

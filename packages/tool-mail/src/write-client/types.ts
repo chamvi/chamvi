@@ -129,6 +129,13 @@ export interface IMailWriteClient {
     /** The account `id`, undefined when there is none. */
     account(id: string): MailWriteAccountView | undefined;
     /**
+     * What tells the account `account` from another one under the same id: a hash of its IMAP host, port, user
+     * and address, for a `send` also of its SMTP host and port (its user logs in there too), so an approval given for it is never
+     * carried out on a replaced one. `action` defaults to `delete`, which no SMTP setting concerns. Undefined for an
+     * unknown account.
+     */
+    identity(account: string, action?: 'send' | 'delete'): string | undefined;
+    /**
      * Sends `request` over SMTP (the transmitted copy without a Bcc header) and, on a generic account, APPENDs
      * the copy with its Bcc header to the `\Sent` folder. Nothing throws after the SMTP accept: a failed filing
      * is `filed: false`.

@@ -25,6 +25,8 @@ const props = defineProps<{
     name: string;
     /** The session is allowed chamvi_connection_write by name (an upper bound): the loaded view decides. */
     write: boolean;
+    /** An embedded `ConnectionForm` below names what the configuration lacks: the chip shows the session's status alone. */
+    sessionOnly?: boolean;
 }>();
 
 const state = useConnection(props.api, props.name, { write: props.write });
@@ -105,7 +107,7 @@ watch(confirming, async (open) => {
 
     <template v-if="connection">
         <div
-            v-if="connectionProblem(connection, translate)"
+            v-if="!sessionOnly && connectionProblem(connection, translate)"
             class="ch-card ch-notice"
             data-testid="connection-state"
         >
@@ -119,7 +121,7 @@ watch(confirming, async (open) => {
                     </h1>
                     <StatusBadge
                         :status="connection.status"
-                        :state="connection.state"
+                        :state="sessionOnly ? undefined : connection.state"
                         :live="connection.live"
                     />
                 </div>

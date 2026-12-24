@@ -15,6 +15,7 @@ import {
 } from 'vitest';
 import {
     createKeyring,
+    createSwappableClient,
     defineSimpleAgent,
     defineTool,
     systemClock,
@@ -30,24 +31,42 @@ import {
 } from '@chamvi/app';
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
+import { createTestEngine, mockModel } from '@chamvi/test-kit';
 import {
+    createMailWriteClient,
+    encodeMailId,
     injectMailContext,
     injectMailWriteContext,
     mailTools,
     mailWriteTools,
+    provideMailWriteContext,
 } from '@chamvi/tool-mail';
-import type { IMailClient, IMailWriteClient } from '@chamvi/tool-mail';
+import type {
+    IMailClient,
+    IMailWriteClient,
+    MailWriteAccount,
+    MailWriteToolsOptions,
+} from '@chamvi/tool-mail';
 import { MAIL_CONNECTION_TYPE, ToolMailModule } from '@chamvi/tool-mail/module';
 import type { ToolMailModuleOptions } from '@chamvi/tool-mail/module';
+import { createWriteEngine } from '../../utils/engine.ts';
 import { createFakeImap } from '../../utils/imap.ts';
 import type { FakeImap } from '../../utils/imap.ts';
 import { accountOf, fakeOptions, untagged } from '../../utils/mail.ts';
 import { ALLOW_PRIVATE_ENV, createRecordingGuard } from '../../utils/setup.ts';
 import { createFakeSmtp } from '../../utils/smtp.ts';
 import type { FakeSmtp } from '../../utils/smtp.ts';
+import { setupWrite } from '../../utils/write.ts';
 
 const OLD_PASSWORD = 'old-stored-password';
 const NEW_PASSWORD = 'new-stored-password';
+
+const SEND_INPUT = {
+    account: 'work',
+    to: ['alice@x.test'],
+    subject: 'Hello',
+    text: 'Hi Alice',
+};
 
 const keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
 const harnesses: ModuleHarness[] = [];
@@ -97,6 +116,7 @@ type StartOptions = {
     appEnv?: Record<string, string>;
     guard?: IDestinationGuard;
     clock?: IClock;
+    tools?: MailWriteToolsOptions;
 };
 
 /** The app with the mail module over an empty store and an agent that calls the tool its payload names. */
@@ -111,7 +131,7 @@ async function start(options: StartOptions = {}) {
             name: 'assistant',
             tools: {
                 ...mailTools(),
-                ...mailWriteTools(),
+                ...mailWriteTools(options.tools),
                 probe: defineTool<Record<string, never>, unknown>({
                     inputSchema: jsonSchema<Record<string, never>>({ type: 'object' }),
                     execute: async (_input, { context }) => probe.run(injectMailContext(context), injectMailWriteContext(context)),
@@ -196,6 +216,293 @@ function settingsOf(port: number, extra: Record<string, string | number> = {}) {
 const stored = (port: number, password = OLD_PASSWORD, extra: Record<string, string | number> = {}): ConnectionConfigUpdate => ({
     settings: settingsOf(port, extra),
     secrets: { set: { password } },
+});
+
+describe('mail_delete after an agent limit of its own, which shows no account', () => {
+    /** Approves the limit of a delete the classifier finds routine, the client swapped meanwhile. */
+    async function approveAfter(next: Partial<MailWriteAccount>) {
+        const { account, imap: server } = await setupWrite(false);
+        const swappable = createSwappableClient(createMailWriteClient([account]));
+        const ids = [encodeMailId({
+            account: 'work',
+            folder: 'INBOX',
+            uidValidity: '42',
+            uid: 1,
+        })];
+        const write = createWriteEngine({
+            client: swappable.client,
+            model: mockModel([
+                {
+                    parts: [{
+                        type: 'tool-call',
+                        toolName: 'mail_delete',
+                        input: { ids },
+                        toolCallId: 'd1',
+                    }],
+                },
+                { parts: [{ type: 'text', text: 'Done.' }] },
+            ]),
+            classifierModel: mockModel([{ parts: [{ type: 'text', text: '{"decision":"routine"}' }] }]),
+            limits: {
+                mail_delete: {
+                    max: 1,
+                    windowMs: 3_600_000,
+                    weight: () => 2,
+                },
+            },
+        });
+        const runId = await write.dispatch();
+
+        expect(write.sent[0]!.message.title).toContain('Limit reached for mail_delete');
+        swappable.swap(createMailWriteClient([{ ...account, ...next }]));
+        server.commands.length = 0;
+        await write.answer(runId, true);
+        await swappable.close();
+
+        return {
+            step: (await write.steps(runId, 'mail_delete'))[0], 
+            server, 
+            ids, 
+        };
+    }
+
+    it('moves nothing when the address is another one', async () => {
+        const { step, server } = await approveAfter({ address: 'mallory@y.test' });
+
+        expect(step?.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
+        expect(server.commands).toEqual([]);
+    });
+
+    it('moves nothing when the same address is on another server', async () => {
+        const { step, server } = await approveAfter({ host: 'localhost' });
+
+        expect(step?.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
+        expect(server.commands).toEqual([]);
+    });
+
+    it('moves nothing when the same host now answers on another port, which may be another mail service', async () => {
+        const { step, server } = await approveAfter({ port: 2993 });
+
+        expect(step?.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
+        expect(server.commands).toEqual([]);
+    });
+
+    it('the identity of an account is a hash of its server, user and address, without its password', () => {
+        const account = accountOf(1, 'work', { address: 'bob@y.test' });
+        const identityOf = (next: Partial<MailWriteAccount> = {}) => createMailWriteClient([{ ...account, ...next }]).identity('work');
+
+        expect(identityOf()).toMatch(/^[0-9a-f]{64}$/);
+        expect(identityOf({ password: NEW_PASSWORD })).toBe(identityOf());
+        expect(new Set([identityOf(), identityOf({ host: 'other.test' }), identityOf({ port: 2 }), identityOf({ user: 'other' }), identityOf({ address: 'other@y.test' })]).size).toBe(5);
+        expect(createMailWriteClient([account]).identity('home')).toBeUndefined();
+    });
+
+    it('the identity of a send also tells SMTP servers apart, the one of a delete does not', () => {
+        const account = accountOf(1, 'work', { address: 'bob@y.test' });
+        const identityOf = (action: 'send' | 'delete', host: string, port = 465) => createMailWriteClient([{ ...account, smtp: { host, port } }])
+            .identity('work', action);
+
+        expect(identityOf('send', 'relay.test')).not.toBe(identityOf('send', 'other.test'));
+        expect(identityOf('send', 'relay.test', 2465)).not.toBe(identityOf('send', 'relay.test'));
+        expect(identityOf('send', 'relay.test')).toBe(identityOf('send', 'RELAY.test'));
+        expect(identityOf('delete', 'relay.test')).toBe(identityOf('delete', 'other.test'));
+    });
+
+    it('moves the mail when only the SMTP server changed, which a delete never uses', async () => {
+        const { step, ids } = await approveAfter({ smtp: { host: 'localhost', security: 'plain' } });
+
+        expect(step?.output).toMatchObject({ moved: ids });
+    });
+
+    it('moves the mail when only the password changed', async () => {
+        const { step, ids } = await approveAfter({ password: NEW_PASSWORD });
+
+        expect(step?.output).toMatchObject({ moved: ids });
+    });
+});
+
+describe('mail_send approved after its SMTP server changed', () => {
+    it.each([
+        ['another server', { host: 'localhost' }],
+        ['another port of the same host', { port: 2465 }],
+    ])('sends nothing: the same address now sends through %s', async (_name, next) => {
+        const { account, smtp: relay } = await setupWrite(false);
+        const swappable = createSwappableClient(createMailWriteClient([account]));
+        const write = createWriteEngine({
+            client: swappable.client,
+            model: mockModel([
+                {
+                    parts: [{
+                        type: 'tool-call',
+                        toolName: 'mail_send',
+                        input: SEND_INPUT,
+                        toolCallId: 's1',
+                    }],
+                },
+                { parts: [{ type: 'text', text: 'Done.' }] },
+            ]),
+        });
+        const runId = await write.dispatch();
+
+        swappable.swap(createMailWriteClient([{ ...account, smtp: { ...account.smtp!, ...next } }]));
+        await write.answer(runId, true);
+        await swappable.close();
+
+        expect((await write.steps(runId, 'mail_send'))[0]?.error).toMatchObject({
+            code: 'validation_error',
+            message: expect.stringContaining('the mail account was replaced'),
+        });
+        expect(relay.messages).toEqual([]);
+    });
+});
+
+describe('a write client without identity()', () => {
+    const withoutIdentity = (client: IMailWriteClient) => Object.assign(Object.create(client) as IMailWriteClient, { identity: undefined });
+
+    it.each([
+        ['mail_send', SEND_INPUT],
+        ['mail_delete', {
+            ids: [encodeMailId({
+                account: 'work',
+                folder: 'INBOX',
+                uidValidity: '42',
+                uid: 1,
+            })],
+        }],
+    ])('provided on the engine fails %s before any request, naming the method', async (tool, input) => {
+        const {
+            client, 
+            imap: server, 
+            smtp: relay, 
+        } = await setupWrite(false);
+        const engine = createTestEngine({
+            agents: [defineSimpleAgent({
+                name: 'assistant',
+                tools: mailWriteTools(),
+                run: async (_payload, ctx) => ctx.tools[tool]!(input),
+            })],
+        });
+
+        provideMailWriteContext(engine, withoutIdentity(client) as IMailWriteClient);
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch({
+            agent: 'assistant',
+            trigger: 'http',
+            channel: 'http',
+            payload: {},
+        });
+
+        await engine.idle();
+
+        const run = await engine.runService.findOneOrFail(runId);
+
+        await engine.stop();
+        expect(run.status).toBe('failed');
+        expect(run.error?.message).toContain('has no identity(account) method');
+        expect(server.commands).toEqual([]);
+        expect(relay.messages).toEqual([]);
+    });
+
+    it('is refused by the factory, naming the method', async () => {
+        const { client } = await setupWrite(false);
+
+        expect(() => mailWriteTools({ client: withoutIdentity(client) as IMailWriteClient })).toThrow(/identity\(\)/);
+    });
+});
+
+describe('a write client whose identity() does not tell the account', () => {
+    /** The settled call of `tool` on `client`, whatever the owner is asked approved. */
+    async function callOn(client: IMailWriteClient, tool: string, input: Record<string, unknown>) {
+        const write = createWriteEngine({
+            client,
+            model: mockModel([
+                {
+                    parts: [{
+                        type: 'tool-call',
+                        toolName: tool,
+                        input,
+                        toolCallId: 'c1',
+                    }],
+                },
+                { parts: [{ type: 'text', text: 'Done.' }] },
+            ]),
+            classifierModel: mockModel([{ parts: [{ type: 'text', text: '{"decision":"routine"}' }] }]),
+        });
+        const runId = await write.dispatch();
+
+        if (await write.waiting(runId)) {
+            await write.answer(runId, true);
+        }
+
+        return { step: (await write.steps(runId, tool))[0], asked: write.sent.length };
+    }
+
+    const deleteInput = (account: string) => ({
+        ids: [encodeMailId({
+            account,
+            folder: 'INBOX',
+            uidValidity: '42',
+            uid: 1,
+        })],
+    });
+
+    it.each([
+        ['mail_send', SEND_INPUT, undefined],
+        ['mail_send', SEND_INPUT, null],
+        ['mail_delete', deleteInput('work'), undefined],
+        ['mail_delete', deleteInput('work'), null],
+    ])('%s is refused before the owner is asked (case %#)', async (tool, input, answer) => {
+        const {
+            client, 
+            imap: server, 
+            smtp: relay, 
+        } = await setupWrite(false);
+        const silent = Object.assign(Object.create(client) as IMailWriteClient, { identity: () => answer as undefined });
+        const { step, asked } = await callOn(silent, tool, input);
+
+        expect(step?.error).toMatchObject({
+            code: 'validation_error',
+            message: `${tool}: the mail client did not identify the account; nothing was ${tool === 'mail_send' ? 'sent' : 'moved'}.`,
+        });
+        expect(asked).toBe(0);
+        expect(untagged(server.commands).filter((command) => /MOVE|APPEND/.test(command))).toEqual([]);
+        expect(relay.messages).toEqual([]);
+    });
+
+    it('an account the client does not know keeps its own refusal', async () => {
+        const { client } = await setupWrite(false);
+
+        expect((await callOn(client, 'mail_send', { ...SEND_INPUT, account: 'home' })).step?.error).toMatchObject({ message: expect.stringMatching(/names no mail account|is unknown/) });
+        expect((await callOn(client, 'mail_delete', deleteInput('home'))).step?.error).toMatchObject({ message: expect.stringContaining('names no mail account') });
+    });
+
+    it('an account replaced while the send reads the answered mail is noticed', async () => {
+        const { client, smtp: relay } = await setupWrite(false);
+        let current = 'first';
+        let reads = 0;
+        const changing = Object.assign(Object.create(client) as IMailWriteClient, {
+            identity: () => current,
+            // read for the approval, then as the last request before the send
+            replyHeaders: async () => {
+                reads += 1;
+                current = reads === 1 ? 'first' : 'second';
+
+                return {
+                    messageId: '<m@x.test>',
+                    references: [],
+                    from: 'alice@x.test',
+                    subject: 'Hello',
+                };
+            },
+        });
+        const { step } = await callOn(changing, 'mail_send', { ...SEND_INPUT, inReplyTo: deleteInput('work').ids[0] });
+
+        expect(reads).toBe(2);
+        expect(step?.error).toMatchObject({ message: expect.stringContaining('the mail account was replaced') });
+        expect(relay.messages).toEqual([]);
+    });
 });
 
 describe('a stored mail account changed while the app runs', () => {
@@ -395,7 +702,7 @@ describe('a stored mail account changed while the app runs', () => {
         };
 
         /** Asks for a send of `work`, saves `change`, then approves; the settled run. */
-        async function approveAfter(change: Record<string, string | number>) {
+        async function approveAfter(change: Record<string, string | number>, approved = true, password?: string) {
             const server = await imap();
             const sender = await smtp();
             const app = await start();
@@ -411,9 +718,9 @@ describe('a stored mail account changed while the app runs', () => {
             const { id, waiting } = await app.call('mail_send', MAIL);
 
             expect(waiting).toMatchObject({ body: expect.stringContaining('From: bob@y.test') });
-            await app.update('work', { settings: { ...settings, ...change } });
+            await app.update('work', { settings: { ...settings, ...change }, ...(password && { secrets: { set: { password } } }) });
             await app.reload();
-            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved });
             await app.engine.idle();
 
             return { run: await app.engine.runService.findOneOrFail(id), sender };
@@ -426,6 +733,13 @@ describe('a stored mail account changed while the app runs', () => {
                 code: 'validation_error',
                 message: 'mail_send: the sender address of the account changed after the approval was asked; nothing was sent. Call mail_send again to ask with the new sender.',
             });
+            expect(sender.commands).toEqual([]);
+        });
+
+        it('reads a denial as a denial when the account is another one whose server does not answer', async () => {
+            const { run, sender } = await approveAfter({ address: 'mallory@y.test', port: 1 }, false);
+
+            expect(run.error).toMatchObject({ code: 'tool_denied', message: 'mail_send: not approved; nothing was sent.' });
             expect(sender.commands).toEqual([]);
         });
 
@@ -459,11 +773,90 @@ describe('a stored mail account changed while the app runs', () => {
             expect(sender.commands).toEqual([]);
         });
 
-        it('sends when only other settings changed', async () => {
-            const { run, sender } = await approveAfter({ user: 'other-user' });
+        it.each([
+            ['server', { host: 'localhost' }],
+            ['user', { user: 'other-user' }],
+        ])('sends nothing when the same address is on another %s', async (_name, change) => {
+            const { run, sender } = await approveAfter(change);
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'mail_send: the mail account was replaced after this mail was asked; nothing was sent. Call mail_send again to ask with the current account.',
+            });
+            expect(sender.commands).toEqual([]);
+        });
+
+        it('sends when only the password changed', async () => {
+            const { run, sender } = await approveAfter({}, true, NEW_PASSWORD);
 
             expect(run.error).toBeUndefined();
             expect(sender.messages).toMatchObject([{ from: 'bob@y.test' }]);
+        });
+    });
+
+    describe.each([
+        ['its own approval', { deleteLimit: false as const }, 'Delete 2 mails from work?'],
+        ['its limit approval', { deleteLimit: { max: 1 } }, 'Limit reached for mail_delete'],
+    ])('mail_delete after its account changed, asked by %s', (_, tools, title) => {
+        const ids = [['INBOX', 1], ['Archive', 7]].map(([folder, uid]) => encodeMailId({
+            account: 'work',
+            folder: folder as string,
+            uidValidity: '42',
+            uid: uid as number,
+        }));
+
+        /** Asks for a delete in `work`, saves `change`, then answers; the settled run and the server. */
+        async function answerAfter(change: (port: number) => ConnectionConfigUpdate, approved = true) {
+            const server = await imap();
+            const app = await start({ tools });
+
+            await app.create('work', stored(server.port));
+            await app.reload();
+
+            const { id, waiting } = await app.call('mail_delete', { ids });
+
+            expect(waiting).toMatchObject({ title: expect.stringContaining(title) });
+            await app.update('work', change(server.port));
+            await app.reload();
+            server.commands.length = 0;
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved });
+            await app.engine.idle();
+
+            return { run: await app.engine.runService.findOneOrFail(id), server };
+        }
+
+        it('moves nothing when the address is another one', async () => {
+            const { run, server } = await answerAfter((port) => ({ settings: settingsOf(port, { address: 'mallory@y.test', user: 'bob@y.test' }) }));
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'mail_delete: the mail account was replaced after this delete was asked; nothing was moved in the current account. ' +
+                    'Find the mails again with mail_search before you call mail_delete again.',
+            });
+            // the replaced account is not even signed in to
+            expect(server.commands).toEqual([]);
+        });
+
+        it('moves nothing when the same address is on another server', async () => {
+            const { run, server } = await answerAfter((port) => ({ settings: settingsOf(port, { host: 'localhost' }) }));
+
+            expect(run.error).toMatchObject({ code: 'validation_error', message: expect.stringContaining('the mail account was replaced') });
+            expect(server.commands).toEqual([]);
+        });
+
+        it('reads a denial as a denial when the address is another one', async () => {
+            const { run, server } = await answerAfter((port) => ({ settings: settingsOf(port, { address: 'mallory@y.test' }) }), false);
+
+            expect(run.error).toMatchObject({ code: 'tool_denied' });
+            expect(server.commands).toEqual([]);
+        });
+
+        it('moves the mails when only the password changed', async () => {
+            const { run, server } = await answerAfter(() => ({ secrets: { set: { password: NEW_PASSWORD } } }));
+
+            expect(run.error).toBeUndefined();
+            expect(run.output).toMatchObject({ moved: ids, missing: [] });
+            expect(loginsOf(server)[0]).toContain(NEW_PASSWORD);
         });
     });
 

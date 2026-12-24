@@ -278,6 +278,8 @@ export default createApp({
 | Export | Entry |
 |---|---|
 | `chatChannel(options)`, `createChatIngressAdapter(adapter)`, `chat`, `chatAddress()`, `createChatSubscription()` | `@chamvi/chat` |
+| `createReloadableChatChannel({ name, adapters, connection?, untrusted?, onError? })`: one permanent channel whose `chatChannel()` a module replaces with `replace(next)` while the app runs; types `IReloadableChatChannel`, `ReloadableChatChannelOptions` | `@chamvi/chat` |
+| `CHAT_START_TIMEOUT_MS` 30 000: how long `replace()` waits for the start of the new channel before it gives it up; `CHAT_START_BLOCKED_MESSAGE`: why a later start is refused until that one has shut down | `@chamvi/chat` |
 | Types `ChatChannelOptions`, `ChatChannel`, `ChatPayload`, `ChatEvent`, `ChatIncoming`, `ChatIngress`, `ChatApprovalRef`, `IChatPlatform`, `ChatPlatformSend`, `ChatPlatformPost`, `ChatVoiceOptions`, `ChatVoicePayload`, `ChatAudioAttachment` | `@chamvi/chat` |
 | `CHAT_CHANNEL_NAME` `'chat'`, `CHAT_TEXT_MAX_CHARS` 4096, `CHAT_TIMEOUT_MS` 30 000, `CHAT_BODY_LIMIT_BYTES` 1 MiB, `CHAT_WEBHOOK_TIMEOUT_MS` 30 000, `CHAT_STOP_TIMEOUT_MS` 30 000, `CHAT_EVENTS`, `DEFAULT_CHAT_EVENTS`, `CHAT_ADDRESS_PREFIX`, `CHAT_VOICE_MAX_BYTES` 10 MiB, `CHAT_VOICE_MAX_SECONDS` 300, `CHAT_VOICE_TIMEOUT_MS` 60 000, `CHAT_VOICE_LABEL` | `@chamvi/chat` |
 | Error codes `chat_request`, `chat_intake_failed`, `chat_stop_timeout` (`CHAT_*_ERROR_CODE`) | `@chamvi/chat` |

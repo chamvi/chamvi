@@ -12,6 +12,7 @@ import { computed, shallowRef } from 'vue';
 import { 
     AccountsColumn, 
     AppShell, 
+    ConnectionForm,
     ConnectionPanel, 
     useAppContext, 
     useUiPages, 
@@ -20,10 +21,16 @@ import { CONNECTION_WRITE, WHATSAPP_TYPE } from './constants.ts';
 import QrWidget from './QrWidget.vue';
 
 const { client, session } = useAppContext();
-const { connections, loaded } = useUiPages();
+const {
+    connections,
+    loaded,
+    refresh,
+} = useUiPages();
 const api = client.connection;
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.WHATSAPP_EMPTY },
+    { key: TranslatorTranslationConnectionKey.WHATSAPP_POLICY_EMPTY },
+    { key: TranslatorTranslationConnectionKey.WHATSAPP_POLICY_TITLE },
 ]);
 
 const chosen = shallowRef(new URLSearchParams(globalThis.location.search).get('connection') ?? undefined);
@@ -34,6 +41,8 @@ const current = computed(() => {
 
     return listed ? chosen.value : sessions.value[0]?.name;
 });
+// a policy set in code is not editable: no form, and the panel names a problem itself
+const editable = computed(() => sessions.value.find((entry) => entry.name === current.value)?.editable === true);
 // the QR stream and reset follow the session's verdict (an upper bound: a refused reset shows its 403 inline)
 const write = computed(() => (current.value === undefined ? undefined : session.allowed(CONNECTION_WRITE)));
 
@@ -68,6 +77,7 @@ function open(name: string): void {
             :api="api"
             :name="current"
             :write="write"
+            :session-only="editable"
         >
             <template #widgets="{ widgets }">
                 <section
@@ -82,8 +92,18 @@ function open(name: string): void {
                 </section>
             </template>
         </ConnectionPanel>
+        <ConnectionForm
+            v-if="current && editable"
+            :key="current"
+            :name="current"
+            :type="WHATSAPP_TYPE.type"
+            embedded
+            :title="t.whatsappPolicyTitle"
+            :unconfigured-text="t.whatsappPolicyEmpty"
+            @changed="refresh()"
+        />
         <div
-            v-else-if="loaded && !current"
+            v-if="loaded && !current"
             class="ch-card ch-notice"
             data-testid="connections-empty"
         >

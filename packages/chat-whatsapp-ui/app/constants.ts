@@ -8,9 +8,9 @@
 import type { ConnectionTypeWire } from '@chamvi/http-kit';
 
 /**
- * The accounts column's view of the type: `whatsappModule()` declares no
- * settings, so `GET /connection-types` has no entry for it. One session per
- * module: nothing to add here.
+ * The accounts column's view of the type, before `GET /connection-types`
+ * answered and for an app whose session comes without a type. One session
+ * per module: nothing to add here.
  */
 export const WHATSAPP_TYPE: ConnectionTypeWire = {
     type: 'whatsapp',

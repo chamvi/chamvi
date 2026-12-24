@@ -39,6 +39,24 @@ export function variableOf(name: string, key: DiscordField): string {
         `DISCORD_${name.toUpperCase().replaceAll('-', '_')}_${SUFFIXES[key]}`;
 }
 
+/**
+ * The instance's variables as they read now, a `_FILE` one as its content:
+ * a later load sees the same values, also after the file was rotated. One
+ * whose option is given in code is not read.
+ */
+export function snapshotDiscordEnv(
+    env: Env,
+    name: string,
+    options: Pick<DiscordModuleOptions, 'token' | 'applicationId' | 'policy'>,
+): Env {
+    const preset = presetOf(options);
+    const variables = (Object.keys(SUFFIXES) as DiscordField[])
+        .filter((key) => !Object.hasOwn(preset, key))
+        .map((key) => variableOf(name, key));
+
+    return Object.fromEntries(variables.map((variable) => [variable, envSecret(env, variable)]));
+}
+
 /** What the factory took from code, which wins over everything; a given policy fixes all its fields. */
 export function presetOf(
     options: Pick<DiscordModuleOptions, 'token' | 'applicationId' | 'policy'>,

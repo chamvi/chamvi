@@ -399,9 +399,14 @@ describe('the Discord connection handle', () => {
         expect(config.state).toBe('not_configured');
     });
 
-    it('contributes no handle while idle', async () => {
-        const { harness } = await serve({ appEnv: PUBLIC });
+    it('contributes its handle while idle, disconnected', async () => {
+        const { call, harness } = await serve({ appEnv: PUBLIC });
+        const handles = harness.container.resolveAll(AppToken.CONNECTIONS) as IConnectionHandle[];
+        const listed = await (await call('GET', '/connections')).json() as { data: Record<string, unknown>[] };
 
-        expect(harness.container.resolveAll(AppToken.CONNECTIONS)).toEqual([]);
+        expect(handles.map((handle) => [handle.name, handle.status()])).toEqual([['discord', 'disconnected']]);
+        expect(listed.data).toEqual([expect.objectContaining({ status: 'disconnected', state: 'not_configured' })]);
+        // nothing serves the channel mount: Discord has no webhook
+        expect((await call('POST', '/channels/discord')).status).toBe(404);
     });
 });

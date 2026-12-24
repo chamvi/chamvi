@@ -34,6 +34,12 @@ export type GithubEvent = {
     /** X-GitHub-Delivery; not covered by the signature. */
     delivery: string;
     installationId?: number;
+    /**
+     * The App that took the delivery, set when another App can replace it
+     * while the app runs (the connection of `githubModule()`): `installationId`
+     * means nothing to the next App, which then looks up its own.
+     */
+    appId?: string;
     payload: GithubPayload;
 };
 

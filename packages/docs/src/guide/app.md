@@ -157,6 +157,10 @@ What the hook promises:
 - **A rejection means the store could not be read or `signal` aborted.** The hook is called again on the next poll, also after five failures in a row, from when on the connection says `restartRequired` until one succeeds. The signal aborts after 60 seconds and when the app stops; hand it to `readStoredConnections()`, so a database that never answers does not keep the hook from ending.
 - Values from env and code keep what they were at the start.
 
+A save that changes nothing writes nothing, so the hook is not called. A provider that gave up for a cause outside the values (a login the platform refused) offers `wantsRetry(): boolean` on the declared connection: while it answers true, an unchanged save counts as a change and the hook runs again on every replica.
+
+A chat channel goes behind [`createReloadableChatChannel()`](/reference/chat#createreloadablechatchannel): the engine keeps one channel while the module replaces what is behind it.
+
 Put the client behind `createSwappableClient(initial, { onError? })` of `@chamvi/core` and provide its `client` on the engine: tools keep one reference while `swap(next)` replaces what is behind it. `swap()` returns at once and closes the old client when its last call settled. A tool call uses one client for everything it does; a call that outlives its execution and touches a replaced client gets `invalid_run_state`. Outside a tool call only the promise a method returned keeps its client open. `close()` closes the current client and the retiring ones without waiting for calls in flight.
 
 A tool that asks an [approval](/guide/approvals#what-the-owner-was-shown) naming the account compares it with the account it finds after the answer.
