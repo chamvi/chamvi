@@ -14,7 +14,7 @@ import type {
     Step,
     Usage,
 } from '@chamvi/core-kit';
-import type { ToolSet } from 'ai';
+import type { ToolCallPart, ToolSet } from 'ai';
 import type { ModelAgent, RemoteAgent, SimpleAgent } from '../../agent/types.ts';
 import type { IPeerResolver } from '../../peer/types.ts';
 import type { IClock } from '../../clock/index.ts';
@@ -55,6 +55,14 @@ export type PendingToolCall = {
     toolCallId: string;
     toolName: string;
     input: unknown;
+};
+
+/** A tool call of a transcript with the message positions of both halves (internal). */
+export type ToolCallPair = {
+    call: ToolCallPart;
+    callIndex: number;
+    /** Absent while the call has no result. */
+    resultIndex?: number;
 };
 
 export type ExecuteContext = {

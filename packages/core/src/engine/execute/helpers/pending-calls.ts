@@ -16,7 +16,41 @@ import { TypeValidationError, asSchema } from 'ai';
 import { isObject } from 'smob';
 import { validateToolInput } from '../../../effect/helpers.ts';
 import { ToolNotAllowedError } from '../../../errors/index.ts';
-import type { PendingToolCall } from '../types.ts';
+import type { PendingToolCall, ToolCallPair } from '../types.ts';
+
+/**
+ * Every tool call in `messages`, in call order, paired with the result that
+ * answers it. Ids may repeat across steps, so a result belongs to the latest
+ * open call of its id.
+ */
+export function pairToolCalls(messages: readonly ModelMessage[]): ToolCallPair[] {
+    const pairs: ToolCallPair[] = [];
+    const open = new Map<string, ToolCallPair>();
+
+    for (const [index, message] of messages.entries()) {
+        if (typeof message.content === 'string') {
+            continue;
+        }
+
+        for (const part of message.content) {
+            if (part.type === 'tool-call') {
+                const pair: ToolCallPair = { call: part, callIndex: index };
+
+                pairs.push(pair);
+                open.set(part.toolCallId, pair);
+            } else if (part.type === 'tool-result') {
+                const pair = open.get(part.toolCallId);
+
+                if (pair) {
+                    pair.resultIndex = index;
+                    open.delete(part.toolCallId);
+                }
+            }
+        }
+    }
+
+    return pairs;
+}
 
 /**
  * The tool calls of the last assistant message in `messages` that have no
@@ -24,42 +58,19 @@ import type { PendingToolCall } from '../types.ts';
  * pending, in call order. Provider-executed calls are never pending.
  */
 export function pendingToolCalls(messages: ModelMessage[]): PendingToolCall[] {
-    const index = messages.findLastIndex((message) => message.role === 'assistant');
-    const assistant = messages[index];
+    const last = messages.findLastIndex((message) => message.role === 'assistant');
 
-    if (!assistant || assistant.role !== 'assistant' || typeof assistant.content === 'string') {
-        return [];
-    }
-
-    const answered = new Set<string>();
-
-    for (const message of messages.slice(index)) {
-        if (typeof message.content === 'string') {
-            continue;
-        }
-
-        for (const part of message.content) {
-            if (part.type === 'tool-result') {
-                answered.add(part.toolCallId);
-            }
-        }
-    }
-
-    const pending: PendingToolCall[] = [];
-
-    for (const part of assistant.content) {
-        if (part.type !== 'tool-call' || part.providerExecuted || answered.has(part.toolCallId)) {
-            continue;
-        }
-
-        pending.push({
-            toolCallId: part.toolCallId,
-            toolName: part.toolName,
-            input: part.input,
-        });
-    }
-
-    return pending;
+    return pairToolCalls(messages)
+        .filter(({
+            call, 
+            callIndex, 
+            resultIndex, 
+        }) => callIndex === last && resultIndex === undefined && !call.providerExecuted)
+        .map(({ call }) => ({
+            toolCallId: call.toolCallId,
+            toolName: call.toolName,
+            input: call.input,
+        }));
 }
 
 /**
