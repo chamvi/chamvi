@@ -81,9 +81,11 @@ export type ParsedCreate = {
 /** The write client a tool call uses: the given one, or the one provided on the engine. */
 export type CalendarWriteClientSource = (ctx: ToolContext) => ICalendarWriteClient;
 
-/** What a create's limit approval showed (internal): the whole invitation, and from which organizer. */
+/** What a create's limit approval showed (internal): the whole invitation, in which calendar and from which organizer. */
 export type CalendarCreateShown = {
     whole: boolean;
+    /** The calendar line (`calendarLineOf()`); absent when the calendar could not be read. */
+    calendar?: string;
     organizer?: string;
 };
 
@@ -111,6 +113,14 @@ export type CalendarDeleteShown = {
     event: string;
     /** Absent in a record of an earlier version. */
     text?: string;
+};
+
+/** The backup a delete saved before its DELETE (internal). */
+export type CalendarDeleteBackup = {
+    /** The artifact id of the event's iCalendar. */
+    artifact: string;
+    /** The identity of the account the event was read from (`ICalendarWriteClient.identity()`). */
+    account: string | null;
 };
 
 /** What `calendar_delete` takes besides its client (internal). */

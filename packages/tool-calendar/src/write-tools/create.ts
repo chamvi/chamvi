@@ -19,7 +19,7 @@ import { CALENDAR_DESCRIPTION_MAX_CHARS, CALENDAR_FIELD_MAX_CHARS } from '../exp
 import { objectSchema, signalOf } from '../tools/asserts.ts';
 import { calendarResourceOf } from '../write-client/create.ts';
 import type { CalendarCreateResult } from '../write-client/types.ts';
-import { askCalendarApproval, createApprovalOf } from './approval.ts';
+import { askCalendarApproval, calendarLineOf, createApprovalOf } from './approval.ts';
 import { notWritableError, parseCalendarCreateInput } from './asserts.ts';
 import { CALENDAR_CREATE_MAX_ATTENDEES, CALENDAR_CREATE_MAX_DAYS } from './constants.ts';
 import { calendarCreateKey } from './keys.ts';
@@ -40,9 +40,15 @@ async function decisionOf(ctx: ToolContext, request: ApprovalRequestInput): Prom
     }
 }
 
-/** The organizer an approval request shows: the second line of its body (`createBodyOf()`). */
-function organizerLineOf(request: Pick<ApprovalRequestInput, 'body'>): string | undefined {
-    return request.body?.split('\n', 2)[1];
+/** The calendar and the organizer an approval request shows: the first two lines of its body (`createBodyOf()`). */
+function headLinesOf(request: Pick<ApprovalRequestInput, 'body'>): (string | undefined)[] {
+    return request.body?.split('\n', 2) ?? [];
+}
+
+/** The refusal of a create whose calendar is another one than the owner approved. */
+function calendarReplacedError(): ValidationError {
+    return new ValidationError('calendar_create: the calendar is not the one the approval showed; nothing was created. ' +
+        'Call calendar_create again to ask with the current calendar.');
 }
 
 export function calendarCreateTool(
@@ -131,7 +137,13 @@ export function calendarCreateTool(
 
             const signal = signalOf(abortSignal, context);
             const view = await client.calendar(parsed.calendar, signal);
+            const limitShown = toolLimitApproved(context) ? await createLimitShown(context) : undefined;
             let organizer: string | undefined;
+
+            // the account may have been replaced while the owner decided: they approved the calendar they saw
+            if (limitShown?.calendar !== undefined && limitShown.calendar !== calendarLineOf(view.name, parsed.calendar)) {
+                throw calendarReplacedError();
+            }
 
             if (parsed.attendees.length > 0) {
                 organizer = await client.organizer(view.account, signal);
@@ -141,8 +153,8 @@ export function calendarCreateTool(
                 }
 
                 // an approved limit approval that showed the whole create is the owner's decision on it; an agent's
-                // own limit shows nothing, so the invitation is still asked
-                if (!toolLimitApproved(context) || !await createLimitShown(context, organizer)) {
+                // own limit shows nothing and another organizer is another invitation, so both are still asked
+                if (!limitShown?.whole || limitShown.organizer !== organizer) {
                     const request = createApprovalOf(view, parsed, client.timezone, organizer);
                     const decision = await decisionOf(context, request);
 
@@ -160,8 +172,15 @@ export function calendarCreateTool(
                             'Call calendar_create again to ask for a new approval.');
                     }
 
-                    // the account may have been changed while the owner decided: they approved the organizer they saw
-                    if (organizerLineOf(shown) !== organizerLineOf(request)) {
+                    const [shownCalendar, shownOrganizer] = headLinesOf(shown);
+                    const [currentCalendar, currentOrganizer] = headLinesOf(request);
+
+                    // the account may have been changed while the owner decided: they approved what they saw
+                    if (shownCalendar !== currentCalendar) {
+                        throw calendarReplacedError();
+                    }
+
+                    if (shownOrganizer !== currentOrganizer) {
                         throw new ValidationError('calendar_create: the organizer address of the account changed after the approval was asked; ' +
                             'nothing was created. Call calendar_create again to ask with the new organizer.');
                     }

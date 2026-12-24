@@ -114,6 +114,12 @@ export interface ICalendarWriteClient {
     /** The IANA zone input without an offset is read in and times are shown in. */
     readonly timezone: string;
     readonly clock: IClock;
+    /**
+     * Tells `account` from another one stored under the same id later: a hash
+     * of its server URL and user (never its password), so a run may record it;
+     * undefined for an unknown account. Sends nothing.
+     */
+    identity(account: string): string | undefined;
     /** The listed VEVENT calendar `id` (`<account>:<slug>`); a ValidationError for any other. */
     calendar(id: string, signal?: AbortSignal): Promise<CalendarWriteView>;
     /**

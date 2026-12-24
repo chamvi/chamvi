@@ -9,13 +9,14 @@ import { describe, expect, it } from 'vitest';
 import { InvalidAgentDefinitionError, wrapToolsForRun } from '@chamvi/core';
 import { mockModel } from '@chamvi/test-kit';
 import type { MockResponse } from '@chamvi/test-kit';
-import { CALENDAR_CHANGED_MESSAGE, calendarWriteTools } from '@chamvi/tool-calendar';
+import { CALENDAR_CHANGED_MESSAGE, calendarWriteTools, createCalendarWriteClient } from '@chamvi/tool-calendar';
+import type { ICalendarWriteClient } from '@chamvi/tool-calendar';
 import { stableHash } from '../../../../core/src/effect/helpers.ts';
 import { encodeCalendarEventId } from '../../../src/event-id/module.ts';
 import { calendarDeleteKey } from '../../../src/write-tools/keys.ts';
 import { createFakeCalDav, fakeObjectsOf } from '../../utils/caldav.ts';
 import type { FakeCalDav, FakeObject } from '../../utils/caldav.ts';
-import { createWriteEngine } from '../../utils/engine.ts';
+import { WRITE_ACCOUNT, createWriteEngine } from '../../utils/engine.ts';
 import { calendar, vevent, weeklyStandup } from '../../utils/ics.ts';
 import { callTool, toolContext } from '../../utils/tools.ts';
 
@@ -397,7 +398,8 @@ describe('calendar_delete', () => {
         expect(body.split(' | ').every((field) => Array.from(field).length <= 200)).toBe(true);
     });
 
-    it('answers deleted with the same backup when the call runs again after a crash past the DELETE', async () => {
+    /** Deletes PAST, then runs the call again on `client` (default the same) as after a crash past the DELETE. */
+    async function replayDeleted(client?: ICalendarWriteClient) {
         const server = fake();
         const write = createWriteEngine({
             fake: server,
@@ -418,21 +420,56 @@ describe('calendar_delete', () => {
 
             throw new Error('no backup record');
         })();
+        const record = await effects.findOne(`once:${runId}:${stepIndex}:${stableHash('d1')}:calendar_delete:backup`);
         // the effect record never landed; the once records of the call did
         const ctx = toolContext(undefined, undefined, runId);
-        const tools = wrapToolsForRun({ calendar_delete: calendarWriteTools({ client: write.client!, deleteLimit: false }).calendar_delete! }, ctx, {
+        const { calendar_delete } = calendarWriteTools({ client: client ?? write.client!, deleteLimit: false });
+        const tools = wrapToolsForRun({ calendar_delete: calendar_delete! }, ctx, {
             findOne: async (id) => (id === key ? undefined : effects.findOne(id)),
             save: async (id, result) => effects.save(id, result),
         }, { stepIndex: () => stepIndex });
-        const result = await callTool(tools, 'calendar_delete', { event: idOf(PAST) }, ctx, 'd1');
 
-        expect(result).toEqual({
+        return {
+            backup,
+            record,
+            artifacts: await write.engine.artifactService.find(runId),
+            replay: () => callTool(tools, 'calendar_delete', { event: idOf(PAST) }, ctx, 'd1'),
+        };
+    }
+
+    it('answers deleted with the same backup when the call runs again after a crash past the DELETE', async () => {
+        const {
+            backup, 
+            artifacts, 
+            replay, 
+        } = await replayDeleted();
+
+        expect(await replay()).toEqual({
             event: idOf(PAST),
             calendar: 'icloud:home',
             status: 'deleted',
             backup,
         });
-        expect(await write.engine.artifactService.find(runId)).toHaveLength(1);
+        expect(artifacts).toHaveLength(1);
+    });
+
+    it('does not answer deleted for an account replaced after the crash, and stores its server and user hashed only', async () => {
+        const server = createFakeCalDav([{
+            slug: 'home', 
+            name: 'Home', 
+            objects: [], 
+        }]);
+        const other = createCalendarWriteClient([{ ...WRITE_ACCOUNT, user: 'other@example.com' }], { fetch: server.fetch });
+        const { record, replay } = await replayDeleted(other);
+
+        await expect(replay()).rejects.toMatchObject({
+            code: 'validation_error',
+            message: 'calendar_delete: the calendar account was replaced while this delete ran; whether the event was deleted cannot be verified. ' +
+                'Tell the owner to check the calendar.',
+        });
+        expect(server.requests).toEqual([]);
+        expect(record?.result).toMatchObject({ value: { account: expect.stringMatching(/^[0-9a-f]{64}$/) } });
+        expect(JSON.stringify(record)).not.toMatch(/icloud\.com|example\.com/);
     });
 });
 

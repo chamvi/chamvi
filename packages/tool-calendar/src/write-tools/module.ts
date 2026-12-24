@@ -24,7 +24,7 @@ import type {
 
 const CALLER = 'calendarWriteTools()';
 
-const CLIENT_METHODS = ['calendar', 'organizer', 'create', 'findCreated', 'describe', 'remove', 'close'] as const;
+const CLIENT_METHODS = ['identity', 'calendar', 'organizer', 'create', 'findCreated', 'describe', 'remove', 'close'] as const;
 
 function isCalendarWriteClient(value: unknown): value is ICalendarWriteClient {
     return isObject(value) && CLIENT_METHODS.every((name) => typeof value[name] === 'function');

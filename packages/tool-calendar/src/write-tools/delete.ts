@@ -24,8 +24,16 @@ import { notWritableError } from './asserts.ts';
 import { deleteVerdictOf } from './classify.ts';
 import { CALENDAR_DELETE_BACKUP_ONCE, CALENDAR_DELETE_CLASSIFY_ONCE, CALENDAR_SERIES_MESSAGE } from './constants.ts';
 import { calendarDeleteKey, sha256Hex } from './keys.ts';
-import { calendarDeleteLimitOf, limitListingCovers } from './limit.ts';
+import {
+    assertDeleteAccount,
+    calendarDeleteLimitOf,
+    deleteAccountOf,
+    deleteUnverifiedError,
+    limitListingCovers,
+    recordedDeleteBackup,
+} from './limit.ts';
 import type {
+    CalendarDeleteBackup,
     CalendarDeleteInput,
     CalendarDeleteResult,
     CalendarDeleteToolOptions,
@@ -113,18 +121,27 @@ export function calendarDeleteTool(
 
             const client = source(context);
             const signal = signalOf(abortSignal, context);
+
+            // before any request: an event of a replaced account would only look gone in the current one
+            await assertDeleteAccount(source, context, event);
+
+            const account = deleteAccountOf(source, context, event);
             const item = await client.describe(event, signal);
 
             if (!item) {
                 // gone: deleted by this call before a crash (its backup is recorded), else by someone else
-                const backup = await once<string | null>(context, CALENDAR_DELETE_BACKUP_ONCE, async () => null);
+                const backup = await recordedDeleteBackup(context);
+
+                if (backup && backup.account !== account) {
+                    throw deleteUnverifiedError();
+                }
 
                 return backup ?
                     {
                         event,
                         calendar: ref.calendar,
                         status: 'deleted',
-                        backup,
+                        backup: backup.artifact,
                     } :
                     {
                         event,
@@ -163,19 +180,19 @@ export function calendarDeleteTool(
             }
 
             const key = calendarDeleteKey(input, context);
-            const backup = await once<string | null>(context, CALENDAR_DELETE_BACKUP_ONCE, () => context.artifacts.put({
+            const backup = await once<CalendarDeleteBackup | null>(context, CALENDAR_DELETE_BACKUP_ONCE, () => context.artifacts.put({
                 key: `calendar_delete:${sha256Hex(key).slice(0, 32)}`,
                 mediaType: 'text/calendar',
                 filename: item.name,
                 data: item.data,
-            }).then((artifact) => artifact.id));
+            }).then((artifact) => ({ artifact: artifact.id, account })));
             const status = await client.remove(event, signal);
 
             return {
                 event,
                 calendar: item.calendar,
                 status,
-                ...(backup && { backup }),
+                ...(backup && { backup: backup.artifact }),
             };
         },
     });

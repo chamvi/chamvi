@@ -48,7 +48,10 @@ export const CALENDAR_DELETE_LISTING_ONCE = 'calendar_delete:limit-listing';
 /** The once() name of a delete's verdict (internal): a resumed call reaches the answer of the approval it asked. */
 export const CALENDAR_DELETE_CLASSIFY_ONCE = 'calendar_delete:classify';
 
-/** The once() name of a delete's backup artifact id (internal). */
+/** The once() name under which a delete records the identity of the account it was asked for (internal). */
+export const CALENDAR_DELETE_ACCOUNT_ONCE = 'calendar_delete:account';
+
+/** The once() name of a delete's backup, a `CalendarDeleteBackup` (internal). */
 export const CALENDAR_DELETE_BACKUP_ONCE = 'calendar_delete:backup';
 
 /** The refusal of a repeating event without `series: true` (internal). */

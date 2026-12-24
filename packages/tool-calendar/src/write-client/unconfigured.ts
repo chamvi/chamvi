@@ -20,6 +20,7 @@ export function createUnconfiguredCalendarWriteClient(connection: string, timezo
         configured: false,
         timezone,
         clock: systemClock,
+        identity: () => undefined,
         calendar: refuse,
         organizer: refuse,
         create: refuse,

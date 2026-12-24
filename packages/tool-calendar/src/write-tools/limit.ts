@@ -7,15 +7,23 @@
 
 import { once } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
+import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { parseCalendarEventId } from '../event-id/module.ts';
-import { createBodyOf, deleteListingOf, lineOf } from './approval.ts';
+import {
+    calendarLineOf,
+    createBodyOf,
+    deleteListingOf,
+    lineOf,
+} from './approval.ts';
 import { parseCalendarCreateInput } from './asserts.ts';
 import {
     CALENDAR_CREATE_LIMIT_BUCKET,
     CALENDAR_CREATE_LIMIT_MAX,
     CALENDAR_CREATE_LIMIT_WINDOW_MS,
     CALENDAR_CREATE_SHOWN_ONCE,
+    CALENDAR_DELETE_ACCOUNT_ONCE,
+    CALENDAR_DELETE_BACKUP_ONCE,
     CALENDAR_DELETE_LIMIT_BUCKET,
     CALENDAR_DELETE_LIMIT_MAX,
     CALENDAR_DELETE_LIMIT_WINDOW_MS,
@@ -24,6 +32,7 @@ import {
 import type {
     CalendarCreateInput,
     CalendarCreateShown,
+    CalendarDeleteBackup,
     CalendarDeleteInput,
     CalendarDeleteShown,
     CalendarLimitSettings,
@@ -40,15 +49,12 @@ async function createDetailOf(
     writable: CalendarWritable,
     input: unknown,
     ctx: ToolContext,
-): Promise<{
-    body: string; 
-    whole: boolean; 
-    organizer?: string 
-} | undefined> {
+): Promise<(CalendarCreateShown & { body: string }) | undefined> {
     try {
         const client = source(ctx);
         const parsed = parseCalendarCreateInput(input, client.timezone);
         let name = parsed.calendar;
+        let calendar: string | undefined;
         let organizer: string | undefined;
 
         // a calendar the tools may not write to is not looked up (execute refuses it)
@@ -57,6 +63,7 @@ async function createDetailOf(
                 const view = await client.calendar(parsed.calendar, ctx.run.signal);
 
                 name = view.name;
+                calendar = calendarLineOf(view.name, parsed.calendar);
 
                 if (parsed.attendees.length > 0) {
                     organizer = await client.organizer(view.account, ctx.run.signal);
@@ -69,6 +76,7 @@ async function createDetailOf(
         return {
             body: createBodyOf(name, parsed, client.timezone, organizer),
             whole: parsed.attendees.length === 0 || organizer !== undefined,
+            ...(calendar !== undefined && { calendar }),
             ...(organizer !== undefined && { organizer }),
         };
     } catch {
@@ -100,6 +108,7 @@ export function calendarCreateLimitOf(
 
             await once<CalendarCreateShown>(ctx, CALENDAR_CREATE_SHOWN_ONCE, async () => ({
                 whole: detail?.whole ?? false,
+                ...(detail?.calendar !== undefined && { calendar: detail.calendar }),
                 ...(detail?.organizer !== undefined && { organizer: detail.organizer }),
             }));
 
@@ -108,20 +117,61 @@ export function calendarCreateLimitOf(
     };
 }
 
-/**
- * Whether this call's limit approval showed the whole create with `organizer` as its sender (read in `execute`;
- * false when it never ran, showed less or named another organizer).
- */
-export async function createLimitShown(ctx: ToolContext, organizer: string): Promise<boolean> {
+/** What this call's limit approval showed of the create (read in `execute`; nothing when it never ran). */
+export async function createLimitShown(ctx: ToolContext): Promise<CalendarCreateShown> {
     const shown = await once<CalendarCreateShown | boolean>(ctx, CALENDAR_CREATE_SHOWN_ONCE, async () => ({ whole: false }));
 
-    // the invitation shown must be the one sent: the organizer read now is the one the approval named
-    return typeof shown === 'object' && shown.whole && shown.organizer === organizer;
+    return typeof shown === 'object' ? shown : { whole: false };
 }
 
 /** The event id of a delete input; '' for a malformed one (the tool refuses it). */
 function eventOf(input: unknown): string {
     return isObject(input) && typeof input.event === 'string' ? input.event : '';
+}
+
+/** The identity of the account `event` names now; null for a malformed id, an unknown account or no client. */
+export function deleteAccountOf(source: CalendarWriteClientSource, ctx: ToolContext, event: string): string | null {
+    try {
+        return source(ctx).identity(parseCalendarEventId(event).account) ?? null;
+    } catch {
+        return null;
+    }
+}
+
+/** The identity of the account this call was first asked to delete from, recorded before anything is shown to the owner. */
+async function recordedDeleteAccount(source: CalendarWriteClientSource, ctx: ToolContext, event: string): Promise<string | null> {
+    return once(ctx, CALENDAR_DELETE_ACCOUNT_ONCE, async () => deleteAccountOf(source, ctx, event));
+}
+
+/** The backup this call saved before a crash, null without one. */
+export async function recordedDeleteBackup(ctx: ToolContext): Promise<CalendarDeleteBackup | null> {
+    return once<CalendarDeleteBackup | null>(ctx, CALENDAR_DELETE_BACKUP_ONCE, async () => null);
+}
+
+/** The refusal of a delete that got as far as its backup on another account. */
+export function deleteUnverifiedError(): ValidationError {
+    return new ValidationError('calendar_delete: the calendar account was replaced while this delete ran; whether the event was deleted ' +
+        'cannot be verified. Tell the owner to check the calendar.');
+}
+
+/**
+ * Refuses (ValidationError) a delete whose account is another server or user than when the call was first asked:
+ * the owner may have approved while the stored account was replaced. A client without accounts refuses by itself.
+ */
+export async function assertDeleteAccount(source: CalendarWriteClientSource, ctx: ToolContext, event: string): Promise<void> {
+    const recorded = await recordedDeleteAccount(source, ctx, event);
+
+    if (source(ctx).configured === false || recorded === deleteAccountOf(source, ctx, event)) {
+        return;
+    }
+
+    // with a backup the DELETE may have reached the replaced account
+    if (await recordedDeleteBackup(ctx)) {
+        throw deleteUnverifiedError();
+    }
+
+    throw new ValidationError('calendar_delete: the calendar account was replaced after this delete was asked; nothing was deleted. ' +
+        'Read the event again with calendar_events before you call calendar_delete again.');
 }
 
 /** `<calendar id> event <resource name>` from the id alone; an unreadable id as one cut line. */
@@ -158,6 +208,9 @@ export function calendarDeleteLimitOf(
         // the approval's body: the listing line, else what the id alone tells; never a throw
         detail: async (input, ctx: ToolContext) => {
             const event = eventOf(input);
+
+            await recordedDeleteAccount(source, ctx, event);
+
             const shown = await once<CalendarDeleteShown | null>(ctx, CALENDAR_DELETE_LISTING_ONCE, async () => {
                 try {
                     // a calendar the tools may not write to is not read (execute refuses it)

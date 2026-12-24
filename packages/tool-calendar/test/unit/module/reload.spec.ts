@@ -36,11 +36,13 @@ import {
     injectCalendarContext,
     injectCalendarWriteContext,
 } from '@chamvi/tool-calendar';
-import type { ICalendarClient, ICalendarWriteClient } from '@chamvi/tool-calendar';
+import type { CalendarWriteToolsOptions, ICalendarClient, ICalendarWriteClient } from '@chamvi/tool-calendar';
 import { CALENDAR_CONNECTION_TYPE, ToolCalendarModule } from '@chamvi/tool-calendar/module';
 import type { ToolCalendarModuleOptions } from '@chamvi/tool-calendar/module';
+import { encodeCalendarEventId } from '../../../src/event-id/module.ts';
 import { FAKE_CALDAV_URL, createFakeCalDav } from '../../utils/caldav.ts';
 import type { FakeCalDav } from '../../utils/caldav.ts';
+import { calendar, vevent } from '../../utils/ics.ts';
 import { ALLOW_PRIVATE_ENV, createLookupGuard } from '../../utils/tools.ts';
 
 const OLD_PASSWORD = 'old-stored-password';
@@ -84,6 +86,7 @@ type StartOptions = {
     guard?: IDestinationGuard;
     clock?: IClock;
     fetch?: typeof fetch;
+    tools?: CalendarWriteToolsOptions;
 };
 
 /** The app with the calendar module over an empty store and an agent that calls the tool its payload names. */
@@ -103,7 +106,7 @@ async function start(options: StartOptions = {}) {
             name: 'planner',
             tools: {
                 ...calendarTools(),
-                ...calendarWriteTools(),
+                ...calendarWriteTools(options.tools),
                 probe: defineTool<Record<string, never>, unknown>({
                     inputSchema: jsonSchema<Record<string, never>>({ type: 'object' }),
                     execute: async (_input, { context }) => {
@@ -191,6 +194,9 @@ const EVENT = {
     start: '2026-11-05T09:00:00Z',
     end: '2026-11-05T10:00:00Z',
 };
+
+const CALENDAR_REPLACED = 'calendar_create: the calendar is not the one the approval showed; nothing was created. ' +
+    'Call calendar_create again to ask with the current calendar.';
 
 describe('a stored calendar account changed while the app runs', () => {
     it('an account created in the store after the start is read by calendar_list after the provider\'s reload; the injected client is the same object', async () => {
@@ -319,7 +325,7 @@ describe('a stored calendar account changed while the app runs', () => {
 
     describe('calendar_create approved after its account changed', () => {
         /** Asks to invite from `bob@icloud.test`, saves `change`, then approves; the settled run. */
-        async function approveAfter(change: ConnectionConfigUpdate) {
+        async function approveAfter(change: ConnectionConfigUpdate, calendarName = 'Home') {
             const dav = calDav();
             const app = await start({ fetch: dav.fetch });
 
@@ -329,6 +335,7 @@ describe('a stored calendar account changed while the app runs', () => {
             const { id, waiting } = await app.call('calendar_create', { ...EVENT, attendees: ['alice@x.test'] });
 
             expect(waiting).toMatchObject({ body: expect.stringContaining('\nFrom: bob@icloud.test\n') });
+            dav.calendars[0]!.name = calendarName;
             await app.update('work', change);
             await app.reload();
             await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
@@ -346,6 +353,37 @@ describe('a stored calendar account changed while the app runs', () => {
                     'Call calendar_create again to ask with the new organizer.',
             });
             expect(dav.writes).toBe(0);
+        });
+
+        it('creates nothing when the calendar is another one of the same organizer', async () => {
+            const { run, dav } = await approveAfter({ secrets: { set: { password: NEW_PASSWORD } } }, 'Team');
+
+            expect(run.error).toMatchObject({ code: 'validation_error', message: CALENDAR_REPLACED });
+            expect(dav.writes).toBe(0);
+        });
+
+        it.each([
+            ['nothing in another calendar', 'Team', 1],
+            ['the event in the same calendar', 'Home', 2],
+        ])('creates %s after a limit approval, without attendees', async (_, name, writes) => {
+            const dav = calDav();
+            const app = await start({ fetch: dav.fetch, tools: { createLimit: { max: 1 } } });
+
+            await app.create('work', stored());
+            await app.reload();
+            await app.call('calendar_create', EVENT);
+
+            const { id, waiting } = await app.call('calendar_create', { ...EVENT, title: 'Review' });
+
+            expect(waiting).toMatchObject({ body: expect.stringContaining('Calendar: Home (work:home)') });
+            dav.calendars[0]!.name = name;
+            await app.update('work', { secrets: { set: { password: NEW_PASSWORD } } });
+            await app.reload();
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.idle();
+
+            expect((await app.engine.runService.findOneOrFail(id)).error?.message).toBe(name === 'Home' ? undefined : CALENDAR_REPLACED);
+            expect(dav.writes).toBe(writes);
         });
 
         it('creates nothing and says so when what the owner was shown was lost', async () => {
@@ -376,6 +414,72 @@ describe('a stored calendar account changed while the app runs', () => {
             expect(run.error).toBeUndefined();
             expect(dav.writes).toBe(1);
             expect(passwordsOf(dav, 'PUT')).toEqual([NEW_PASSWORD]);
+        });
+    });
+
+    describe.each([
+        ['its own approval', undefined, 'Delete 1 event from Home?'],
+        ['its limit approval', { deleteLimit: { max: 1 } }, 'Limit reached for calendar_delete'],
+    ])('calendar_delete after its account changed, asked by %s', (_, tools, title) => {
+        const eventOf = (name: string) => encodeCalendarEventId({
+            calendar: 'work:home',
+            name,
+            etag: `"${name}"`,
+        });
+
+        /** Asks to delete `old.ics` of `work`, saves `change`, then approves; the settled run and the server. */
+        async function approveAfter(change: ConnectionConfigUpdate) {
+            const dav = createFakeCalDav([{
+                slug: 'home',
+                name: 'Home',
+                objects: [{
+                    name: 'old.ics',
+                    etag: '"old.ics"',
+                    ics: calendar(vevent('UID:old', 'DTSTART:20261020T080000Z', 'DTEND:20261020T090000Z', 'SUMMARY:Old')),
+                }],
+            }]);
+            const app = await start({ fetch: dav.fetch, tools });
+
+            await app.create('work', stored());
+            await app.reload();
+            // counts in the limit, deletes nothing
+            await app.call('calendar_delete', { event: eventOf('gone.ics') });
+
+            const { id, waiting } = await app.call('calendar_delete', { event: eventOf('old.ics') });
+
+            expect(waiting).toMatchObject({ title: expect.stringContaining(title) });
+            await app.update('work', change);
+            await app.reload();
+            dav.requests.length = 0;
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.idle();
+
+            return { run: await app.engine.runService.findOneOrFail(id), dav };
+        }
+
+        it.each([
+            ['user', { url: FAKE_CALDAV_URL, user: 'mallory@icloud.test' }],
+            ['server', { url: 'https://p42-caldav.icloud.com', user: 'bob@icloud.test' }],
+        ])('deletes nothing when the %s is another one', async (_name, settings) => {
+            const { run, dav } = await approveAfter({ settings });
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'calendar_delete: the calendar account was replaced after this delete was asked; nothing was deleted. ' +
+                    'Read the event again with calendar_events before you call calendar_delete again.',
+            });
+            // the replaced account is not even signed in to
+            expect(dav.requests).toEqual([]);
+            expect(dav.calendars[0]!.objects).toHaveLength(1);
+        });
+
+        it('deletes the event when only the password changed', async () => {
+            const { run, dav } = await approveAfter({ secrets: { set: { password: NEW_PASSWORD } } });
+
+            expect(run.error).toBeUndefined();
+            expect(run.output).toMatchObject({ status: 'deleted' });
+            expect(dav.calendars[0]!.objects).toEqual([]);
+            expect(passwordsOf(dav, 'DELETE')).toEqual([NEW_PASSWORD]);
         });
     });
 

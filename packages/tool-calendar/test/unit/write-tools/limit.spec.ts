@@ -156,6 +156,7 @@ describe('calendar_create\'s own limit', () => {
         const changing: ICalendarWriteClient = {
             timezone: client.timezone,
             clock: client.clock,
+            identity: (account) => client.identity(account),
             calendar: (id, signal) => client.calendar(id, signal),
             organizer: async () => organizers.shift() ?? 'other@example.com',
             create: (request, signal) => client.create(request, signal),
@@ -280,6 +281,7 @@ function flakyDescribe(client: ICalendarWriteClient, failing: number): ICalendar
     return {
         timezone: client.timezone,
         clock: client.clock,
+        identity: (account) => client.identity(account),
         calendar: (id, signal) => client.calendar(id, signal),
         organizer: (account, signal) => client.organizer(account, signal),
         create: (request, signal) => client.create(request, signal),

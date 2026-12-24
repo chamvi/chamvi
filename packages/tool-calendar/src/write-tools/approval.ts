@@ -71,9 +71,14 @@ export function whenOf(start: CalendarTime, end: CalendarTime, zone: string): st
     return '';
 }
 
+/** The first line of a create approval: the calendar's name and id. */
+export function calendarLineOf(name: string, id: string): string {
+    return `Calendar: ${lineOf(name)} (${id})`;
+}
+
 /** The body of a create approval (also the detail of its limit approval): every field, never cut; `From:` with attendees. */
 export function createBodyOf(calendarName: string, parsed: ParsedCreate, zone: string, organizer?: string): string {
-    const lines = [`Calendar: ${lineOf(calendarName)} (${parsed.calendar})`];
+    const lines = [calendarLineOf(calendarName, parsed.calendar)];
 
     if (parsed.attendees.length > 0 && organizer !== undefined) {
         lines.push(`From: ${organizer}`);
