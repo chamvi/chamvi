@@ -23,7 +23,7 @@ import type {
 } from '@chamvi/core';
 import { createDiscordChat } from '../discord/module.ts';
 import type { DiscordChatOptions, DiscordChatSetup } from '../discord/types.ts';
-import { DISCORD_CONNECTION_TYPE } from './constants.ts';
+import { DISCORD_CONNECTION_TYPE, ERROR_CLASS_MAX_LENGTH } from './constants.ts';
 import { policyOf, presetOf } from './helpers.ts';
 import { discordConnectionDefinition, isStoreMade, refusedField } from './type.ts';
 import type {
@@ -37,9 +37,14 @@ function invalid(message: string): InvalidAgentDefinitionError {
     return new InvalidAgentDefinitionError(`discordModule: ${message}`);
 }
 
-/** How a log line or a reason names an error whose message may quote a value: by its class only. */
+/**
+ * How a log line or a reason names an error whose message may quote a value:
+ * by its class only, never by its `name`, which anyone can set.
+ */
 function unexpectedError(error: unknown): string {
-    return `an unexpected error (${Error.isError(error) ? error.name : 'unknown'})`;
+    const name: unknown = Error.isError(error) ? error.constructor?.name : undefined;
+
+    return `an unexpected error (${typeof name === 'string' && name.length > 0 ? name.slice(0, ERROR_CLASS_MAX_LENGTH) : 'unknown'})`;
 }
 
 /** A connection without values. */
@@ -101,9 +106,9 @@ function buildDiscordChat(
     approvalUrl: NonNullable<DiscordChatOptions['approvalUrl']>,
 ): DiscordChatSetup {
     const {
-        instance: { name }, 
-        options, 
-        notify, 
+        instance: { name },
+        options,
+        notify,
     } = input;
     const chatOptions: Partial<DiscordModuleOptions> = { ...options };
 
@@ -151,9 +156,9 @@ function isRepairableRefusal(resolved: ResolvedConnection, error: InvalidAgentDe
 /** Resolves the connection of `row` and builds its Chat, connecting nothing; throws what fails a start (`isRepairableRefusal`). */
 export function loadDiscordInstance(input: DiscordInstanceInput, row: StoredConnection | undefined): LoadedDiscordConnection {
     const {
-        container, 
-        instance: { name }, 
-        options, 
+        container,
+        instance: { name },
+        options,
     } = input;
     const logger = container.resolve(AppToken.LOGGER);
     const resolved = resolveDiscordConnection(input, row);
@@ -211,9 +216,9 @@ export function isDiscordConnectionUnchanged(before: ResolvedConnection, after: 
 /** Installs the instance's chat behind its channel without waiting: the stop of the previous one may take longer than a reload may. */
 function swapDiscordChannel(input: DiscordInstanceInput): void {
     const {
-        channel, 
-        container, 
-        instance, 
+        channel,
+        container,
+        instance,
     } = input;
     const { chat } = instance;
 
@@ -230,6 +235,7 @@ function swapDiscordChannel(input: DiscordInstanceInput): void {
         instance.chat = undefined;
         instance.connection = {
             ...instance.connection,
+            wantsRetry: () => true,
             resolved: {
                 ...instance.connection.resolved,
                 state: 'incomplete',
@@ -242,7 +248,8 @@ function swapDiscordChannel(input: DiscordInstanceInput): void {
 
 /**
  * Lists the connection as `loaded` and, only when something the channel uses
- * changed, points the instance and its channel at the new chat: one
+ * changed or the bot gave up (`failed`: nothing in it reconnects, and what
+ * Discord refused may have been repaired there), points the instance and its channel at the new chat: one
  * synchronous step, so nothing sees half of it.
  */
 export function applyDiscordConnection(
@@ -251,13 +258,15 @@ export function applyDiscordConnection(
     loaded: LoadedDiscordConnection,
 ): void {
     const { editable, instance } = input;
-    const unchanged = isDiscordConnectionUnchanged(instance.connection.resolved, loaded.resolved);
+    const hasFailed = () => instance.chat?.status() === 'failed';
+    const unchanged = !hasFailed() && isDiscordConnectionUnchanged(instance.connection.resolved, loaded.resolved);
 
     instance.connection = {
         ...declareConnection(instance.name, loaded.resolved, row, { editable, deletable: false }),
         // the shared provider's type closes over the first module's options: this one tests its own
         test: discordDefinitionOf(input.options).test,
         ...(editable && { reload: (signal: AbortSignal) => reloadDiscordInstance(input, signal) }),
+        wantsRetry: hasFailed,
     };
 
     if (!unchanged) {

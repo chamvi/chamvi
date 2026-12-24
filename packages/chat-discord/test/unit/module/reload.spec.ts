@@ -18,6 +18,7 @@ import {
     it,
 } from 'vitest';
 import {
+    ConnectionConfigService,
     ConnectionNotConfiguredError,
     DecryptionFailedError,
     createKeyring,
@@ -26,6 +27,8 @@ import {
 import type { ChannelMessage, ChannelSendOptions, ConnectionConfigUpdate } from '@chamvi/core';
 import {
     AppToken,
+    HolderPermissionEvaluator,
+    Permission,
     componentsModule,
     configModule,
     connectionsModule,
@@ -34,6 +37,7 @@ import {
 } from '@chamvi/app';
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
+import { CHAT_START_TIMEOUT_MS } from '@chamvi/chat';
 import type { IReloadableChatChannel } from '@chamvi/chat';
 import { DISCORD_CONNECTION_TYPE, discordModule } from '@chamvi/chat-discord/module';
 import type { DiscordModuleOptions } from '@chamvi/chat-discord/module';
@@ -158,6 +162,12 @@ async function start(input: StartInput = {}) {
     const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
     const channel = engine.getChannel('discord') as IReloadableChatChannel;
     const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!;
+    const service = new ConnectionConfigService({
+        types: () => container.resolveAll(AppToken.CONNECTION_TYPES),
+        configs,
+        connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
+        clock,
+    });
 
     return {
         container,
@@ -175,6 +185,29 @@ async function start(input: StartInput = {}) {
         connection,
         create: (update: ConnectionConfigUpdate) => configs.create('discord', DISCORD_CONNECTION_TYPE, update),
         update: (update: ConnectionConfigUpdate) => configs.update('discord', update),
+        /** The Save button on an untouched form: the settings as they are, no secret. */
+        saveUnchanged: async () => {
+            const stored = await configs.describe('discord');
+
+            return service.save('discord', {
+                settings: stored?.settings ?? {},
+                revision: stored?.revision ?? 0,
+                ...(stored && { generation: stored.generation }),
+            }, {
+                permissionEvaluator: new HolderPermissionEvaluator(
+                    { bindings: [{ permission: { name: Permission.CONNECTION_WRITE } }] },
+                    { now: () => new Date(clock.now()) },
+                ),
+            });
+        },
+        /** One pass of the app's watcher (`watch`), its reload and the transition settled. */
+        poll: async () => {
+            clock.advance(1000);
+            await settle();
+            await container.resolve(AppToken.COMPONENT_LIST).find((entry) => entry.name === 'connections-watcher')!.component.settled?.();
+            await channel.settled();
+            await settle();
+        },
         reload: (signal = new AbortController().signal) => connection().reload!(signal),
         send: (key = 'k1') => channel.out!({
             kind: 'message',
@@ -421,7 +454,8 @@ describe('a stored Discord connection changed while the app runs', () => {
                 values: Object.defineProperty({ ...row.values }, 'token', {
                     enumerable: true,
                     get: () => {
-                        throw new TypeError(SENTINEL_TOKEN);
+                        // the name is settable, so it may quote a value too
+                        throw Object.assign(new TypeError(SENTINEL_TOKEN), { name: SENTINEL_TOKEN });
                     },
                 }),
             };
@@ -435,6 +469,121 @@ describe('a stored Discord connection changed while the app runs', () => {
         });
         expect(app.channel.current()).toBeUndefined();
         expect(app.lines.join('\n')).not.toContain(SENTINEL_TOKEN);
+    });
+
+    it('a class name in a reason is cut', async () => {
+        const app = await start({ stored: storedOf('token-a') });
+        const { [`${'X'.repeat(500)}Error`]: LongError } = { [`${'X'.repeat(500)}Error`]: class extends Error {} };
+
+        app.state.connect = () => Promise.reject(new LongError!());
+        await app.update(storedOf('token-b'));
+        await app.reload();
+        await app.channel.settled();
+        await settle();
+
+        expect(app.connection().resolved.reason).toBe(`The channel could not be started: an unexpected error (${'X'.repeat(64)}).`);
+    });
+
+    it('a channel whose start never settles is given up: idle, incomplete, and the next change works', async () => {
+        const app = await start({ stored: storedOf('token-a') });
+        const { connect } = app.state;
+
+        app.state.connect = () => new Promise(() => {});
+        await app.update(storedOf('token-b'));
+        await app.reload();
+        await settle();
+        app.clock.advance(CHAT_START_TIMEOUT_MS);
+        await app.channel.settled();
+        await settle();
+
+        expect(app.trace).toEqual(['login:1:token-a', 'destroy:1']);
+        expect(app.connection().resolved).toMatchObject({
+            state: 'incomplete',
+            reason: 'The channel could not be started: an unexpected error (TimeoutError).',
+        });
+
+        app.state.connect = connect;
+        await app.update(storedOf('token-c'));
+        await app.reload();
+        await app.channel.settled();
+        expect(app.trace.at(-1)).toBe('login:2:token-c');
+        expect(app.connection().resolved.state).toBe('configured');
+    });
+
+    it('a failed bot reconnects after a save with equal values, a healthy one does not', async () => {
+        const app = await start({ stored: storedOf('token-a') });
+
+        app.clients.last().rejectLogin(Object.assign(new Error('no'), { code: 'DisallowedIntents' }));
+        await settle();
+        expect(app.module.status()).toBe('failed');
+
+        // the token entered again
+        await app.update(storedOf('token-a'));
+        await app.reload();
+        await app.channel.settled();
+        expect(app.trace).toEqual(['login:1:token-a', 'destroy:1', 'login:2:token-a']);
+        expect(app.module.status()).toBe('connecting');
+
+        app.clients.last().emit(Events.ClientReady, app.clients.last());
+        await app.update(storedOf('token-a'));
+        await app.reload();
+        await app.channel.settled();
+        expect(app.trace).toHaveLength(3);
+        expect(app.module.status()).toBe('connected');
+    });
+
+    it.each([
+        ['a stored bot', {}, storedOf('token-a'), 'token-a'],
+        ['a bot set from env, without a row', { DISCORD_TOKEN: 'env-token', DISCORD_APPLICATION_ID: APP_ID }, undefined, 'env-token'],
+    ])('saving an untouched form reconnects a failed bot without a restart, never a healthy one: %s', async (_title, moduleEnv, stored, token) => {
+        const app = await start({
+            moduleEnv,
+            ...(stored && { stored }),
+            watch: true,
+        });
+
+        app.clients.last().emit(Events.ClientReady, app.clients.last());
+
+        const before = await app.saveUnchanged();
+
+        await app.poll();
+        expect(before.applying).toBeFalsy();
+        expect(app.trace).toEqual([`login:1:${token}`]);
+
+        app.clients.last().emit(Events.ShardDisconnect, { code: 4014 });
+        await settle();
+        expect(app.module.status()).toBe('failed');
+        expect(app.trace).toEqual([`login:1:${token}`, 'destroy:1']);
+
+        // no retry by itself, only the operator's save
+        await app.poll();
+        expect(app.trace).toHaveLength(2);
+
+        expect((await app.saveUnchanged()).applying).toBe(true);
+        await app.poll();
+        expect(app.trace).toEqual([`login:1:${token}`, 'destroy:1', `login:2:${token}`]);
+
+        app.clients.last().emit(Events.ClientReady, app.clients.last());
+        expect((await app.saveUnchanged()).applying).toBeFalsy();
+        await app.poll();
+        expect(app.trace).toHaveLength(3);
+        expect(app.module.status()).toBe('connected');
+    });
+
+    it('saving an untouched form tries a channel again whose start failed', async () => {
+        const app = await start({ stored: storedOf('token-a'), watch: true });
+        const { connect } = app.state;
+
+        app.state.connect = () => Promise.reject(new Error('refused'));
+        await app.update(storedOf('token-b'));
+        await app.poll();
+        expect(app.connection().resolved.state).toBe('incomplete');
+
+        app.state.connect = connect;
+        await app.saveUnchanged();
+        await app.poll();
+        expect(app.trace.at(-1)).toBe('login:2:token-b');
+        expect(app.connection().resolved.state).toBe('configured');
     });
 
     it('a channel whose start rejects after the hook resolved is idle and incomplete', async () => {
@@ -558,23 +707,17 @@ describe('a stored Discord connection changed while the app runs', () => {
 
     it('the app\'s watcher applies a save, a change and a delete within one poll', async () => {
         const app = await start({ watch: true });
-        const poll = async () => {
-            app.clock.advance(1000);
-            await settle();
-            await app.container.resolve(AppToken.COMPONENT_LIST).find((entry) => entry.name === 'connections-watcher')!.component.settled?.();
-            await app.channel.settled();
-        };
 
         await app.create(storedOf('token-a'));
-        await poll();
+        await app.poll();
         expect(app.trace).toEqual(['login:1:token-a']);
 
         await app.update(storedOf('token-b'));
-        await poll();
+        await app.poll();
         expect(app.trace).toEqual(['login:1:token-a', 'destroy:1', 'login:2:token-b']);
 
         await app.configs.delete('discord', 'spec');
-        await poll();
+        await app.poll();
         expect(app.trace.at(-1)).toBe('destroy:2');
         expect(app.connection().resolved.state).toBe('not_configured');
     });
