@@ -134,8 +134,13 @@ export interface IGithubApp {
 export interface IDeferredGithubApp extends IGithubApp {
     /** Whether an App is bound. */
     readonly configured: boolean;
-    /** The App every call goes to from now on; replaces an earlier one, `undefined` unbinds it. */
-    bind(app: IGithubApp | undefined): void;
+    /**
+     * The App every call goes to from now on, replacing an earlier one. A tool
+     * call in flight finishes on the App it started with.
+     */
+    bind(app: IGithubApp): void;
+    /** Back to not configured. */
+    unbind(): void;
 }
 
 export type DeferredGithubAppOptions = ({

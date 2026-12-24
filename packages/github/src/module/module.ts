@@ -10,14 +10,8 @@ import {
     ModuleName,
     approvalUrlOf,
     connectionDestinationGuard,
-    readStoredConnections,
 } from '@chamvi/app';
-import type {
-    Env,
-    IContainer,
-    IModule,
-    StoredConnection,
-} from '@chamvi/app';
+import type { Env, IContainer, IModule } from '@chamvi/app';
 import { InvalidAgentDefinitionError, assertConnectionName, declareConnection } from '@chamvi/core';
 import type { Agent, IEngine } from '@chamvi/core';
 import { createDeferredGithubApp } from '../app/deferred.ts';
@@ -29,14 +23,12 @@ import type { IGithubAppResolver } from '../context/types.ts';
 import { githubAppCredentials } from '../credentials/module.ts';
 import type { IGithubGitCredentials } from '../credentials/types.ts';
 import { GITHUB_CONNECTION_TYPE, GITHUB_MODULE_NAME } from './constants.ts';
-import { isComplete, readGithubOptions } from './helpers.ts';
-import {
-    githubConnectionDefinition,
-    loadGithubConnection,
-    pinnedConnection,
-} from './type.ts';
+import { isComplete, readGithubOptions, snapshotGithubEnv } from './helpers.ts';
+import { applyGithubConnection, loadGithubInstance, readGithubRow } from './reload.ts';
+import { githubConnectionDefinition, pinnedConnection } from './type.ts';
 import type {
     GithubInstance,
+    GithubInstanceInput,
     GithubInstances,
     GithubModuleChannelOptions,
     GithubModuleOptions,
@@ -124,10 +116,12 @@ function createResolver(list: readonly GithubInstance[]): IGithubAppResolver {
  * A GitHub App, configured from `options`, env or the connection store.
  * `.app` is a value from the start: the built App with `app` or a complete
  * environment, else a facade whose uses throw ConnectionNotConfiguredError
- * until `setup` read the store. `setup` resolves the connection, contributes
+ * until `setup` read the store. A stored change applies later without a
+ * restart (`reloadGithubInstance()`), behind the same `.app`, channel and
+ * credentials. `setup` resolves the connection, contributes
  * the channel (`githubChannel()`, deliveries in at `/channels/<channel name>`,
  * comments out; idle with deliveries answering 503 while not configured), the
- * git credentials (the fallback module's unless `credentials: false`, a
+ * git credentials (answering nothing while not configured; the fallback module's unless `credentials: false`, a
  * targeted module's only with `credentials` set) and, for several modules
  * sharing one provider, the connection type; the first `engineCreated`
  * provides the per-agent resolver (`injectGithubContext(ctx)`). Migrate mode
@@ -154,7 +148,7 @@ export class GithubModule implements IModule {
 
     protected channelOptions: GithubModuleChannelOptions;
 
-    /** The App's git credentials, checked when the factory is called; contributed once configured. */
+    /** The App's git credentials, checked when the factory is called. */
     protected credentials: IGithubGitCredentials | undefined;
 
     constructor(options: GithubModuleOptions = {}) {
@@ -254,35 +248,30 @@ export class GithubModule implements IModule {
         // a folder agent loaded later: refused as a load issue
         container.registerMany(AppToken.AGENT_CHECKS, { useValue: (agent) => assertSubscriber(instances.list, instance, agent) });
 
-        const definition = githubConnectionDefinition();
-        const editable = !this.isPinned() && container.has(AppToken.CONNECTION_SERVICE);
-        const row = this.isPinned() ? undefined : await this.readRow(container);
-        let resolved;
-
         if (this.deferred) {
-            const loaded = loadGithubConnection({
-                name: this.connection,
-                definition,
-                env: this.env,
-                logger,
-                row,
+            const input: GithubInstanceInput = {
+                container,
+                instance,
+                deferred: this.deferred,
+                env: snapshotGithubEnv(this.env, this.connection, this.appOptions),
                 options: this.appOptions,
-                destinationGuard,
-            });
+                editable: container.has(AppToken.CONNECTION_SERVICE),
+            };
+            const row = await readGithubRow(container, this.connection);
 
-            resolved = loaded.resolved;
-
-            // without one also the App a complete environment bound at the factory: the listed connection is idle
-            this.deferred.bind(loaded.app);
+            applyGithubConnection(input, row, loadGithubInstance(input, row));
         } else {
-            resolved = pinnedConnection(this.connection, definition, this.app);
+            instance.connection = {
+                ...declareConnection(
+                    this.connection,
+                    pinnedConnection(this.connection, githubConnectionDefinition(), this.app),
+                    undefined,
+                    { editable: false, deletable: false },
+                ),
+                // the shared provider's type closes over the first module's fetch and clock: this one tests with its own
+                test: githubConnectionDefinition({ ...this.appOptions, destinationGuard }).test,
+            };
         }
-
-        instance.connection = {
-            ...declareConnection(this.connection, resolved, row, { editable, deletable: false }),
-            // the shared provider's type closes over the first module's fetch and clock: this one tests with its own
-            test: githubConnectionDefinition({ ...this.appOptions, destinationGuard }).test,
-        };
 
         const config = container.resolve(AppToken.CONFIG);
         const approvalUrl = this.channelOptions.approvalUrl ?? approvalUrlOf(config);
@@ -302,9 +291,15 @@ export class GithubModule implements IModule {
 
         container.registerMany(AppToken.CHANNELS, { useValue: channel });
 
-        // an idle module's credentials would answer with a not-configured failure instead of nothing
-        if (this.credentials && (!this.deferred || this.deferred.configured)) {
-            container.registerMany(AppToken.GIT_CREDENTIALS, { useValue: this.credentials });
+        const { credentials, deferred } = this;
+
+        if (credentials) {
+            container.registerMany(AppToken.GIT_CREDENTIALS, {
+                useValue: {
+                    // while not configured nothing (the next source, else anonymous) instead of a failure
+                    get: async (request) => (deferred && !deferred.configured ? undefined : credentials.get(request)),
+                },
+            });
         }
 
         container.registerMany(AppToken.LIFECYCLE_HOOKS, {
@@ -322,16 +317,6 @@ export class GithubModule implements IModule {
                 },
             },
         });
-    }
-
-    protected isPinned(): boolean {
-        return this.deferred === undefined;
-    }
-
-    protected async readRow(container: IContainer): Promise<StoredConnection | undefined> {
-        const [row] = await readStoredConnections(container, GITHUB_CONNECTION_TYPE, { name: this.connection });
-
-        return row;
     }
 
     protected warnUnknownAgents(container: IContainer, engine: IEngine): void {
