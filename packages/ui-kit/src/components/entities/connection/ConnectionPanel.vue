@@ -13,11 +13,16 @@ import {
     TranslatorTranslationFieldKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { nextTick, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    ref,
+    watch,
+} from 'vue';
 import { useConnection } from './composables.ts';
 import { connectionProblem } from './helpers.ts';
 import StatusBadge from './StatusBadge.vue';
-import type { IConnectionAPI } from '@chamvi/http-kit';
+import type { ConnectionWire, IConnectionAPI } from '@chamvi/http-kit';
 
 // mounted once per connection name (the caller keys it by the name)
 const props = defineProps<{
@@ -25,6 +30,8 @@ const props = defineProps<{
     name: string;
     /** The session is allowed chamvi_connection_write by name (an upper bound): the loaded view decides. */
     write: boolean;
+    /** Its `GET /connections` entry, read again after a save: the event stream carries no configuration. */
+    listed?: ConnectionWire;
 }>();
 
 const state = useConnection(props.api, props.name, { write: props.write });
@@ -39,6 +46,8 @@ const {
 } = state;
 
 const translate = useTranslateSync();
+const configuration = computed(() => props.listed ?? connection.value);
+const problem = computed(() => (configuration.value ? connectionProblem(configuration.value, translate) : undefined));
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION, [
     { key: TranslatorTranslationConnectionKey.RESET_HELD },
     { key: TranslatorTranslationConnectionKey.RESET_HINT },
@@ -105,11 +114,11 @@ watch(confirming, async (open) => {
 
     <template v-if="connection">
         <div
-            v-if="connectionProblem(connection, translate)"
+            v-if="problem"
             class="ch-card ch-notice"
             data-testid="connection-state"
         >
-            {{ connectionProblem(connection, translate) }}
+            {{ problem }}
         </div>
         <section class="ch-card ch-run-head">
             <div class="ch-run-head-top">
@@ -119,7 +128,7 @@ watch(confirming, async (open) => {
                     </h1>
                     <StatusBadge
                         :status="connection.status"
-                        :state="connection.state"
+                        :state="configuration?.state"
                         :live="connection.live"
                     />
                 </div>

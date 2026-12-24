@@ -32,6 +32,44 @@ const PAIRING = {
     widgets: [{ kind: 'qr', value: QR_VALUE }],
 } as ConnectionDetailWire;
 
+/** What `whatsappModule()` contributes to `GET /connection-types`. */
+const WHATSAPP = {
+    type: 'whatsapp',
+    label: 'WhatsApp',
+    multiple: false,
+    creatable: false,
+    testable: false,
+    fields: [
+        {
+            key: 'senders',
+            label: 'Senders',
+            kind: 'list',
+        },
+        {
+            key: 'groups',
+            label: 'Groups',
+            kind: 'list',
+        },
+        {
+            key: 'requireGroupMention',
+            label: 'Require mention',
+            kind: 'boolean',
+        },
+    ],
+};
+
+const UNSET = {
+    type: 'whatsapp',
+    state: 'not_configured',
+    settings: {},
+    fields: WHATSAPP.fields.map((field) => ({ key: field.key, source: { kind: 'unset' } })),
+    revision: 0,
+    generation: 'gen-1',
+    restartRequired: false,
+    editable: true,
+    deletable: false,
+};
+
 const flush = (ms = 10) => new Promise((resolve) => {
     setTimeout(resolve, ms);
 });
@@ -57,12 +95,16 @@ async function mount(options: {
     connections?: Array<{
         name: string; 
         type: string; 
-        status: string 
-    }> 
+        status: string;
+        state?: string;
+        editable?: boolean;
+    }>;
+    /** `GET /connections/wa/config`; a PUT answers it with the sent settings. */
+    config?: Record<string, unknown>;
 }) {
     const calls: Call[] = [];
     let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const send = async (url: string, init: { method?: string } = {}) => {
+    const send = async (url: string, init: { method?: string; body?: unknown } = {}) => {
         const method = init.method ?? 'GET';
 
         calls.push({ method, url });
@@ -81,7 +123,8 @@ async function mount(options: {
 
         const body: Record<string, unknown> = {
             '/ui-pages': { data: [] },
-            '/connection-types': { data: [] },
+            '/connection-types': { data: options.config ? [WHATSAPP] : [] },
+            '/connections/wa/config': options.config,
             '/connections': {
                 data: options.connections ?? [
                     {
@@ -104,7 +147,7 @@ async function mount(options: {
             '/connections/wa/reset': { ...PAIRING, widgets: undefined },
         };
 
-        if (!(url in body)) {
+        if (body[url] === undefined) {
             throw new Error(`unrouted ${method} ${url}`);
         }
 
@@ -242,5 +285,87 @@ describe('the WhatsApp page', () => {
         const { testId } = await mount({ permissions: ALL, connections: [] });
 
         expect(testId('connections-empty')).not.toBeNull();
+    });
+
+    it('shows the policy form under the panel for an editable connection, without a second heading', async () => {
+        const { root, testId } = await mount({
+            permissions: ALL,
+            connections: [{
+                name: 'wa',
+                type: 'whatsapp',
+                status: 'pairing',
+                state: 'not_configured',
+                editable: true,
+            }],
+            config: UNSET,
+        });
+        const form = root.querySelector('form')!;
+
+        expect(Array.from(form.querySelectorAll('[data-field]')).map((field) => field.getAttribute('data-field')))
+            .toEqual(['senders', 'groups', 'requireGroupMention']);
+        expect(form.querySelector('input[type="password"]')).toBeNull();
+        expect(root.querySelectorAll('h1')).toHaveLength(1);
+        expect(root.querySelectorAll('[data-testid="connection-state"]')).toHaveLength(1);
+        // under the panel
+        expect(testId('connection-status')!.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it.each([
+        ['that is not editable', false],
+        ['GET /connections lists without editable', undefined],
+    ])('shows no form for a connection %s', async (_name, editable) => {
+        const { calls, root } = await mount({
+            permissions: ALL,
+            connections: [{
+                name: 'wa',
+                type: 'whatsapp',
+                status: 'connected',
+                ...(editable !== undefined && { editable }),
+            }],
+            config: UNSET,
+        });
+
+        expect(root.querySelector('form')).toBeNull();
+        expect(calls.some((call) => call.url.endsWith('/config'))).toBe(false);
+    });
+
+    it('renders the QR for a connection listed not_configured', async () => {
+        const { root, testId } = await mount({
+            permissions: ALL,
+            connections: [{
+                name: 'wa',
+                type: 'whatsapp',
+                status: 'pairing',
+                state: 'not_configured',
+                editable: true,
+            }],
+            config: UNSET,
+        });
+
+        expect(testId('connection-qr')?.getAttribute('src')).toMatch(/^data:image\/svg\+xml,/);
+        expect(root.innerHTML).not.toContain('secret-pairing-material');
+    });
+
+    it('a save reads the list again, so the panel follows the new configuration', async () => {
+        const { calls, root } = await mount({
+            permissions: ALL,
+            connections: [{
+                name: 'wa',
+                type: 'whatsapp',
+                status: 'pairing',
+                state: 'not_configured',
+                editable: true,
+            }],
+            config: UNSET,
+        });
+        const lists = () => calls.filter((call) => call.url === '/connections').length;
+        const before = lists();
+
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        await flush();
+
+        expect(calls).toContainEqual({ method: 'PUT', url: '/connections/wa/config' });
+        expect(lists()).toBe(before + 1);
     });
 });

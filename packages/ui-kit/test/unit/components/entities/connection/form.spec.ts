@@ -124,6 +124,7 @@ async function mount(options: {
     /** The names the session's check allowed. */
     allowed?: readonly string[];
     type?: ConnectionTypeWire;
+    embedded?: boolean;
 }) {
     const name = 'name' in options ? options.name : 'mail-work';
     const calls: Call[] = [];
@@ -149,7 +150,15 @@ async function mount(options: {
 
         return new Response(JSON.stringify(await responder(init.body)));
     };
-    const emitted: { created: unknown[]; deleted: unknown[] } = { created: [], deleted: [] };
+    const emitted: {
+        changed: number;
+        created: unknown[];
+        deleted: unknown[]
+    } = {
+        changed: 0,
+        created: [],
+        deleted: [],
+    };
     const root = document.createElement('div');
 
     document.body.append(root);
@@ -161,6 +170,10 @@ async function mount(options: {
     const app = createApp(defineComponent(() => () => h(ConnectionForm, {
         type: 'mail',
         ...(name === undefined ? {} : { name }),
+        ...(options.embedded === undefined ? {} : { embedded: options.embedded }),
+        onChanged: () => {
+            emitted.changed++;
+        },
         onCreated: (created: unknown) => {
             emitted.created.push(created);
         },
@@ -1391,5 +1404,30 @@ describe('ConnectionForm', () => {
         });
 
         expect(form.root.textContent).toContain('chamvi_connection_read');
+    });
+
+    it('embedded renders no heading', async () => {
+        const current = view({ state: 'incomplete', reason: 'The host is refused.' });
+        const page = await mount({ current });
+
+        expect(page.root.querySelectorAll('h1')).toHaveLength(1);
+        expect(page.root.querySelector('[data-testid="connection-state"]')).not.toBeNull();
+        mounted?.unmount();
+
+        // the panel above it has the heading and names the problem
+        const form = await mount({ current, embedded: true });
+
+        expect(form.root.querySelector('h1')).toBeNull();
+        expect(form.root.querySelector('[data-testid="connection-state"]')).toBeNull();
+        expect(form.field('host')).not.toBeNull();
+    });
+
+    it('emits changed when a save answered, not for the first load', async () => {
+        const form = await mount({ routes: { 'PUT /connections/mail-work/config': () => view({ revision: 4, applying: true }) } });
+
+        expect(form.emitted.changed).toBe(0);
+        await form.submit();
+        await flush();
+        expect(form.emitted.changed).toBe(1);
     });
 });

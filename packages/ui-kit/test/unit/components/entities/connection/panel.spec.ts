@@ -15,7 +15,12 @@ import {
 import { createApp, defineComponent, h } from 'vue';
 import ConnectionPanel from '../../../../../src/components/entities/connection/ConnectionPanel.vue';
 import { installTranslator } from '../../../../../src/core/translator/install.ts';
-import type { ConnectionDetailWire, ConnectionWidgetWire, IConnectionAPI } from '@chamvi/http-kit';
+import type {
+    ConnectionDetailWire,
+    ConnectionWidgetWire,
+    ConnectionWire,
+    IConnectionAPI,
+} from '@chamvi/http-kit';
 import { fakeClient } from '../../../../utils/client.ts';
 import { flush } from '../../../../utils/timers.ts';
 
@@ -44,12 +49,14 @@ function fakeApi(detail: ConnectionDetailWire = DETAIL): IConnectionAPI {
 async function mount(
     slots: Record<string, (props: { widgets: ConnectionWidgetWire[] }) => unknown>,
     detail: ConnectionDetailWire = DETAIL,
+    listed?: ConnectionWire,
 ) {
     const root = document.createElement('div');
     const app = createApp(defineComponent(() => () => h(ConnectionPanel, {
         api: fakeApi(detail),
         name: 'whatsapp',
         write: true,
+        ...(listed && { listed }),
     }, slots)));
 
     installTranslator(app);
@@ -96,5 +103,35 @@ describe('ConnectionPanel', () => {
         expect(root.querySelector('[data-testid="custom"]')).toBeNull();
         expect(root.querySelector('[data-testid="connection-reset"]')).toBeNull();
         unmount();
+    });
+
+    it('takes the configuration from the listed connection, which the event stream does not carry', async () => {
+        const detail = {
+            ...DETAIL,
+            status: 'connected',
+            state: 'not_configured',
+        } as ConnectionDetailWire;
+        const { root, unmount } = await mount({}, detail, {
+            name: 'whatsapp',
+            type: 'whatsapp',
+            status: 'disconnected',
+            state: 'configured',
+        });
+
+        expect(root.querySelector('[data-testid="connection-status"]')?.textContent).toContain('connected');
+        expect(root.querySelector('[data-testid="connection-status"]')?.textContent).not.toContain('disconnected');
+        expect(root.querySelector('[data-testid="connection-state"]')).toBeNull();
+        unmount();
+
+        const refused = await mount({}, detail, {
+            name: 'whatsapp',
+            type: 'whatsapp',
+            status: 'connected',
+            state: 'incomplete',
+            reason: 'policy.senders[0] is refused.',
+        });
+
+        expect(refused.root.querySelector('[data-testid="connection-state"]')?.textContent).toContain('policy.senders[0] is refused.');
+        refused.unmount();
     });
 });

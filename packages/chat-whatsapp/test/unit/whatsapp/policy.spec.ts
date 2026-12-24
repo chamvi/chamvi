@@ -524,3 +524,26 @@ describe('WhatsApp conversation target', () => {
         expect(await value.runs()).toHaveLength(2);
     });
 });
+
+describe('WhatsAppChatSetup.setPolicy', () => {
+    it('setPolicy admits a sender the next message and refuses one it dropped', async () => {
+        const value = await started();
+
+        value.setup.setPolicy({ senders: [MALLORY] });
+        value.sockets.last().deliver(waMessage({ chat: MALLORY }), waMessage({ chat: ALICE }));
+
+        expect(await senders(value)).toEqual([MALLORY]);
+        expect(value.sockets.sockets).toHaveLength(1);
+        expect(value.sockets.last().ended).toBe(0);
+    });
+
+    it('setPolicy with a malformed policy throws and keeps the previous one', async () => {
+        const value = await started();
+
+        expect(() => value.setup.setPolicy({ senders: [MALLORY, 'secret-491'] })).toThrow(InvalidAgentDefinitionError);
+        expect(() => value.setup.setPolicy({ senders: [MALLORY, 'secret-491'] })).toThrow(/policy\.senders\[1\](?!.*secret)/);
+        value.sockets.last().deliver(waMessage({ chat: MALLORY }), waMessage({ chat: ALICE }));
+
+        expect(await senders(value)).toEqual([ALICE]);
+    });
+});

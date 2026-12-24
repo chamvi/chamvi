@@ -87,7 +87,8 @@ function messageIdOf(channel: string, key: string): string {
 export function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSetup {
     assertOptions(options);
 
-    const policy = resolvePolicy(options.policy);
+    // read per message, so setPolicy() applies to the next one
+    let policy = resolvePolicy(options.policy);
     // eslint-disable-next-line no-console
     const onError = options.onError ?? ((error: unknown) => console.error('[chamvi]', error));
     const adapter = createWhatsAppAdapter({
@@ -190,5 +191,8 @@ export function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSe
             channel: channel.name,
             address: (jid) => channel.to({ adapter: WHATSAPP_ADAPTER_NAME, threadId: encodeWhatsAppThread(jid) }),
         }),
+        setPolicy: (next) => {
+            policy = resolvePolicy(next);
+        },
     };
 }

@@ -5,37 +5,30 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { randomBytes } from 'node:crypto';
 import {
     afterEach,
     describe,
     expect,
     it,
 } from 'vitest';
-import { InvalidAgentDefinitionError, defineModelAgent } from '@chamvi/core';
-import type { IConnectionHandle } from '@chamvi/core';
-import {
-    AppToken,
-    configModule,
-    createLogger,
-    engineModule,
-    storeModule,
-} from '@chamvi/app';
-import { buildModuleHarness } from '@chamvi/app/testing';
+import { InvalidAgentDefinitionError } from '@chamvi/core';
+import { AppToken } from '@chamvi/app';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { whatsappModule } from '@chamvi/chat-whatsapp/module';
-import type { WhatsAppModuleOptions } from '@chamvi/chat-whatsapp/module';
-import { ControllableClock, textModel } from '@chamvi/test-kit';
+import { createModuleWorld } from '../../utils/module.ts';
+import type { ModuleWorldInput } from '../../utils/module.ts';
 import {
     ALICE,
+    GROUP,
+    MALLORY,
     WA_VERSION,
     createFakeSockets,
     createMemoryState,
     settle,
+    waMessage,
 } from '../../utils/whatsapp.ts';
 
 const QR = '2@SECRET-MODULE-QR,abc';
-const KEYS = `k1:${randomBytes(32).toString('base64')}`;
 const harnesses: ModuleHarness[] = [];
 
 afterEach(async () => {
@@ -43,66 +36,12 @@ afterEach(async () => {
     harnesses.length = 0;
 });
 
-function world(input: {
-    env?: Record<string, string>; 
-    check?: boolean; 
-    patch?: Partial<WhatsAppModuleOptions> 
-} = {}) {
-    const clock = new ControllableClock(new Date('2026-11-06T09:00:00Z'));
-    const lines: string[] = [];
-    const logger = createLogger({
-        level: 'debug',
-        clock,
-        write: (line: string) => {
-            lines.push(line);
-        },
-    });
-    const sockets = createFakeSockets();
-    const module = whatsappModule({
-        connection: 'bot',
-        account: 'support',
-        policy: { senders: [ALICE] },
-        resolveInvoker: (identity) => ({
-            id: identity.sender, 
-            kind: 'whatsapp', 
-            bindings: [], 
-        }),
-        state: createMemoryState(),
-        approvalUrl: (ref) => `https://chamvi.example/ui/approvals?run=${ref.runId}`,
-        socketFactory: sockets.factory,
-        lookupVersion: async () => WA_VERSION,
-        leaseTtlMs: 3000,
-        ...input.patch,
-    });
-    const harness = buildModuleHarness({
-        env: input.env ?? { ENCRYPTION_KEYS: KEYS },
-        ...(input.check !== undefined ? { check: input.check } : {}),
-        agents: [defineModelAgent({
-            name: 'assistant',
-            model: textModel(),
-            instructions: 'Answer.',
-            channels: [module.on()],
-        })],
-        modules: [
-            configModule({ clock, logger }),
-            storeModule(),
-            engineModule(),
-            module,
-        ],
-    });
+function world(input: ModuleWorldInput = {}) {
+    const value = createModuleWorld(input);
 
-    harnesses.push(harness);
+    harnesses.push(value.harness);
 
-    return {
-        clock,
-        lines,
-        sockets,
-        module,
-        harness,
-        connections: () => harness.container.resolve(AppToken.CONNECTION_SERVICE),
-        lockService: () => harness.container.resolve(AppToken.LOCK_SERVICE),
-        handle: () => harness.container.resolveAll(AppToken.CONNECTIONS)[0] as IConnectionHandle,
-    };
+    return value;
 }
 
 describe('whatsappModule', () => {
@@ -236,5 +175,130 @@ describe('whatsappModule', () => {
         const w = world({ patch: { approvalUrl: undefined } });
 
         await expect(w.harness.setup()).rejects.toThrow(/PUBLIC_URL/);
+    });
+
+    it('a module with a code policy lists its connection configured, not editable, without a reload hook', async () => {
+        const w = world({
+            patch: { policy: { senders: [ALICE], groups: [GROUP] } },
+            // an earlier deployment left a row: code wins and the store is not read
+            stored: { settings: { senders: [MALLORY] } },
+        });
+
+        await w.harness.setup();
+
+        const connection = w.connection();
+
+        expect(connection).toMatchObject({
+            name: 'bot',
+            editable: false,
+            deletable: false,
+            resolved: {
+                state: 'configured',
+                values: {
+                    senders: [ALICE],
+                    groups: [GROUP],
+                    requireGroupMention: true,
+                },
+                sources: { senders: { kind: 'code' } },
+            },
+        });
+        expect(connection.reload).toBeUndefined();
+
+        w.sockets.last().open();
+        w.sockets.last().deliver(waMessage({ chat: MALLORY }));
+        await settle();
+        expect((await w.harness.container.resolve(AppToken.ENGINE).runService.find({})).data).toEqual([]);
+    });
+
+    it('an open code policy is configured and not editable', async () => {
+        const w = world({ patch: { policy: { open: true } } });
+
+        await w.harness.setup();
+        expect(w.connection()).toMatchObject({ editable: false, resolved: { state: 'configured' } });
+    });
+
+    it('without a code policy and without a row nobody may write and the connection is not_configured, while the session still pairs', async () => {
+        const w = world({ patch: { policy: undefined } });
+
+        await w.harness.setup();
+        w.sockets.last().emit('connection.update', { qr: QR });
+
+        expect(w.connection()).toMatchObject({ editable: true, resolved: { state: 'not_configured' } });
+        expect(w.handle().status()).toBe('pairing');
+        expect(w.handle().widgets()).toEqual([{ kind: 'qr', value: QR }]);
+
+        w.sockets.last().open();
+        w.sockets.last().deliver(waMessage({ chat: ALICE }));
+        await settle();
+        expect((await w.harness.container.resolve(AppToken.ENGINE).runService.find({})).data).toEqual([]);
+        expect(w.lines.join('\n')).not.toContain('SECRET-MODULE-QR');
+    });
+
+    it.each([
+        ['a check', { check: true }],
+        // a job has no keyring to resolve: the policy needs none
+        ['a job', { mode: 'job' as const }],
+    ])('reads the stored policy at setup, also in %s, and acquires nothing there', async (_name, options) => {
+        const w = world({
+            ...options,
+            patch: { policy: undefined },
+            stored: { settings: { senders: [ALICE] } },
+        });
+
+        await w.harness.setup();
+        await settle();
+
+        expect(w.connection().resolved).toMatchObject({ state: 'configured', values: { senders: [ALICE] } });
+        expect(w.sockets.sockets).toEqual([]);
+        expect(await w.lockService().acquire('connection:bot', 'probe', 1000)).toBeTypeOf('number');
+    });
+
+    it('a stored policy the channel refuses lists incomplete with the reason and admits nobody; setup does not fail', async () => {
+        const w = world({ patch: { policy: undefined }, stored: { settings: { senders: [ALICE, 'not-a-jid-491'] } } });
+
+        await w.harness.setup();
+        expect(w.connection().resolved).toMatchObject({ state: 'incomplete', reason: expect.stringContaining('policy.senders[1]') });
+        expect(w.connection().resolved.reason).not.toContain('not-a-jid-491');
+        expect(w.lines.join('\n')).not.toContain('not-a-jid-491');
+
+        w.sockets.last().open();
+        w.sockets.last().deliver(waMessage({ chat: ALICE }));
+        await settle();
+        expect((await w.harness.container.resolve(AppToken.ENGINE).runService.find({})).data).toEqual([]);
+    });
+
+    it('lists one connection per module behind one provider that is not creatable; the connection is not deletable', async () => {
+        const second = whatsappModule({
+            connection: 'second',
+            name: 'second',
+            account: 'second',
+            resolveInvoker: () => undefined,
+            state: createMemoryState(),
+            approvalUrl: () => 'https://chamvi.example/ui/approvals',
+            socketFactory: createFakeSockets().factory,
+            lookupVersion: async () => WA_VERSION,
+        });
+        const w = world({ patch: { policy: undefined }, modules: [second] });
+
+        await w.harness.setup();
+
+        const [provider, ...others] = w.types();
+
+        expect(others).toEqual([]);
+        expect(provider!.creatable()).toBe(false);
+        expect(provider!.definition).toMatchObject({
+            type: 'whatsapp',
+            label: 'WhatsApp',
+            multiple: false,
+        });
+        expect(provider!.definition.test).toBeUndefined();
+        expect(provider!.definition.fields.map((field) => [field.key, field.kind, field.required, field.env]))
+            .toEqual([
+                ['senders', 'list', undefined, undefined],
+                ['groups', 'list', undefined, undefined],
+                ['requireGroupMention', 'boolean', undefined, undefined],
+            ]);
+        expect(provider!.connections().map((connection) => connection.name).sort()).toEqual(['bot', 'second']);
+        expect(provider!.connections().every((connection) => !connection.deletable)).toBe(true);
     });
 });
