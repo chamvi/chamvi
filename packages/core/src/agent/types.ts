@@ -87,6 +87,21 @@ export type AgentInstruction = SystemModelMessage | UserModelMessage | Assistant
 /** A string is shorthand for one system message. Arrays retain their authored order. */
 export type AgentInstructions = string | readonly AgentInstruction[];
 
+/** How a run's history is kept inside the model's context window (compaction). */
+export type AgentContextOptions = {
+    /** The model's context window in tokens; overrides the resolver's. */
+    contextWindow?: number;
+
+    /** Fraction of the window at which a compaction starts; default 0.9. */
+    thresholdPercent?: number;
+
+    /** Trailing messages no stage touches; default 10. */
+    keepRecent?: number;
+
+    /** The model of the summary call; default the agent's model. */
+    summaryModel?: ModelRef;
+};
+
 /** An agent whose runs call a language model: defineModelAgent()'s input. */
 export type ModelAgentDefinition<S extends StateSchema = StateSchema> = {
     name: string;
@@ -176,6 +191,18 @@ export type ModelAgentDefinition<S extends StateSchema = StateSchema> = {
         /** Stable memory identity across agent renames; default is the agent name. */
         key: string;
     };
+
+    /**
+     * Compaction of a run's history: on by default when the model's context
+     * window is known (here or through IModelResolver.contextWindow()); false turns it off.
+     */
+    context?: AgentContextOptions | false;
+
+    /**
+     * Prompt-cache breakpoints: omitted, the resolved model's provider
+     * decides; true forces them (a gateway, a compatible endpoint), false turns them off.
+     */
+    promptCache?: boolean;
 };
 
 /**
@@ -232,6 +259,8 @@ export type SimpleAgentDefinition<S extends StateSchema = StateSchema, T extends
     conversation?: never;
     toolsContext?: never;
     limits?: never;
+    context?: never;
+    promptCache?: never;
 };
 
 /**
@@ -282,6 +311,8 @@ export type RemoteAgentDefinition = {
     conversation?: never;
     toolsContext?: never;
     limits?: never;
+    context?: never;
+    promptCache?: never;
 };
 
 export type AgentDefinition<S extends StateSchema = StateSchema> = ModelAgentDefinition<S> | SimpleAgentDefinition<S> | RemoteAgentDefinition;

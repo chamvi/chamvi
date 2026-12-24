@@ -5,8 +5,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { Engine, InvalidAgentDefinitionError, agentChannel } from '@chamvi/core';
-import type { IEngine, IModelResolver, ModelRef } from '@chamvi/core';
+import {
+    Engine,
+    InvalidAgentDefinitionError,
+    agentChannel,
+    resolveContextWindow,
+} from '@chamvi/core';
+import type {
+    Agent,
+    IEngine,
+    ILogger,
+    IModelResolver,
+    ModelRef,
+} from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import { createModelResolver } from '../../models/resolver.ts';
@@ -15,6 +26,7 @@ import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
 import { runHooks } from '../../module/helpers/index.ts';
 import { registerStartStep } from '../../module/start.ts';
+import { NO_CONTEXT_WINDOW_MESSAGE } from './constants.ts';
 import type { EngineModuleOptions } from './types.ts';
 
 /**
@@ -30,7 +42,8 @@ import type { EngineModuleOptions } from './types.ts';
  * prepares skills with the app signal (a check skips providers), registers
  * `ENGINE`, runs the `engineCreated` hooks and, in start mode,
  * registers its start step (run once every module's `onReady` checked its
- * configuration): `engine.start()`, which starts the channels; a job starts
+ * configuration): `engine.start()`, which starts the channels, and warns once
+ * per model agent without a known context window (not in a check); a job starts
  * the engine without them. `teardown` drains it (which stops the channels
  * first) and runs the `drained` hooks.
  */
@@ -46,6 +59,8 @@ export class EngineModule implements IModule {
     protected model: ModelRef | undefined;
 
     protected models: IModelResolver | undefined;
+
+    protected unwatchContextWindows: (() => void) | undefined;
 
     constructor(options: EngineModuleOptions = {}) {
         this.options = options;
@@ -121,6 +136,10 @@ export class EngineModule implements IModule {
 
         this.engine = engine;
 
+        if (context.mode === 'start' && !context.check) {
+            this.watchContextWindows(engine, logger);
+        }
+
         if (!context.check) {
             await engine.prepare({ signal: context.signal });
             context.signal.throwIfAborted();
@@ -140,6 +159,8 @@ export class EngineModule implements IModule {
         const { engine } = this;
 
         this.engine = undefined;
+        this.unwatchContextWindows?.();
+        this.unwatchContextWindows = undefined;
 
         if (!engine) {
             return;
@@ -152,6 +173,30 @@ export class EngineModule implements IModule {
             // also after a failed drain: a hook closes what nothing else would (a database, a sandbox)
             await runHooks(container, 'drained');
         }
+    }
+
+    /** Warns once per name about a model agent without a known context window, registered now or later. */
+    protected watchContextWindows(engine: IEngine, logger: ILogger): void {
+        const warned = new Set<string>();
+        const options = { model: this.model, models: this.models };
+        const warnUnknown = (agent: Agent | undefined) => {
+            if (agent?.kind !== 'model' || agent.definition.context === false || warned.has(agent.name) ||
+                resolveContextWindow(agent, options) !== undefined) {
+                return;
+            }
+
+            const ref = agent.definition.model ?? options.model;
+
+            warned.add(agent.name);
+            logger.warn(NO_CONTEXT_WINDOW_MESSAGE(agent.name, typeof ref === 'string' ? ref : undefined));
+        };
+
+        for (const agent of engine.listAgents()) {
+            warnUnknown(agent);
+        }
+
+        // a removed agent is gone from the registry already
+        this.unwatchContextWindows = engine.on('agents.changed', (event) => warnUnknown(engine.getAgent(event.name)));
     }
 }
 

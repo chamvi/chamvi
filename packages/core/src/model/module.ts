@@ -6,13 +6,12 @@
  */
 
 import type { LanguageModel, TranscriptionModel } from 'ai';
-import { isObject } from 'smob';
 import type { Agent } from '../agent/types.ts';
 import { inject } from '../context/module.ts';
 import { InvalidAgentDefinitionError } from '../errors/index.ts';
 import type { StateSchema } from '../state/types.ts';
 import type { ToolContext } from '../tool/types.ts';
-import { noModelMessage, toLanguageModel } from './asserts.ts';
+import { isModelRef, noModelMessage, toLanguageModel } from './asserts.ts';
 import { MODEL_CONTEXT } from './constants.ts';
 import type {
     IModelResolver,
@@ -24,10 +23,6 @@ import type {
 
 const SHAPE = 'must be a "<provider>/<model>" string or a LanguageModel object.';
 const NO_RESOLVER = 'but the engine has no model resolver (EngineOptions.models); pass a LanguageModel object.';
-
-function isModelRef(value: unknown): value is ModelRef {
-    return (typeof value === 'string' && value.length > 0) || isObject(value);
-}
 
 /**
  * Refuses the default model (EngineOptions.model) when it is neither a
@@ -56,11 +51,20 @@ export function checkDefaultModel(options: ModelCheckOptions): void {
     models.check(model);
 }
 
+/** Refuses a model string of `agent` the resolver refuses or the engine has no resolver for. */
+function checkModelString(ref: string, agent: string, models: IModelResolver | undefined): void {
+    if (!models) {
+        throw new InvalidAgentDefinitionError(`Agent "${agent}" uses the model string "${ref}", ${NO_RESOLVER}`);
+    }
+
+    models.check(ref, agent);
+}
+
 /**
  * Refuses an agent the engine could not run: no model and no default, a
- * model that is neither a non-empty string nor an object, or a string the
- * resolver refuses or the engine has no resolver for
- * (InvalidAgentDefinitionError). Objects are never checked.
+ * model that is neither a non-empty string nor an object, or a string (the
+ * model or `context.summaryModel`) the resolver refuses or the engine has no
+ * resolver for (InvalidAgentDefinitionError). Objects are never checked.
  */
 export function checkAgentModel(agent: Agent, options: ModelCheckOptions): void {
     const ref: unknown = agent.definition.model ?? options.model;
@@ -73,15 +77,35 @@ export function checkAgentModel(agent: Agent, options: ModelCheckOptions): void 
         throw new InvalidAgentDefinitionError(`Agent "${agent.name}": model ${SHAPE}`);
     }
 
-    if (typeof ref !== 'string') {
-        return;
+    if (typeof ref === 'string') {
+        checkModelString(ref, agent.name, options.models);
     }
 
-    if (!options.models) {
-        throw new InvalidAgentDefinitionError(`Agent "${agent.name}" uses the model string "${ref}", ${NO_RESOLVER}`);
+    const { context } = agent.definition;
+
+    if (context && typeof context.summaryModel === 'string') {
+        checkModelString(context.summaryModel, agent.name, options.models);
+    }
+}
+
+/**
+ * The context window compaction works with: undefined when `context` is
+ * false or no window is known. The agent's `context.contextWindow` wins over
+ * the resolver's for the effective model string; a LanguageModel object has a
+ * window only through the agent option.
+ */
+export function resolveContextWindow(agent: Agent, options: ModelCheckOptions): number | undefined {
+    if (agent.kind !== 'model' || agent.definition.context === false) {
+        return undefined;
     }
 
-    options.models.check(ref, agent.name);
+    const { context, model = options.model } = agent.definition;
+
+    if (context?.contextWindow !== undefined) {
+        return context.contextWindow;
+    }
+
+    return typeof model === 'string' ? options.models?.contextWindow?.(model) : undefined;
 }
 
 /**

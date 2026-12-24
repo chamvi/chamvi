@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-export { DEFAULT_MAX_STEPS, DEFAULT_TIMEOUT_MS } from './constants.ts';
+export {
+    DEFAULT_CONTEXT_KEEP_RECENT,
+    DEFAULT_CONTEXT_THRESHOLD_PERCENT,
+    DEFAULT_MAX_STEPS,
+    DEFAULT_TIMEOUT_MS,
+} from './constants.ts';
 export * from './helpers.ts';
 export * from './module.ts';
 export type * from './types.ts';

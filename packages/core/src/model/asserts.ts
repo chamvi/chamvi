@@ -6,8 +6,14 @@
  */
 
 import type { LanguageModel } from 'ai';
+import { isObject } from 'smob';
 import { InvalidAgentDefinitionError } from '../errors/index.ts';
 import type { IModelResolver, ModelRef } from './types.ts';
+
+/** Whether a value can be a model: a non-empty string or an object. */
+export function isModelRef(value: unknown): value is ModelRef {
+    return (typeof value === 'string' && value.length > 0) || isObject(value);
+}
 
 /**
  * The refusal for an agent without a model when the engine has no default.
