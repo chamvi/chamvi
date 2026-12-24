@@ -13,7 +13,6 @@ import type {
     IConnectionConfigService,
     IConnectionConfigStore,
     IConnectionHandle,
-    IConnectionService,
     IConnectionTypeProvider,
     IEngine,
     ILogger,
@@ -300,10 +299,8 @@ export type HttpContext = {
     connections: () => readonly IConnectionHandle[];
     connectionTypes: () => readonly IConnectionTypeProvider[];
     connectionConfigs?: IConnectionConfigStore;
-    /** The configuration rules over the two above and the stored rows. */
+    /** Core's configuration rules over the two above and the engine's stored connection rows. */
     connectionConfig: IConnectionConfigService;
-    /** The engine's connection service: the stored connection rows, when the app keeps them. */
-    connectionService?: Pick<IConnectionService, 'findOne' | 'find'>;
     uiPages: () => readonly UiPage[];
     /** The background jobs of `GET /components`, read per request. */
     components: () => readonly HttpComponent[];

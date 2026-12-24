@@ -16,13 +16,13 @@ import type { IAppEvent } from 'routup';
 import { usePrincipal } from '../../auth/helpers/index.ts';
 import { ForceLoggedInMiddleware } from '../../middleware/index.ts';
 import type { UiPage } from '@chamvi/core-kit';
-import type { ConnectionConfigControllerContext, IConnectionConfigService } from '../types.ts';
+import type { ConnectionConfigControllerContext, IConnectionConfigHttpService } from '../types.ts';
 
 @DTags('ui-page')
 @DSecurity([], 'bearer')
 @DController('/ui-pages')
 export class UiPageController {
-    protected config: IConnectionConfigService;
+    protected config: IConnectionConfigHttpService;
 
     constructor(ctx: ConnectionConfigControllerContext) {
         this.config = ctx.config;

@@ -97,6 +97,15 @@ describe.each(OPERATIONS)('the access to $name', ({ run, grant }) => {
     });
 });
 
+describe('the access to getOne', () => {
+    it('is granted to a reader, and to a writer', async () => {
+        const { service } = world();
+
+        expect(await service.getOne('mail-work', reader)).toMatchObject({ type: 'mail', editable: true });
+        expect(await service.getOne('mail-work', actorOf(Permission.CONNECTION_WRITE))).toMatchObject({ type: 'mail', editable: true });
+    });
+});
+
 describe('the access to save', () => {
     it('validates the body only after the check', async () => {
         const { service } = world();

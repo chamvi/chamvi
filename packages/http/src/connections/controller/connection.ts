@@ -26,7 +26,7 @@ import { useHttpContext } from '../../app/helpers/index.ts';
 import { usePrincipal } from '../../auth/helpers/index.ts';
 import { ForceLoggedInMiddleware, RequiredJsonBodyMiddleware } from '../../middleware/index.ts';
 import { streamConnection } from '../stream/module.ts';
-import type { ConnectionControllerContext, IConnectionConfigService, IConnectionHttpService } from '../types.ts';
+import type { ConnectionControllerContext, IConnectionConfigHttpService, IConnectionHttpService } from '../types.ts';
 import type {
     ConnectionDetailView,
     ConnectionSaveBody,
@@ -46,7 +46,7 @@ function noStore(event: IAppEvent): void {
 export class ConnectionController {
     protected service: IConnectionHttpService;
 
-    protected config: IConnectionConfigService;
+    protected config: IConnectionConfigHttpService;
 
     constructor(ctx: ConnectionControllerContext) {
         this.service = ctx.service;

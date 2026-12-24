@@ -8,7 +8,7 @@
 import { storedConnectionAccount } from '@chamvi/core';
 import type { ConnectionTarget, IConnectionHandle, IConnectionTypeProvider } from '@chamvi/core';
 import type { ConnectionTypeView, ConnectionView } from '@chamvi/core-kit';
-import type { ConnectionHttpServiceContext } from '../types.ts';
+import type { ConnectionConfigHttpServiceContext, ConnectionHttpServiceContext } from '../types.ts';
 
 export function serializeConnection(handle: IConnectionHandle): ConnectionView {
     return {
@@ -18,7 +18,7 @@ export function serializeConnection(handle: IConnectionHandle): ConnectionView {
     };
 }
 
-export function serializeType(ctx: ConnectionHttpServiceContext, provider: IConnectionTypeProvider): ConnectionTypeView {
+export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'connectionConfigs'>, provider: IConnectionTypeProvider): ConnectionTypeView {
     const { definition } = provider;
 
     return {

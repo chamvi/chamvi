@@ -206,7 +206,6 @@ export function buildContext(options: HttpAppOptions): HttpContext {
             ...(connectionService && { connectionService }),
             clock: options.engine.clock,
         }),
-        ...(connectionService && { connectionService }),
         uiPages: options.uiPages ?? (() => []),
         components: options.components ?? (() => []),
         // eslint-disable-next-line no-console

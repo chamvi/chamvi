@@ -17,13 +17,13 @@ import type {
 import { buildActorContext } from '../../auth/helpers/index.ts';
 import type { Principal } from '../../auth/types.ts';
 import { serializeType } from '../helpers/index.ts';
-import type { ConnectionConfigServiceContext, IConnectionConfigService } from '../types.ts';
+import type { ConnectionConfigHttpServiceContext, IConnectionConfigHttpService } from '../types.ts';
 
-/** The configuration API over the connection types, the config store and the stored rows. */
-export class ConnectionConfigService implements IConnectionConfigService {
-    protected ctx: ConnectionConfigServiceContext;
+/** The bridge from a request's principal to core's `ConnectionConfigService`. */
+export class ConnectionConfigHttpService implements IConnectionConfigHttpService {
+    protected ctx: ConnectionConfigHttpServiceContext;
 
-    constructor(ctx: ConnectionConfigServiceContext) {
+    constructor(ctx: ConnectionConfigHttpServiceContext) {
         this.ctx = ctx;
     }
 
