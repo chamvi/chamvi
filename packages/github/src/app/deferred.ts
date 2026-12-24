@@ -123,12 +123,12 @@ export function currentGithubApp(app: IGithubApp): IGithubApp {
  * the App's id where another App can replace it, since an installation id
  * means nothing to the next one.
  */
-export function deliveryPayloadOf(event: GithubEvent, facade: IGithubApp, app: IGithubApp): GithubEvent & { appId?: string } {
+export function deliveryPayloadOf(event: GithubEvent, facade: IGithubApp, app: IGithubApp): GithubEvent {
     return app === facade ? event : { ...event, appId: app.appId };
 }
 
 /** Whether another App than `app` took the delivery of this run payload; false for a payload without an App id. */
-export function isDeliveryOfAnotherApp(payload: Record<string, unknown>, app: IGithubApp): boolean {
+export function isDeliveryOfAnotherApp(payload: Pick<GithubEvent, 'appId'>, app: IGithubApp): boolean {
     return payload.appId !== undefined && payload.appId !== app.appId;
 }
 
