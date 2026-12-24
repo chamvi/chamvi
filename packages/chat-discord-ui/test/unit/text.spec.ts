@@ -210,4 +210,15 @@ describe('the Discord page text, over the real module', () => {
           [title=Tests the saved values]"
         `);
     });
+
+    it('asks for a restart after a save: Discord takes its values at the next start', async () => {
+        const saved = await call('PUT', '/connections/discord/config', JSON.stringify({
+            revision: 0,
+            settings: { applicationId: '100000000000000001' },
+            secrets: { set: { token: 'a-token' } },
+        }));
+
+        expect(saved.status).toBe(200);
+        expect(renderedText(await mount())).toContain('Saved. Restart the app to apply.');
+    });
 });
