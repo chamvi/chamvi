@@ -10,12 +10,14 @@ import {
     ConnectionNotConfiguredError,
     InvalidAgentDefinitionError,
     InvalidRunStateError,
+    TimeoutError,
 } from '@chamvi/core';
 import type { ChannelContext, ClockTimer, IClock } from '@chamvi/core';
 import { isObject } from 'smob';
 import {
     CHANNEL_NAME_MAX_LENGTH,
     CHANNEL_NAME_PATTERN,
+    CHAT_START_TIMEOUT_MS,
     CHAT_STOP_TIMEOUT_ERROR_CODE,
     CHAT_STOP_TIMEOUT_MS,
 } from '../channel/constants.ts';
@@ -82,11 +84,11 @@ function assertOptions(options: ReloadableChatChannelOptions): void {
     }
 }
 
-/** Whether `work` (which never rejects) settled within CHAT_STOP_TIMEOUT_MS on the clock. */
-async function settledInTime(clock: IClock, work: Promise<void>): Promise<boolean> {
+/** Whether `work` settled within `ms` on the clock; its rejection rethrown. */
+async function settledInTime(clock: IClock, ms: number, work: Promise<void>): Promise<boolean> {
     let timer: ClockTimer | undefined;
     const timeout = new Promise<false>((resolve) => {
-        timer = clock.setTimeout(() => resolve(false), CHAT_STOP_TIMEOUT_MS);
+        timer = clock.setTimeout(() => resolve(false), ms);
         timer.unref?.();
     });
 
@@ -165,8 +167,32 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
         void stopChannel(running.channel);
     };
 
-    /** Stops the running channel unless it is still the wanted one, then starts `next` if that is still installed. */
-    const change = async (next: ChatChannel | undefined): Promise<void> => {
+    /**
+     * The start of a swapped-in channel, given up after CHAT_START_TIMEOUT_MS:
+     * one that ignores its abort would hold up every later change. Its own
+     * stop may never settle then, so nothing waits for it.
+     */
+    const startBounded = async (entry: RunningChannel): Promise<void> => {
+        const start = Promise.resolve(entry.channel.start?.(entry.context));
+
+        if (await settledInTime(entry.context.engine.clock, CHAT_START_TIMEOUT_MS, start)) {
+            return;
+        }
+
+        start.catch(() => undefined);
+        void stopChannel(entry.channel);
+
+        throw new TimeoutError(CHAT_START_TIMEOUT_MS, `Chat channel "${name}" did not start within ${CHAT_START_TIMEOUT_MS}ms.`);
+    };
+
+    /**
+     * Stops the running channel unless it is still the wanted one, then starts
+     * `next` through `begin` if that is still installed.
+     */
+    const change = async (
+        next: ChatChannel | undefined,
+        begin: (entry: RunningChannel) => Promise<void> = startBounded,
+    ): Promise<void> => {
         if (running && (running.cancelled || isOutdated(running))) {
             await stopChannel(running.channel);
             running = undefined;
@@ -186,9 +212,9 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
         running = entry;
 
         try {
-            await next.start?.(context);
+            await begin(entry);
         } catch (error) {
-            // a failed start tore the channel down itself
+            // a failed start tore the channel down itself, one given up is left to its abort
             running = undefined;
 
             if (!entry.cancelled) {
@@ -224,7 +250,8 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
             context = ctx;
 
             try {
-                await enqueue(() => change(installed));
+                // unbounded, as the start of any channel of the engine
+                await enqueue(() => change(installed, async (entry) => entry.channel.start?.(ctx)));
             } catch (error) {
                 if (context === ctx) {
                     context = undefined;
@@ -249,7 +276,7 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
             cancelStart();
 
             stopping = (async () => {
-                const inTime = pending === 0 || await settledInTime(clock, settled());
+                const inTime = pending === 0 || await settledInTime(clock, CHAT_STOP_TIMEOUT_MS, settled());
                 // stops what runs, bounded by the channel's own stop; behind a transition still in flight
                 const last = enqueue(() => change(undefined));
 

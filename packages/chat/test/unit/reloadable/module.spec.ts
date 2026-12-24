@@ -17,6 +17,7 @@ import {
     ConnectionNotConfiguredError,
     InvalidAgentDefinitionError,
     InvalidRunStateError,
+    TimeoutError,
     defineModelAgent,
 } from '@chamvi/core';
 import type {
@@ -27,6 +28,7 @@ import type {
 } from '@chamvi/core';
 import {
     CHAT_REQUEST_ERROR_CODE,
+    CHAT_START_TIMEOUT_MS,
     CHAT_STOP_TIMEOUT_ERROR_CODE,
     CHAT_STOP_TIMEOUT_MS,
     chatChannel,
@@ -48,9 +50,9 @@ afterEach(async () => {
 });
 
 type Member = {
-    channel: ChatChannel; 
-    adapter: FakeAdapter; 
-    errors: unknown[] 
+    channel: ChatChannel;
+    adapter: FakeAdapter;
+    errors: unknown[]
 };
 
 type MemberInput = {
@@ -187,9 +189,9 @@ describe('createReloadableChatChannel while idle', () => {
         expect(wrapper).not.toHaveProperty('defaultAddress');
         expect(wrapper.untrusted).toBe(true);
         expect(createReloadableChatChannel({
-            name: 'bot', 
-            adapters: ['fake'], 
-            untrusted: false, 
+            name: 'bot',
+            adapters: ['fake'],
+            untrusted: false,
         }).untrusted).toBe(false);
     });
 
@@ -213,14 +215,14 @@ describe('createReloadableChatChannel while idle', () => {
         [{ name: 'bot', adapters: [] }, /adapters/],
         [{ name: 'bot', adapters: [''] }, /adapters/],
         [{
-            name: 'bot', 
-            adapters: ['fake'], 
-            untrusted: 'no', 
+            name: 'bot',
+            adapters: ['fake'],
+            untrusted: 'no',
         }, /untrusted/],
         [{
-            name: 'bot', 
-            adapters: ['fake'], 
-            onError: true, 
+            name: 'bot',
+            adapters: ['fake'],
+            onError: true,
         }, /onError/],
     ])('refuses the options %j', (options, message) => {
         const create = () => createReloadableChatChannel(options as never);
@@ -368,6 +370,60 @@ describe('createReloadableChatChannel lifecycle', () => {
         await w.wrapper.replace(c.channel);
         await send(w.wrapper);
         expect(c.adapter.posts).toHaveLength(1);
+    });
+
+    it('a start of a replaced-in channel that never settles is given up after CHAT_START_TIMEOUT_MS; a later replace() works', async () => {
+        const w = world();
+        let signal: AbortSignal | undefined;
+        const b = member('b', w.trace, {
+            connect: (ctx) => {
+                signal = ctx.signal;
+
+                // ignores the abort, as a state adapter that never connects does
+                return new Promise(() => {});
+            },
+        });
+
+        await w.wrapper.start!(w.context);
+
+        const failed = expect(w.wrapper.replace(b.channel)).rejects.toBeInstanceOf(TimeoutError);
+
+        await flush();
+        w.clock.advance(CHAT_START_TIMEOUT_MS - 1);
+        await flush();
+        expect(w.wrapper.current()).toBe(b.channel);
+        expect(signal?.aborted).toBe(false);
+
+        w.clock.advance(1);
+        await failed;
+        expect(signal?.aborted).toBe(true);
+        expect(w.wrapper.current()).toBeUndefined();
+
+        const c = member('c', w.trace);
+
+        await w.wrapper.replace(c.channel);
+        await send(w.wrapper);
+        expect(c.adapter.posts).toHaveLength(1);
+        await w.wrapper.stop!();
+        expect(w.trace).toEqual(['connect:b', 'connect:c', 'disconnect:c']);
+    });
+
+    it('a cancelled start that ignores its abort holds up the next channel until its bound only', async () => {
+        const w = world();
+
+        await w.wrapper.start!(w.context);
+
+        const toB = w.wrapper.replace(member('b', w.trace, { connect: () => new Promise(() => {}) }).channel);
+
+        await flush();
+
+        const toC = w.wrapper.replace(member('c', w.trace).channel);
+
+        await flush();
+        expect(w.trace).toEqual(['connect:b']);
+        w.clock.advance(CHAT_START_TIMEOUT_MS);
+        await Promise.all([toB, toC]);
+        expect(w.trace).toEqual(['connect:b', 'connect:c']);
     });
 
     it('a failed stop of the previous channel goes to onError and the next still starts', async () => {

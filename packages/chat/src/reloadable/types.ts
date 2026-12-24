@@ -38,7 +38,9 @@ export interface IReloadableChatChannel extends IChannel, ChatSubscriber {
      * one after another; one whose channel was replaced meanwhile starts
      * nothing, and a start still in flight is cancelled by the next
      * `replace()` or `stop()`, which is no failure. Rejects with the start's
-     * error, the wrapper then idle. A reload hook does not await it, but
+     * error, or with a TimeoutError for one that did not settle within
+     * CHAT_START_TIMEOUT_MS on the engine's clock (aborted and left behind),
+     * the wrapper then idle. A reload hook does not await it, but
      * handles its rejection.
      * InvalidAgentDefinitionError (thrown, not rejected) for a channel that
      * is not a chatChannel() of this name.

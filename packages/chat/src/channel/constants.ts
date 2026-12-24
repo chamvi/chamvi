@@ -32,6 +32,9 @@ export const CHAT_BODY_LIMIT_BYTES = 1_048_576;
 /** How long `in` waits for the adapter and the messages it handed over to be accepted, before it answers 503. */
 export const CHAT_WEBHOOK_TIMEOUT_MS = 30_000;
 
+/** How long a reloadable channel waits for the start of a channel it swapped in, before it gives that up and goes idle. */
+export const CHAT_START_TIMEOUT_MS = 30_000;
+
 /** How long stop() waits for messages already being accepted. */
 export const CHAT_STOP_TIMEOUT_MS = 30_000;
 
