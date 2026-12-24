@@ -5,12 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { httpStatusOf, isChamviError } from '@chamvi/errors';
+import { httpStatusOf, isChamviError, isStorageError } from '@chamvi/errors';
 import { pendingApprovalOf } from '@chamvi/core';
 import type { Run } from '@chamvi/core-kit';
 import { isHTTPError } from '@ebec/http';
 import type { ToolErrorResult, ToolResultWithStructuredContent } from '@modelcontextprotocol/server';
-import { isRetryableErrorCode, isStorageError } from '../../app/helpers/errors.ts';
+import { isRetryableErrorCode } from '../../app/helpers/errors.ts';
 import type { HttpContext } from '../../app/types.ts';
 import type { RunToolResult } from '../types.ts';
 

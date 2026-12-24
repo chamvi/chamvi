@@ -6,10 +6,12 @@
  */
 
 import {
+    DATABASE_UNAVAILABLE_CODE,
     ErrorCode,
     httpStatusFromCode,
     httpStatusOf,
     isChamviError,
+    isStorageError,
 } from '@chamvi/errors';
 import type { Issue } from '@ebec/core';
 import { isHTTPError } from '@ebec/http';
@@ -19,7 +21,6 @@ import type { Handler, IAppEvent } from 'routup';
 import { isValidupError } from 'validup';
 import {
     APP_ERROR_CODES,
-    DATABASE_UNAVAILABLE_CODE,
     DATABASE_UNAVAILABLE_STATUS,
     RETRY_AFTER_SECONDS,
     STORAGE_ERRORS,
@@ -95,21 +96,6 @@ function unwrapAppError(error: unknown): unknown {
 
 function isBareAppError(error: IHTTPError): boolean {
     return error instanceof AppError && error.code === APP_ERROR_CODE;
-}
-
-/**
- * A storage error (an `Entity*Error`, the database's unavailability), by
- * its code: internal, so its own message (an entity label, an operation,
- * a driver code) never reaches a caller.
- */
-export function isStorageError(error: unknown): boolean {
-    if (!Error.isError(error)) {
-        return false;
-    }
-
-    const { code } = error as { code?: unknown };
-
-    return typeof code === 'string' && Object.hasOwn(STORAGE_ERRORS, code);
 }
 
 /**

@@ -51,3 +51,17 @@ export const ErrorCode = {
 
 // eslint-disable-next-line @tada5hi/type-declaration-location -- Keep the enum-like value and its same-name type contract together.
 export type ErrorCode = typeof ErrorCode[keyof typeof ErrorCode];
+
+/** `@chamvi/store-db`'s DatabaseUnavailableError, known by its code: nothing outside that package depends on its class. */
+export const DATABASE_UNAVAILABLE_CODE = 'database_unavailable';
+
+/** The codes of a storage error: the `Entity*Error`s and the database's unavailability. */
+export const STORAGE_ERROR_CODES: ReadonlySet<string> = new Set<string>([
+    ErrorCode.ENTITY_CONFLICT,
+    ErrorCode.ENTITY_DEADLOCK,
+    ErrorCode.ENTITY_INVALID,
+    ErrorCode.ENTITY_NOT_FOUND,
+    ErrorCode.ENTITY_QUERY_INVALID,
+    ErrorCode.ENTITY_RELATION_INVALID,
+    DATABASE_UNAVAILABLE_CODE,
+]);

@@ -5,9 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ChamviError, ErrorCode, isChamviError } from '@chamvi/errors';
+import {
+    ChamviError,
+    ErrorCode,
+    isChamviError,
+    isStorageError,
+} from '@chamvi/errors';
 import type { ClockTimer, ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
-import { isStorageError } from '../../app/helpers/errors.ts';
 import { TEST_MESSAGE_MAX_LENGTH, TEST_TIMEOUT_MS } from '../constants.ts';
 import type { ConnectionHttpServiceContext } from '../types.ts';
 

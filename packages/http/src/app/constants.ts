@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ErrorCode } from '@chamvi/errors';
+import { DATABASE_UNAVAILABLE_CODE, ErrorCode } from '@chamvi/errors';
 import { PEER_START_RETRY_AFTER_SECONDS } from '../runs/constants.ts';
 
 /** Where `createHttpApp` puts the HttpContext in `event.store`, for the middleware classes; internal. */
@@ -68,9 +68,6 @@ export const RESERVED_ROUTE_SEGMENTS: readonly string[] = [
     'schedules',
     'ui-pages',
 ];
-
-/** `@chamvi/store-db`'s DatabaseUnavailableError, mapped by its code: http does not depend on the database package. */
-export const DATABASE_UNAVAILABLE_CODE = 'database_unavailable';
 
 /** The status of a DatabaseUnavailableError: its code is not an `ErrorCode`, so `ERROR_CODE_TO_STATUS` does not hold it. */
 export const DATABASE_UNAVAILABLE_STATUS = 503;

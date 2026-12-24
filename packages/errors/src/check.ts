@@ -11,6 +11,7 @@ import {
     isError as isRawError,
     matchesInstanceof,
 } from '@ebec/core';
+import { STORAGE_ERROR_CODES } from './constants.ts';
 import type { ChamviError } from './module.ts';
 import { CHAMVI_ERROR_INSTANCE } from './module.ts';
 
@@ -43,4 +44,19 @@ export function isChamviError(input: unknown): input is ChamviError {
     }
 
     return matchesInstanceof(input, CHAMVI_ERROR_INSTANCE);
+}
+
+/**
+ * A storage error (an `Entity*Error`, the database's unavailability), by
+ * its code: internal, so its own message (an entity label, an operation,
+ * a driver code) never reaches a caller.
+ */
+export function isStorageError(error: unknown): boolean {
+    if (!Error.isError(error)) {
+        return false;
+    }
+
+    const { code } = error as { code?: unknown };
+
+    return typeof code === 'string' && STORAGE_ERROR_CODES.has(code);
 }
