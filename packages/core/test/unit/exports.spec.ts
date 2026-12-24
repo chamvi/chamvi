@@ -299,6 +299,8 @@ describe('public api', () => {
         'canReadAgentContent',
         'readableAgents',
         'isAgentContentProtected',
+        'canRunAgent',
+        'canApproveAgent',
         'connectionResource',
         'canReadConnection',
         'canWriteConnection',

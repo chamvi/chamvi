@@ -26,7 +26,7 @@ import {
     RunNotFoundError,
 } from '../errors/index.ts';
 import {
-    agentResource,
+    canApproveAgent,
     canReadAgentContent,
     isAgentContentProtected,
     readableAgents,
@@ -353,7 +353,7 @@ export class RunService extends AbstractEntityService implements IRunService {
     async getAnswerable(id: string, actor: ActorContext, options: AgentScope): Promise<Run> {
         const run = await this.findOneOrFail(id);
 
-        if (!await this.isGranted(actor, Permission.AGENT_APPROVE, agentResource(run.agent, options.agents.get(run.agent)))) {
+        if (!await canApproveAgent(actor, run.agent, options.agents.get(run.agent))) {
             throw forbidden(Permission.AGENT_APPROVE);
         }
 

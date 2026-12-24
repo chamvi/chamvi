@@ -18,6 +18,16 @@ export function agentResource(name: string, agent: Agent | undefined): { name: s
     return { name, private: agent ? agent.definition.private === true : true };
 }
 
+/** `chamvi_agent_run` for `agentResource(name, agent)`; an absent agent counts as private. */
+export function canRunAgent(actor: ActorContext<unknown>, name: string, agent: Agent | undefined): Promise<boolean> {
+    return isActorGranted(actor, Permission.AGENT_RUN, agentResource(name, agent));
+}
+
+/** `chamvi_agent_approve` for `agentResource(name, agent)`; an absent agent counts as private. */
+export function canApproveAgent(actor: ActorContext<unknown>, name: string, agent: Agent | undefined): Promise<boolean> {
+    return isActorGranted(actor, Permission.AGENT_APPROVE, agentResource(name, agent));
+}
+
 /**
  * Whether the actor may read the content (runs, state) of the agent named
  * `agentName`: `chamvi_agent_read` for `{ name, private }`; a registered
