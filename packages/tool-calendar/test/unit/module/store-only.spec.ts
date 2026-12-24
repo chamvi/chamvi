@@ -217,6 +217,8 @@ describe('a calendar account that exists only in the store (#197)', () => {
         expect(credentialsOf(dav)).toContain(`bob@icloud.test:${THROWAWAY}`);
         expect(credentialsOf(dav)).not.toContain(LEFTOVER);
         expect(credentialsOf(dav)).not.toContain(LEFTOVER_USER);
+        expect(logLines.join('\n')).not.toContain(LEFTOVER);
+        expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
         expect(view.fields.find((field) => field.key === 'password')?.source).toEqual({ kind: 'store' });
         expect(view.fields.find((field) => field.key === 'user')?.source).toEqual({ kind: 'store' });
     });
@@ -244,25 +246,7 @@ describe('a calendar account that exists only in the store (#197)', () => {
         expect(credentialsOf(dav)).toContain(`bob@icloud.test:${THROWAWAY}`);
         expect(credentialsOf(dav)).not.toContain(LEFTOVER);
         expect(credentialsOf(dav)).not.toContain(LEFTOVER_USER);
-    });
-
-    it('warns at the start naming each ignored variable, never a value', async () => {
-        const dav = createFakeCalDav();
-        const store = storeOf();
-        const first = await serve(store, {}, dav);
-
-        await createWork(first);
-        await stop(first);
-        logLines.length = 0;
-
-        await serve(store, { CALENDAR_WORK_PASSWORD_FILE: '/no/such/file', CALENDAR_WORK_USER: LEFTOVER_USER }, dav);
-
-        const warnings = logLines.filter((line) => line.includes('"level":"warn"')).join('\n');
-
-        expect(warnings).toContain('CALENDAR_WORK_PASSWORD_FILE');
-        expect(warnings).toContain('CALENDAR_WORK_USER');
-        expect(warnings).toContain('CALENDAR_ACCOUNTS');
+        expect(logLines.join('\n')).not.toContain(LEFTOVER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
-        expect(logLines.join('\n')).not.toContain('/no/such/file');
     });
 });

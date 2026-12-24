@@ -18,6 +18,3 @@ export const CALENDAR_VARIABLE_PREFIX = 'CALENDAR_';
 
 /** The connection type of a calendar account; its stored name is `calendar-<id>`. */
 export const CALENDAR_CONNECTION_TYPE = 'calendar';
-
-/** A longer stored name (a long env-only id) is used but not listed. */
-export const CALENDAR_CONNECTION_NAME_MAX_LENGTH = 64;

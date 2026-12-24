@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AppToken, ModuleName, readStoredConnections } from '@chamvi/app';
+import { AppToken, ModuleName, loadConnectionAccounts } from '@chamvi/app';
 import type { Env, IContainer, IModule } from '@chamvi/app';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isObject } from 'smob';
@@ -18,9 +18,9 @@ import { CALENDAR_DEFAULT_TIMEZONE } from '../options/constants.ts';
 import { createCalendarWriteClient } from '../write-client/module.ts';
 import type { ICalendarWriteClient } from '../write-client/types.ts';
 import { createUnconfiguredCalendarWriteClient } from '../write-client/unconfigured.ts';
-import { CALENDAR_CONNECTION_TYPE, TOOL_CALENDAR_MODULE_NAME } from './constants.ts';
+import { CALENDAR_ACCOUNTS_VARIABLE, CALENDAR_CONNECTION_TYPE, TOOL_CALENDAR_MODULE_NAME } from './constants.ts';
 import { readCalendarEnvEntries, readCalendarTimezoneFromEnv } from './helpers.ts';
-import { calendarConnectionDefinition, loadCalendarAccounts } from './type.ts';
+import { calendarAccountOf, calendarConnectionDefinition, calendarPresetOf } from './type.ts';
 import type { CalendarEnvEntry, ToolCalendarModuleOptions } from './types.ts';
 
 /**
@@ -91,38 +91,28 @@ export class ToolCalendarModule implements IModule {
             return;
         }
 
-        const editable = !this.pinned && container.has(AppToken.CONNECTION_SERVICE);
-        const definition = calendarConnectionDefinition(this.options.fetch ? { fetch: this.options.fetch } : {});
-        const loaded = await loadCalendarAccounts({
-            definition,
+        const accounts = await loadConnectionAccounts(container, {
+            definition: calendarConnectionDefinition(this.options.fetch ? { fetch: this.options.fetch } : {}),
+            variable: CALENDAR_ACCOUNTS_VARIABLE,
             declared: this.accounts ?? [],
             pinned: this.pinned,
             env: this.env,
-            logger: container.resolve(AppToken.LOGGER),
-            rows: this.pinned ? [] : await readStoredConnections(container, CALENDAR_CONNECTION_TYPE),
-            editable,
+            idOf: (entry) => entry.account.id,
+            preset: (entry) => calendarPresetOf(entry, this.pinned),
+            account: (input) => calendarAccountOf(input, this.pinned),
         });
-
-        container.registerMany(AppToken.CONNECTION_TYPES, {
-            useValue: {
-                definition,
-                creatable: () => editable,
-                connections: () => loaded.connections,
-            },
-        });
-
         const options = {
             clock: container.resolve(AppToken.CLOCK),
             ...(this.timezone !== undefined && { timezone: this.timezone }),
             ...(this.options.fetch !== undefined && { fetch: this.options.fetch }),
         };
-        const configured = loaded.accounts.length > 0;
+        const configured = accounts.length > 0;
         // the same accounts and options: the write client has its own sessions and guarded fetch
         const client = configured ?
-            createCalendarClient(loaded.accounts, options) :
+            createCalendarClient(accounts, options) :
             createUnconfiguredCalendarClient(CALENDAR_CONNECTION_TYPE);
         const writeClient = configured ?
-            createCalendarWriteClient(loaded.accounts, options) :
+            createCalendarWriteClient(accounts, options) :
             createUnconfiguredCalendarWriteClient(CALENDAR_CONNECTION_TYPE, this.timezone ?? CALENDAR_DEFAULT_TIMEZONE);
 
         this.client = client;
