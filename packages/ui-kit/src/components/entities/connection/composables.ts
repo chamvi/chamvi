@@ -56,6 +56,8 @@ export function useConnections(api: IConnectionAPI) {
  * widgets and may not open the stream, polls the status. `write` is the
  * name-level verdict, an upper bound: the caller writes this connection
  * (`writable`) only when the server also sent the writer-only `widgets`.
+ * A stream that reaches a replica without the handle is no error: the
+ * polling goes on and opens it again once a poll finds a handle.
  * The reset asks for a confirmation in the page (`askReset`, then
  * `confirmReset`).
  */
@@ -68,11 +70,14 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
     const resetting = shallowRef(false);
     const resetError = shallowRef<ApiError>();
     let stream: IConnectionStream | undefined;
+    /** A stream is open or stopped for good: the polls pause. */
+    let following = false;
     let disposed = false;
     // counts the statuses the stream delivered: a reset response is older than any received since its request
     let statusRevision = 0;
 
     function follow(): void {
+        following = true;
         stream = openConnectionStream({
             api,
             name,
@@ -89,6 +94,15 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
                     widgets.value = event.widgets;
                 }
             },
+            // the handle may rotate or drop the QR meanwhile: the reconnected stream opens with the current one
+            onDisconnect: () => {
+                widgets.value = [];
+            },
+            // no replica is asked again before the next poll is due
+            onUnavailable: () => {
+                widgets.value = [];
+                following = false;
+            },
             onError: (e) => {
                 // the stream stopped for good: a QR fetched before it would stay on the page, stale
                 widgets.value = [];
@@ -98,6 +112,10 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
     }
 
     const poller = createPoller(async () => {
+        if (following) {
+            return undefined;
+        }
+
         try {
             const detail = await api.getOne(name);
 
@@ -110,13 +128,18 @@ export function useConnection(api: IConnectionAPI, name: string, options: UseCon
             // no handle in this process means no stream: keep polling until one runs
             if (writable.value && !disposed && detail.live !== false) {
                 // the stream carries every change from here on
-                poller.stop();
                 follow();
             }
 
             return undefined;
         } catch (e) {
             error.value = asApiError(e);
+
+            if (error.value.status === 404) {
+                // deleted: nothing of it stays on the page
+                connection.value = undefined;
+                widgets.value = [];
+            }
 
             return retryDelayOf(error.value);
         }

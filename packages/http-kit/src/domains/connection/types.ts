@@ -53,8 +53,15 @@ export type ConnectionStreamOptions = {
     api: Pick<IConnectionAPI, 'stream'>;
     name: string;
     onEvent: (event: ConnectionStreamEvent) => void;
-    /** A 400, 401, 403 or 404: no reconnect. */
+    /** A 400, 401 or 403: no reconnect. */
     onError?: (error: ApiError) => void;
+    /** An open stream ended or a request failed, and a reconnect follows; not on `close()`. */
+    onDisconnect?: () => void;
+    /**
+     * A 404: the replica that got the request holds no handle, or the
+     * connection does not exist. The stream ends; `onError` is not called.
+     */
+    onUnavailable?: () => void;
     /** Waits between reconnects; resolves early when the signal aborts. */
     sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 };
