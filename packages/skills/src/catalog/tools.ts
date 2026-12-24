@@ -30,6 +30,8 @@ export function createSkillTools(bundles: readonly Skill[]): ToolSet {
             required: ['name'],
             additionalProperties: false,
         }),
+        // the run follows a loaded skill to its end, so no compaction may cut it
+        retain: true,
         execute: async (input) => {
             if (!isObject(input)) {
                 throw new ValidationError('Invalid approved skill request.');
