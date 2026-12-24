@@ -73,8 +73,9 @@ function finishOf(r: MockResponse): LanguageModelV4FinishReason {
 /**
  * Mock language model answering turn N with responses[N], for generate and
  * stream alike (one shared counter). Throws "mock script exhausted" past the end.
+ * `options` name the provider and the model id it reports.
  */
-export function mockModel(responses: MockResponse[]) {
+export function mockModel(responses: MockResponse[], options: { provider?: string; modelId?: string } = {}) {
     let turn = 0;
     const next = () => {
         const index = turn++;
@@ -88,6 +89,7 @@ export function mockModel(responses: MockResponse[]) {
     };
 
     return new MockLanguageModelV4({
+        ...options,
         doGenerate: async () => {
             const { response, index } = next();
 

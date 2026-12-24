@@ -18,7 +18,11 @@ import type { ExecutionStreamResult } from './types.ts';
 
 /** The tool loop of the execution: stops on the step budget, a fatal error, a suspended call or the token budget. */
 function createExecutionLoop(execution: RunExecution) {
-    const { ctx, budget } = execution;
+    const {
+        ctx, 
+        budget, 
+        promptCache, 
+    } = execution;
     const { run, agent } = ctx;
     const stopWhen: StopCondition<ToolSet>[] = [
         isStepCount(execution.remainingSteps),
@@ -34,9 +38,9 @@ function createExecutionLoop(execution: RunExecution) {
 
     return new ToolLoopAgent({
         model: execution.model,
-        instructions: execution.configured.instructions,
+        instructions: promptCache?.instructions() ?? execution.configured.instructions,
         allowSystemInMessages: execution.configured.messages.some((message) => message.role === 'system'),
-        tools: execution.tools,
+        tools: promptCache?.tools() ?? execution.tools,
         activeTools: execution.activeTools,
         // the AI SDK types toolsContext from a concrete tool set; a ToolSet infers none
         toolsContext: execution.toolsContext as never,
@@ -48,12 +52,13 @@ function createExecutionLoop(execution: RunExecution) {
             const compacted = await execution.compaction?.apply(steps);
 
             // a tool result's artifact marker (artifactFilePart) gets its bytes per model call, never in a stored message
-            return {
-                messages: await hydrateMessages(
-                    compacted ? [...execution.configured.messages, ...execution.initial] : messages,
-                    ctx.artifactService,
-                ),
-            };
+            const hydrated = await hydrateMessages(
+                compacted ? [...execution.configured.messages, ...execution.initial] : messages,
+                ctx.artifactService,
+            );
+
+            // the breakpoints live in the call's messages only, like the bytes
+            return { messages: promptCache?.messages(hydrated) ?? hydrated };
         },
         onLanguageModelCallEnd: () => {
             execution.modelCallEnded = true;

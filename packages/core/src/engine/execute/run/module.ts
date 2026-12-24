@@ -39,6 +39,7 @@ import {
     pendingToolCalls,
     toRunError,
 } from '../helpers/index.ts';
+import { ExecutionPromptCache, resolveCacheBreakpoint } from '../prompt-cache/index.ts';
 import type {
     CallSuspendRequest,
     ExecuteContext,
@@ -111,6 +112,9 @@ export class RunExecution {
 
     /** Undefined when the agent turned it off or no context window is known. */
     compaction: ExecutionCompaction | undefined;
+
+    /** Undefined when the model gets no cache breakpoints. */
+    promptCache: ExecutionPromptCache | undefined;
 
     /** Tokens of the summary calls, which the AI SDK's steps do not hold. */
     extraTokens = 0;
@@ -303,6 +307,15 @@ export class RunExecution {
         this.tools = assembled.tools;
         this.activeTools = assembled.activeTools;
         this.toolsContext = assembled.toolsContext;
+
+        const breakpoint = resolveCacheBreakpoint(this.model, agent.definition.promptCache);
+
+        this.promptCache = breakpoint && new ExecutionPromptCache({
+            breakpoint,
+            configured: this.configured,
+            tools: this.tools,
+            activeTools: this.activeTools,
+        });
         this.stepStartedAt = new Date(clock.now());
 
         return true;
