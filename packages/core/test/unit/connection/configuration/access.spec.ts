@@ -41,6 +41,11 @@ const OPERATIONS: Operation[] = [
         grant: Permission.CONNECTION_WRITE,
         run: (service, name, actor) => service.save(name, SAVE, actor),
     },
+    {
+        name: 'delete',
+        grant: Permission.CONNECTION_WRITE,
+        run: (service, name, actor) => service.delete(name, actor, 'test'),
+    },
 ];
 
 const nobody = actorOf();
@@ -98,5 +103,38 @@ describe('the access to save', () => {
 
     it('needs write: a reader is forbidden', async () => {
         await expectForbidden(world().service.save('mail-work', SAVE, reader), Permission.CONNECTION_WRITE);
+    });
+});
+
+describe('the access to delete', () => {
+    it('needs write: a reader is forbidden', async () => {
+        await expectForbidden(world().service.delete('mail-work', reader, 'test'), Permission.CONNECTION_WRITE);
+    });
+});
+
+describe('the access to create', () => {
+    const body = {
+        account: 'new',
+        settings: { host: 'h' },
+        secrets: { password: PASSWORD },
+    };
+
+    it('is forbidden before the not_found of the type', async () => {
+        const { service } = world();
+
+        await expectForbidden(service.create('mail', body, nobody), Permission.CONNECTION_CREATE);
+        await expectForbidden(service.create('nope', body, nobody), Permission.CONNECTION_CREATE);
+        await expect(service.create('nope', body, actorOf(Permission.CONNECTION_CREATE))).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it('validates the body only after the check', async () => {
+        const { service } = world();
+
+        await expectForbidden(service.create('mail', null, nobody), Permission.CONNECTION_CREATE);
+        await expect(service.create('mail', null, actorOf(Permission.CONNECTION_CREATE))).rejects.toMatchObject({ code: ErrorCode.BAD_REQUEST });
+    });
+
+    it('is not covered by a write grant', async () => {
+        await expectForbidden(world().service.create('mail', body, actorOf(Permission.CONNECTION_WRITE)), Permission.CONNECTION_CREATE);
     });
 });

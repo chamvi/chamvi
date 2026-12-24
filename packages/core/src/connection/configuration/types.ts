@@ -44,11 +44,11 @@ export type ConnectionFormInput = {
 
 /**
  * The configuration of the app's connections: what is declared by its
- * modules joined with what is stored. Reading needs `chamvi_connection_read`
- * and saving `chamvi_connection_write` for the connection's
+ * modules joined with what is stored. Reading needs `chamvi_connection_read`,
+ * saving and deleting `chamvi_connection_write` for the connection's
  * `{ name, type }`, checked on the looked-up target before its
  * NotFoundError, and before a lookup error, so a refusal says nothing about
- * the name. A secret never leaves: a view carries its name and whether it is
+ * the name; creating needs `chamvi_connection_create` for `{ type }`. A secret never leaves: a view carries its name and whether it is
  * set, and every issue or message is free of submitted values.
  */
 export interface IConnectionConfigService {
@@ -59,6 +59,13 @@ export interface IConnectionConfigService {
     getTargets(): Promise<ConnectionTarget[]>;
     /** No access check; reads the store on every call. Secrets by name only, an env or code value never. */
     describe(target: ConnectionTarget): Promise<ConnectionSettingsView>;
+    /**
+     * Adds an account of a type with several instances; the check runs
+     * before the type's NotFoundError. `data` is untrusted, a
+     * ConnectionCreateBody validated after the check. A row without config, as
+     * a crash leaves one, is filled instead of refused.
+     */
+    create(type: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView & { name: string }>;
     getOne(name: string, actor: ActorContext): Promise<ConnectionSettingsView>;
     /**
      * `data` is untrusted, a ConnectionSaveBody validated after the access
@@ -66,4 +73,10 @@ export interface IConnectionConfigService {
      * the stored one.
      */
     save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView>;
+    /**
+     * Removes a stored account; `owner` is the prefix of the lease owner handed to
+     * `IConnectionConfigStore.delete`. `restartRequired` when the last start
+     * loaded it.
+     */
+    delete(name: string, actor: ActorContext, owner: string): Promise<{ restartRequired: boolean }>;
 }

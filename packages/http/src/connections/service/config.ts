@@ -7,22 +7,15 @@
 
 import {
     assertConnectionAccess,
-    assertConnectionCreate,
-    assertConnectionName,
     connectionResource,
-    storedConnectionName,
-    validateBody,
 } from '@chamvi/core';
 import type {
     ActorContext,
-    ConnectionConfigUpdate,
     ConnectionValues,
-    IConnectionConfigStore,
 } from '@chamvi/core';
 import { ConflictError, NotFoundError } from '@chamvi/errors';
 import { buildActorContext } from '../../auth/helpers/index.ts';
 import type { Principal } from '../../auth/types.ts';
-import { ConnectionValidator, ValidatorGroup } from '@chamvi/core-kit';
 import type {
     ConnectionCreateBody,
     ConnectionSaveBody,
@@ -31,20 +24,14 @@ import type {
     ConnectionTypeView,
     UiPage,
 } from '@chamvi/core-kit';
-import { NO_STORE_MESSAGE } from '../constants.ts';
 import {
-    assertUnique,
-    findDeclared,
     findTarget,
-    isDeletable,
     isEditable,
-    isLoaded,
     lockedValues,
     refuseWithoutKeyring,
     runTest,
     serializeType,
     testFailureMessage,
-    toConfigUpdate,
 } from '../helpers/index.ts';
 import type { ConfigTarget, ConnectionConfigServiceContext, IConnectionConfigService } from '../types.ts';
 
@@ -52,11 +39,8 @@ import type { ConfigTarget, ConnectionConfigServiceContext, IConnectionConfigSer
 export class ConnectionConfigService implements IConnectionConfigService {
     protected ctx: ConnectionConfigServiceContext;
 
-    protected validator: ConnectionValidator;
-
     constructor(ctx: ConnectionConfigServiceContext) {
         this.ctx = ctx;
-        this.validator = new ConnectionValidator();
     }
 
     async types(): Promise<{ data: ConnectionTypeView[] }> {
@@ -84,41 +68,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
     }
 
     async create(type: string, data: ConnectionCreateBody, principal: Principal): Promise<ConnectionSettingsView & { name: string }> {
-        // before the 404, so an unknown type is refused like a foreign one
-        await assertConnectionCreate(this.actor(principal), type);
-
-        const provider = this.ctx.connectionTypes().find((candidate) => candidate.definition.type === type);
-
-        if (!provider) {
-            throw new NotFoundError({ message: `The connection type "${type}" does not exist.` });
-        }
-
-        const { definition } = provider;
-        const configs = this.requireConfigs();
-
-        if (!definition.multiple || !provider.creatable()) {
-            throw new ConflictError({ message: `Accounts of the type "${type}" cannot be added here.` });
-        }
-
-        const body = await validateBody(this.validator, data, { group: ValidatorGroup.CREATE }) as ConnectionCreateBody;
-        const name = storedConnectionName(type, body.account);
-
-        assertConnectionName(name);
-
-        if (await findDeclared(this.ctx, name)) {
-            throw new ConflictError({ message: `The connection "${name}" already exists.` });
-        }
-
-        const update = toConfigUpdate(definition, { settings: body.settings, ...(body.secrets && { set: body.secrets }) }, undefined, undefined);
-
-        await assertUnique(this.ctx, definition, { ...update.settings, ...update.secrets?.set } as ConnectionValues);
-        await refuseWithoutKeyring(async () => {
-            if (!await configs.create(name, type, update)) {
-                await this.repairBareRow(name, type, update);
-            }
-        });
-
-        return { name, ...await this.ctx.connectionConfig.describe({ name, definition }) };
+        return this.ctx.connectionConfig.create(type, data, this.actor(principal));
     }
 
     async read(name: string, principal: Principal): Promise<ConnectionSettingsView> {
@@ -130,16 +80,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {
-        const target = await this.requireTarget(principal, name, true);
-        const configs = this.requireConfigs();
-
-        if (!isDeletable(this.ctx, target)) {
-            throw new ConflictError({ message: `The connection "${target.name}" is declared by a module or the environment and cannot be deleted.` });
-        }
-
-        await configs.delete(target.name, `http:${principal.id}`);
-
-        return { restartRequired: isLoaded(this.ctx, target.name) };
+        return this.ctx.connectionConfig.delete(name, this.actor(principal), `http:${principal.id}`);
     }
 
     async test(name: string, signal: AbortSignal, principal: Principal): Promise<ConnectionTestView> {
@@ -216,32 +157,5 @@ export class ConnectionConfigService implements IConnectionConfigService {
     /** The actor core's connection rule checks the principal with. */
     protected actor(principal: Principal): ActorContext {
         return buildActorContext(principal, this.ctx.clock);
-    }
-
-    protected requireConfigs(): IConnectionConfigStore {
-        if (!this.ctx.connectionConfigs) {
-            throw new ConflictError({ message: NO_STORE_MESSAGE });
-        }
-
-        return this.ctx.connectionConfigs;
-    }
-
-    /**
-     * `create` found the name taken: a row with no config is what a crash between
-     * the row and its config leaves, so the typed values repair it; anything else
-     * is a real clash. The same row is what a create in flight holds before its
-     * config write, so the repair is guarded by the revision it read: one of the
-     * two writes is refused (409).
-     */
-    protected async repairBareRow(name: string, type: string, update: ConnectionConfigUpdate): Promise<void> {
-        const configs = this.requireConfigs();
-        const row = await this.ctx.connectionService?.findOne(name);
-        const stored = await configs.describe(name);
-
-        if (row?.type !== type || stored?.revision !== 0) {
-            throw new ConflictError({ message: `The connection "${name}" already exists.` });
-        }
-
-        await configs.update(name, update, { revision: stored.revision, generation: stored.generation });
     }
 }

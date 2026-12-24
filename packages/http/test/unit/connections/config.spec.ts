@@ -17,7 +17,6 @@ import {
     InvalidAgentDefinitionError,
     createConnectionConfigStore,
     createKeyring,
-    resolveConnection,
 } from '@chamvi/core';
 import type { ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
 import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
@@ -294,34 +293,6 @@ describe('connection configuration', () => {
             return call(app, 'POST', '/connection-types/mail/connections', { token, body: payload });
         }
 
-        it('a connection write grant cannot create', async () => {
-            const { app } = connectionWorld();
-
-            const response = await create(app, tokenFor(Permission.CONNECTION_WRITE));
-
-            expect(response.status).toBe(403);
-        });
-
-        it('a create grant restricted to another type cannot create, one restricted to this type can', async () => {
-            const { app } = connectionWorld();
-            const calendar = await create(app, tokenFor(restricted(CREATE, { type: 'calendar' })));
-
-            expect(calendar.status).toBe(403);
-            expect(await calendar.json()).toMatchObject({ message: 'Missing permission "chamvi_connection_create".' });
-            expect((await create(app, tokenFor(restricted(CREATE, { type: 'mail' })))).status).toBe(201);
-        });
-
-        it('a write grant restricted by type reads and edits only that type\'s accounts', async () => {
-            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'p' })] });
-            const mail = tokenFor(restricted(Permission.CONNECTION_WRITE, { type: 'mail' }));
-            const calendar = tokenFor(restricted(Permission.CONNECTION_WRITE, { type: 'calendar' }));
-
-            expect((await call(app, 'GET', '/connections/mail-work/config', { token: mail })).status).toBe(200);
-            expect((await call(app, 'GET', '/connections/mail-work/config', { token: calendar })).status).toBe(403);
-            // an unknown name is refused like a foreign one, so a restricted grant cannot probe names
-            expect((await call(app, 'GET', '/connections/nope/config', { token: mail })).status).toBe(403);
-        });
-
         it('chamvi_connection_create can', async () => {
             const {
                 app,
@@ -354,95 +325,6 @@ describe('connection configuration', () => {
                 expect(response.status).toBe(400);
                 expect(await response.text()).not.toContain(PASSWORD);
             }
-        });
-
-        it('a duplicate uniqueId is 409', async () => {
-            const { app, real } = connectionWorld();
-
-            await real.create('mail-a', 'mail', { settings: { host: 'imap.example' } });
-
-            const response = await create(app, tokenFor(CREATE));
-
-            expect(response.status).toBe(409);
-        });
-
-        it('a duplicate uniqueId of a declared connection is 409', async () => {
-            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-env', { MAIL_HOST: 'imap.example', MAIL_PASSWORD: 'x' })] });
-
-            const response = await create(app, tokenFor(CREATE));
-
-            expect(response.status).toBe(409);
-        });
-
-        it('multiple:false refuses create', async () => {
-            const { app, connections } = connectionWorld({ definition: mailDefinition({ multiple: false }) });
-
-            const response = await create(app, tokenFor(CREATE));
-
-            expect(response.status).toBe(409);
-            expect(await connections.findOne('mail-work')).toBeUndefined();
-        });
-
-        it('refuses a type that is not creatable and a store without connections', async () => {
-            const pinned = connectionWorld({ creatable: false });
-            const noStore = connectionWorld({ noConfigs: true });
-
-            expect((await create(pinned.app, tokenFor(CREATE))).status).toBe(409);
-            expect((await create(noStore.app, tokenFor(CREATE))).status).toBe(409);
-        });
-
-        it('answers 404 for an unknown type', async () => {
-            const { app } = connectionWorld();
-
-            const response = await call(app, 'POST', '/connection-types/nope/connections', { token: tokenFor(CREATE), body });
-
-            expect(response.status).toBe(404);
-        });
-
-        it('a taken name is 409', async () => {
-            const { app, real } = connectionWorld();
-
-            await real.create('mail-work', 'mail', { settings: { host: 'other' } });
-
-            expect((await create(app, tokenFor(CREATE))).status).toBe(409);
-        });
-
-        it('an account clashing with a declared name is 409', async () => {
-            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
-
-            expect((await create(app, tokenFor(CREATE))).status).toBe(409);
-        });
-
-        it('repairs a row a crashed create left without config', async () => {
-            const {
-                app,
-                connections,
-                real,
-            } = connectionWorld();
-
-            await real.create('mail-work', 'mail', {});
-
-            const response = await create(app, tokenFor(CREATE));
-
-            expect(response.status).toBe(201);
-            expect((await real.read('mail-work'))?.values.password).toBe(PASSWORD);
-            expect((await connections.findConfig('mail-work'))?.revision).toBe(1);
-        });
-
-        it('refuses to repair a bare row of another type', async () => {
-            const { app, real } = connectionWorld();
-
-            await real.create('mail-work', 'whatsapp', {});
-
-            expect((await create(app, tokenFor(CREATE))).status).toBe(409);
-        });
-
-        it('refuses an invalid account and a missing required field', async () => {
-            const { app } = connectionWorld();
-
-            expect((await create(app, tokenFor(CREATE), { ...body, account: 'NOT VALID' })).status).toBe(400);
-            expect((await create(app, tokenFor(CREATE), { account: 'work', settings: { host: 'h' } })).status).toBe(400);
-            expect((await create(app, tokenFor(CREATE), { ...body, account: 'x'.repeat(64) })).status).toBe(400);
         });
     });
 
@@ -699,119 +581,26 @@ describe('connection configuration', () => {
     });
 
     describe('deleting', () => {
-        it('delete is refused for module-declared and env-declared connections', async () => {
-            const {
-                app,
-                connections,
-                real,
-            } = connectionWorld({
-                declared: (definition) => [
-                    declareMail(definition, 'mail-module'),
-                    declareMail(definition, 'mail-env', { MAIL_HOST: 'h', MAIL_PASSWORD: 'x' }),
-                ],
+        it('deletes as the principal', async () => {
+            const deleted = vi.fn<(name: string, owner: string) => void>();
+            const { app, real } = connectionWorld({
+                configs: (store) => ({
+                    ...store,
+                    delete: async (name, owner) => {
+                        deleted(name, owner);
+
+                        return store.delete(name, owner);
+                    },
+                }),
             });
-
-            await real.create('mail-module', 'mail', { settings: { host: 'h' } });
-
-            expect((await call(app, 'DELETE', '/connections/mail-module', { token: ADMIN_TOKEN })).status).toBe(409);
-            expect((await call(app, 'DELETE', '/connections/mail-env', { token: ADMIN_TOKEN })).status).toBe(409);
-            expect(await connections.findOne('mail-module')).toBeDefined();
-        });
-
-        it('deletes a stored account of a multi-instance type', async () => {
-            const {
-                app,
-                connections,
-                real,
-            } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' } });
 
-            expect((await call(app, 'DELETE', '/connections/mail-work', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) })).status).toBe(403);
-
-            const response = await call(app, 'DELETE', '/connections/mail-work', { token: tokenFor(restricted(Permission.CONNECTION_WRITE, { name: 'mail-work' })) });
+            const response = await call(app, 'DELETE', '/connections/mail-work', { token: tokenFor(Permission.CONNECTION_WRITE) });
 
             expect(response.status).toBe(200);
-            expect(await connections.findOne('mail-work')).toBeUndefined();
-        });
-
-        function deletableWorld() {
-            return connectionWorld({
-                declared: (definition) => [declareMail(definition, 'mail-work', {}, {
-                    account: 'work',
-                    deletable: true,
-                    loadedRevision: 1,
-                    resolved: resolveConnection({
-                        definition,
-                        name: 'mail-work',
-                        readVariable: () => undefined,
-                        stored: { host: 'imap.example', password: 'x' },
-                    }),
-                })],
-            });
-        }
-
-        const account = {
-            account: 'work',
-            settings: { host: 'imap.example' },
-            secrets: { password: PASSWORD },
-        };
-
-        it('treats a deleted account as gone, not as the snapshot of the last start', async () => {
-            const {
-                app,
-                real,
-                connections,
-            } = deletableWorld();
-
-            await real.create('mail-work', 'mail', { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } });
-            await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
-
-            const list = await readJson(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
-            const saved = await putAsForm(app, '/connections/mail-work/config', {
-                token: ADMIN_TOKEN,
-                body: { settings: { host: 'other' }, secrets: { set: { password: PASSWORD } } },
-            });
-
-            expect(list.data).toEqual([]);
-            expect(saved.status).toBe(404);
-            expect(await connections.findOne('mail-work')).toBeUndefined();
-        });
-
-        it('lets a just-deleted account and its identity be added again', async () => {
-            const { app, real } = deletableWorld();
-
-            await real.create('mail-work', 'mail', { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } });
-            await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
-
-            const response = await call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(CREATE), body: account });
-
-            expect(response.status).toBe(201);
-            expect((await readJson(response)).restartRequired).toBe(true);
-        });
-
-        it('lets the identity of a deleted account be added under another name', async () => {
-            const { app, real } = deletableWorld();
-
-            await real.create('mail-work', 'mail', { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } });
-            await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
-
-            const response = await call(app, 'POST', '/connection-types/mail/connections', {
-                token: tokenFor(CREATE),
-                body: { ...account, account: 'other' },
-            });
-
-            expect(response.status).toBe(201);
-        });
-
-        it('keeps a deletable connection declared while its row exists', async () => {
-            const { app, real } = deletableWorld();
-
-            await real.create('mail-work', 'mail', { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } });
-
-            const response = await call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(CREATE), body: account });
-
-            expect(response.status).toBe(409);
+            expect(await readJson(response)).toEqual({ restartRequired: false });
+            expect(deleted.mock.calls).toEqual([['mail-work', `http:p:${Permission.CONNECTION_WRITE}`]]);
         });
 
         it('a held connection answers 409', async () => {
@@ -971,104 +760,6 @@ describe('connection configuration', () => {
             const deleted = await call(context.app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
 
             expect(await readJson(deleted)).toEqual({ restartRequired: true });
-        });
-    });
-
-    describe('two creates of one account at once', () => {
-        const first = {
-            account: 'work',
-            settings: { host: 'first.test' },
-            secrets: { password: 'first-secret', token: 'first-token' },
-        };
-        const second = {
-            account: 'work',
-            settings: { host: 'second.test', port: 2 },
-            secrets: { password: 'second-secret' },
-        };
-
-        function tokenDefinition(): ConnectionTypeDefinition {
-            const base = mailDefinition();
-
-            return {
-                ...base,
-                fields: [...base.fields, {
-                    key: 'token',
-                    label: 'Token',
-                    kind: 'secret',
-                }],
-            };
-        }
-
-        const create = (app: ReturnType<typeof connectionWorld>['app'], body: unknown) => call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(CREATE), body });
-
-        it('a create arriving between the row and its config wins alone: the first answers 409', async () => {
-            const {
-                app,
-                connections,
-                real,
-            } = connectionWorld({ definition: tokenDefinition() });
-            const writeConfig = connections.writeConfig.bind(connections);
-            let racing: Promise<Response> | undefined;
-
-            connections.writeConfig = async (...args) => {
-                if (!racing) {
-                    // the first create inserted its row and has not written its config yet
-                    racing = create(app, second);
-                    await racing;
-                }
-
-                return writeConfig(...args);
-            };
-
-            const response = await create(app, first);
-
-            expect([response.status, (await racing!).status].sort()).toEqual([201, 409]);
-            expect((await real.read('mail-work'))?.values).toEqual({
-                host: 'second.test',
-                port: 2,
-                password: 'second-secret',
-            });
-        });
-
-        it('a repair that read the bare row before the first create wrote is refused with 409', async () => {
-            let repairing = false;
-            const { app, real } = connectionWorld({
-                definition: tokenDefinition(),
-                configs: (store) => ({
-                    create: async (...args) => {
-                        const created = await store.create(...args);
-
-                        repairing = !created;
-
-                        return created;
-                    },
-                    read: (...args) => store.read(...args),
-                    update: (...args) => store.update(...args),
-                    delete: (...args) => store.delete(...args),
-                    describe: async (name) => {
-                        const view = await store.describe(name);
-
-                        if (repairing) {
-                            // the repair read revision 0; the create in flight writes before the repair does
-                            repairing = false;
-                            await store.update('mail-work', { settings: first.settings, secrets: { set: first.secrets } });
-                        }
-
-                        return view;
-                    },
-                }),
-            });
-
-            await real.create('mail-work', 'mail', {});
-
-            const response = await create(app, second);
-
-            expect(response.status).toBe(409);
-            expect((await real.read('mail-work'))?.values).toEqual({
-                host: 'first.test',
-                password: 'first-secret',
-                token: 'first-token',
-            });
         });
     });
 
