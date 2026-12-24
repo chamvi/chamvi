@@ -514,6 +514,44 @@ describe('the connections watcher', () => {
         expect(isAbandoned('github')).toBe(false);
     });
 
+    it('five timeouts in a row give a hook up in the view too, each settled after its abort; its first success clears that', async () => {
+        const world = replica();
+        let stuck = true;
+        const reload = world.single('github', (signal) => (stuck ?
+            new Promise((_resolve, reject) => {
+                signal.addEventListener('abort', () => reject(signal.reason));
+            }) :
+            Promise.resolve()));
+
+        await world.create('github', 'github');
+
+        const { revision, generation } = (await world.configs.describe('github'))!;
+        // the settings view asks for a restart by this answer, else it says `applying`
+        const isAbandoned = () => world.watcher.isReloadAbandoned({
+            name: 'github',
+            type: 'github',
+            revision,
+            generation,
+        });
+
+        for (let i = 1; i <= 5; i++) {
+            // rejects once an earlier timeout is on record
+            await world.watcher.poll(new AbortController().signal).catch((error: unknown) => {
+                expect(error).toBeInstanceOf(AggregateError);
+            });
+            expect(reload).toHaveBeenCalledTimes(i);
+            world.clock.advance(TIMEOUT_MS);
+            // the hook settled: what is left is the count, not the call in flight
+            await world.component.settled();
+            expect(isAbandoned()).toBe(i === 5);
+        }
+
+        stuck = false;
+        await world.failingPoll();
+        expect(reload).toHaveBeenCalledTimes(6);
+        expect(isAbandoned()).toBe(false);
+    });
+
     it('failed reads of a connection are no rejections of its hook', async () => {
         const world = replica();
 

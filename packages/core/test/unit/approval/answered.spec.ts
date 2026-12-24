@@ -196,9 +196,34 @@ describe('answeredApproval()', () => {
         expect(foreign).toEqual([undefined, undefined]);
     });
 
-    it.each<[string, string, Pick<ReplicaOptions, 'guardWhenTainted' | 'limit'>]>([
-        ['trust', 'chat', { guardWhenTainted: true }],
-        ['limit', 'trusted', {
+    it('keeps the private request of an approved trust gate from the tool, though the run holds it', async () => {
+        const seen: Answered[] = [];
+        const engine = replica({
+            guardWhenTainted: true,
+            execute: async (ctx) => {
+                seen.push(await answeredApproval(ctx));
+
+                return 'sent';
+            },
+        });
+        // `chat` is untrusted: the run is tainted from its start
+        const runId = await dispatch(engine, 'chat');
+        const { approvalId, body } = await waitingOf(engine, runId);
+
+        expect((await engine.runService.findOneOrFail(runId)).taint).toBeDefined();
+        expect(body).toContain('alice');
+        await answer(engine, runId);
+
+        // the step answeredApproval() reads is there and readable: only the guard on bound approvals withholds it
+        const step = (await engine.stepService.find(runId)).find((entry) => entry.kind === 'wait');
+
+        expect(step).toMatchObject({ input: { title: expect.any(String), body }, output: { approvalId, approved: true } });
+        expect(seen).toEqual([undefined]);
+    });
+
+    it('never hands a limit approval to the tool', async () => {
+        const seen: Answered[] = [];
+        const engine = replica({
             limit: {
                 max: 1,
                 windowMs: HOUR,
@@ -206,20 +231,15 @@ describe('answeredApproval()', () => {
                 weight: () => 2,
                 detail: async () => 'private detail',
             },
-        }],
-    ])('never hands a %s approval to the tool', async (_kind, channel, options) => {
-        const seen: Answered[] = [];
-        const engine = replica({
-            ...options,
             execute: async (ctx) => {
                 seen.push(await answeredApproval(ctx));
 
                 return 'sent';
             },
         });
-        const runId = await dispatch(engine, channel);
+        const runId = await dispatch(engine);
 
-        // the gate asked, not the tool
+        // the limit asked, not the tool
         expect(seen).toEqual([]);
         expect((await waitingOf(engine, runId)).approvalId).toMatch(/^bound:/);
         await answer(engine, runId);

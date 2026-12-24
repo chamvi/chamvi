@@ -528,17 +528,29 @@ describe('a stored mail account changed while the app runs', () => {
         app.module.install(failing(new TypeError('connect ECONNREFUSED mail.internal as bob')));
         app.module.install(failing(new ConflictError({ message: 'The client is busy.' })));
         await app.reload();
-        await expect.poll(() => logLines.filter((line) => line.includes('client close failed'))).toHaveLength(2);
+        // waits for the replaced clients to close
+        await app.module.teardown();
 
-        const [foreign, own] = logLines.filter((line) => line.includes('client close failed')).map((line) => JSON.parse(line));
+        const lines = logLines.filter((line) => line.includes('client close failed')).map((line) => JSON.parse(line));
 
-        expect(foreign).toMatchObject({ msg: 'mail client close failed', reason: 'TypeError' });
+        expect(lines).toHaveLength(2);
+
+        const [foreign, own] = lines;
+
+        // the class name and nothing else of a foreign error
+        expect(foreign).toEqual({
+            level: 'error',
+            time: expect.anything(),
+            msg: 'mail client close failed',
+            reason: 'TypeError',
+        });
         expect(own).toMatchObject({
             msg: 'mail client close failed', 
             code: 'conflict', 
             reason: 'The client is busy.', 
         });
         expect(logLines.join('\n')).not.toContain('mail.internal');
+        expect(logLines.join('\n')).not.toContain('bob');
     });
 
     it('with the accounts option the provider offers no reload', async () => {
