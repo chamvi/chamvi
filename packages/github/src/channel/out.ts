@@ -11,7 +11,7 @@ import { ChamviError, ValidationError, isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError, effectMarker } from '@chamvi/core';
 import type { ChannelMessage, ChannelSendOptions } from '@chamvi/core';
 import type { TriggerEnvelope } from '@chamvi/core-kit';
-import { currentGithubApp } from '../app/deferred.ts';
+import { currentGithubApp, isDeliveryOfAnotherApp } from '../app/deferred.ts';
 import { isSameLogin } from '../app/helpers/index.ts';
 import type { IGithubApp } from '../app/types.ts';
 import { isPositiveInteger } from '../subscription/helpers.ts';
@@ -44,7 +44,8 @@ function requestError(error: unknown): ChamviError {
  * The installation to comment as, the github tools' rule: the event's for a
  * run this channel started on the address's repository (no request), else
  * the App's installation on that repository, else the event's for a run
- * this channel started, else the app's `installationId`. Without any an
+ * this channel started, else the app's `installationId`. The event's counts
+ * only for the App that took the delivery, not for one that replaced it. Without any an
  * InvalidAgentDefinitionError, thrown before any comment request; a failed
  * lookup is a `github_request` ChamviError.
  */
@@ -56,7 +57,10 @@ async function installationOf(
     options: ResolvedGithubChannelOptions,
 ): Promise<number> {
     const { payload } = trigger;
-    const event = trigger.channel === options.name && isObject(payload) && isPositiveInteger(payload.installationId) ?
+    const event = trigger.channel === options.name &&
+        isObject(payload) &&
+        isPositiveInteger(payload.installationId) &&
+        !isDeliveryOfAnotherApp(payload, app) ?
         payload.installationId :
         undefined;
 

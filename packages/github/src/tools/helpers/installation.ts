@@ -8,6 +8,7 @@
 import { ChamviError } from '@chamvi/errors';
 import type { ToolContext } from '@chamvi/core';
 import { isObject } from 'smob';
+import { isDeliveryOfAnotherApp } from '../../app/deferred.ts';
 import { hasChannel, isChannelOf } from '../../app/helpers/index.ts';
 import type { IGithubApp } from '../../app/types.ts';
 import { GITHUB_CHANNEL_NAME } from '../../channel/constants.ts';
@@ -25,11 +26,16 @@ function isGithubRun(ctx: ToolContext, app: IGithubApp): boolean {
     return hasChannel(app) ? isChannelOf(app, channel) : channel === GITHUB_CHANNEL_NAME;
 }
 
-/** The delivery's installation of a run a GitHub channel of this app started, else undefined. */
+/** The delivery's installation of a run a GitHub channel of this app started, else undefined, also once another App replaced the one that took it. */
 function eventInstallation(ctx: ToolContext, app: IGithubApp): { id: number; repository?: string } | undefined {
     const { payload } = ctx.run.trigger;
 
-    if (!isGithubRun(ctx, app) || !isObject(payload) || typeof payload.installationId !== 'number') {
+    if (
+        !isGithubRun(ctx, app) ||
+        !isObject(payload) ||
+        typeof payload.installationId !== 'number' ||
+        isDeliveryOfAnotherApp(payload, app)
+    ) {
         return undefined;
     }
 

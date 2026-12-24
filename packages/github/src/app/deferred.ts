@@ -8,6 +8,7 @@
 import type { ToolSet } from 'ai';
 import { ChamviError, ErrorCode } from '@chamvi/errors';
 import { ConnectionNotConfiguredError, createSwappableClient } from '@chamvi/core';
+import type { GithubEvent } from '../subscription/types.ts';
 import { normalizeProposals } from '../tools/proposals.ts';
 import { buildReadTools, buildWriteTools } from './tools.ts';
 import type {
@@ -115,6 +116,20 @@ export function createDeferredGithubApp(options: DeferredGithubAppOptions): IDef
 /** The App behind `app` now: one object for work of several requests, whatever is bound meanwhile. */
 export function currentGithubApp(app: IGithubApp): IGithubApp {
     return (app as Partial<IDeferredGithubApp>).current?.() ?? app;
+}
+
+/**
+ * The run payload of a delivery `app` took for the channel of `facade`: with
+ * the App's id where another App can replace it, since an installation id
+ * means nothing to the next one.
+ */
+export function deliveryPayloadOf(event: GithubEvent, facade: IGithubApp, app: IGithubApp): GithubEvent & { appId?: string } {
+    return app === facade ? event : { ...event, appId: app.appId };
+}
+
+/** Whether another App than `app` took the delivery of this run payload; false for a payload without an App id. */
+export function isDeliveryOfAnotherApp(payload: Record<string, unknown>, app: IGithubApp): boolean {
+    return payload.appId !== undefined && payload.appId !== app.appId;
 }
 
 /** False only for a deferred App while none is bound. */

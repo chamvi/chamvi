@@ -13,7 +13,7 @@ import type {
 } from '@chamvi/core';
 import { isJsonMediaType, readRequestBody } from '@chamvi/http';
 import { NotFoundError, UnauthorizedError, UnsupportedMediaTypeError } from '@chamvi/errors';
-import { currentGithubApp } from '../app/deferred.ts';
+import { currentGithubApp, deliveryPayloadOf } from '../app/deferred.ts';
 import { isSameLogin } from '../app/helpers/index.ts';
 import type { IGithubApp } from '../app/types.ts';
 import type { ResolvedGithubChannelOptions } from '../channel/types.ts';
@@ -141,7 +141,7 @@ export async function receiveDelivery(
             envelopes.push({
                 agent: match.agent,
                 trigger: subscription.id,
-                payload: event,
+                payload: deliveryPayloadOf(event, options.app, app),
                 idempotencyKey: subscription.idempotencyKey?.(event) ?? delivery,
                 ...(concurrencyKey !== undefined ? { concurrencyKey } : {}),
                 ...(address !== undefined ? { address } : {}),

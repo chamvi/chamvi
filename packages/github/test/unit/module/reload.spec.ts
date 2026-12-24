@@ -24,6 +24,7 @@ import {
 } from '@chamvi/core';
 import type {
     ChannelContext,
+    ChannelDispatchEnvelope,
     ChannelMessage,
     ChannelRequest,
     ChannelSendOptions,
@@ -39,7 +40,7 @@ import {
 } from '@chamvi/app';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
-import { createGithubApp, injectGithubContext } from '@chamvi/github';
+import { createGithubApp, github, injectGithubContext } from '@chamvi/github';
 import type { IGithubApp } from '@chamvi/github';
 import { GITHUB_CONNECTION_TYPE, githubModule } from '@chamvi/github/module';
 import type { GithubModuleOptions } from '@chamvi/github/module';
@@ -335,6 +336,104 @@ describe('a stored GitHub connection changed while the app runs', () => {
         expect(app.module.app.verifySignature(new Uint8Array(body), `sha256=${signature}`)).toBe(false);
     });
 
+    it.each([
+        ['on its repository', 'octo/demo'],
+        ['on another repository', 'octo/other'],
+    ])('a run of a delivery to the replaced App acts as the new App\'s own installation %s', async (_title, repository) => {
+        const old = githubOf('1', 42);
+        const next = githubOf('2', 77);
+        let current = old;
+        const app = await start({
+            module: { fetch: (...args) => current.fetch(...args) },
+            stored: storedOf(old, '1'),
+        });
+        const channel = app.channel();
+        const dispatched: ChannelDispatchEnvelope[] = [];
+        const body = Buffer.from(JSON.stringify({
+            action: 'opened',
+            installation: { id: 42 },
+            repository: { full_name: repository },
+        }));
+        const response = await channel.in!({
+            request: new Request('http://localhost/channels/github', {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    'x-github-event': 'issues',
+                    'x-github-delivery': 'd1',
+                    'x-hub-signature-256': `sha256=${createHmac('sha256', 'stored-secret').update(body).digest('hex')}`,
+                },
+                body,
+            }),
+            subpath: '',
+        } as ChannelRequest, {
+            engine: {
+                listAgents: () => [{
+                    name: 'triager',
+                    definition: { channels: [github.on('issues')] },
+                }],
+            },
+            dispatch: async (envelope: ChannelDispatchEnvelope) => {
+                dispatched.push(envelope);
+
+                return { runId: 'r1', deduplicated: false };
+            },
+        } as unknown as ChannelContext);
+
+        expect(response.status).toBe(202);
+
+        const trigger = {
+            id: 't1',
+            agent: 'triager',
+            trigger: 'github',
+            channel: 'github',
+            payload: dispatched[0]!.payload,
+            receivedAt: new Date(clock.now()),
+        };
+        const comment = (key: string) => channel.out!({
+            kind: 'message',
+            key,
+            body: 'Hello',
+            agent: 'triager',
+            runId: 'r1',
+        } as ChannelMessage, 'octo/demo#7', { trigger } as ChannelSendOptions);
+        const readIssue = () => app.module.app.readTools().github_get_issue!.execute!(ISSUE, {
+            toolCallId: 'c1',
+            messages: [],
+            context: {
+                run: {
+                    runId: 'r1', 
+                    agent: 'triager', 
+                    trigger, 
+                    signal: new AbortController().signal, 
+                }, 
+            },
+        } as never);
+
+        await comment('k1');
+        await readIssue();
+        expect(new Set(exchangesOf(old))).toEqual(new Set(['/app/installations/42/access_tokens']));
+        // the App the delivery came from needs no lookup on the delivery's repository
+        expect(old.requests.some((request) => request.path.endsWith('/installation'))).toBe(repository !== 'octo/demo');
+
+        current = next;
+        await app.update({ settings: { appId: '2' }, secrets: { set: { privateKey: next.privateKey } } });
+        await app.reload();
+        await comment('k2');
+        await readIssue();
+
+        expect(new Set(exchangesOf(next))).toEqual(new Set(['/app/installations/77/access_tokens']));
+        expect(next.comments.get('octo/demo#7')).toHaveLength(1);
+
+        // not installed there: the old App's installation is no fallback either
+        next.installations.delete('octo/demo');
+        await app.update({ settings: { appId: '2', slug: 'next' } });
+        await app.reload();
+        await expect(comment('k3')).rejects.toThrow('has no GitHub installation');
+        await expect(readIssue()).rejects.toThrow('is not installed on octo/demo');
+        expect(exchangesOf(next)).not.toContain('/app/installations/42/access_tokens');
+    });
+
     it('a stored value the App refuses unbinds it: incomplete with the reason, tools fail with connection_not_configured', async () => {
         const fake = githubOf('1', 42);
         const app = await start({ module: { fetch: fake.fetch }, stored: storedOf(fake, '1') });
@@ -526,12 +625,18 @@ describe('a stored GitHub connection changed while the app runs', () => {
         const app = await start({ module: { fetch: fake.fetch }, stored: storedOf(fake, '1') });
         const { read } = app.configs;
         const controller = new AbortController();
+        const entered = Promise.withResolvers<void>();
 
         await app.update({ settings: { appId: '2' } });
-        app.configs.read = () => new Promise(() => {});
+        app.configs.read = () => {
+            entered.resolve();
+
+            return new Promise(() => {});
+        };
 
         const reloading = app.connection().reload!(controller.signal);
 
+        await entered.promise;
         controller.abort(new Error('timed out'));
         await expect(reloading).rejects.toThrow('timed out');
         expect(app.module.app.appId).toBe('1');
