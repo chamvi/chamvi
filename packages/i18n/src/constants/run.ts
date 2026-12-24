@@ -80,6 +80,7 @@ export enum TranslatorTranslationRunKey {
     STEPS_DONE_STREAMING = 'stepsDoneStreaming',
     STEP_APPROVAL = 'stepApproval',
     STEP_CALLS = 'stepCalls',
+    STEP_COMPACTION_FAILED = 'stepCompactionFailed',
     STEP_COMPACTION_SAVED = 'stepCompactionSaved',
     STEP_COMPACTION_SUMMARY = 'stepCompactionSummary',
     STEP_COMPACTION_TRIM = 'stepCompactionTrim',

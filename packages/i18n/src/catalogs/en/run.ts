@@ -85,6 +85,7 @@ export const TranslatorTranslationRunEnglish : NamespaceTranslations<`${Translat
     [TranslatorTranslationRunKey.STEPS_DONE_STREAMING]: '{{count}} done · {{streaming}} streaming',
     [TranslatorTranslationRunKey.STEP_APPROVAL]: 'approval · {{name}}',
     [TranslatorTranslationRunKey.STEP_CALLS]: 'calls {{tools}}',
+    [TranslatorTranslationRunKey.STEP_COMPACTION_FAILED]: 'summary failed',
     [TranslatorTranslationRunKey.STEP_COMPACTION_SAVED]: '{{before}} → {{after}} tokens · {{messages}} messages',
     [TranslatorTranslationRunKey.STEP_COMPACTION_SUMMARY]: 'summarized earlier history',
     [TranslatorTranslationRunKey.STEP_COMPACTION_TRIM]: 'trimmed old tool results',

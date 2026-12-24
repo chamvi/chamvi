@@ -9,36 +9,40 @@
 
 import { describe, expect, it } from 'vitest';
 import { createApp, h } from 'vue';
+import type { StepWire } from '@chamvi/http-kit';
 import { installVuecs } from '@chamvi/ui-kit';
 import StepItem from '../../../../app/components/step-item/StepItem.vue';
 import { wireStep } from '../../../utils/runs.ts';
 import { settle } from '../../../utils/view.ts';
 
+/** A mounted, opened step. */
+async function mountStep(step: StepWire) {
+    const root = document.createElement('div');
+    const app = createApp({ render: () => h(StepItem, { step }) });
+
+    installVuecs(app);
+    app.mount(root);
+    root.querySelector<HTMLElement>('.ch-step-sum')!.click();
+    await settle(30);
+
+    return { app, root };
+}
+
 describe('StepItem', () => {
     it('renders an approver kind with braces literally, never as a placeholder', async () => {
-        const root = document.createElement('div');
-        const app = createApp({
-            render: () => h(StepItem, {
-                step: wireStep(0, 'wait', {
-                    name: 'deploy',
-                    input: {},
-                    output: {
-                        approved: true,
-                        reason: 'ship {it}',
-                        approver: {
-                            id: 'u1',
-                            kind: '{name}',
-                            name: 'Ada',
-                        },
-                    },
-                }),
-            }),
-        });
-
-        installVuecs(app);
-        app.mount(root);
-        root.querySelector<HTMLElement>('.ch-step-sum')!.click();
-        await settle(30);
+        const { app, root } = await mountStep(wireStep(0, 'wait', {
+            name: 'deploy',
+            input: {},
+            output: {
+                approved: true,
+                reason: 'ship {it}',
+                approver: {
+                    id: 'u1',
+                    kind: '{name}',
+                    name: 'Ada',
+                },
+            },
+        }));
 
         const decision = Array.from(root.querySelectorAll('.ch-step-text')).map((element) => element.textContent?.replace(/\s+/g, ' ').trim());
 
@@ -47,25 +51,15 @@ describe('StepItem', () => {
     });
 
     it('renders a compaction step with its figures and no input block', async () => {
-        const root = document.createElement('div');
-        const app = createApp({
-            render: () => h(StepItem, {
-                step: wireStep(3, 'compaction', {
-                    name: 'trim',
-                    output: {
-                        stage: 'trim',
-                        messages: { before: 1200, after: 38 },
-                        tokens: { before: 9000, after: 2100 },
-                    },
-                    error: { code: 'incomplete_response', message: 'The summary was cut.' },
-                }),
-            }),
-        });
-
-        installVuecs(app);
-        app.mount(root);
-        root.querySelector<HTMLElement>('.ch-step-sum')!.click();
-        await settle(30);
+        const { app, root } = await mountStep(wireStep(3, 'compaction', {
+            name: 'trim',
+            output: {
+                stage: 'trim',
+                messages: { before: 1200, after: 38 },
+                tokens: { before: 9000, after: 2100 },
+            },
+            error: { code: 'incomplete_response', message: 'The summary was cut.' },
+        }));
 
         const texts = (selector: string) => Array.from(root.querySelectorAll(selector)).map((element) => element.textContent?.trim());
 
@@ -79,27 +73,18 @@ describe('StepItem', () => {
         app.unmount();
     });
 
-    it('shows only the error of a compaction that changed nothing', async () => {
-        const root = document.createElement('div');
-        const app = createApp({
-            render: () => h(StepItem, {
-                step: wireStep(3, 'compaction', {
-                    name: 'trim',
-                    output: {
-                        stage: 'trim',
-                        messages: { before: 5, after: 5 },
-                        tokens: { before: 9000, after: 9000 },
-                    },
-                    error: { code: 'incomplete_response', message: 'The summary was cut.' },
-                }),
-            }),
-        });
+    it('titles a compaction that changed nothing as a failed summary and shows only its error', async () => {
+        const { app, root } = await mountStep(wireStep(3, 'compaction', {
+            name: 'trim',
+            output: {
+                stage: 'trim',
+                messages: { before: 5, after: 5 },
+                tokens: { before: 9000, after: 9000 },
+            },
+            error: { code: 'incomplete_response', message: 'The summary was cut.' },
+        }));
 
-        installVuecs(app);
-        app.mount(root);
-        root.querySelector<HTMLElement>('.ch-step-sum')!.click();
-        await settle(30);
-
+        expect(root.querySelector('.ch-title')?.textContent?.trim()).toBe('summary failed');
         expect(root.querySelectorAll('.ch-field-label, .ch-step-text')).toHaveLength(0);
         expect(root.querySelector('.ch-err-line')?.textContent?.trim()).toBe('incomplete_response · The summary was cut.');
         expect(root.textContent).not.toContain('→');

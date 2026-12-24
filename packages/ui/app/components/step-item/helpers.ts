@@ -88,6 +88,11 @@ export function stepTitle(step: StepWire, translate: TranslateSyncFn): string {
     }
 
     if (step.kind === 'compaction') {
+        // only a summary call can fail; without figures the trim before it changed nothing either
+        if (step.error !== undefined && !compactionFigures(step)) {
+            return runText(translate, TranslatorTranslationRunKey.STEP_COMPACTION_FAILED);
+        }
+
         return runText(translate, step.name === 'summary' ?
             TranslatorTranslationRunKey.STEP_COMPACTION_SUMMARY :
             TranslatorTranslationRunKey.STEP_COMPACTION_TRIM);
