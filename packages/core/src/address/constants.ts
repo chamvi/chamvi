@@ -47,3 +47,22 @@ export const BLOCKED_IPV6: readonly string[] = [
     'fec0::/10',
     'ff00::/8',
 ];
+
+/** Redirects a guarded fetch follows, each checked like the first URL. */
+export const DESTINATION_MAX_REDIRECTS = 5;
+
+/** The statuses fetch follows when a `location` comes with them. */
+export const REDIRECT_STATUSES: readonly number[] = [301, 302, 303, 307, 308];
+
+/** Not sent to another origin after a redirect; `host` names the previous one. */
+export const CREDENTIAL_HEADERS: readonly string[] = ['authorization', 'cookie', 'host', 'proxy-authorization'];
+
+/** Dropped with the body when a redirect turns the request into a GET. */
+export const REQUEST_BODY_HEADERS: readonly string[] = [
+    'content-encoding',
+    'content-language',
+    'content-length',
+    'content-location',
+    'content-type',
+    'transfer-encoding',
+];

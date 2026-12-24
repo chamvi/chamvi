@@ -22,6 +22,7 @@ describe('httpStatusFromCode', () => {
     it.each([
         [ErrorCode.VALIDATION, 400],
         [ErrorCode.BAD_REQUEST, 400],
+        [ErrorCode.DESTINATION_REFUSED, 400],
         [ErrorCode.ENTITY_INVALID, 400],
         [ErrorCode.ENTITY_QUERY_INVALID, 400],
         [ErrorCode.ENTITY_RELATION_INVALID, 400],

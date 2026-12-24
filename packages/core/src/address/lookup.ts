@@ -6,10 +6,11 @@
  */
 
 import { lookup as dnsLookup } from 'node:dns/promises';
-import type { WebLookup } from './types.ts';
+import { isIP } from 'node:net';
+import type { AddressLookup } from './types.ts';
 
 /** `dns.lookup` with every address; the signal ends the wait, not the lookup. */
-export const systemLookup: WebLookup = async (hostname, signal) => {
+export const lookupHostAddresses: AddressLookup = async (hostname, signal) => {
     signal.throwIfAborted();
 
     const answers = await new Promise<Array<{ address: string; family: number }>>((resolve, reject) => {
@@ -23,3 +24,18 @@ export const systemLookup: WebLookup = async (hostname, signal) => {
 
     return answers.map((answer) => ({ address: answer.address, family: answer.family }));
 };
+
+/**
+ * The addresses of `host`: an IP literal (brackets allowed) is itself, a name
+ * goes through `lookup`, whose failure and empty answer are the caller's to
+ * report.
+ */
+export async function resolveHostAddresses(host: string, lookup: AddressLookup, signal: AbortSignal): Promise<string[]> {
+    const name = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+
+    if (isIP(name) !== 0) {
+        return [name];
+    }
+
+    return (await lookup(name, signal)).map((entry) => entry.address);
+}

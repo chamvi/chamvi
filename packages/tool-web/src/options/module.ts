@@ -5,11 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError, systemClock } from '@chamvi/core';
+import { InvalidAgentDefinitionError, lookupHostAddresses, systemClock } from '@chamvi/core';
 import { createClient, isClient } from 'hapic';
 import { isObject } from 'smob';
 import { WEB_FETCH_MAX_BYTES, WEB_TIMEOUT_MS } from '../request/constants.ts';
-import { systemLookup } from '../url/lookup.ts';
 import { TIMER_MAX_MS } from './constants.ts';
 import type { WebToolsOptions, WebToolsOptionsNormalized } from './types.ts';
 
@@ -49,7 +48,7 @@ export function normalizeOptions(options: WebToolsOptions): WebToolsOptionsNorma
 
     return {
         client: options.client ?? createClient(),
-        lookup: options.lookup ?? systemLookup,
+        lookup: options.lookup ?? lookupHostAddresses,
         allowUrl: options.allowUrl,
         maxBytes: positiveInteger(options.maxBytes, 'maxBytes', WEB_FETCH_MAX_BYTES),
         timeoutMs: positiveInteger(options.timeoutMs, 'timeoutMs', WEB_TIMEOUT_MS, TIMER_MAX_MS),

@@ -5,9 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isIP } from 'node:net';
+import { isBlockedAddress, resolveHostAddresses } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
-import { isBlockedAddress } from '../address/module.ts';
 import type { WebToolsOptionsNormalized } from '../options/types.ts';
 import { messageOf, requestError } from '../request/asserts.ts';
 
@@ -53,22 +52,18 @@ export async function checkUrl(url: URL, options: WebToolsOptionsNormalized, sig
     const host = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
     let addresses: string[];
 
-    if (isIP(host) !== 0) {
-        addresses = [host];
-    } else {
-        try {
-            addresses = (await options.lookup(host, signal)).map((entry) => entry.address);
-        } catch (error) {
-            if (signal.aborted) {
-                throw error;
-            }
-
-            throw requestError(`${host} could not be resolved: ${messageOf(error)}`);
+    try {
+        addresses = await resolveHostAddresses(host, options.lookup, signal);
+    } catch (error) {
+        if (signal.aborted) {
+            throw error;
         }
 
-        if (addresses.length === 0) {
-            throw requestError(`${host} has no address.`);
-        }
+        throw requestError(`${host} could not be resolved: ${messageOf(error)}`);
+    }
+
+    if (addresses.length === 0) {
+        throw requestError(`${host} has no address.`);
     }
 
     const hasBlockedAddress = addresses.some((address) => isBlockedAddress(address));
