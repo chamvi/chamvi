@@ -5,7 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ModelMessage } from 'ai';
+import type { Usage } from '@chamvi/core-kit';
+import type { LanguageModel, ModelMessage } from 'ai';
 
 /** What both stages leave alone. */
 export type CompactionScope = {
@@ -21,4 +22,17 @@ export type CompactionSplit = {
     /** Messages before the tail that survive: retained results and open calls, each with its other half. */
     kept: ModelMessage[];
     tail: ModelMessage[];
+};
+
+export type CompactionSummary = {
+    text: string;
+    usage: Usage;
+};
+
+export type CompactionSummaryInput = {
+    model: LanguageModel;
+    messages: readonly ModelMessage[];
+    signal: AbortSignal;
+    /** What the call spent, reported once it answered: also when the answer is then refused. */
+    onUsage?: (usage: Usage) => void;
 };

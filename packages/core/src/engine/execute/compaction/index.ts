@@ -8,5 +8,6 @@
 export * from './boundary.ts';
 export * from './constants.ts';
 export * from './estimate.ts';
+export * from './summary.ts';
 export * from './trim.ts';
 export type * from './types.ts';
