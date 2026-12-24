@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError } from '@chamvi/core';
+import { ConnectionConfigService, InvalidAgentDefinitionError } from '@chamvi/core';
 import type { IAppEvent } from 'routup';
 import {
     DEFAULT_BODY_LIMIT,
@@ -171,6 +171,9 @@ export function buildContext(options: HttpAppOptions): HttpContext {
     validateControllers(options, routes);
     validateOpenApiDocuments(options);
 
+    const connectionTypes = options.connectionTypes ?? (() => []);
+    const { connectionService } = options.engine;
+
     return {
         engine: options.engine,
         runService: options.engine.runService,
@@ -195,9 +198,15 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         controllers: [...(options.controllers ?? [])],
         channels,
         connections: options.connections ?? (() => []),
-        connectionTypes: options.connectionTypes ?? (() => []),
+        connectionTypes,
         ...(options.connectionConfigs && { connectionConfigs: options.connectionConfigs }),
-        ...(options.engine.connectionService && { connectionService: options.engine.connectionService }),
+        connectionConfig: new ConnectionConfigService({
+            types: connectionTypes,
+            ...(options.connectionConfigs && { configs: options.connectionConfigs }),
+            ...(connectionService && { connectionService }),
+            clock: options.engine.clock,
+        }),
+        ...(connectionService && { connectionService }),
         uiPages: options.uiPages ?? (() => []),
         components: options.components ?? (() => []),
         // eslint-disable-next-line no-console

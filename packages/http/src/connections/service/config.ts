@@ -36,7 +36,6 @@ import { NO_STORE_MESSAGE } from '../constants.ts';
 import {
     assertSecretsRebound,
     assertUnique,
-    buildSettingsView,
     findDeclared,
     findTarget,
     identityValues,
@@ -123,13 +122,13 @@ export class ConnectionConfigService implements IConnectionConfigService {
             }
         });
 
-        return { name, ...await buildSettingsView(this.ctx, { name, definition }) };
+        return { name, ...await this.ctx.connectionConfig.describe({ name, definition }) };
     }
 
     async read(name: string, principal: Principal): Promise<ConnectionSettingsView> {
         const target = await this.requireTarget(principal, name);
 
-        return buildSettingsView(this.ctx, target);
+        return this.ctx.connectionConfig.describe(target);
     }
 
     async update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView> {
@@ -167,7 +166,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
         }
 
         if (isUnchanged(update, stored)) {
-            return buildSettingsView(this.ctx, target);
+            return this.ctx.connectionConfig.describe(target);
         }
 
         await refuseWithoutKeyring(async () => {
@@ -182,7 +181,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
             }
         });
 
-        return buildSettingsView(this.ctx, target);
+        return this.ctx.connectionConfig.describe(target);
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {

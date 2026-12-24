@@ -25,10 +25,6 @@ export function isStored(field: ConnectionField, stored: ConnectionConfigView | 
     return field.kind === 'secret' ? stored.secretsSet.includes(field.key) : Object.hasOwn(stored.settings, field.key);
 }
 
-export function sourceOf(target: ConfigTarget, field: ConnectionField, stored: ConnectionConfigView | undefined): ConnectionFieldSource {
-    return lockOf(target, field) ?? (isStored(field, stored) ? { kind: 'store' } : { kind: 'unset' });
-}
-
 /** A setting's typed value, `null` for an empty one (unset), `undefined` when it does not fit the field. */
 export function normalizeSetting(field: ConnectionField, raw: unknown): ConnectionValue | null | undefined {
     if (raw === null || raw === '') {

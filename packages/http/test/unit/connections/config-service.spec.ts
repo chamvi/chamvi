@@ -15,6 +15,7 @@ import {
 import { Permission } from '@chamvi/access';
 import { ChamviError, ErrorCode } from '@chamvi/errors';
 import {
+    ConnectionConfigService as CoreConnectionConfigService,
     InvalidAgentDefinitionError,
     createConnectionConfigStore,
     createKeyring,
@@ -101,6 +102,12 @@ function setup(options: SetupOptions = {}) {
     const service: IConnectionConfigService = new ConnectionConfigService({
         connections: () => [],
         connectionTypes: () => [provider],
+        connectionConfig: new CoreConnectionConfigService({
+            types: () => [provider],
+            configs,
+            connectionService,
+            clock,
+        }),
         connectionConfigs: configs,
         connectionService,
         clock,

@@ -48,7 +48,7 @@ export type FormInput = {
 
 // #region services
 /** What `ConnectionHttpService` needs of the http context. */
-export type ConnectionHttpServiceContext = Pick<HttpContext, 'connections' | 'connectionTypes' | 'connectionConfigs' | 'connectionService' | 'clock' | 'onError'>;
+export type ConnectionHttpServiceContext = Pick<HttpContext, 'connections' | 'connectionTypes' | 'connectionConfig' | 'connectionConfigs' | 'connectionService' | 'clock' | 'onError'>;
 
 /**
  * The connection handles joined with what is declared and stored.

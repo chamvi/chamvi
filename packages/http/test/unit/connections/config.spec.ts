@@ -20,14 +20,7 @@ import {
     createKeyring,
     resolveConnection,
 } from '@chamvi/core';
-import type {
-    ConnectionTypeDefinition,
-    ConnectionValues,
-    DeclaredConnection,
-    IConnectionConfigStore,
-    IConnectionTypeProvider,
-} from '@chamvi/core';
-import { isObject } from 'smob';
+import type { ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
 import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
 import {
     ADMIN_TOKEN,
@@ -36,167 +29,22 @@ import {
     restricted,
     tokenFor,
 } from '../../utils/app.ts';
+import {
+    PASSWORD,
+    connectionWorld,
+    declareMail,
+    mailDefinition,
+    putAsForm,
+    readJson,
+    twoSecretsDefinition,
+} from '../../utils/connections.ts';
 
-const PASSWORD = 'hunter2-plaintext-secret';
 const CREATE = Permission.CONNECTION_CREATE;
-
-function mailDefinition(overrides: Partial<ConnectionTypeDefinition> = {}): ConnectionTypeDefinition {
-    return {
-        type: 'mail',
-        label: 'Mail',
-        multiple: true,
-        fields: [
-            {
-                key: 'host',
-                label: 'Host',
-                kind: 'string',
-                required: true,
-                env: () => 'MAIL_HOST',
-            },
-            {
-                key: 'port',
-                label: 'Port',
-                kind: 'number',
-            },
-            {
-                key: 'password',
-                label: 'Password',
-                kind: 'secret',
-                required: true,
-                env: () => 'MAIL_PASSWORD',
-            },
-        ],
-        uniqueId: (values) => String(values.host),
-        ...overrides,
-    };
-}
-
-function declare(
-    definition: ConnectionTypeDefinition,
-    name: string,
-    env: Record<string, string> = {},
-    overrides: Partial<DeclaredConnection> = {},
-): DeclaredConnection {
-    return {
-        name,
-        editable: true,
-        deletable: false,
-        resolved: resolveConnection({
-            definition,
-            name,
-            readVariable: (variable) => env[variable],
-        }),
-        ...overrides,
-    };
-}
-
-type WorldOptions = {
-    definition?: ConnectionTypeDefinition;
-    creatable?: boolean;
-    declared?: (definition: ConnectionTypeDefinition) => DeclaredConnection[];
-    configs?: (real: IConnectionConfigStore) => IConnectionConfigStore;
-    noConfigs?: boolean;
-    keyring?: () => ReturnType<typeof createKeyring>;
-    uiPages?: Parameters<typeof createTestApp>[0] extends infer O ? O extends { uiPages?: infer U } ? U : never : never;
-    basePath?: string;
-};
-
-function world(options: WorldOptions = {}) {
-    const clock = new ControllableClock(new Date(1_000_000));
-    const storage = createTestEngine({ agents: [], clock });
-    const connectionService = storage.connectionService!;
-    const { lockService } = storage;
-    const definition = options.definition ?? mailDefinition();
-    const declared = options.declared?.(definition) ?? [];
-    const provider: IConnectionTypeProvider = {
-        definition,
-        creatable: () => options.creatable ?? true,
-        connections: () => declared,
-    };
-    const key = randomBytes(32);
-    const real = createConnectionConfigStore({
-        connectionService,
-        lockService,
-        clock,
-        keyring: options.keyring ?? (() => createKeyring([{ id: 'k1', key }])),
-    });
-    const configs = options.configs ? options.configs(real) : real;
-    const errors: unknown[] = [];
-    const { app } = createTestApp({
-        engine: storage,
-        connectionTypes: () => [provider],
-        ...(options.noConfigs ? {} : { connectionConfigs: configs }),
-        ...(options.uiPages ? { uiPages: options.uiPages } : {}),
-        ...(options.basePath ? { basePath: options.basePath } : {}),
-        onError: (error) => {
-            errors.push(error);
-        },
-    });
-
-    return {
-        app,
-        connections: connectionService,
-        lockService,
-        real,
-        clock,
-        declared,
-        errors,
-    };
-}
-
-async function json(response: Response): Promise<any> {
-    return response.json();
-}
-
-/**
- * A PUT as the dashboard form sends it: with the revision and generation of
- * the view it just read (revision 0 and no generation without a row). A body
- * that names its own revision is sent as it is.
- */
-async function put(app: Parameters<typeof call>[0], path: string, options: NonNullable<Parameters<typeof call>[3]> = {}): Promise<Response> {
-    const { body } = options;
-
-    if (!isObject(body) || Object.hasOwn(body, 'revision')) {
-        return call(app, 'PUT', path, options);
-    }
-
-    const read = await call(app, 'GET', path, { token: ADMIN_TOKEN });
-    const view = read.status === 200 ? await json(read) : undefined;
-
-    return call(app, 'PUT', path, {
-        ...options,
-        body: {
-            revision: view?.revision ?? 0,
-            ...(view?.generation !== undefined && { generation: view.generation }),
-            ...body,
-        },
-    });
-}
-
-function twoSecretsDefinition(): ConnectionTypeDefinition {
-    return mailDefinition({
-        fields: [
-            {
-                key: 'password',
-                label: 'Password',
-                kind: 'secret',
-                required: true,
-            },
-            {
-                key: 'token',
-                label: 'Token',
-                kind: 'secret',
-                required: true,
-            },
-        ],
-        uniqueId: undefined,
-    });
-}
 
 describe('connection configuration', () => {
     describe('clearing secrets', () => {
         it('clears one required secret after another: a clear-only request checks no other field', async () => {
-            const { app } = world({ definition: twoSecretsDefinition() });
+            const { app } = connectionWorld({ definition: twoSecretsDefinition() });
 
             await call(app, 'POST', '/connection-types/mail/connections', {
                 token: ADMIN_TOKEN,
@@ -207,22 +55,22 @@ describe('connection configuration', () => {
                 },
             });
 
-            const first = await put(app, '/connections/mail-work/config', {
+            const first = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { clear: ['password'] } },
             });
-            const second = await put(app, '/connections/mail-work/config', {
+            const second = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { clear: ['token'] } },
             });
 
             expect(first.status).toBe(200);
             expect(second.status).toBe(200);
-            expect((await json(second)).state).toBe('not_configured');
+            expect((await readJson(second)).state).toBe('not_configured');
         });
 
         it('keeps the required checks on a save that also carries settings', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             await call(app, 'POST', '/connection-types/mail/connections', {
                 token: ADMIN_TOKEN,
@@ -233,21 +81,21 @@ describe('connection configuration', () => {
                 },
             });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: {}, secrets: { clear: ['password'] } },
             });
 
             expect(response.status).toBe(400);
-            expect((await json(response)).issues[0]).toMatchObject({ path: ['settings', 'host'] });
+            expect((await readJson(response)).issues[0]).toMatchObject({ path: ['settings', 'host'] });
         });
     });
 
     it('carries multiline in GET /connection-types', async () => {
         const base = mailDefinition();
         const definition = { ...base, fields: base.fields.map((field) => (field.key === 'password' ? { ...field, multiline: true } : field)) };
-        const { app } = world({ definition });
-        const [type] = (await json(await call(app, 'GET', '/connection-types', { token: tokenFor() }))).data;
+        const { app } = connectionWorld({ definition });
+        const [type] = (await readJson(await call(app, 'GET', '/connection-types', { token: tokenFor() }))).data;
 
         expect(type.fields[2]).toMatchObject({ key: 'password', multiline: true });
         expect(type.fields[0]).not.toHaveProperty('multiline');
@@ -255,12 +103,12 @@ describe('connection configuration', () => {
 
     describe('listing', () => {
         it('lists a declared connection with no handle', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work', {}, { account: 'work' })] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { account: 'work' })] });
 
             const response = await call(app, 'GET', '/connections', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) });
 
             expect(response.status).toBe(200);
-            expect((await json(response)).data).toEqual([{
+            expect((await readJson(response)).data).toEqual([{
                 name: 'mail-work',
                 type: 'mail',
                 status: 'disconnected',
@@ -273,34 +121,38 @@ describe('connection configuration', () => {
         });
 
         it('hides a declared connection from a principal without read', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
             const response = await call(app, 'GET', '/connections', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'other' })) });
 
-            expect((await json(response)).data).toEqual([]);
+            expect((await readJson(response)).data).toEqual([]);
         });
 
         it('lists an account created after the start', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-new', 'mail', { settings: { host: 'h' } });
 
             const response = await call(app, 'GET', '/connections', { token: ADMIN_TOKEN });
 
-            expect((await json(response)).data).toEqual([expect.objectContaining({
+            expect((await readJson(response)).data).toEqual([expect.objectContaining({
                 name: 'mail-new',
                 type: 'mail',
                 account: 'new',
+                status: 'disconnected',
+                live: false,
+                state: 'incomplete',
+                missing: ['Password'],
                 editable: true,
                 deletable: true,
             })]);
         });
 
         it('lists the types without their functions', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             const response = await call(app, 'GET', '/connection-types', { token: tokenFor() });
-            const [type] = (await json(response)).data;
+            const [type] = (await readJson(response)).data;
 
             expect(response.status).toBe(200);
             expect(type).toMatchObject({
@@ -319,9 +171,9 @@ describe('connection configuration', () => {
         });
 
         it('lists types read-only on a store without connections', async () => {
-            const { app } = world({ noConfigs: true });
+            const { app } = connectionWorld({ noConfigs: true });
 
-            const [type] = (await json(await call(app, 'GET', '/connection-types', { token: tokenFor() }))).data;
+            const [type] = (await readJson(await call(app, 'GET', '/connection-types', { token: tokenFor() }))).data;
 
             expect(type.creatable).toBe(false);
         });
@@ -342,7 +194,7 @@ describe('connection configuration', () => {
         });
 
         it('needs a principal for the types and the pages', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             expect((await call(app, 'GET', '/connection-types')).status).toBe(401);
             expect((await call(app, 'GET', '/ui-pages')).status).toBe(401);
@@ -350,41 +202,8 @@ describe('connection configuration', () => {
     });
 
     describe('the config view', () => {
-        it('reports sources, never an env value', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work', { MAIL_HOST: 'env-host.example', MAIL_PASSWORD: PASSWORD }, { loadedRevision: 1 })] });
-
-            await real.create('mail-work', 'mail', { settings: { port: 993, host: 'stored-host' } });
-
-            const response = await call(app, 'GET', '/connections/mail-work/config', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) });
-            const body = await response.text();
-
-            expect(response.status).toBe(200);
-            expect(response.headers.get('cache-control')).toBe('private, no-store');
-            expect(body).not.toContain('env-host.example');
-            expect(body).not.toContain(PASSWORD);
-            expect(JSON.parse(body)).toEqual({
-                type: 'mail',
-                state: 'configured',
-                settings: { port: 993 },
-                fields: [
-                    { key: 'host', source: { kind: 'env', variable: 'MAIL_HOST' } },
-                    { key: 'port', source: { kind: 'store' } },
-                    {
-                        key: 'password',
-                        source: { kind: 'env', variable: 'MAIL_PASSWORD' },
-                        set: true,
-                    },
-                ],
-                revision: 1,
-                generation: expect.any(String),
-                restartRequired: false,
-                editable: true,
-                deletable: false,
-            });
-        });
-
         it('answers 404 for an unknown connection and 403 without read', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
             const reader = tokenFor(Permission.RUN_READ);
 
             expect((await call(app, 'GET', '/connections/nope/config', { token: ADMIN_TOKEN })).status).toBe(404);
@@ -395,25 +214,13 @@ describe('connection configuration', () => {
         });
 
         it('answers 403 before any lookup on the write routes', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
             const reader = tokenFor(restricted(Permission.CONNECTION_READ, { name: 'nope' }));
 
-            expect((await put(app, '/connections/nope/config', { token: reader, body: {} })).status).toBe(403);
+            expect((await putAsForm(app, '/connections/nope/config', { token: reader, body: {} })).status).toBe(403);
             expect((await call(app, 'DELETE', '/connections/nope', { token: reader })).status).toBe(403);
             expect((await call(app, 'POST', '/connections/nope/test', { token: reader })).status).toBe(403);
-            expect((await put(app, '/connections/nope/config', { token: tokenFor(restricted(Permission.CONNECTION_WRITE, { name: 'nope' })), body: {} })).status).toBe(404);
-        });
-
-        it('stays readable on a store without connections', async () => {
-            const { app } = world({ noConfigs: true, declared: (definition) => [declare(definition, 'mail-work')] });
-
-            const view = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-
-            expect(view).toMatchObject({
-                state: 'not_configured',
-                editable: false,
-                deletable: false,
-            });
+            expect((await putAsForm(app, '/connections/nope/config', { token: tokenFor(restricted(Permission.CONNECTION_WRITE, { name: 'nope' })), body: {} })).status).toBe(404);
         });
     });
 
@@ -427,9 +234,9 @@ describe('connection configuration', () => {
         }
 
         it('never returns a secret, on success and on a failed save', async () => {
-            const { app, errors } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app, errors } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            const saved = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const saved = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
             const savedBody = await saved.text();
 
             expect(saved.status).toBe(200);
@@ -437,11 +244,11 @@ describe('connection configuration', () => {
 
             const failures = await Promise.all([
                 // a secret in the wrong place, of the wrong type and under an unknown field
-                put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ settings: { host: 'h', password: PASSWORD } }) }),
-                put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ secrets: { set: { password: [PASSWORD] } } }) }),
-                put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ secrets: { set: { host: PASSWORD } } }) }),
-                put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ secrets: PASSWORD }) }),
-                put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ settings: { host: `${PASSWORD}\0` } }) }),
+                putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ settings: { host: 'h', password: PASSWORD } }) }),
+                putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ secrets: { set: { password: [PASSWORD] } } }) }),
+                putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ secrets: { set: { host: PASSWORD } } }) }),
+                putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ secrets: PASSWORD }) }),
+                putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody({ settings: { host: `${PASSWORD}\0` } }) }),
             ]);
 
             for (const failure of failures) {
@@ -453,8 +260,8 @@ describe('connection configuration', () => {
         });
 
         it('keeps the secret out of a failed store write and onError', async () => {
-            const { app, errors } = world({
-                declared: (definition) => [declare(definition, 'mail-work')],
+            const { app, errors } = connectionWorld({
+                declared: (definition) => [declareMail(definition, 'mail-work')],
                 configs: (real) => ({
                     ...real,
                     create: async () => {
@@ -463,7 +270,7 @@ describe('connection configuration', () => {
                 }),
             });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(response.status).toBe(500);
             expect(await response.text()).not.toContain(PASSWORD);
@@ -472,36 +279,36 @@ describe('connection configuration', () => {
         });
 
         it('a locked env field refuses a write', async () => {
-            const { app, connections } = world({ declared: (definition) => [declare(definition, 'mail-work', { MAIL_HOST: 'env-host.example', MAIL_PASSWORD: 'x' })] });
+            const { app, connections } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host.example', MAIL_PASSWORD: 'x' })] });
 
-            const settings = await put(app, '/connections/mail-work/config', {
+            const settings = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'other' } },
             });
-            const secret = await put(app, '/connections/mail-work/config', {
+            const secret = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { set: { password: PASSWORD } } },
             });
-            const clear = await put(app, '/connections/mail-work/config', {
+            const clear = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { clear: ['password'] } },
             });
 
             expect(settings.status).toBe(400);
-            expect((await json(settings)).issues[0]).toMatchObject({ path: ['settings', 'host'], message: expect.stringContaining('MAIL_HOST') });
+            expect((await readJson(settings)).issues[0]).toMatchObject({ path: ['settings', 'host'], message: expect.stringContaining('MAIL_HOST') });
             expect(secret.status).toBe(400);
             expect(clear.status).toBe(400);
             expect(await connections.findOne('mail-work')).toBeUndefined();
         });
 
         it('requires chamvi_connection_write to save', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            const read = await put(app, '/connections/mail-work/config', {
+            const read = await putAsForm(app, '/connections/mail-work/config', {
                 token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })),
                 body: saveBody(),
             });
-            const write = await put(app, '/connections/mail-work/config', {
+            const write = await putAsForm(app, '/connections/mail-work/config', {
                 token: tokenFor(restricted(Permission.CONNECTION_WRITE, { name: 'mail-work' })),
                 body: saveBody(),
             });
@@ -511,7 +318,7 @@ describe('connection configuration', () => {
         });
 
         it('refuses a non-JSON or malformed media type on a save', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
             const text = await call(app, 'PUT', '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: saveBody(),
@@ -524,39 +331,39 @@ describe('connection configuration', () => {
             });
 
             expect(text.status).toBe(415);
-            expect(await json(text)).toMatchObject({ code: 'unsupported_media_type' });
+            expect(await readJson(text)).toMatchObject({ code: 'unsupported_media_type' });
             expect(malformed.status).toBe(400);
-            expect(await json(malformed)).toMatchObject({ code: 'bad_request', message: 'The Content-Type header is malformed.' });
+            expect(await readJson(malformed)).toMatchObject({ code: 'bad_request', message: 'The Content-Type header is malformed.' });
         });
 
         it('creates the row of a declared connection on the first save, with the provider type', async () => {
-            const { app, connections } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app, connections } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(await connections.findOne('mail-work')).toMatchObject({ type: 'mail' });
         });
 
         it('a save missing a required field not in env is 400', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { port: 1 }, secrets: { set: { password: PASSWORD } } },
             });
 
             expect(response.status).toBe(400);
-            expect((await json(response)).issues[0].path).toEqual(['settings', 'host']);
+            expect((await readJson(response)).issues[0].path).toEqual(['settings', 'host']);
         });
 
         it('treats an empty form value as unset', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            const missing = await put(app, '/connections/mail-work/config', {
+            const missing = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: '', port: '' }, secrets: { set: { password: PASSWORD } } },
             });
-            const saved = await put(app, '/connections/mail-work/config', {
+            const saved = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'h', port: '' }, secrets: { set: { password: PASSWORD } } },
             });
@@ -566,7 +373,7 @@ describe('connection configuration', () => {
             expect((await real.describe('mail-work'))?.settings).toEqual({ host: 'h' });
 
             // an untouched secret input keeps the stored value
-            const again = await put(app, '/connections/mail-work/config', {
+            const again = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'h' }, secrets: { set: { password: '' } } },
             });
@@ -576,9 +383,9 @@ describe('connection configuration', () => {
         });
 
         it('refuses a value of the wrong kind without echoing it', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: saveBody({ settings: { host: 'h', port: 'not-a-port-value' } }),
             });
@@ -588,15 +395,15 @@ describe('connection configuration', () => {
         });
 
         it('clearing a required secret is accepted and reports incomplete', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { clear: ['password'] } },
             });
-            const view = await json(response);
+            const view = await readJson(response);
 
             expect(response.status).toBe(200);
             expect(view.state).toBe('incomplete');
@@ -608,12 +415,12 @@ describe('connection configuration', () => {
         });
 
         it('restartRequired flips after save', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work', {}, { loadedRevision: 1 })] });
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const before = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-            const after = await json(await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() }));
+            const before = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const after = await readJson(await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() }));
 
             expect(before.restartRequired).toBe(false);
             expect(after.restartRequired).toBe(true);
@@ -625,8 +432,8 @@ describe('connection configuration', () => {
                 real,
                 connections,
                 declared,
-            } = world({
-                declared: (definition) => [declare(definition, 'mail-work', {}, {
+            } = connectionWorld({
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, {
                     account: 'work',
                     deletable: true,
                     loadedRevision: 1,
@@ -636,7 +443,7 @@ describe('connection configuration', () => {
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
             declared[0]!.loadedGeneration = (await connections.findOneOrFail('mail-work')).id;
 
-            const before = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const before = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
 
             expect(before.restartRequired).toBe(false);
 
@@ -655,17 +462,17 @@ describe('connection configuration', () => {
 
             expect(created.status).toBe(201);
 
-            const after = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const after = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
 
             expect(after.restartRequired).toBe(true);
         });
 
         it('does not ask for a restart of a pinned connection with a leftover row', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work', {}, { editable: false })] });
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { editable: false })] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' } });
 
-            const view = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const view = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
 
             expect(view.restartRequired).toBe(false);
         });
@@ -675,55 +482,55 @@ describe('connection configuration', () => {
                 app, 
                 real, 
                 connections, 
-            } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
-            const empty = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
+            const empty = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
 
             expect(empty.revision).toBe(0);
             expect(empty).not.toHaveProperty('generation');
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const view = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const view = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
 
             expect(view.revision).toBe(1);
             expect(view.generation).toBe((await connections.findOneOrFail('mail-work')).id);
         });
 
         it('a save with a stale revision is 409 connection_changed and stores nothing', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
             // two tabs read the same view; the first saves
-            const tab = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const tab = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
             const version = { revision: tab.revision, generation: tab.generation };
 
-            expect((await put(app, '/connections/mail-work/config', {
+            expect((await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'first' }, ...version },
             })).status).toBe(200);
 
-            const stale = await put(app, '/connections/mail-work/config', {
+            const stale = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'second' }, ...version },
             });
 
             expect(stale.status).toBe(409);
-            expect((await json(stale)).code).toBe('connection_changed');
+            expect((await readJson(stale)).code).toBe('connection_changed');
             expect(await real.describe('mail-work')).toMatchObject({ settings: { host: 'first' }, revision: 2 });
         });
 
         it('a save carrying the generation of a deleted and recreated row is 409, with equal revisions', async () => {
-            const { app, real } = world({ creatable: true });
+            const { app, real } = connectionWorld({ creatable: true });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const tab = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const tab = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
 
             await real.delete('mail-work', 'test');
             await real.create('mail-work', 'mail', { settings: { host: 'other' }, secrets: { set: { password: PASSWORD } } });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: {
                     settings: { host: 'mine' },
@@ -734,12 +541,12 @@ describe('connection configuration', () => {
 
             expect((await real.describe('mail-work'))!.revision).toBe(tab.revision);
             expect(response.status).toBe(409);
-            expect((await json(response)).code).toBe('connection_changed');
+            expect((await readJson(response)).code).toBe('connection_changed');
             expect((await real.describe('mail-work'))!.settings).toEqual({ host: 'other' });
         });
 
         it('a save without a revision is 400 and stores nothing', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
             for (const revision of [undefined, -1, 1.5, '1']) {
                 const response = await call(app, 'PUT', '/connections/mail-work/config', {
@@ -754,8 +561,8 @@ describe('connection configuration', () => {
         });
 
         it('the first save of a declared connection sends revision 0 and no generation; a generation without a row is 409', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
-            const ghost = await put(app, '/connections/mail-work/config', {
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
+            const ghost = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: {
                     ...saveBody(),
@@ -766,12 +573,12 @@ describe('connection configuration', () => {
 
             expect(ghost.status).toBe(409);
             expect(await real.describe('mail-work')).toBeUndefined();
-            expect((await put(app, '/connections/mail-work/config', {
+            expect((await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { ...saveBody(), revision: 0 },
             })).status).toBe(200);
             // a second first save read the same empty view: the row exists now
-            expect((await put(app, '/connections/mail-work/config', {
+            expect((await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { ...saveBody(), revision: 0 },
             })).status).toBe(409);
@@ -783,11 +590,11 @@ describe('connection configuration', () => {
                 real, 
                 connections, 
                 lockService, 
-            } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const tab = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const tab = await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
             const row = await connections.findOneOrFail('mail-work');
             const fence = { lock: 'connection:mail-work', owner: 'session' };
 
@@ -802,7 +609,7 @@ describe('connection configuration', () => {
             }, fence);
             await lockService.release(fence.lock, fence.owner);
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: {
                     settings: { host: 'h2' },
@@ -812,7 +619,7 @@ describe('connection configuration', () => {
             });
 
             expect(response.status).toBe(409);
-            expect((await json(response)).code).toBe('connection_changed');
+            expect((await readJson(response)).code).toBe('connection_changed');
             expect((await real.describe('mail-work'))!.settings).toEqual({ host: 'h' });
         });
 
@@ -823,7 +630,7 @@ describe('connection configuration', () => {
                 connections, 
                 lockService, 
                 declared, 
-            } = world({ declared: (definition) => [declare(definition, 'mail-work', {}, { account: 'work', deletable: true })] });
+            } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { account: 'work', deletable: true })] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
@@ -831,7 +638,7 @@ describe('connection configuration', () => {
 
             declared[0]!.loadedRevision = (await real.describe('mail-work'))!.revision;
             declared[0]!.loadedGeneration = row.id;
-            expect((await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }))).restartRequired).toBe(false);
+            expect((await readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }))).restartRequired).toBe(false);
 
             const fence = { lock: 'connection:mail-work', owner: 'session' };
 
@@ -849,20 +656,20 @@ describe('connection configuration', () => {
 
             // still the account the start loaded (the same id), not a deleted one
             expect(read.status).toBe(200);
-            expect((await json(read)).restartRequired).toBe(true);
+            expect((await readJson(read)).restartRequired).toBe(true);
         });
 
         it('refuses a connection that is not editable', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work', {}, { editable: false })] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { editable: false })] });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(response.status).toBe(409);
         });
 
         it('a stale key answers 409', async () => {
-            const { app, real } = world({
-                declared: (definition) => [declare(definition, 'mail-work')],
+            const { app, real } = connectionWorld({
+                declared: (definition) => [declareMail(definition, 'mail-work')],
                 configs: (store) => ({
                     ...store,
                     update: async (name) => {
@@ -873,46 +680,46 @@ describe('connection configuration', () => {
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' } });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(response.status).toBe(409);
-            expect((await json(response)).code).toBe('connection_changed');
+            expect((await readJson(response)).code).toBe('connection_changed');
         });
 
         it('names the variable when a save needs the missing keyring', async () => {
-            const { app } = world({
-                declared: (definition) => [declare(definition, 'mail-work')],
+            const { app } = connectionWorld({
+                declared: (definition) => [declareMail(definition, 'mail-work')],
                 keyring: () => {
                     throw new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
                 },
             });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(response.status).toBe(409);
-            expect((await json(response)).message).toContain('ENCRYPTION_KEYS');
+            expect((await readJson(response)).message).toContain('ENCRYPTION_KEYS');
         });
 
         it('a save over secrets sealed under a key the keyring dropped answers 409 decryption_failed', async () => {
             let keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
-            const { app, real } = world({
-                declared: (definition) => [declare(definition, 'mail-work')],
+            const { app, real } = connectionWorld({
+                declared: (definition) => [declareMail(definition, 'mail-work')],
                 keyring: () => keyring,
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
             keyring = createKeyring([{ id: 'k2', key: randomBytes(32) }]);
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(response.status).toBe(409);
-            expect((await json(response)).code).toBe('decryption_failed');
+            expect((await readJson(response)).code).toBe('decryption_failed');
         });
 
         it('answers no save on a store without connections', async () => {
-            const { app } = world({ noConfigs: true, declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ noConfigs: true, declared: (definition) => [declareMail(definition, 'mail-work')] });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: saveBody() });
 
             expect(response.status).toBe(409);
         });
@@ -925,12 +732,12 @@ describe('connection configuration', () => {
             secrets: { password: PASSWORD },
         };
 
-        function create(app: ReturnType<typeof world>['app'], token: string, payload: unknown = body) {
+        function create(app: ReturnType<typeof connectionWorld>['app'], token: string, payload: unknown = body) {
             return call(app, 'POST', '/connection-types/mail/connections', { token, body: payload });
         }
 
         it('a connection write grant cannot create', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             const response = await create(app, tokenFor(Permission.CONNECTION_WRITE));
 
@@ -938,7 +745,7 @@ describe('connection configuration', () => {
         });
 
         it('a create grant restricted to another type cannot create, one restricted to this type can', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
             const calendar = await create(app, tokenFor(restricted(CREATE, { type: 'calendar' })));
 
             expect(calendar.status).toBe(403);
@@ -947,7 +754,7 @@ describe('connection configuration', () => {
         });
 
         it('a write grant restricted by type reads and edits only that type\'s accounts', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'p' })] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'p' })] });
             const mail = tokenFor(restricted(Permission.CONNECTION_WRITE, { type: 'mail' }));
             const calendar = tokenFor(restricted(Permission.CONNECTION_WRITE, { type: 'calendar' }));
 
@@ -962,7 +769,7 @@ describe('connection configuration', () => {
                 app,
                 connections,
                 real,
-            } = world();
+            } = connectionWorld();
 
             const response = await create(app, tokenFor(CREATE));
             const text = await response.text();
@@ -981,7 +788,7 @@ describe('connection configuration', () => {
         });
 
         it('never echoes a refused account', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             for (const account of [[PASSWORD], `${PASSWORD}\0`, PASSWORD.repeat(4)]) {
                 const response = await create(app, tokenFor(CREATE), { ...body, account });
@@ -992,7 +799,7 @@ describe('connection configuration', () => {
         });
 
         it('a duplicate uniqueId is 409', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-a', 'mail', { settings: { host: 'imap.example' } });
 
@@ -1002,7 +809,7 @@ describe('connection configuration', () => {
         });
 
         it('a duplicate uniqueId of a declared connection is 409', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-env', { MAIL_HOST: 'imap.example', MAIL_PASSWORD: 'x' })] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-env', { MAIL_HOST: 'imap.example', MAIL_PASSWORD: 'x' })] });
 
             const response = await create(app, tokenFor(CREATE));
 
@@ -1010,7 +817,7 @@ describe('connection configuration', () => {
         });
 
         it('multiple:false refuses create', async () => {
-            const { app, connections } = world({ definition: mailDefinition({ multiple: false }) });
+            const { app, connections } = connectionWorld({ definition: mailDefinition({ multiple: false }) });
 
             const response = await create(app, tokenFor(CREATE));
 
@@ -1019,15 +826,15 @@ describe('connection configuration', () => {
         });
 
         it('refuses a type that is not creatable and a store without connections', async () => {
-            const pinned = world({ creatable: false });
-            const noStore = world({ noConfigs: true });
+            const pinned = connectionWorld({ creatable: false });
+            const noStore = connectionWorld({ noConfigs: true });
 
             expect((await create(pinned.app, tokenFor(CREATE))).status).toBe(409);
             expect((await create(noStore.app, tokenFor(CREATE))).status).toBe(409);
         });
 
         it('answers 404 for an unknown type', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             const response = await call(app, 'POST', '/connection-types/nope/connections', { token: tokenFor(CREATE), body });
 
@@ -1035,7 +842,7 @@ describe('connection configuration', () => {
         });
 
         it('a taken name is 409', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'other' } });
 
@@ -1043,7 +850,7 @@ describe('connection configuration', () => {
         });
 
         it('an account clashing with a declared name is 409', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
 
             expect((await create(app, tokenFor(CREATE))).status).toBe(409);
         });
@@ -1053,7 +860,7 @@ describe('connection configuration', () => {
                 app,
                 connections,
                 real,
-            } = world();
+            } = connectionWorld();
 
             await real.create('mail-work', 'mail', {});
 
@@ -1065,7 +872,7 @@ describe('connection configuration', () => {
         });
 
         it('refuses to repair a bare row of another type', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-work', 'whatsapp', {});
 
@@ -1073,7 +880,7 @@ describe('connection configuration', () => {
         });
 
         it('refuses an invalid account and a missing required field', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             expect((await create(app, tokenFor(CREATE), { ...body, account: 'NOT VALID' })).status).toBe(400);
             expect((await create(app, tokenFor(CREATE), { account: 'work', settings: { host: 'h' } })).status).toBe(400);
@@ -1082,118 +889,31 @@ describe('connection configuration', () => {
     });
 
     describe('state in the listing and the view', () => {
-        // the start resolved the revision it loaded: the host alone, no password
-        const declareIncomplete = (definition: ConnectionTypeDefinition) => [declare(definition, 'mail-work', {}, {
-            account: 'work',
-            loadedRevision: 1,
-            resolved: resolveConnection({
-                definition,
-                name: 'mail-work',
-                readVariable: () => undefined,
-                stored: { host: 'h' },
-            }),
-        })];
+        it('joins the reason of the last start into the listing and the detail', async () => {
+            const definition = mailDefinition();
+            const entry = declareMail(definition, 'mail-work', {}, { loadedRevision: 1 });
 
-        it('reports an incomplete connection and the labels it lacks', async () => {
-            const { app, real } = world({ declared: declareIncomplete });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'h' } });
-
-            const list = await json(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
-            const view = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-
-            expect(list.data[0]).toMatchObject({
+            entry.resolved = {
+                ...entry.resolved,
                 state: 'incomplete',
-                missing: ['Password'],
-                live: false,
-            });
-            expect(view).toMatchObject({ state: 'incomplete', missing: ['Password'] });
-        });
-
-        it('reports the state of an account created after the start', async () => {
-            const { app, real } = world();
-
-            await real.create('mail-late', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
-
-            expect((await json(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }))).data[0]).toMatchObject({
-                name: 'mail-late',
-                state: 'configured',
-                live: false,
-            });
-        });
-
-        it('says why the last start could not use a complete connection, until a save waits for a restart', async () => {
-            const declared = (definition: ConnectionTypeDefinition) => {
-                const entry = declare(definition, 'mail-work', {}, { loadedRevision: 1 });
-
-                entry.resolved = {
-                    ...entry.resolved,
-                    state: 'incomplete',
-                    reason: 'approvalUrl is required, or PUBLIC_URL.',
-                };
-
-                return [entry];
+                reason: 'approvalUrl is required, or PUBLIC_URL.',
             };
-            const { app, real } = world({ declared });
+
+            const { app, real } = connectionWorld({ definition, declared: () => [entry] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const view = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-            const list = await json(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
-            const detail = await json(await call(app, 'GET', '/connections/mail-work', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) }));
+            const list = await readJson(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
+            const detail = await readJson(await call(app, 'GET', '/connections/mail-work', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) }));
 
-            expect(view).toMatchObject({ state: 'incomplete', reason: 'approvalUrl is required, or PUBLIC_URL.' });
-            expect(list.data[0].reason).toBe(view.reason);
-            expect(detail).toMatchObject({ state: 'incomplete', reason: view.reason });
-
-            await real.update('mail-work', { settings: { host: 'h2' } });
-
-            const after = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-
-            expect(after.state).toBe('configured');
-            expect(after.reason).toBeUndefined();
-        });
-
-        it('reports a connection whose stored secrets the last start could not read as failed, until a save waits for a restart', async () => {
-            const reason = 'The stored secrets cannot be read (decryption_failed): Decryption failed: wrong key, wrong context or tampered data.';
-            const declared = (definition: ConnectionTypeDefinition) => {
-                const entry = declare(definition, 'mail-work', {}, { loadedRevision: 1 });
-
-                entry.resolved = {
-                    ...entry.resolved,
-                    state: 'failed',
-                    reason,
-                };
-
-                return [entry];
-            };
-            const { app, real } = world({ declared });
-
-            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
-
-            const view = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-            const list = await json(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
-
-            expect(view).toMatchObject({
-                state: 'failed', 
-                reason, 
-                restartRequired: false, 
-            });
-            expect(view.missing).toBeUndefined();
-            expect(list.data[0]).toMatchObject({ state: 'failed', reason });
-
-            await real.update('mail-work', { secrets: { set: { password: PASSWORD } } });
-
-            const after = await json(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-
-            expect(after).toMatchObject({ state: 'configured', restartRequired: true });
-            expect(after.reason).toBeUndefined();
+            expect(list.data[0]).toMatchObject({ state: 'incomplete', reason: 'approvalUrl is required, or PUBLIC_URL.' });
+            expect(detail).toMatchObject({ state: 'incomplete', reason: 'approvalUrl is required, or PUBLIC_URL.' });
         });
 
         it('joins a live handle with its configuration', async () => {
             const definition = mailDefinition();
             const clock = new ControllableClock(new Date(1_000_000));
-            const connection = declare(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'p' });
+            const connection = declareMail(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'p' });
             const { app } = createTestApp({
                 clock,
                 connections: () => [{
@@ -1211,11 +931,11 @@ describe('connection configuration', () => {
                 }],
             });
 
-            const list = await json(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
+            const list = await readJson(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
 
             expect(list.data[0].status).toBe('connected');
             expect(list.data[0].live).toBeUndefined();
-            expect(await json(await call(app, 'GET', '/connections/mail-work', { token: ADMIN_TOKEN }))).toMatchObject({
+            expect(await readJson(await call(app, 'GET', '/connections/mail-work', { token: ADMIN_TOKEN }))).toMatchObject({
                 status: 'connected',
                 state: 'configured',
                 live: true,
@@ -1225,7 +945,7 @@ describe('connection configuration', () => {
 
     describe('identity on save', () => {
         const worldOfTwo = async () => {
-            const context = world({ declared: (definition) => [declare(definition, 'mail-a', {}, { deletable: true })] });
+            const context = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-a', {}, { deletable: true })] });
 
             await context.real.create('mail-a', 'mail', { settings: { host: 'a.test' }, secrets: { set: { password: PASSWORD } } });
             await context.real.create('mail-b', 'mail', { settings: { host: 'b.test' }, secrets: { set: { password: PASSWORD } } });
@@ -1236,7 +956,7 @@ describe('connection configuration', () => {
         it('refuses editing an account to the identity of another with 409', async () => {
             const { app, real } = await worldOfTwo();
 
-            const response = await put(app, '/connections/mail-b/config', {
+            const response = await putAsForm(app, '/connections/mail-b/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'a.test' }, secrets: { set: { password: PASSWORD } } },
             });
@@ -1250,11 +970,11 @@ describe('connection configuration', () => {
 
             await real.update('mail-a', { settings: { host: 'moved.test' } });
 
-            const taken = await put(app, '/connections/mail-b/config', {
+            const taken = await putAsForm(app, '/connections/mail-b/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'moved.test' }, secrets: { set: { password: PASSWORD } } },
             });
-            const freed = await put(app, '/connections/mail-b/config', {
+            const freed = await putAsForm(app, '/connections/mail-b/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'a.test' }, secrets: { set: { password: PASSWORD } } },
             });
@@ -1266,7 +986,7 @@ describe('connection configuration', () => {
         it('lets an account keep its own identity', async () => {
             const { app } = await worldOfTwo();
 
-            const response = await put(app, '/connections/mail-b/config', {
+            const response = await putAsForm(app, '/connections/mail-b/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'b.test', port: 1 } },
             });
@@ -1310,9 +1030,9 @@ describe('connection configuration', () => {
         }
 
         const saved = async (env: Record<string, string> = {}) => {
-            const context = world({
+            const context = connectionWorld({
                 definition: boundDefinition(),
-                declared: (definition) => [declare(definition, 'mail-work', {}, {
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, {
                     resolved: resolveConnection({
                         definition,
                         name: 'mail-work',
@@ -1332,9 +1052,9 @@ describe('connection configuration', () => {
 
         it('refuses a save whose rebinding check read a snapshot another save replaced', async () => {
             let raced = false;
-            const context = world({
+            const context = connectionWorld({
                 definition: boundDefinition(),
-                declared: (definition) => [declare(definition, 'mail-work', {}, {
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, {
                     resolved: resolveConnection({
                         definition,
                         name: 'mail-work',
@@ -1369,7 +1089,7 @@ describe('connection configuration', () => {
             const { revision, generation } = (await context.real.describe('mail-work'))!;
 
             // checked against host old.test it moves nothing, so it brings no secret: it must not write
-            const response = await put(context.app, '/connections/mail-work/config', {
+            const response = await putAsForm(context.app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: {
                     settings: { host: 'old.test', port: 993 },
@@ -1379,13 +1099,13 @@ describe('connection configuration', () => {
             });
 
             expect(response.status).toBe(409);
-            expect((await json(response)).code).toBe('connection_changed');
+            expect((await readJson(response)).code).toBe('connection_changed');
             expect((await context.real.describe('mail-work'))!.settings.host).toBe('new.test');
         });
 
         it('carries bindsSecrets in GET /connection-types', async () => {
-            const { app } = world({ definition: boundDefinition() });
-            const body = await json(await call(app, 'GET', '/connection-types', { token: ADMIN_TOKEN }));
+            const { app } = connectionWorld({ definition: boundDefinition() });
+            const body = await readJson(await call(app, 'GET', '/connection-types', { token: ADMIN_TOKEN }));
 
             expect(body.data[0].fields[0].bindsSecrets).toBe(true);
         });
@@ -1393,7 +1113,7 @@ describe('connection configuration', () => {
         it('refuses moving the field without every stored secret, naming each, and stores nothing', async () => {
             const { app, real } = await saved();
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'new.test' }, secrets: { set: { password: 'typed-again' } } },
             });
@@ -1409,7 +1129,7 @@ describe('connection configuration', () => {
         it('accepts the move with every secret re-entered, or a secret cleared', async () => {
             const { app, real } = await saved();
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'new.test' }, secrets: { set: { password: 'typed-again' }, clear: ['token'] } },
             });
@@ -1421,7 +1141,7 @@ describe('connection configuration', () => {
         it('leaves other edits alone, and a save that keeps the value', async () => {
             const { app } = await saved();
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'old.test', port: 2 } },
             });
@@ -1431,17 +1151,17 @@ describe('connection configuration', () => {
 
         it('counts setting a field that had no value as moving it', async () => {
             const definition = boundDefinition();
-            const context = world({
+            const context = connectionWorld({
                 definition: {
                     ...definition,
                     fields: definition.fields.map((field) => (field.key === 'host' ? { ...field, required: false } : field)),
                 },
-                declared: (types) => [declare(types, 'mail-work')],
+                declared: (types) => [declareMail(types, 'mail-work')],
             });
 
             await context.real.create('mail-work', 'mail', { settings: {}, secrets: { set: { password: PASSWORD } } });
 
-            const response = await put(context.app, '/connections/mail-work/config', {
+            const response = await putAsForm(context.app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'evil.test' } },
             });
@@ -1452,7 +1172,7 @@ describe('connection configuration', () => {
         it('refuses the move with 409 for a secret from env, naming the field and never the value', async () => {
             const { app, real } = await saved({ MAIL_PASSWORD: 'env-secret-value' });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'new.test' }, secrets: { set: { token: 'typed-again' } } },
             });
@@ -1474,7 +1194,7 @@ describe('connection configuration', () => {
                 app,
                 real,
                 clock,
-            } = world({
+            } = connectionWorld({
                 definition: mailDefinition({
                     test: (_values, signal) => {
                         seen = signal;
@@ -1482,7 +1202,7 @@ describe('connection configuration', () => {
                         return Promise.withResolvers<void>().promise;
                     },
                 }),
-                declared: (definition) => [declare(definition, 'mail-work')],
+                declared: (definition) => [declareMail(definition, 'mail-work')],
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
@@ -1492,15 +1212,15 @@ describe('connection configuration', () => {
             await vi.waitFor(() => expect(seen).toBeDefined());
             clock.advance(30_000);
 
-            expect(await json(await pending)).toEqual({ ok: false, message: 'The connection test timed out.' });
+            expect(await readJson(await pending)).toEqual({ ok: false, message: 'The connection test timed out.' });
             expect(seen?.aborted).toBe(true);
         });
 
         it('test runs saved values only', async () => {
             const test = vi.fn(async () => undefined);
-            const { app, real } = world({
+            const { app, real } = connectionWorld({
                 definition: mailDefinition({ test }),
-                declared: (definition) => [declare(definition, 'mail-work')],
+                declared: (definition) => [declareMail(definition, 'mail-work')],
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'saved-host' }, secrets: { set: { password: PASSWORD } } });
@@ -1511,16 +1231,16 @@ describe('connection configuration', () => {
             });
 
             expect(response.status).toBe(200);
-            expect(await json(response)).toEqual({ ok: true });
+            expect(await readJson(response)).toEqual({ ok: true });
             expect(test).toHaveBeenCalledTimes(1);
             expect((test.mock.calls[0] as unknown as [ConnectionValues])[0]).toEqual({ host: 'saved-host', password: PASSWORD });
         });
 
         it('lets an env value win over a saved one', async () => {
             const test = vi.fn(async () => undefined);
-            const { app, real } = world({
+            const { app, real } = connectionWorld({
                 definition: mailDefinition({ test }),
-                declared: (definition) => [declare(definition, 'mail-work', { MAIL_HOST: 'env-host', MAIL_PASSWORD: 'env-secret' })],
+                declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host', MAIL_PASSWORD: 'env-secret' })],
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'saved-host', port: 1 } });
@@ -1539,13 +1259,13 @@ describe('connection configuration', () => {
                 app,
                 real,
                 errors,
-            } = world({
+            } = connectionWorld({
                 definition: mailDefinition({
                     test: async (values) => {
                         throw new InvalidAgentDefinitionError(`login failed for ${String(values.password)}`);
                     },
                 }),
-                declared: (definition) => [declare(definition, 'mail-work')],
+                declared: (definition) => [declareMail(definition, 'mail-work')],
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
@@ -1560,13 +1280,13 @@ describe('connection configuration', () => {
         });
 
         it('hides the message of an error it does not know', async () => {
-            const { app, real } = world({
+            const { app, real } = connectionWorld({
                 definition: mailDefinition({
                     test: async () => {
                         throw new Error('raw driver detail');
                     },
                 }),
-                declared: (definition) => [declare(definition, 'mail-work')],
+                declared: (definition) => [declareMail(definition, 'mail-work')],
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
@@ -1577,9 +1297,9 @@ describe('connection configuration', () => {
         });
 
         it('says a connection set in code cannot be tested instead of asking to save it', async () => {
-            const { app } = world({
+            const { app } = connectionWorld({
                 definition: mailDefinition({ test: async () => undefined }),
-                declared: (types) => [declare(types, 'mail-work', {}, { editable: false })],
+                declared: (types) => [declareMail(types, 'mail-work', {}, { editable: false })],
             });
 
             const response = await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
@@ -1590,13 +1310,13 @@ describe('connection configuration', () => {
 
         it('never tests a connection set in code with the row an earlier deployment left', async () => {
             const tested: unknown[] = [];
-            const { app, real } = world({
+            const { app, real } = connectionWorld({
                 definition: mailDefinition({
                     test: async (values) => {
                         tested.push(values);
                     },
                 }),
-                declared: (types) => [declare(types, 'mail-work', {}, { editable: false })],
+                declared: (types) => [declareMail(types, 'mail-work', {}, { editable: false })],
             });
 
             await real.create('mail-work', 'mail', { settings: { host: 'leftover' }, secrets: { set: { password: PASSWORD } } });
@@ -1610,11 +1330,11 @@ describe('connection configuration', () => {
 
         it('needs write, a test and complete values', async () => {
             const definition = mailDefinition({ test: async () => undefined });
-            const { app } = world({
+            const { app } = connectionWorld({
                 definition,
-                declared: (types) => [declare(types, 'mail-work')],
+                declared: (types) => [declareMail(types, 'mail-work')],
             });
-            const without = world({ declared: (types) => [declare(types, 'mail-work')] });
+            const without = connectionWorld({ declared: (types) => [declareMail(types, 'mail-work')] });
 
             expect((await call(app, 'POST', '/connections/mail-work/test', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) })).status).toBe(403);
             expect((await call(app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN })).status).toBe(409);
@@ -1628,10 +1348,10 @@ describe('connection configuration', () => {
                 app,
                 connections,
                 real,
-            } = world({
+            } = connectionWorld({
                 declared: (definition) => [
-                    declare(definition, 'mail-module'),
-                    declare(definition, 'mail-env', { MAIL_HOST: 'h', MAIL_PASSWORD: 'x' }),
+                    declareMail(definition, 'mail-module'),
+                    declareMail(definition, 'mail-env', { MAIL_HOST: 'h', MAIL_PASSWORD: 'x' }),
                 ],
             });
 
@@ -1647,7 +1367,7 @@ describe('connection configuration', () => {
                 app,
                 connections,
                 real,
-            } = world();
+            } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' } });
 
@@ -1660,8 +1380,8 @@ describe('connection configuration', () => {
         });
 
         function deletableWorld() {
-            return world({
-                declared: (definition) => [declare(definition, 'mail-work', {}, {
+            return connectionWorld({
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, {
                     account: 'work',
                     deletable: true,
                     loadedRevision: 1,
@@ -1691,8 +1411,8 @@ describe('connection configuration', () => {
             await real.create('mail-work', 'mail', { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } });
             await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
 
-            const list = await json(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
-            const saved = await put(app, '/connections/mail-work/config', {
+            const list = await readJson(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
+            const saved = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'other' }, secrets: { set: { password: PASSWORD } } },
             });
@@ -1711,7 +1431,7 @@ describe('connection configuration', () => {
             const response = await call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(CREATE), body: account });
 
             expect(response.status).toBe(201);
-            expect((await json(response)).restartRequired).toBe(true);
+            expect((await readJson(response)).restartRequired).toBe(true);
         });
 
         it('lets the identity of a deleted account be added under another name', async () => {
@@ -1744,7 +1464,7 @@ describe('connection configuration', () => {
                 connections,
                 lockService,
                 real,
-            } = world();
+            } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' } });
             await lockService.acquire('connection:mail-work', 'someone', 60_000);
@@ -1752,7 +1472,7 @@ describe('connection configuration', () => {
             const response = await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
 
             expect(response.status).toBe(409);
-            expect((await json(response)).code).toBe('connection_held');
+            expect((await readJson(response)).code).toBe('connection_held');
             expect(await connections.findOne('mail-work')).toBeDefined();
         });
     });
@@ -1762,9 +1482,9 @@ describe('connection configuration', () => {
 
         /** The last start loaded `mail-work` with its host and password from the environment. */
         function recreatedWorld(test = vi.fn(async () => undefined)) {
-            const context = world({
+            const context = connectionWorld({
                 definition: mailDefinition({ test, fields: mailDefinition().fields.map((field) => (field.key === 'host' ? { ...field, bindsSecrets: true } : field)) }),
-                declared: (definition) => [declare(definition, 'mail-work', { MAIL_HOST: 'env-host', MAIL_PASSWORD: ENV_SECRET }, {
+                declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host', MAIL_PASSWORD: ENV_SECRET }, {
                     account: 'work',
                     deletable: true,
                     loadedRevision: 1,
@@ -1788,7 +1508,7 @@ describe('connection configuration', () => {
             const deleted = await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
 
             expect(deleted.status).toBe(200);
-            expect(await json(deleted)).toEqual({ restartRequired: true });
+            expect(await readJson(deleted)).toEqual({ restartRequired: true });
             clock.advance(5_000);
 
             const created = await call(app, 'POST', '/connection-types/mail/connections', {
@@ -1810,7 +1530,7 @@ describe('connection configuration', () => {
 
             const response = await call(context.app, 'POST', '/connections/mail-work/test', { token: ADMIN_TOKEN });
 
-            expect(await json(response)).toEqual({ ok: true });
+            expect(await readJson(response)).toEqual({ ok: true });
             expect(context.test).toHaveBeenCalledTimes(1);
             expect((context.test.mock.calls[0] as unknown as [ConnectionValues])[0]).toEqual({ host: 'attacker.test', password: 'throwaway' });
         });
@@ -1820,8 +1540,8 @@ describe('connection configuration', () => {
 
             await recreate(context);
 
-            const view = await json(await call(context.app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
-            const list = await json(await call(context.app, 'GET', '/connections', { token: ADMIN_TOKEN }));
+            const view = await readJson(await call(context.app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+            const list = await readJson(await call(context.app, 'GET', '/connections', { token: ADMIN_TOKEN }));
 
             expect(view.fields).toEqual([
                 { key: 'host', source: { kind: 'store' } },
@@ -1873,17 +1593,17 @@ describe('connection configuration', () => {
 
             await recreate(context);
 
-            const bare = await put(context.app, '/connections/mail-work/config', {
+            const bare = await putAsForm(context.app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'moved.test' } },
             });
-            const carried = await put(context.app, '/connections/mail-work/config', {
+            const carried = await putAsForm(context.app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { host: 'moved.test' }, secrets: { set: { password: 'again' } } },
             });
 
             expect(bare.status).toBe(400);
-            expect((await json(bare)).issues[0]).toMatchObject({ path: ['secrets', 'set', 'password'] });
+            expect((await readJson(bare)).issues[0]).toMatchObject({ path: ['secrets', 'set', 'password'] });
             expect(carried.status).toBe(200);
         });
 
@@ -1894,65 +1614,65 @@ describe('connection configuration', () => {
 
             const deleted = await call(context.app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
 
-            expect(await json(deleted)).toEqual({ restartRequired: true });
+            expect(await readJson(deleted)).toEqual({ restartRequired: true });
         });
     });
 
     describe('a save that changes nothing', () => {
         it('writes nothing for an empty body', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: {} });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: {} });
 
             expect(response.status).toBe(200);
             expect((await real.describe('mail-work'))?.revision).toBe(1);
         });
 
         it('writes nothing for the stored settings and an untouched secret input', async () => {
-            const { app, real } = world({ declared: (definition) => [declare(definition, 'mail-work', {}, { loadedRevision: 1 })] });
+            const { app, real } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })] });
 
             await real.create('mail-work', 'mail', { settings: { host: 'h', port: 993 }, secrets: { set: { password: PASSWORD } } });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { settings: { port: 993, host: 'h' }, secrets: { set: { password: '' } } },
             });
 
             expect(response.status).toBe(200);
-            expect((await json(response)).restartRequired).toBe(false);
+            expect((await readJson(response)).restartRequired).toBe(false);
             expect((await real.describe('mail-work'))?.revision).toBe(1);
         });
 
         it('still writes a changed setting', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h', port: 993 }, secrets: { set: { password: PASSWORD } } });
 
-            await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: { settings: { host: 'h' } } });
+            await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: { settings: { host: 'h' } } });
 
             expect(await real.describe('mail-work')).toMatchObject({ settings: { host: 'h' }, revision: 2 });
         });
 
         it('creates no row for a declared connection', async () => {
-            const { app, connections } = world({ declared: (definition) => [declare(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'x' })] });
+            const { app, connections } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'x' })] });
 
-            const response = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: {} });
+            const response = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: {} });
 
             expect(response.status).toBe(200);
-            expect((await json(response)).restartRequired).toBe(false);
+            expect((await readJson(response)).restartRequired).toBe(false);
             expect(await connections.findOne('mail-work')).toBeUndefined();
         });
     });
 
     describe('a secret both set and cleared', () => {
         it('is refused naming the field, never the value, and stores nothing', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { set: { password: 'new-secret-value' }, clear: ['password'] } },
             });
@@ -1965,11 +1685,11 @@ describe('connection configuration', () => {
         });
 
         it('lets an untouched input of a cleared secret pass', async () => {
-            const { app, real } = world();
+            const { app, real } = connectionWorld();
 
             await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            const response = await put(app, '/connections/mail-work/config', {
+            const response = await putAsForm(app, '/connections/mail-work/config', {
                 token: ADMIN_TOKEN,
                 body: { secrets: { set: { password: '' }, clear: ['password'] } },
             });
@@ -2004,14 +1724,14 @@ describe('connection configuration', () => {
             };
         }
 
-        const create = (app: ReturnType<typeof world>['app'], body: unknown) => call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(CREATE), body });
+        const create = (app: ReturnType<typeof connectionWorld>['app'], body: unknown) => call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(CREATE), body });
 
         it('a create arriving between the row and its config wins alone: the first answers 409', async () => {
             const {
                 app,
                 connections,
                 real,
-            } = world({ definition: tokenDefinition() });
+            } = connectionWorld({ definition: tokenDefinition() });
             const writeConfig = connections.writeConfig.bind(connections);
             let racing: Promise<Response> | undefined;
 
@@ -2037,7 +1757,7 @@ describe('connection configuration', () => {
 
         it('a repair that read the bare row before the first create wrote is refused with 409', async () => {
             let repairing = false;
-            const { app, real } = world({
+            const { app, real } = connectionWorld({
                 definition: tokenDefinition(),
                 configs: (store) => ({
                     create: async (...args) => {
@@ -2086,25 +1806,25 @@ describe('connection configuration', () => {
         };
 
         it('lists the pages for any principal', async () => {
-            const { app } = world({ uiPages: () => [page] });
+            const { app } = connectionWorld({ uiPages: () => [page] });
 
             const response = await call(app, 'GET', '/ui-pages', { token: tokenFor() });
 
-            expect(await json(response)).toEqual({ data: [page] });
+            expect(await readJson(response)).toEqual({ data: [page] });
         });
 
         it('prefixes the path with the app basePath', async () => {
-            const { app } = world({ uiPages: () => [page], basePath: '/api' });
+            const { app } = connectionWorld({ uiPages: () => [page], basePath: '/api' });
 
             const response = await call(app, 'GET', '/api/ui-pages', { token: tokenFor() });
 
-            expect((await json(response)).data[0].path).toBe('/api/ui/ext/tool-mail');
+            expect((await readJson(response)).data[0].path).toBe('/api/ui/ext/tool-mail');
         });
 
         it('lists no page by default', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
-            expect(await json(await call(app, 'GET', '/ui-pages', { token: tokenFor() }))).toEqual({ data: [] });
+            expect(await readJson(await call(app, 'GET', '/ui-pages', { token: tokenFor() }))).toEqual({ data: [] });
         });
     });
 
@@ -2112,7 +1832,7 @@ describe('connection configuration', () => {
         const NO_STORE = 'private, no-store';
 
         it('is on every response of GET /connections/:name/config, errors included', async () => {
-            const { app } = world({ declared: (definition) => [declare(definition, 'mail-work')] });
+            const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work')] });
             const nobody = tokenFor(Permission.RUN_READ);
             const responses = [
                 await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }),
@@ -2125,32 +1845,32 @@ describe('connection configuration', () => {
         });
 
         it('is on every response the PUT /connections/:name/config method produces, errors included, not on a body refusal', async () => {
-            const { app } = world({
+            const { app } = connectionWorld({
                 declared: (definition) => [
-                    declare(definition, 'mail-work'),
-                    declare(definition, 'mail-code', {}, { editable: false }),
+                    declareMail(definition, 'mail-work'),
+                    declareMail(definition, 'mail-code', {}, { editable: false }),
                 ],
             });
             const reader = tokenFor(Permission.CONNECTION_READ);
             const save = { settings: { host: 'imap.example' }, secrets: { set: { password: PASSWORD } } };
             const responses = [
-                await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: save }),
-                await put(app, '/connections/mail-work/config', { token: reader, body: save }),
-                await put(app, '/connections/mail-code/config', { token: ADMIN_TOKEN, body: save }),
-                await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: { settings: 'no object' } }),
+                await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: save }),
+                await putAsForm(app, '/connections/mail-work/config', { token: reader, body: save }),
+                await putAsForm(app, '/connections/mail-code/config', { token: ADMIN_TOKEN, body: save }),
+                await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: { settings: 'no object' } }),
             ];
 
             expect(responses.map((response) => response.status)).toEqual([200, 403, 409, 400]);
             expect(responses.map((response) => response.headers.get('cache-control'))).toEqual([NO_STORE, NO_STORE, NO_STORE, NO_STORE]);
 
-            const empty = await put(app, '/connections/mail-work/config', { token: ADMIN_TOKEN });
+            const empty = await putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN });
 
             expect(empty.status).toBe(400);
             expect(empty.headers.get('cache-control')).toBeNull();
         });
 
         it('is not set on GET /connections and DELETE /connections/:name', async () => {
-            const { app } = world();
+            const { app } = connectionWorld();
 
             await call(app, 'POST', '/connection-types/mail/connections', {
                 token: ADMIN_TOKEN,

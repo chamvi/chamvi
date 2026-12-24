@@ -213,6 +213,7 @@ describe('public api', () => {
         'defineRemoteAgent',
         'Engine',
         'formatRevision',
+        'ConnectionConfigService',
         'ConnectionService',
         'ConversationService',
         'AgentRevisionService',
