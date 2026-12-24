@@ -141,6 +141,8 @@ export interface IDeferredGithubApp extends IGithubApp {
     bind(app: IGithubApp): void;
     /** Back to not configured. */
     unbind(): void;
+    /** The bound App itself, for work of several requests outside a tool call; the facade while none is bound. */
+    current(): IGithubApp;
 }
 
 export type DeferredGithubAppOptions = ({

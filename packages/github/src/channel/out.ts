@@ -11,7 +11,9 @@ import { ChamviError, ValidationError, isChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError, effectMarker } from '@chamvi/core';
 import type { ChannelMessage, ChannelSendOptions } from '@chamvi/core';
 import type { TriggerEnvelope } from '@chamvi/core-kit';
+import { currentGithubApp } from '../app/deferred.ts';
 import { isSameLogin } from '../app/helpers/index.ts';
+import type { IGithubApp } from '../app/types.ts';
 import { isPositiveInteger } from '../subscription/helpers.ts';
 import { GITHUB_REQUEST_ERROR_CODE } from '../tools/constants.ts';
 import { hasFooterMarker, untilAborted } from '../tools/helpers/index.ts';
@@ -47,6 +49,7 @@ function requestError(error: unknown): ChamviError {
  * lookup is a `github_request` ChamviError.
  */
 async function installationOf(
+    app: IGithubApp,
     target: { owner: string; repo: string },
     message: ChannelMessage,
     trigger: TriggerEnvelope,
@@ -69,7 +72,7 @@ async function installationOf(
     let found: number | undefined;
 
     try {
-        found = await options.app.installationFor(target);
+        found = await app.installationFor(target);
     } catch (error) {
         throw requestError(error);
     }
@@ -82,8 +85,8 @@ async function installationOf(
         return event;
     }
 
-    if (options.app.installationId !== undefined) {
-        return options.app.installationId;
+    if (app.installationId !== undefined) {
+        return app.installationId;
     }
 
     throw new InvalidAgentDefinitionError(
@@ -112,7 +115,6 @@ async function installationOf(
  * abort reason when `opts.signal` aborts.
  */
 export function createCommentSender(options: ResolvedGithubChannelOptions) {
-    const { app } = options;
     // The slot releases in flight, by slot key: an entry is removed once its release settled.
     const releases = new Map<string, Promise<void>>();
 
@@ -129,6 +131,8 @@ export function createCommentSender(options: ResolvedGithubChannelOptions) {
 
         opts.signal?.throwIfAborted();
 
+        // one App for the whole send: another one knows neither its installation id nor its comments
+        const app = currentGithubApp(options.app);
         const controller = new AbortController();
         const timeout = new ChamviError({
             message: `GitHub did not answer within ${options.timeoutMs}ms.`,
@@ -200,7 +204,7 @@ export function createCommentSender(options: ResolvedGithubChannelOptions) {
                     }
                 }
 
-                const installationId = await untilAborted(installationOf(target, message, opts.trigger, options), signal);
+                const installationId = await untilAborted(installationOf(app, target, message, opts.trigger, options), signal);
                 const octokit = await app.octokit(installationId);
 
                 octokit.hook.before('request', (request) => {

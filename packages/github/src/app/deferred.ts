@@ -74,6 +74,9 @@ export function createDeferredGithubApp(options: DeferredGithubAppOptions): IDef
         unbind() {
             binding.swap(bindingOf(undefined));
         },
+        current() {
+            return binding.client.app ?? app;
+        },
         async octokit(id: number): Promise<GithubOctokit> {
             return resolved().octokit(id);
         },
@@ -107,6 +110,11 @@ export function createDeferredGithubApp(options: DeferredGithubAppOptions): IDef
     };
 
     return app;
+}
+
+/** The App behind `app` now: one object for work of several requests, whatever is bound meanwhile. */
+export function currentGithubApp(app: IGithubApp): IGithubApp {
+    return (app as Partial<IDeferredGithubApp>).current?.() ?? app;
 }
 
 /** False only for a deferred App while none is bound. */

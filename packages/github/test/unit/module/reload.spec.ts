@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,7 +22,14 @@ import {
     defineSimpleAgent,
     defineTool,
 } from '@chamvi/core';
-import type { ConnectionConfigUpdate, IDestinationGuard } from '@chamvi/core';
+import type {
+    ChannelContext,
+    ChannelMessage,
+    ChannelRequest,
+    ChannelSendOptions,
+    ConnectionConfigUpdate,
+    IDestinationGuard,
+} from '@chamvi/core';
 import {
     AppToken,
     componentsModule,
@@ -140,6 +147,8 @@ async function start(options: StartOptions = {}) {
 
     return {
         container,
+        engine,
+        channel: () => container.resolveAll(AppToken.CHANNELS).find((entry) => entry.name === 'github')!,
         module,
         logger,
         probe,
@@ -209,7 +218,7 @@ describe('a stored GitHub connection changed while the app runs', () => {
         const next = githubOf('2', 77);
         let fake = old;
         const app = await start({ module: { fetch: (...args) => fake.fetch(...args) }, stored: storedOf(old, '1') });
-        const [channel] = app.container.resolveAll(AppToken.CHANNELS);
+        const channel = app.channel();
         const seen: unknown[] = [];
 
         app.probe.run = async (github) => {
@@ -228,7 +237,7 @@ describe('a stored GitHub connection changed while the app runs', () => {
         expect((await app.call('github_get_issue', ISSUE)).error).toBeUndefined();
         expect(exchangesOf(old)).toEqual(['/app/installations/42/access_tokens']);
         expect(exchangesOf(next)).toEqual(['/app/installations/77/access_tokens']);
-        expect(app.container.resolveAll(AppToken.CHANNELS)[0]).toBe(channel);
+        expect(app.channel()).toBe(channel);
         expect(seen[1]).toBe(seen[0]);
         expect(seen[0]).toBe(app.module.app);
     });
@@ -248,6 +257,82 @@ describe('a stored GitHub connection changed while the app runs', () => {
 
         expect((await app.call('probe')).output).toEqual(['1', '1', '2']);
         expect(app.module.app.appId).toBe('2');
+    });
+
+    it('a comment sent outside a tool call finishes on the App it started with', async () => {
+        const old = githubOf('1', 42);
+        let onLookup: (() => Promise<void>) | undefined;
+        const app = await start({
+            module: {
+                fetch: async (...args) => {
+                    if (String(args[0]).endsWith('/installation')) {
+                        await onLookup?.();
+                    }
+
+                    // knows the App 1 only: a request of the App 2 is refused
+                    return old.fetch(...args);
+                },
+            },
+            stored: storedOf(old, '1'),
+        });
+        const channel = app.channel();
+
+        onLookup = async () => {
+            onLookup = undefined;
+            await app.update({ settings: { appId: '2' } });
+            await app.reload();
+        };
+        await channel.out!({
+            kind: 'message',
+            key: 'k1',
+            body: 'Hello',
+            agent: 'triager',
+            runId: 'r1',
+        } as ChannelMessage, 'octo/demo#7', {
+            trigger: {
+                id: 't1',
+                agent: 'triager',
+                trigger: 'http',
+                channel: 'http',
+                payload: {},
+                receivedAt: new Date(clock.now()),
+            },
+        } as ChannelSendOptions);
+
+        expect(app.module.app.appId).toBe('2');
+        expect(exchangesOf(old)).toEqual(['/app/installations/42/access_tokens']);
+        expect(old.comments.get('octo/demo#7')).toHaveLength(1);
+    });
+
+    it('a delivery is checked by the App it arrived at', async () => {
+        const old = githubOf('1', 42);
+        const app = await start({ module: { fetch: old.fetch }, stored: storedOf(old, '1') });
+        const channel = app.channel();
+        const body = Buffer.from(JSON.stringify({ action: 'opened', repository: { full_name: 'octo/demo' } }));
+        const signature = createHmac('sha256', 'stored-secret').update(body).digest('hex');
+        const request = new Request('http://localhost/channels/github', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                'x-github-event': 'issues',
+                'x-github-delivery': 'd1',
+                'x-hub-signature-256': `sha256=${signature}`,
+            },
+            body: new ReadableStream({
+                // the change lands while the body arrives
+                async pull(controller) {
+                    await app.update({ secrets: { set: { webhookSecret: 'another-secret' } } });
+                    await app.reload();
+                    controller.enqueue(new Uint8Array(body));
+                    controller.close();
+                },
+            }, { highWaterMark: 0 }),
+            duplex: 'half',
+        } as RequestInit);
+        const response = await channel.in!({ request, subpath: '' } as ChannelRequest, { engine: app.engine } as ChannelContext);
+
+        expect(response.status).toBeLessThan(300);
+        expect(app.module.app.verifySignature(new Uint8Array(body), `sha256=${signature}`)).toBe(false);
     });
 
     it('a stored value the App refuses unbinds it: incomplete with the reason, tools fail with connection_not_configured', async () => {
@@ -350,6 +435,41 @@ describe('a stored GitHub connection changed while the app runs', () => {
         });
         expect(app.connection().loadedRevision).toBe((await app.configs.describe('github'))!.revision);
         expect(() => app.module.app.appId).toThrow(ConnectionNotConfiguredError);
+    });
+
+    it('an unexpected error, also one that repeats while listing, leaves the connection incomplete and idle', async () => {
+        const fake = githubOf('1', 42);
+        const options: GithubModuleOptions = { fetch: fake.fetch };
+        const app = await start({ module: options, stored: storedOf(fake, '1') });
+        const create = app.configs.read.bind(app.configs);
+
+        await app.update({ settings: { appId: '1', slug: 'changed' } });
+        app.configs.read = async (name) => {
+            const row = await create(name);
+
+            // the resolved values are read on every resolve
+            return row && {
+                ...row,
+                values: Object.defineProperty({ ...row.values }, 'slug', {
+                    enumerable: true,
+                    get: () => {
+                        throw new TypeError('quotes a value');
+                    },
+                }),
+            };
+        };
+        await app.reload();
+
+        expect(app.connection().resolved).toMatchObject({
+            state: 'incomplete',
+            reason: 'The connection could not be loaded: an unexpected error (TypeError).',
+        });
+        expect(() => app.module.app.appId).toThrow(ConnectionNotConfiguredError);
+        expect(app.logger.lines.join('\n')).not.toContain('quotes a value');
+
+        app.configs.read = create;
+        await app.reload();
+        expect(app.module.app.appId).toBe('1');
     });
 
     it('a deleted row returns the connection to not configured, without a loaded revision', async () => {

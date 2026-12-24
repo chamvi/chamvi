@@ -74,7 +74,11 @@ export function applyGithubConnection(
     };
 }
 
-/** How a reload lists a connection whose load failed with `error`, which would have failed a start. */
+/**
+ * How a reload lists a connection whose load failed with `error`, which would
+ * have failed a start: `incomplete` with the reason, since `failed` says that
+ * the stored secrets cannot be read, which it stays when they cannot.
+ */
 function refusedGithubConnection(input: GithubInstanceInput, row: StoredConnection | undefined, error: unknown): ResolvedConnection {
     const { name } = input.instance;
     const definition = githubConnectionDefinition();
@@ -82,33 +86,46 @@ function refusedGithubConnection(input: GithubInstanceInput, row: StoredConnecti
     // another error's message may quote a value: only its class is shown
     const reason = refusal ?
         withoutValue(refusal.message) :
-        `The connection could not be loaded (${Error.isError(error) ? error.name : 'unknown error'}).`;
+        `The connection could not be loaded: an unexpected error (${Error.isError(error) ? error.name : 'unknown'}).`;
 
     input.container.resolve(AppToken.LOGGER).warn(`The GitHub connection "${name}" is not used until it is repaired: ${reason}`);
 
-    // nothing is required here: a gap beside env values, which resolving refuses, is what may have failed
-    const resolved = resolveStoredConnection({
-        definition: { ...definition, fields: definition.fields.map((field) => ({ ...field, required: false })) },
-        name,
-        readVariable: (variable) => envSecret(input.env, variable),
-        preset: presetOf(input.options),
-    }, row);
+    let resolved: ResolvedConnection;
+
+    try {
+        // nothing is required here: a gap beside env values, which resolving refuses, is what may have failed
+        resolved = resolveStoredConnection({
+            definition: { ...definition, fields: definition.fields.map((field) => ({ ...field, required: false })) },
+            name,
+            readVariable: (variable) => envSecret(input.env, variable),
+            preset: presetOf(input.options),
+        }, row);
+    } catch {
+        // resolving is what failed: listed without values
+        return {
+            name,
+            values: {},
+            sources: Object.fromEntries(definition.fields.map((field) => [field.key, { kind: 'unset' }])),
+            missing: [],
+            state: 'incomplete',
+            reason,
+        };
+    }
 
     return {
         ...resolved,
         missing: definition.fields
             .filter((field) => field.required && resolved.sources[field.key]?.kind === 'unset')
             .map((field) => field.key),
-        state: refusal ? 'incomplete' : 'failed',
-        reason,
+        ...(resolved.state !== 'failed' && { state: 'incomplete', reason }),
     };
 }
 
 /**
  * Reads the stored row again and binds its App behind the same facade, so
  * the channel, the resolver and the tools stay as they are. A refused value
- * unbinds the App and lists the connection `incomplete` (`failed` for
- * anything else a start would fail with); only a failed read of the store or
+ * unbinds the App and lists the connection `incomplete`, and so does
+ * anything else a start would fail with; only a failed read of the store or
  * the aborted `signal` rejects, changing nothing.
  */
 export async function reloadGithubInstance(input: GithubInstanceInput, signal: AbortSignal): Promise<void> {
