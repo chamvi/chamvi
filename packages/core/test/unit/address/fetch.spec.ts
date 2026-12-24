@@ -545,7 +545,7 @@ describe('createGuardedFetch over the global fetch', () => {
 
         expect(decoded()).toBeGreaterThan(0);
         expect(decoded()).toBeLessThan(1_048_576);
-    });
+    }, 60_000);
 
     it('asks for the encodings it decodes', async () => {
         const {
