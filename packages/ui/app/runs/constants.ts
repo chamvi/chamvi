@@ -16,9 +16,13 @@ export const RUN_LIST_POLL_MS = 5000;
 
 export const RUN_LIST_PAGE_SIZE = 25;
 
-/** What the runs page keeps in its route query: the agent and status filters and the creation order. */
+/**
+ * What the runs page reads from its route query: the agent and status filters
+ * and the creation order. A `createdAt` filter is allowed but not read: rapiq
+ * refuses a whole filter expression that names a field outside the list.
+ */
 export const RUN_ROUTE_QUERY_SCHEMA: Schema<Pick<RunListFields, 'agent' | 'status' | 'createdAt'>> = defineSchema({
-    filters: { allowed: ['agent', 'status'] },
+    filters: { allowed: ['agent', 'createdAt', 'status'] },
     sorts: { allowed: [...RUN_LIST_SORT_FIELDS] },
     types: { agent: 'string' },
 });

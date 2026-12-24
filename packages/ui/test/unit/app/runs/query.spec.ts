@@ -48,6 +48,17 @@ describe('run list query', () => {
         expect(filterFromQuery({ filter: 'and(' })).toEqual({ limit: 25, offset: 0 });
     });
 
+    it('ignores a createdAt filter of a hand-edited expression and keeps the rest', () => {
+        const text = '?filter=and(eq(agent,\'a\'),gte(createdAt,\'2026-01-01T00:00:00.000Z\'))&page[offset]=50&sort=createdAt';
+
+        expect(filterFromQuery(routeQuery(text))).toEqual({
+            agent: 'a',
+            sort: 'createdAt',
+            limit: 25,
+            offset: 50,
+        });
+    });
+
     it('round-trips through the route query', () => {
         const filter = {
             agent: 'a',
