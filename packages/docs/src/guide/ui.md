@@ -91,7 +91,7 @@ The refusal is a fixed sentence (`The destination is not a public address.`) tha
 | An `http:` GitHub API URL | Refused: the connection is `incomplete` and idle | Still refused |
 | Calendar credentials sent to another site | Refused | Still refused |
 
-The connection goes to the address that was checked, so a name that answers differently a moment later gains nothing; TLS still verifies the host name. HTTP redirects are checked the same way, hop by hop, and one from `https:` to `http:` is refused. In these cases the URL is checked, but the name is resolved again to connect:
+The connection goes to the address that was checked, so a name that answers differently a moment later gains nothing; TLS still verifies the host name. HTTP redirects are checked the same way, hop by hop, and one from `https:` to `http:` is refused; `CONNECTIONS_ALLOW_PRIVATE` turns this refusal off too. In these cases the URL is checked, but the name is resolved again to connect:
 
 - a `fetch` passed to the calendar or GitHub module in code
 - a global `fetch` replaced after `@chamvi/core` was loaded
