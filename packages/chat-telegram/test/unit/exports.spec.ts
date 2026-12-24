@@ -13,7 +13,16 @@ describe('public api', () => {
         expect(Object.keys(pkg).sort()).toEqual([
             'TELEGRAM_ADAPTER_NAME',
             'TELEGRAM_API_URL',
+            'TELEGRAM_AUTH_ERROR_CODE',
         ]);
         expect(pkg.TELEGRAM_API_URL).toBe('https://api.telegram.org');
+    });
+
+    it.each([
+        'TelegramRequestError',
+        'createTelegramApi',
+        'verifyTelegramToken',
+    ])('has no %s', (name) => {
+        expect(pkg).not.toHaveProperty(name);
     });
 });

@@ -10,3 +10,6 @@ export const TELEGRAM_ADAPTER_NAME = 'telegram';
 
 /** The Bot API base every request goes to unless `apiUrl` overrides it. */
 export const TELEGRAM_API_URL = 'https://api.telegram.org';
+
+/** The bot token was refused, empty, or its provider failed: nothing retries. */
+export const TELEGRAM_AUTH_ERROR_CODE = 'telegram_auth';

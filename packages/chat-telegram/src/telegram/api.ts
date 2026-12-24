@@ -1,0 +1,153 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import { ValidationError } from '@chamvi/errors';
+import { isObject } from 'smob';
+import { TelegramRequestError } from '../errors/index.ts';
+import { TELEGRAM_AUTH_ERROR_CODE } from './constants.ts';
+import type { ITelegramApi, TelegramApiOptions } from './types.ts';
+
+/** The most characters of Telegram's description an error repeats. */
+const DESCRIPTION_MAX_LENGTH = 200;
+
+/** What an error calls a download, which has no method. */
+const FILE_METHOD = 'file';
+
+/** A `file_path` of getFile: relative, plain segments. An absolute one (a local Bot API server) is refused. */
+const FILE_PATH = /^[\w.-]+(?:\/[\w.-]+)*$/;
+
+function assertTelegramFilePath(filePath: string): void {
+    const isRelative = FILE_PATH.test(filePath) &&
+        filePath.split('/').every((segment) => !(segment === '.' || segment === '..'));
+
+    if (!isRelative) {
+        throw new ValidationError('The Telegram file path is not a relative path; nothing was sent.');
+    }
+}
+
+/** The description without the token (as sent or percent-encoded), redacted before the cut. */
+function describeTelegramRefusal(description: string, token: string): string {
+    const text = description
+        .replaceAll(token, '[redacted]')
+        .replaceAll(encodeURIComponent(token), '[redacted]');
+
+    return text.length > DESCRIPTION_MAX_LENGTH ? `${text.slice(0, DESCRIPTION_MAX_LENGTH)}…` : text;
+}
+
+/** The error of an answer that is not `ok`; `body` undefined: it was not JSON. */
+function telegramRefusalOf(method: string, status: number, body: unknown, token: string): TelegramRequestError {
+    const answer = isObject(body) ? body : {};
+    const parameters = isObject(answer.parameters) ? answer.parameters : {};
+    const { retry_after: retryAfter, migrate_to_chat_id: migratedTo } = parameters;
+    const code = typeof answer.error_code === 'number' ? ` (code ${answer.error_code})` : '';
+    const description = typeof answer.description === 'string' ?
+        `: ${describeTelegramRefusal(answer.description, token)}` :
+        '';
+
+    return new TelegramRequestError({
+        message: `Telegram answered ${method} with status ${status}${code}${description}`,
+        method,
+        status,
+        ...(typeof retryAfter === 'number' && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}),
+        ...(Number.isSafeInteger(migratedTo) ? { migratedTo: String(migratedTo) } : {}),
+    });
+}
+
+/**
+ * The Bot API client. The token is part of every URL, so no error carries a
+ * URL, a fetch error or a `cause`, and a redirect is a failure, never followed.
+ */
+export function createTelegramApi(options: TelegramApiOptions): ITelegramApi {
+    const base = options.apiUrl.replace(/\/+$/, '');
+
+    const readToken = async (method: string, signal: AbortSignal): Promise<string> => {
+        const refuse = (message: string) => new TelegramRequestError({
+            message, 
+            method, 
+            code: TELEGRAM_AUTH_ERROR_CODE, 
+        });
+        let token: string;
+
+        signal.throwIfAborted();
+
+        try {
+            token = await options.token();
+        } catch {
+            throw refuse('The Telegram bot token provider failed; nothing was sent.');
+        }
+
+        signal.throwIfAborted();
+
+        if (typeof token !== 'string' || token.length === 0) {
+            throw refuse('The Telegram bot token is empty; nothing was sent.');
+        }
+
+        return token;
+    };
+
+    /** Reaching Telegram and reading its body fail alike: with the abort reason, else a fixed sentence. */
+    const exchange = async <T>(method: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> => {
+        try {
+            return await work();
+        } catch {
+            signal.throwIfAborted();
+
+            throw new TelegramRequestError({
+                message: `The Telegram request ${method} failed before an answer.`,
+                method,
+            });
+        }
+    };
+
+    return {
+        async call<T>(method: string, payload: Record<string, unknown> | undefined, signal: AbortSignal): Promise<T> {
+            const token = await readToken(method, signal);
+            const { status, text } = await exchange(method, signal, async () => {
+                const response = await options.fetch(`${base}/bot${token}/${method}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload ?? {}),
+                    redirect: 'error',
+                    signal,
+                });
+
+                return { status: response.status, text: await response.text() };
+            });
+            let body: unknown;
+
+            try {
+                body = JSON.parse(text);
+            } catch {
+                // not the Bot API's envelope: the status alone names the refusal
+            }
+
+            if (status < 200 || status > 299 || !isObject(body) || body.ok !== true) {
+                throw telegramRefusalOf(method, status, body, token);
+            }
+
+            return body.result as T;
+        },
+        async file(filePath: string, signal: AbortSignal): Promise<Response> {
+            assertTelegramFilePath(filePath);
+
+            const token = await readToken(FILE_METHOD, signal);
+            const response = await exchange(FILE_METHOD, signal, () => options.fetch(`${base}/file/bot${token}/${filePath}`, {
+                redirect: 'error',
+                signal,
+            }));
+
+            if (!response.ok) {
+                // only the status counts; not awaited, a cancel may stay pending
+                response.body?.cancel().catch(() => undefined);
+
+                throw telegramRefusalOf(FILE_METHOD, response.status, undefined, token);
+            }
+
+            return response;
+        },
+    };
+}
