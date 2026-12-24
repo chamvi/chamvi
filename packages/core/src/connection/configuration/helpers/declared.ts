@@ -6,7 +6,7 @@
  */
 
 import type { Connection, ConnectionFieldSource } from '@chamvi/core-kit';
-import type { ConnectionConfigView, ConnectionField, DeclaredConnection } from './types.ts';
+import type { ConnectionConfigView, ConnectionField, DeclaredConnection } from '../../types.ts';
 
 /**
  * Whether a deletable declaration's row is gone, or was created again under

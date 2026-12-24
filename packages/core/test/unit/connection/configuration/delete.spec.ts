@@ -53,9 +53,9 @@ function deletableWorld() {
 describe('deleting', () => {
     it('is refused for module-declared and env-declared connections', async () => {
         const {
-            service, 
-            connections, 
-            real, 
+            service,
+            connections,
+            real,
         } = configWorld({
             declared: (definition) => [
                 declareMail(definition, 'mail-module'),
@@ -77,9 +77,9 @@ describe('deleting', () => {
 
     it('deletes a stored account of a multi-instance type', async () => {
         const {
-            service, 
-            connections, 
-            real, 
+            service,
+            connections,
+            real,
         } = configWorld();
 
         await real.create('mail-work', 'mail', { settings: { host: 'h' } });
@@ -94,9 +94,9 @@ describe('deleting', () => {
 
     it('treats a deleted account as gone, not as the snapshot of the last start', async () => {
         const {
-            service, 
-            connections, 
-            real, 
+            service,
+            connections,
+            real,
         } = deletableWorld();
 
         await real.create('mail-work', 'mail', STORED);

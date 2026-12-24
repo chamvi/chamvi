@@ -6,6 +6,7 @@
  */
 
 export * from './access.ts';
+export * from './declared.ts';
 export * from './fields.ts';
 export * from './identity.ts';
 export * from './keyring.ts';

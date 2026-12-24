@@ -169,9 +169,9 @@ describe('saving', () => {
 
     it('the view carries the revision and generation a save sends back', async () => {
         const {
-            service, 
-            real, 
-            connections, 
+            service,
+            real,
+            connections,
         } = declaredWorld();
         const empty = await service.getOne('mail-work', admin);
 

@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isDeclaredConnectionDeleted } from '../../declared.ts';
+import { isDeclaredConnectionDeleted } from './declared.ts';
 import type { IConnectionTypeProvider } from '../../types.ts';
 import type { ConnectionConfigServiceContext } from '../types.ts';
 import type { ConnectionTarget } from './types.ts';

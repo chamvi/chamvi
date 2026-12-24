@@ -6,7 +6,7 @@
  */
 
 import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamvi/core-kit';
-import { connectionFieldSource } from '../../declared.ts';
+import { connectionFieldSource } from './declared.ts';
 import { storedConnectionAccount } from '../../resolve.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
 import { isConnectionDeletable, isConnectionEditable } from './target.ts';

@@ -9,7 +9,7 @@ import { ConflictError } from '@chamvi/errors';
 import { IssueCode, defineIssueItem } from '@ebec/core';
 import type { Issue } from '@ebec/core';
 import { ValidupError } from 'validup';
-import { connectionFieldLock, isConnectionFieldStored } from '../../declared.ts';
+import { connectionFieldLock, isConnectionFieldStored } from './declared.ts';
 import type { ConnectionConfigUpdate, ConnectionConfigView } from '../../types.ts';
 import type { ConnectionTarget } from './types.ts';
 

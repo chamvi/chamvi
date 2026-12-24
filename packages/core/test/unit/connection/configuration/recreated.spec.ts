@@ -48,9 +48,9 @@ function recreatedWorld() {
 /** Deletes the loaded account and creates another one under its name. */
 async function recreate(context: ConfigWorld): Promise<void> {
     const {
-        service, 
-        real, 
-        clock, 
+        service,
+        real,
+        clock,
     } = context;
 
     await real.create('mail-work', 'mail', { settings: { port: 1 } });

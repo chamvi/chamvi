@@ -24,9 +24,9 @@ describe('isStorageError', () => {
         ['EntityConflictError', new EntityConflictError({ entity: 'run' })],
         ['EntityRelationError', new EntityRelationError({ entity: 'step', relation: 'run' })],
         ['EntityInvalidError', new EntityInvalidError({
-            entity: 'run', 
-            operation: 'save', 
-            field: 'id', 
+            entity: 'run',
+            operation: 'save',
+            field: 'id',
         })],
         ['EntityQueryError', new EntityQueryError({ entity: 'run' })],
         ['EntityDeadlockError', new EntityDeadlockError({ entity: 'run' })],

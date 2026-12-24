@@ -36,9 +36,9 @@ describe('testing', () => {
     it('ends a test that never answers at its deadline, aborting its signal', async () => {
         let seen: AbortSignal | undefined;
         const {
-            service, 
-            real, 
-            clock, 
+            service,
+            real,
+            clock,
         } = configWorld({
             definition: mailDefinition({
                 test: (_values, inner) => {

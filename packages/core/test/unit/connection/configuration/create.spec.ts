@@ -116,9 +116,9 @@ describe('creating', () => {
 
     it('repairs a row a crashed create left without config', async () => {
         const {
-            service, 
-            connections, 
-            real, 
+            service,
+            connections,
+            real,
         } = configWorld();
 
         await real.create('mail-work', 'mail', {});
@@ -175,9 +175,9 @@ describe('two creates of one account at once', () => {
 
     it('a create arriving between the row and its config wins alone: the first is refused', async () => {
         const {
-            service, 
-            connections, 
-            real, 
+            service,
+            connections,
+            real,
         } = configWorld({ definition: tokenDefinition() });
         const writeConfig = connections.writeConfig.bind(connections);
         let racing: Promise<unknown> | undefined;
