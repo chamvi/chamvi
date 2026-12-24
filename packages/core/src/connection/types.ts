@@ -399,6 +399,12 @@ export type DeclaredConnection = {
     test?: ConnectionTypeDefinition['test'];
     /** Offered by a connection that applies a stored change without a restart; never by one that is not `editable`. */
     reload?: ConnectionReload;
+    /**
+     * Whether the provider gave up with the loaded values for a cause outside
+     * them (a login the platform refused): a save that changes nothing then
+     * still writes a new revision, so `reload` tries again, on every replica.
+     */
+    wantsRetry?(): boolean;
 };
 
 /** The stored row a process loaded: what a module's row carries at least. */
