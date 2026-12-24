@@ -11,11 +11,18 @@ import type {
     LanguageModelV4StreamPart,
     LanguageModelV4ToolCall,
     LanguageModelV4Usage,
+    SharedV4ProviderMetadata,
 } from '@ai-sdk/provider';
 import { simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 
 export type MockPart =    | { type: 'text'; text: string } |
+    /** `metadata`: what the provider needs back with it, e.g. `{ anthropic: { signature } }`. */
+    {
+        type: 'reasoning';
+        text: string;
+        metadata?: SharedV4ProviderMetadata
+    } |
     {
         type: 'tool-call';
         toolName: string;
@@ -53,6 +60,14 @@ function contentOf(r: MockResponse, turn: number): Array<LanguageModelV4Content>
     return r.parts.map((p, i): LanguageModelV4Content => {
         if (p.type === 'text') {
             return { type: 'text', text: p.text };
+        }
+
+        if (p.type === 'reasoning') {
+            return {
+                type: 'reasoning',
+                text: p.text,
+                providerMetadata: p.metadata,
+            };
         }
 
         return {
@@ -114,6 +129,20 @@ export function mockModel(responses: MockResponse[], options: { provider?: strin
                             delta: part.text,
                         },
                         { type: 'text-end', id: `t${i}` },
+                    );
+                } else if (part.type === 'reasoning') {
+                    chunks.push(
+                        { type: 'reasoning-start', id: `r${i}` },
+                        {
+                            type: 'reasoning-delta',
+                            id: `r${i}`,
+                            delta: part.text,
+                        },
+                        {
+                            type: 'reasoning-end',
+                            id: `r${i}`,
+                            providerMetadata: part.providerMetadata,
+                        },
                     );
                 } else if (part.type === 'tool-call') {
                     chunks.push(part satisfies LanguageModelV4ToolCall);

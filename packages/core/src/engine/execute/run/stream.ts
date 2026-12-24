@@ -19,9 +19,9 @@ import type { ExecutionStreamResult } from './types.ts';
 /** The tool loop of the execution: stops on the step budget, a fatal error, a suspended call or the token budget. */
 function createExecutionLoop(execution: RunExecution) {
     const {
-        ctx, 
-        budget, 
-        promptCache, 
+        ctx,
+        budget,
+        promptCache,
     } = execution;
     const { run, agent } = ctx;
     const stopWhen: StopCondition<ToolSet>[] = [

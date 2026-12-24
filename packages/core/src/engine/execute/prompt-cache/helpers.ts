@@ -16,9 +16,9 @@ export function cacheMarkOf(options: unknown): unknown {
     }
 
     const {
-        anthropic, 
-        amazonBedrock, 
-        bedrock, 
+        anthropic,
+        amazonBedrock,
+        bedrock,
     } = options;
 
     return (isObject(anthropic) ? anthropic.cacheControl ?? anthropic.cache_control : undefined) ??

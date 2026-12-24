@@ -5,11 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { StepResult, ToolSet } from 'ai';
+import type { ModelMessage, StepResult, ToolSet } from 'ai';
 import type { CompactionStepOutput, Usage } from '@chamvi/core-kit';
 import { DEFAULT_CONTEXT_KEEP_RECENT, DEFAULT_CONTEXT_THRESHOLD_PERCENT } from '../../../agent/constants.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import { resolveContextWindow } from '../../../model/module.ts';
+import { isAnthropicModel } from '../../../model/provider.ts';
 import { retainedToolNames } from '../../../tool/helpers.ts';
 import { toRunError } from '../helpers/index.ts';
 import type { RunExecution } from '../run/module.ts';
@@ -20,7 +21,8 @@ import {
     COMPACTION_SUMMARY_MIN_WINDOW_PERCENT,
 } from './constants.ts';
 import { estimateMessageTokens } from './estimate.ts';
-import { summarizeTranscript, toSummaryMessage } from './summary.ts';
+import { withoutReasoning } from './reasoning.ts';
+import { isSummaryMessage, summarizeTranscript, toSummaryMessage } from './summary.ts';
 import { trimToolResults } from './trim.ts';
 import type { CompactionPass, CompactionSettings } from './types.ts';
 
@@ -107,15 +109,18 @@ export class ExecutionCompaction {
         const stored = [...execution.initial, ...execution.responseMessages];
         const storedTokens = estimateMessageTokens(stored);
         const tokensWith = (tokens: number) => Math.max(0, before - storedTokens + tokens);
-        const trimmed = trimToolResults(stored, settings);
+        const cut = trimToolResults(stored, settings);
+        const changed = cut !== stored;
+        const rewritten = (messages: ModelMessage[]) => (settings.dropReasoning ? withoutReasoning(messages) : messages);
+        const trimmed = changed ? rewritten(cut) : stored;
         const trim: CompactionPass = {
             stage: 'trim',
             messages: trimmed,
-            changed: trimmed !== stored,
+            changed,
             counts: { before: stored.length, after: trimmed.length },
             tokens: { before, after: tokensWith(estimateMessageTokens(trimmed)) },
         };
-        const trimOnly = trim.changed ? trim : undefined;
+        const trimOnly = changed ? trim : undefined;
 
         if (!this.isOver(trim.tokens.after)) {
             return trimOnly;
@@ -130,7 +135,10 @@ export class ExecutionCompaction {
 
         const minimum = Math.min(COMPACTION_SUMMARY_MIN_INPUT_TOKENS, COMPACTION_SUMMARY_MIN_WINDOW_PERCENT * settings.contextWindow);
 
-        if (estimateMessageTokens(compactable) < minimum) {
+        // an earlier summary alone is nothing to summarize again; it still goes into the next one
+        const fresh = compactable.filter((message) => !isSummaryMessage(message));
+
+        if (estimateMessageTokens(fresh) < minimum) {
             return trimOnly;
         }
 
@@ -146,7 +154,7 @@ export class ExecutionCompaction {
                     usage = spent;
                 },
             });
-            const messages = [...trigger, toSummaryMessage(summary.text), ...kept, ...tail];
+            const messages = rewritten([...trigger, toSummaryMessage(summary.text), ...kept, ...tail]);
 
             return {
                 stage: 'summary',
@@ -267,5 +275,6 @@ export function createExecutionCompaction(execution: RunExecution, tools: ToolSe
             execution.model :
             toLanguageModel(context.summaryModel, models, agent.name),
         retained: retainedToolNames(tools),
+        dropReasoning: isAnthropicModel(execution.model),
     });
 }

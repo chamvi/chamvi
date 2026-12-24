@@ -19,6 +19,7 @@ import {
     COMPACTION_SUMMARY_PREFIX,
     COMPACTION_SUMMARY_TASK_LABEL,
     COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
+    COMPACTION_TASK_MAX_CHARS,
     renderCompactionTranscript,
     summarizeTranscript,
     toSummaryMessage,
@@ -125,6 +126,25 @@ describe('summarizeTranscript', () => {
             type: 'text',
             text: `${COMPACTION_SUMMARY_TASK_LABEL}\nReview the contract.\n[file application/pdf contract.pdf]\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${renderCompactionTranscript(messages)}`,
         }]);
+    });
+
+    it('cuts a huge task to head, marker and tail', async () => {
+        const model = mockModel([{ parts: [{ type: 'text', text: 'facts' }] }]);
+        const text = `START${'t'.repeat(COMPACTION_TASK_MAX_CHARS)}END`;
+
+        await summarizeTranscript({
+            model,
+            messages,
+            task: { role: 'user', content: text },
+            signal,
+        });
+
+        const prompt = JSON.stringify(model.doGenerateCalls[0]?.prompt);
+
+        expect(prompt).toContain('START');
+        expect(prompt).toContain('END');
+        expect(prompt).toContain('characters removed by compaction');
+        expect(prompt.length).toBeLessThan(COMPACTION_TASK_MAX_CHARS + 2000);
     });
 
     it('rejects an empty summary and one cut by length, and still reports what they spent', async () => {

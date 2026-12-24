@@ -16,7 +16,11 @@ import {
     COMPACTION_SUMMARY_PREFIX,
     COMPACTION_SUMMARY_TASK_LABEL,
     COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
+    COMPACTION_TASK_HEAD_CHARS,
+    COMPACTION_TASK_MAX_CHARS,
+    COMPACTION_TASK_TAIL_CHARS,
 } from './constants.ts';
+import { trimText } from './text.ts';
 import type { CompactionSummary, CompactionSummaryInput } from './types.ts';
 
 type MessagePart = Exclude<ModelMessage['content'], string>[number];
@@ -83,9 +87,18 @@ export function renderCompactionTranscript(messages: readonly ModelMessage[]): s
 function renderSummaryPrompt({ messages, task }: Pick<CompactionSummaryInput, 'messages' | 'task'>): string {
     const transcript = renderCompactionTranscript(messages);
 
-    return task ?
-        `${COMPACTION_SUMMARY_TASK_LABEL}\n${renderMessageContent(task)}\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${transcript}` :
-        transcript;
+    if (!task) {
+        return transcript;
+    }
+
+    const text = renderMessageContent(task);
+    const cut = trimText(text, {
+        max: COMPACTION_TASK_MAX_CHARS,
+        head: COMPACTION_TASK_HEAD_CHARS,
+        tail: COMPACTION_TASK_TAIL_CHARS,
+    });
+
+    return `${COMPACTION_SUMMARY_TASK_LABEL}\n${cut ?? text}\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${transcript}`;
 }
 
 /** One tool-less model call. Rejects on a model error, an abort, an empty text or finish reason `length`. */

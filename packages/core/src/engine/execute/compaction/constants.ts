@@ -36,6 +36,13 @@ export const COMPACTION_SUMMARY_MIN_INPUT_TOKENS = 2 * COMPACTION_SUMMARY_MAX_OU
 
 export const COMPACTION_SUMMARY_MIN_WINDOW_PERCENT = 0.25;
 
+/** The run's trigger message above this many characters is cut for the summary call (never in the history). */
+export const COMPACTION_TASK_MAX_CHARS = 8000;
+
+export const COMPACTION_TASK_HEAD_CHARS = 4000;
+
+export const COMPACTION_TASK_TAIL_CHARS = 2000;
+
 /** Heads the run's trigger message in the summary call: context, not part of what is summarized. */
 export const COMPACTION_SUMMARY_TASK_LABEL = 'The task the run is working on (context only, it stays in the history, do not summarize it):';
 

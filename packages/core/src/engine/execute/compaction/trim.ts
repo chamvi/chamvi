@@ -11,37 +11,30 @@ import {
     COMPACTION_RESULT_HEAD_CHARS,
     COMPACTION_RESULT_MAX_CHARS,
     COMPACTION_RESULT_TAIL_CHARS,
-    COMPACTION_TRIM_MARKER,
 } from './constants.ts';
-import type { CompactionScope } from './types.ts';
+import { trimText } from './text.ts';
+import type { CompactionCut, CompactionScope } from './types.ts';
 
 type ToolOutput = ToolResultPart['output'];
 
-/** Head, marker and tail of a text above the cap; undefined for one within it. */
-function trimText(text: string): string | undefined {
-    if (text.length <= COMPACTION_RESULT_MAX_CHARS) {
-        return undefined;
-    }
-
-    const removed = text.length - COMPACTION_RESULT_HEAD_CHARS - COMPACTION_RESULT_TAIL_CHARS;
-    const head = text.slice(0, COMPACTION_RESULT_HEAD_CHARS);
-    const tail = text.slice(-COMPACTION_RESULT_TAIL_CHARS);
-
-    return `${head}${COMPACTION_TRIM_MARKER.replace('{count}', String(removed))}${tail}`.toWellFormed();
-}
+const RESULT_CUT: CompactionCut = {
+    max: COMPACTION_RESULT_MAX_CHARS,
+    head: COMPACTION_RESULT_HEAD_CHARS,
+    tail: COMPACTION_RESULT_TAIL_CHARS,
+};
 
 /** A trimmed copy of an output that stays valid for the model; undefined when nothing is above the cap. */
 function trimToolOutput(output: ToolOutput): ToolOutput | undefined {
     switch (output.type) {
         case 'text':
         case 'error-text': {
-            const value = trimText(output.value);
+            const value = trimText(output.value, RESULT_CUT);
 
             return value === undefined ? undefined : { ...output, value };
         }
         case 'json':
         case 'error-json': {
-            const value = trimText(JSON.stringify(output.value));
+            const value = trimText(JSON.stringify(output.value), RESULT_CUT);
 
             return value === undefined ?
                 undefined :
@@ -54,7 +47,7 @@ function trimToolOutput(output: ToolOutput): ToolOutput | undefined {
         case 'content': {
             let changed = false;
             const value = output.value.map((item) => {
-                const text = item.type === 'text' ? trimText(item.text) : undefined;
+                const text = item.type === 'text' ? trimText(item.text, RESULT_CUT) : undefined;
 
                 if (item.type !== 'text' || text === undefined) {
                     return item;

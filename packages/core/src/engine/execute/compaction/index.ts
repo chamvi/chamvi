@@ -9,6 +9,8 @@ export * from './boundary.ts';
 export * from './constants.ts';
 export * from './estimate.ts';
 export * from './module.ts';
+export * from './reasoning.ts';
 export * from './summary.ts';
+export * from './text.ts';
 export * from './trim.ts';
 export type * from './types.ts';

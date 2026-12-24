@@ -11,6 +11,7 @@ import type {
     SystemModelMessage,
     ToolSet,
 } from 'ai';
+import { isAnthropicModel, isAnthropicProvider } from '../../../model/provider.ts';
 import { ANTHROPIC_CACHE_OPTIONS, BEDROCK_CACHE_OPTIONS, PROMPT_CACHE_MAX_BREAKPOINTS } from './constants.ts';
 import {
     cacheMarkOf,
@@ -30,16 +31,12 @@ export function resolveCacheBreakpoint(model: LanguageModel, promptCache: boolea
         return undefined;
     }
 
-    const { provider, modelId } = typeof model === 'string' ? { provider: '', modelId: model } : model;
-
-    if (provider === 'amazon-bedrock') {
-        return promptCache || modelId.includes('anthropic') ? BEDROCK_CACHE_OPTIONS : undefined;
+    if (typeof model !== 'string' && model.provider === 'amazon-bedrock') {
+        return promptCache || isAnthropicModel(model) ? BEDROCK_CACHE_OPTIONS : undefined;
     }
 
-    // @ai-sdk/amazon-bedrock/anthropic speaks Anthropic's format and reads its options
-    const isAnthropic = provider === 'anthropic' || provider.startsWith('anthropic.') || provider.startsWith('bedrock.anthropic.');
-
-    return promptCache || isAnthropic ? ANTHROPIC_CACHE_OPTIONS : undefined;
+    // a gateway names the model too, but whether it passes the options on is unknown
+    return promptCache || isAnthropicProvider(model) ? ANTHROPIC_CACHE_OPTIONS : undefined;
 }
 
 /**

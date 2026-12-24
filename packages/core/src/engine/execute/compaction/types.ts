@@ -22,6 +22,8 @@ export type CompactionSettings = CompactionScope & {
     /** The fraction of the window at which a compaction starts. */
     thresholdPercent: number;
     summaryModel: LanguageModel;
+    /** Whether the run's model refuses reasoning whose earlier history changed (Anthropic's models). */
+    dropReasoning: boolean;
 };
 
 /** What the stages came to, before anything is written. */
@@ -36,6 +38,13 @@ export type CompactionPass = {
     usage?: Usage;
     /** Why the summary failed. */
     error?: Step['error'];
+};
+
+/** How a text is cut: above `max` characters only its head and tail stay. */
+export type CompactionCut = {
+    max: number;
+    head: number;
+    tail: number;
 };
 
 export type CompactionSplit = {

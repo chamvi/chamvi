@@ -144,8 +144,12 @@ describe('compaction and resume', () => {
         expect(JSON.stringify(model.doStreamCalls[2]?.prompt)).toContain('approved');
     });
 
-    it('a resume whose kept part alone is over the threshold pays no second summary', async () => {
-        const summaryModel = mockModel([textTurn('S')]);
+    it.each([
+        ['short', 'S'],
+        // alone above the minimum of this window (2500 tokens)
+        ['long', 'S'.repeat(12_000)],
+    ])('a resume whose kept part alone is over the threshold pays no second summary (a %s first one)', async (_name, summary) => {
+        const summaryModel = mockModel([textTurn(summary)]);
         const { engine, services } = compactionEngine({
             model: mockModel([
                 callTurn('keep', 100),
