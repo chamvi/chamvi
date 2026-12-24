@@ -307,6 +307,46 @@ describe('a stored calendar account changed while the app runs', () => {
         expect(passwordsOf(dav, 'PUT')).toEqual([OLD_PASSWORD, NEW_PASSWORD]);
     });
 
+    describe('calendar_create approved after its account changed', () => {
+        /** Asks to invite from `bob@icloud.test`, saves `change`, then approves; the settled run. */
+        async function approveAfter(change: ConnectionConfigUpdate) {
+            const dav = calDav();
+            const app = await start({ fetch: dav.fetch });
+
+            await app.create('work', stored());
+            await app.reload();
+
+            const { id, waiting } = await app.call('calendar_create', { ...EVENT, attendees: ['alice@x.test'] });
+
+            expect(waiting).toMatchObject({ body: expect.stringContaining('\nFrom: bob@icloud.test\n') });
+            await app.update('work', change);
+            await app.reload();
+            await app.engine.approve(id, { approvalId: (waiting as { approvalId: string }).approvalId, approved: true });
+            await app.engine.idle();
+
+            return { run: await app.engine.runService.findOneOrFail(id), dav };
+        }
+
+        it('creates nothing when the organizer address is another one', async () => {
+            const { run, dav } = await approveAfter({ settings: { url: FAKE_CALDAV_URL, user: 'mallory@icloud.test' } });
+
+            expect(run.error).toMatchObject({
+                code: 'validation_error',
+                message: 'calendar_create: the organizer address of the account changed after the approval was asked; nothing was created. ' +
+                    'Call calendar_create again to ask with the new organizer.',
+            });
+            expect(dav.writes).toBe(0);
+        });
+
+        it('creates the event when only the password changed', async () => {
+            const { run, dav } = await approveAfter({ secrets: { set: { password: NEW_PASSWORD } } });
+
+            expect(run.error).toBeUndefined();
+            expect(dav.writes).toBe(1);
+            expect(passwordsOf(dav, 'PUT')).toEqual([NEW_PASSWORD]);
+        });
+    });
+
     it('a refused stored value lists the account incomplete and the tools answer as not configured', async () => {
         const dav = calDav();
         const app = await start({ fetch: dav.fetch });

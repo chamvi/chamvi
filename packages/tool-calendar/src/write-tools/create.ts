@@ -7,7 +7,12 @@
 
 import type { Tool } from 'ai';
 import { ValidationError } from '@chamvi/errors';
-import { ToolDeniedError, defineEffectTool, toolLimitApproved } from '@chamvi/core';
+import {
+    ToolDeniedError,
+    answeredApproval,
+    defineEffectTool,
+    toolLimitApproved,
+} from '@chamvi/core';
 import type { ApprovalDecision, ApprovalRequestInput, ToolContext } from '@chamvi/core';
 import { isObject } from 'smob';
 import { CALENDAR_DESCRIPTION_MAX_CHARS, CALENDAR_FIELD_MAX_CHARS } from '../expand/constants.ts';
@@ -33,6 +38,11 @@ async function decisionOf(ctx: ToolContext, request: ApprovalRequestInput): Prom
 
         throw error;
     }
+}
+
+/** The organizer an approval request shows: the second line of its body (`createBodyOf()`). */
+function organizerLineOf(request: Pick<ApprovalRequestInput, 'body'> | undefined): string | undefined {
+    return request?.body?.split('\n', 2)[1];
 }
 
 export function calendarCreateTool(
@@ -133,12 +143,19 @@ export function calendarCreateTool(
                 // an approved limit approval that showed the whole create is the owner's decision on it; an agent's
                 // own limit shows nothing, so the invitation is still asked
                 if (!toolLimitApproved(context) || !await createLimitShown(context, organizer)) {
-                    const decision = await decisionOf(context, createApprovalOf(view, parsed, client.timezone, organizer));
+                    const request = createApprovalOf(view, parsed, client.timezone, organizer);
+                    const decision = await decisionOf(context, request);
 
                     if (!decision.approved) {
                         const reason = decision.reason ? ` Reason: ${decision.reason}` : '';
 
                         throw new ToolDeniedError(`calendar_create: not approved; nothing was created.${reason}`);
+                    }
+
+                    // the account may have been changed while the owner decided: they approved the organizer they saw
+                    if (organizerLineOf(await answeredApproval(context)) !== organizerLineOf(request)) {
+                        throw new ValidationError('calendar_create: the organizer address of the account changed after the approval was asked; ' +
+                            'nothing was created. Call calendar_create again to ask with the new organizer.');
                     }
                 }
             }
