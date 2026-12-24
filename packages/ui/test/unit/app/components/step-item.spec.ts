@@ -45,4 +45,37 @@ describe('StepItem', () => {
         expect(decision).toContain('Approved by Ada ({name}) : “ship {it}”');
         app.unmount();
     });
+
+    it('renders a compaction step with its figures and no input block', async () => {
+        const root = document.createElement('div');
+        const app = createApp({
+            render: () => h(StepItem, {
+                step: wireStep(3, 'compaction', {
+                    name: 'trim',
+                    output: {
+                        stage: 'trim',
+                        messages: { before: 40, after: 38 },
+                        tokens: { before: 9000, after: 2100 },
+                    },
+                    error: { code: 'incomplete_response', message: 'The summary was cut.' },
+                }),
+            }),
+        });
+
+        installVuecs(app);
+        app.mount(root);
+        root.querySelector<HTMLElement>('.ch-step-sum')!.click();
+        await settle(30);
+
+        const texts = (selector: string) => Array.from(root.querySelectorAll(selector)).map((element) => element.textContent?.trim());
+
+        expect(texts('.ch-kind.ch-kind-compaction')).toEqual(['compaction']);
+        expect(texts('.ch-title')).toEqual(['trimmed old tool results']);
+        expect(texts('.ch-field-label')).toEqual(['Compaction', 'Messages', 'Tokens']);
+        expect(texts('.ch-step-text')).toEqual(['trimmed old tool results', '40 → 38', '9k → 2.1k']);
+        // not "tool error": no tool failed
+        expect(texts('.ch-tag-error')).toEqual(['error']);
+        expect(texts('.ch-err-line')).toEqual(['incomplete_response · The summary was cut.']);
+        app.unmount();
+    });
 });

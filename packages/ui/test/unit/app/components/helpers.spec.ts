@@ -9,12 +9,14 @@ import { describe, expect, it } from 'vitest';
 import { tokenizeJson } from '../../../../app/components/json-block/helpers.ts';
 import {
     approverName,
+    compactionOutput,
     errorText,
     selectedLabels,
     stepMeta,
     stepTitle,
     waitOutput,
 } from '../../../../app/components/step-item/helpers.ts';
+import { landedModelSteps } from '../../../../app/runs/helpers/index.ts';
 import { wireStep } from '../../../utils/runs.ts';
 import { translate } from '../../../utils/translate.ts';
 
@@ -67,5 +69,39 @@ describe('wait step selection', () => {
 
         expect(selectedLabels(step)).toEqual(['Alpha', 'z']);
         expect(selectedLabels(wireStep(0, 'wait', { output: { approved: true } }))).toEqual([]);
+    });
+});
+
+describe('compaction step labels', () => {
+    const output = {
+        stage: 'summary',
+        messages: { before: 40, after: 12 },
+        tokens: { before: 9000, after: 2100 },
+        usage: { inputTokens: 8000, outputTokens: 300 },
+    };
+
+    it('titles a compaction step by its stage', () => {
+        expect(stepTitle(wireStep(0, 'compaction', { name: 'summary', output }), translate)).toBe('summarized earlier history');
+        expect(stepTitle(wireStep(0, 'compaction', { name: 'trim', output: { ...output, stage: 'trim' } }), translate)).toBe('trimmed old tool results');
+    });
+
+    it('shows what a compaction removed and the summary tokens in the meta line', () => {
+        expect(stepMeta(wireStep(0, 'compaction', { name: 'summary', output }), translate))
+            .toBe('1.0 s · 9k → 2.1k tokens · 12 messages · 8.3k tok');
+        expect(stepMeta(wireStep(0, 'compaction', { name: 'trim', output: { ...output, usage: undefined } }), translate))
+            .toBe('1.0 s · 9k → 2.1k tokens · 12 messages');
+    });
+
+    it('leaves out the figures of a step without an output', () => {
+        const step = wireStep(0, 'compaction', { name: 'trim', output: undefined });
+
+        expect(compactionOutput(step)).toEqual({});
+        expect(stepMeta(step, translate)).toBe('1.0 s');
+    });
+
+    it('does not count a compaction step as a model step', () => {
+        const steps = [wireStep(0, 'llm'), wireStep(1, 'compaction', { name: 'summary', output }), wireStep(2, 'llm')];
+
+        expect(landedModelSteps(steps)).toBe(2);
     });
 });

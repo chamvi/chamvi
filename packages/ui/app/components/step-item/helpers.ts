@@ -8,6 +8,7 @@
 import type { TranslateSyncFn } from '@ilingo/vue';
 import { TranslatorTranslationAgentKey, TranslatorTranslationNamespace, TranslatorTranslationRunKey } from '@chamvi/i18n';
 import { isObject } from 'smob';
+import type { CompactionStepOutput } from '@chamvi/core-kit';
 import type { StepWire } from '@chamvi/http-kit';
 import { formatTokens } from '../../runs/helpers/index.ts';
 
@@ -35,6 +36,15 @@ export function llmOutput(step: StepWire): LlmOutput {
 
 export function waitOutput(step: StepWire): WaitOutput {
     return isObject(step.output) ? step.output as WaitOutput : {};
+}
+
+export function compactionOutput(step: StepWire): Partial<CompactionStepOutput> {
+    return isObject(step.output) ? step.output as Partial<CompactionStepOutput> : {};
+}
+
+/** `9k → 2.1k`: a figure before and after a compaction. */
+export function beforeAfter(figure: { before: number; after: number }): string {
+    return `${formatTokens(figure.before)} → ${formatTokens(figure.after)}`;
 }
 
 /** `code · message` of a step or run error. */
@@ -66,6 +76,12 @@ export function stepTitle(step: StepWire, translate: TranslateSyncFn): string {
         return tool();
     }
 
+    if (step.kind === 'compaction') {
+        return runText(translate, step.name === 'summary' ?
+            TranslatorTranslationRunKey.STEP_COMPACTION_SUMMARY :
+            TranslatorTranslationRunKey.STEP_COMPACTION_TRIM);
+    }
+
     const output = llmOutput(step);
     const calls = output.toolCalls?.map((call) => call.toolName) ?? [];
 
@@ -85,7 +101,17 @@ export function stepMeta(step: StepWire, translate: TranslateSyncFn): string {
             data: { value: (ms / 1000).toFixed(1) },
         }) :
         runText(translate, TranslatorTranslationRunKey.STEP_MILLISECONDS, { value: Math.max(0, ms) })];
-    const usage = step.kind === 'llm' ? llmOutput(step).usage : undefined;
+    const compaction = step.kind === 'compaction' ? compactionOutput(step) : undefined;
+
+    if (compaction?.tokens && compaction.messages) {
+        parts.push(runText(translate, TranslatorTranslationRunKey.STEP_COMPACTION_SAVED, {
+            before: formatTokens(compaction.tokens.before),
+            after: formatTokens(compaction.tokens.after),
+            messages: compaction.messages.after,
+        }));
+    }
+
+    const usage = step.kind === 'llm' ? llmOutput(step).usage : compaction?.usage;
 
     if (usage) {
         const tokens = formatTokens((usage.inputTokens ?? 0) + (usage.outputTokens ?? 0));

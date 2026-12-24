@@ -396,6 +396,10 @@ describe.skipIf(!document)('the generated openapi document', () => {
         expect(Object.keys(doc.paths).filter((path) => path.startsWith('/mcp') || path.startsWith('/channels'))).toEqual([]);
     });
 
+    it('lists compaction as a step kind', () => {
+        expect(JSON.stringify(document)).toMatch(/"enum":\s*\[[^\]]*"compaction"/);
+    });
+
     it('gives each body route a named request schema', () => {
         for (const [path, method] of BODY_ROUTES) {
             const schema = doc.paths[path]?.[method]?.requestBody?.content?.['application/json']?.schema;
