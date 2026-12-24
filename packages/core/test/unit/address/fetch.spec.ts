@@ -592,6 +592,53 @@ describe('createGuardedFetch over the global fetch', () => {
         await expect(text).rejects.toBe(reason);
     });
 
+    it.each([
+        ['switches the protocol', 'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: other\r\n\r\n'],
+        ['closes without an answer', undefined],
+    ])('fails when the server %s', async (_name, answer) => {
+        const closed = Promise.withResolvers<void>();
+        const port = await listen(createSocketServer((socket) => {
+            socket.on('error', () => undefined);
+            socket.once('close', () => closed.resolve());
+            socket.once('data', () => {
+                if (answer) {
+                    socket.write(answer);
+                } else {
+                    socket.end();
+                }
+            });
+        }));
+
+        await expect(createGuardedFetch(fetch, guardAt())(`http://pinned.invalid:${port}/`)).rejects.toThrow('fetch failed');
+        await closed.promise;
+    });
+
+    it.each(['init', 'Request'])('ends with the abort reason while the body of the %s stalls', async (kind) => {
+        const {
+            guarded,
+            origin,
+            requests,
+        } = await realWorld((_request, response) => {
+            response.end();
+        });
+        const cancel = vi.fn();
+        const controller = new AbortController();
+        const reason = new Error('stopped');
+        const init = {
+            method: 'POST',
+            body: new ReadableStream({ cancel }),
+            duplex: 'half',
+            signal: controller.signal,
+        };
+        const pending = kind === 'init' ? guarded(origin, init) : guarded(new Request(origin, init));
+
+        setTimeout(() => controller.abort(reason), 20);
+
+        await expect(pending).rejects.toBe(reason);
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(requests).toEqual([]);
+    });
+
     it('goes through a proxy of proxyEnv, which connects itself', async () => {
         const seen: string[] = [];
         const port = await listen(createServer((request, response) => {

@@ -172,6 +172,13 @@ function toResponse(message: IncomingMessage, method: string, url: string): Resp
     return response;
 }
 
+/** The body of `request`, read whole; `signal` ends the read of one that stalls and cancels its stream. */
+export async function readRequestBody(request: Request, signal: AbortSignal): Promise<ArrayBuffer | undefined> {
+    return request.body ?
+        new Response(request.body.pipeThrough(new TransformStream(), { signal })).arrayBuffer() :
+        undefined;
+}
+
 /**
  * One request to `addresses` whatever the URL's name resolves to, over
  * node:http(s): `fetch` takes no lookup without undici's Agent, which Node
@@ -188,7 +195,8 @@ export function createPinnedFetch(addresses: readonly string[], options: Guarded
         const request = new Request(input, init);
         const { method, signal } = request;
         const url = new URL(request.url);
-        const body = request.body ? Buffer.from(await request.arrayBuffer()) : undefined;
+        const content = await readRequestBody(request, signal);
+        const body = content && Buffer.from(content);
         const headers = new Headers({ ...DEFAULT_HEADERS, ...Object.fromEntries(request.headers) });
         const isTls = url.protocol === 'https:';
         const agentOptions = { keepAlive: false, proxyEnv: options.proxyEnv ?? processProxyEnv() };
@@ -223,7 +231,11 @@ export function createPinnedFetch(addresses: readonly string[], options: Guarded
             };
 
             signal.addEventListener('abort', onAbort, { once: true });
-            outgoing.once('close', () => signal.removeEventListener('abort', onAbort));
+            outgoing.once('close', () => {
+                signal.removeEventListener('abort', onAbort);
+                // node reports neither a response nor an error for a 101 (it closes the socket); else this is settled
+                reject(signal.aborted ? signal.reason : new TypeError('fetch failed', { cause: new TypeError('the connection closed without an answer') }));
+            });
             outgoing.on('error', fail);
             outgoing.once('timeout', () => fail(new TypeError('the connection was idle for too long')));
             outgoing.once('response', (answer) => {

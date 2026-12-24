@@ -12,7 +12,7 @@ import {
     REDIRECT_STATUSES,
     REQUEST_BODY_HEADERS,
 } from './constants.ts';
-import { createPinnedFetch } from './pinned.ts';
+import { createPinnedFetch, readRequestBody } from './pinned.ts';
 import type { GuardedFetchOptions, IDestinationGuard } from './types.ts';
 
 type FetchInput = Parameters<typeof fetch>[0];
@@ -31,14 +31,15 @@ function headersWithout(headers: RequestInit['headers'], names: readonly string[
 }
 
 /** The parts of a Request as an init (`init` wins), its body buffered so a redirect can send it again. */
-async function requestInitOf(request: Request, init: RequestInit | undefined): Promise<RequestInit> {
+async function requestInitOf(request: Request, init: RequestInit | undefined, signal: AbortSignal): Promise<RequestInit> {
     const isBodySet = init?.body !== undefined && init.body !== null;
+    const body = isBodySet ? undefined : await readRequestBody(request, signal);
 
     return {
         method: request.method,
         headers: request.headers,
         signal: request.signal,
-        ...(!isBodySet && request.body && { body: await request.arrayBuffer() }),
+        ...(body && { body }),
         ...init,
     };
 }
@@ -112,7 +113,7 @@ export function createGuardedFetch(inner: typeof fetch, guard: IDestinationGuard
         }
 
         let url = new URL(target);
-        let current = request ? await requestInitOf(request, init) : { ...init };
+        let current = request ? await requestInitOf(request, init, signal) : { ...init };
 
         for (let hop = 0; ; hop++) {
             const response = await send(url.href, { ...current, redirect: 'manual' });
