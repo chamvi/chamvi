@@ -82,6 +82,8 @@ export type FakeImap = {
     commands: string[];
     /** The options the server reads per command (changeable during a test; the capabilities stay). */
     options: FakeImapOptions;
+    /** Sockets accepted so far. */
+    opened: () => number;
     /** Sockets that ended or closed. */
     closed: () => number;
     close: () => Promise<void>;
@@ -564,10 +566,12 @@ export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap
     const capabilities = `${versions} NAMESPACE SPECIAL-USE${options.noMove ? '' : ' MOVE'}${options.gmail ? ' X-GM-EXT-1' : ''}`;
     const commands: string[] = [];
     const sockets = new Set<net.Socket>();
+    let opened = 0;
     let closed = 0;
 
     const server = net.createServer((socket) => {
         sockets.add(socket);
+        opened++;
         socket.on('close', () => {
             sockets.delete(socket);
             closed++;
@@ -795,6 +799,7 @@ export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap
         port: (server.address() as AddressInfo).port,
         commands,
         options,
+        opened: () => opened,
         closed: () => closed,
         close: async () => {
             for (const socket of sockets) {

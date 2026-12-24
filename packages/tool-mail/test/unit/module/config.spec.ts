@@ -6,6 +6,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import {
     afterEach,
     describe,
@@ -583,6 +585,35 @@ describe('toolMailModule() configuration', () => {
         expect(run?.status).toBe('completed');
         expect(step?.error).toMatchObject({ code: 'connection_not_configured' });
         expect(harness.reported).toEqual([]);
+    });
+
+    it('a check contacts no server and writes nothing to the store', async () => {
+        const server = await fake();
+        const store = storeOf();
+
+        await seed(store, 'home', server.port);
+
+        const calls = spyConnections(store);
+        const harness = await harnessOf({
+            store,
+            check: true,
+            options: { env: envOf(envAccount(server.port)) },
+        });
+
+        expect(providerOf(harness).connections().map((entry) => [entry.name, entry.resolved.state])).toEqual([
+            ['mail-work', 'configured'],
+            ['mail-home', 'configured'],
+        ]);
+        expect(calls).toContain('findMany');
+        expect(calls.filter((name) => !name.startsWith('find'))).toEqual([]);
+
+        // a connect the setup did not await would be accepted before this one, so it cannot slip by
+        const probe = connect(server.port, '127.0.0.1');
+
+        await once(probe, 'data');
+        probe.destroy();
+        expect(server.opened()).toBe(1);
+        expect(server.commands).toEqual([]);
     });
 
     it('migrate mode reads nothing', async () => {

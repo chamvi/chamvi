@@ -219,6 +219,9 @@ describe('a calendar account that exists only in the store (#197)', () => {
         expect(credentialsOf(dav)).not.toContain(LEFTOVER_USER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER);
         expect(logLines.join('\n')).not.toContain(LEFTOVER_USER);
+        // the operator is told which variables are ignored, by name
+        expect(logLines.join('\n')).toContain('The variable CALENDAR_WORK_USER is ignored');
+        expect(logLines.join('\n')).toContain('The variable CALENDAR_WORK_PASSWORD is ignored');
         expect(view.fields.find((field) => field.key === 'password')?.source).toEqual({ kind: 'store' });
         expect(view.fields.find((field) => field.key === 'user')?.source).toEqual({ kind: 'store' });
     });

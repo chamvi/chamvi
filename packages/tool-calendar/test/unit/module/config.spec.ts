@@ -384,6 +384,28 @@ describe('toolCalendarModule() configuration', () => {
         expect(harness.reported).toEqual([]);
     });
 
+    it('a check contacts no server and writes nothing to the store', async () => {
+        const server = fake();
+        const store = storeOf();
+
+        await seed(store, 'home');
+
+        const calls = spyConnections(store);
+        const harness = await harnessOf({
+            store,
+            check: true,
+            options: { env: envOf(), fetch: server.fetch },
+        });
+
+        expect(providerOf(harness).connections().map((entry) => [entry.name, entry.resolved.state])).toEqual([
+            ['calendar-work', 'configured'],
+            ['calendar-home', 'configured'],
+        ]);
+        expect(calls).toContain('findMany');
+        expect(calls.filter((name) => !name.startsWith('find'))).toEqual([]);
+        expect(server.requests).toEqual([]);
+    });
+
     it('migrate mode reads nothing', async () => {
         const store = storeOf();
 
