@@ -25,16 +25,16 @@ import { Permission } from '@chamvi/access';
 import { createStartKeys } from '../../agents/helpers/index.ts';
 import { refusalText } from '../../errors/helpers.ts';
 import { isPayload } from '../../forms/validators.ts';
-import type { StartRunResult } from '@chamvi/http-kit';
+import type { StartRunView } from '@chamvi/core-kit';
 
 const props = defineProps<{
     agent: string;
     /** Who the run is started as, for the lede. */
     invoker?: string;
-    start: (payload: unknown, idempotencyKey: string) => Promise<StartRunResult>;
+    start: (payload: unknown, idempotencyKey: string) => Promise<StartRunView>;
 }>();
 
-const emit = defineEmits<{ started: [result: StartRunResult] }>();
+const emit = defineEmits<{ started: [result: StartRunView] }>();
 const open = defineModel<boolean>('open', { required: true });
 
 const form = reactive({ payload: '{}' });

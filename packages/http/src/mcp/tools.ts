@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError, agentResource, canReadAgentContent } from '@chamvi/core';
+import { InvalidAgentDefinitionError, canReadAgentContent, canRunAgent } from '@chamvi/core';
 import {
     RunStatus,
 } from '@chamvi/core-kit';
@@ -17,8 +17,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT } from '../app/constants.ts';
 import { acquireStreamSlot } from '../app/helpers/index.ts';
 import type { HttpContext } from '../app/types.ts';
-import { Permission } from '@chamvi/access';
-import { buildActorContext, isGranted } from '../auth/helpers/index.ts';
+import { buildActorContext } from '../auth/helpers/index.ts';
 import type { Principal } from '../auth/types.ts';
 import { MCP_CHANNEL_NAME } from '../channels/constants.ts';
 import { findHttpSubscription, serializeRun } from '../runs/helpers/index.ts';
@@ -276,7 +275,7 @@ async function registerRunTool(
 ): Promise<void> {
     const { agent, subscription } = tool;
 
-    if (!await isGranted(extra.principal, Permission.AGENT_RUN, ctx.clock, agentResource(agent.name, agent))) {
+    if (!await canRunAgent(buildActorContext(extra.principal, ctx.clock), agent.name, agent)) {
         return;
     }
 

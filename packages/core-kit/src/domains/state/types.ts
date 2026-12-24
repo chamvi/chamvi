@@ -29,3 +29,9 @@ export type StateDocument = {
 export type KvWriteBody = {
     value: unknown;
 };
+
+/** A key and its value. */
+export type KvEntry = {
+    key: string;
+    value: unknown;
+};

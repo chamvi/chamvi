@@ -28,7 +28,7 @@ import {
     formatBudgetTime,
     lastRunOf,
 } from '../agents/helpers/index.ts';
-import type { StartRunResult } from '@chamvi/http-kit';
+import type { StartRunView } from '@chamvi/core-kit';
 import { NavIcon, useAppContext } from '@chamvi/ui-kit';
 import AgentOverview from '../components/agent-overview/AgentOverview.vue';
 import AgentRuns from '../components/agent-runs/AgentRuns.vue';
@@ -139,7 +139,7 @@ const emptyRunsText = computed(() => agentText(
     { name: name.value },
 ));
 
-function onStarted(result: StartRunResult): void {
+function onStarted(result: StartRunView): void {
     toast.add({
         title: result.deduplicated ?
             agentText(TranslatorTranslationAgentKey.STARTED_ALREADY, { id: shortId(result.runId) }) :

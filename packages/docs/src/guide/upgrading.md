@@ -2,6 +2,29 @@
 
 chamvi is pre-1.0: a minor release may break the API. Each section lists what changed and the exact replacement.
 
+## Upgrading to 0.15
+
+### `@chamvi/http-kit` request types
+
+- `ApproveBody`, `KvEntry`, `RunListFields` and the start body come from `@chamvi/core-kit`: import `StartRunRequestBody` (was `StartRunBody`), `StartRunView` (was `StartRunResult`), `AttachmentRequestBody` (was `AttachmentWire`) and `PeerStartBody` (was `PeerStartWire`) there, with `@chamvi/core-kit` as a direct dependency of your package. Core-kit's own `StartRunBody` is another type: the validated body, without `role` and `peer`; the client takes `StartRunRequestBody`. `client.agent.startRun()` now takes `address`.
+- `decodeRunListQuery()` and `RUN_LIST_QUERY_SCHEMA` are gone: they described the dashboard's route query. To keep what they did, decode your URL state with `createURLCodec()` of `@rapiq/codec-url` and this schema, and read a query that fails to decode as the empty one:
+
+  ```ts
+  defineSchema<RunListFields>({
+      filters: { allowed: ['agent', 'createdAt', 'status'] },
+      sorts: { allowed: ['createdAt'] },
+      types: { agent: 'string' },
+      pagination: { maxLimit: 100 },
+  });
+  ```
+
+  `types` keeps an agent named `007` a string, and `maxLimit` caps the page. A schema built from core-kit's `RUN_LIST_FILTER_FIELDS` and `RUN_LIST_SORT_FIELDS` takes every field `GET /runs` filters by (also `parent` and `waiting`), which is more than the removed decoder read: give `agent` and `parent` the type `string` there too.
+- `@chamvi/http`: `RunListQuery.waiting` is `'approval' | 'dispatch'`, what `filter[waiting]` takes.
+
+### `Engine.dispatchContext()`
+
+The protected method is removed. A subclass of `Engine` that called `this.dispatchContext()` reads the protected field `this.dispatchEngineContext`; an override has no replacement, the engine builds the context once.
+
 ## Upgrading to 0.14
 
 ### Dependency versions

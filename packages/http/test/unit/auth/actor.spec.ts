@@ -8,7 +8,14 @@
 import { describe, expect, it } from 'vitest';
 import { Permission, allPermissions } from '@chamvi/access';
 import type { PermissionAuthorization } from '@chamvi/access';
-import { isActorGranted, isSystemActor } from '@chamvi/core';
+import {
+    agentResource,
+    canRunAgent,
+    defineSimpleAgent,
+    isActorGranted,
+    isSystemActor,
+} from '@chamvi/core';
+import type { Agent } from '@chamvi/core';
 import { ControllableClock } from '@chamvi/test-kit';
 import { buildActorContext, isGranted, toInvoker } from '../../../src/auth/helpers/index.ts';
 import type { Principal } from '../../../src/auth/types.ts';
@@ -129,5 +136,39 @@ describe('buildActorContext', () => {
         for (const [actorGranted, granted] of [...before, ...after]) {
             expect(actorGranted).toBe(granted);
         }
+    });
+
+    it('decides canRunAgent as isGranted with agentResource', async () => {
+        const clock = new ControllableClock(new Date(2026, 10, 11, 10, 0));
+        const runner: Principal = {
+            id: 'runner',
+            kind: 'token',
+            bindings: [{
+                permission: { name: Permission.AGENT_RUN },
+                policies: [{ type: 'attributes', query: { private: false } } as never],
+            }],
+        };
+        const agents: [string, Agent | undefined][] = [
+            ['echo', defineSimpleAgent({ name: 'echo', run: () => undefined })],
+            ['secret', defineSimpleAgent({
+                name: 'secret',
+                private: true,
+                run: () => undefined,
+            })],
+            ['gone', undefined],
+        ];
+        const decide = (principal: Principal) => Promise.all(agents.map(
+            ([name, agent]) => canRunAgent(buildActorContext(principal, clock), name, agent),
+        ));
+
+        for (const principal of [...PRINCIPALS.map(([, item]) => item), runner]) {
+            const expected = await Promise.all(agents.map(
+                ([name, agent]) => isGranted(principal, Permission.AGENT_RUN, clock, agentResource(name, agent)),
+            ));
+
+            expect(await decide(principal)).toEqual(expected);
+        }
+
+        expect(await decide(runner)).toEqual([true, false, false]);
     });
 });

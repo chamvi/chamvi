@@ -23,7 +23,7 @@ Differences:
 
 - Bodies: authup parses them with the `@routup/basic` body plugin (`adapters/http/middleware/built-in/basic.ts`). chamvi installs no body parser: its body middleware reads with chamvi's own `readJsonBody` (limits, 413 with drain, 415, 400) and hands it to `@routup/body`'s `setRequestBody`, so `@DBody()` returns that value.
 - Success status: authup sets `event.response.status = 201 | 202` in the method; chamvi declares `@DStatus(201 | 202)` of `@routup/decorators` 5.1, applied after the method returned.
-- Caller: authup services take an `ActorContext` (`buildActorContext(event)`); chamvi services take the `principal` (`usePrincipal(event)`) as an argument.
+- Caller: authup services take an `ActorContext` (`buildActorContext(event)`); chamvi's core services take one too (`buildActorContext(principal, clock)`, http's `auth/helpers/actor.ts`), its http services take the `principal` (`usePrincipal(event)`) as an argument.
 - Responses: authup wraps records as `{ data, meta }`; chamvi keeps its own response shapes and adds no envelope.
 - Wiring: authup resolves repositories and services from an `IContainer` per controller; `@chamvi/http` has no DI container and builds the services from the `HttpContext` in `createHttpApp`.
 

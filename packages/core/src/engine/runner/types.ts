@@ -17,13 +17,12 @@ import type { IModelResolver, ModelRef } from '../../model/types.ts';
 import type { SkillContribution } from '../../skill/types.ts';
 import type { EngineContext } from '../context/types.ts';
 import type { IEngineConversations } from '../conversations/types.ts';
-import type { DispatchEngineContext } from '../dispatch/types.ts';
 import type { ExecuteContext, RemoteExecuteContext, SuspendRequest } from '../execute/types.ts';
 import type { IEngineStartGuard } from '../guard/types.ts';
 import type { RunQueue } from '../queue/module.ts';
 import type { EngineRegistryState } from '../registry/types.ts';
 import type { IEngineRemote } from '../remote/caller/types.ts';
-import type { IEnginePeerReceiver } from '../remote/receiver/types.ts';
+import type { IEngineSettlement } from '../settlement/types.ts';
 import type { IEngineSkills } from '../skills/types.ts';
 import type { IEngine } from '../types.ts';
 
@@ -67,14 +66,13 @@ export type EngineRunnerContext = Pick<
     models?: IModelResolver;
     /** The conversation capability, when the engine has one. */
     conversations?: IConversations;
-    conversationOperations: Pick<IEngineConversations, 'capability' | 'reconcile'>;
+    conversationOperations: Pick<IEngineConversations, 'capability'>;
     queue: Pick<RunQueue, 'defer'>;
     guard: Pick<IEngineStartGuard, 'isCurrent' | 'replacedSince' | 'isStale'>;
     /** The checked-run fence, by run id (shared with intake, cancel and the start guard). */
     checkedRuns: Map<string, Agent>;
-    remote?: Pick<IEngineRemote, 'cancelSettled' | 'handOffStart'>;
-    peerReceiver?: Pick<IEnginePeerReceiver, 'onRunEvent'>;
+    remote?: Pick<IEngineRemote, 'handOffStart'>;
+    settlement: IEngineSettlement;
     /** Pauses a running run on a wait point. */
     pause(run: Run, request: SuspendRequest, usage: Usage): Promise<void>;
-    dispatchContext(): DispatchEngineContext;
 };

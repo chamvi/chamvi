@@ -6,7 +6,8 @@
  */
 
 import { fileURLToPath } from 'node:url';
-import { createHttpApp, staticTokens } from '@chamvi/http';
+import type { Agent, IEngine } from '@chamvi/core';
+import { createHttpApp, httpChannel, staticTokens } from '@chamvi/http';
 import type { HttpAppOptions } from '@chamvi/http';
 import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
 import type { App } from 'routup';
@@ -15,15 +16,17 @@ export const FIXTURE_BUILD = fileURLToPath(new URL('../fixtures/build/', import.
 
 export const ADMIN_TOKEN = 'admin-token-0123456789';
 
-/** An app without agents, the dashboard routes given. */
-export function createUiTestApp(options: Partial<Omit<HttpAppOptions, 'engine' | 'auth'>> = {}): {
+/** An app with the given agents (none by default), the dashboard routes given. */
+export function createUiTestApp(options: Partial<Omit<HttpAppOptions, 'engine' | 'auth'>> = {}, agents: Agent[] = []): {
     app: App;
+    engine: IEngine;
     errors: unknown[];
     clock: ControllableClock;
 } {
     const clock = new ControllableClock(new Date(1_000_000));
     const engine = createTestEngine({
-        agents: [],
+        agents,
+        channels: [httpChannel()],
         clock,
         onError: () => {},
     });
@@ -48,6 +51,7 @@ export function createUiTestApp(options: Partial<Omit<HttpAppOptions, 'engine' |
 
     return {
         app,
+        engine,
         errors,
         clock,
     };

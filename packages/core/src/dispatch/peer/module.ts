@@ -7,14 +7,15 @@
 
 import { ValidationError } from '@chamvi/errors';
 import { randomUUID } from 'node:crypto';
-import { Permission, can } from '@chamvi/access';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { PeerParent } from '@chamvi/core-kit';
+import { createHolderActor } from '../../actor/holder.ts';
 import { AGENT_CHANNEL_NAME } from '../../channel/constants.ts';
 import type { DispatchResult } from '../../channel/types.ts';
 import { stableHash } from '../../effect/helpers.ts';
 import type { DispatchEnvelope } from '../../engine/types.ts';
 import { AgentNotFoundError, PeerStartBusyError } from '../../errors/index.ts';
+import { canRunAgent } from '../../permission/agent.ts';
 import {
     assertDispatchKey,
     findDispatchRole,
@@ -64,10 +65,7 @@ export async function dispatchPeer(
     const agent = host.getAgent(target);
 
     // the peer's own grants (decision 11); an ungranted agent reads as an unknown one
-    const allowed = agent !== undefined && await can(envelope.invoker, Permission.AGENT_RUN, {
-        attributes: { name: target, private: agent.definition.private === true },
-        now: new Date(host.clock.now()),
-    });
+    const allowed = agent !== undefined && await canRunAgent(createHolderActor(envelope.invoker, host.clock), target, agent);
 
     if (!agent || !allowed) {
         throw new AgentNotFoundError(target);

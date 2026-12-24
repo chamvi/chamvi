@@ -5,7 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { RunStatus } from '@chamvi/core-kit';
+import {
+    RUN_LIST_FILTER_FIELDS,
+    RUN_LIST_SORT_FIELDS,
+    RUN_LIST_WAIT_KINDS,
+    RunStatus,
+} from '@chamvi/core-kit';
+import type { RunListFilterField } from '@chamvi/core-kit';
 import { BadRequestError } from '@chamvi/errors';
 import {
     defineSchema,
@@ -21,14 +27,18 @@ import type { RunListInput } from '@chamvi/core';
 import type { RunFindFilter } from '../types.ts';
 
 const RUN_LIST_SCHEMA = defineSchema({
-    filters: { allowed: ['agent', 'createdAt', 'parent', 'status', 'waiting'] },
-    sorts: { allowed: ['createdAt'] },
+    filters: { allowed: [...RUN_LIST_FILTER_FIELDS] },
+    sorts: { allowed: [...RUN_LIST_SORT_FIELDS] },
     // names and ids stay the text the wire carries (`007`)
     types: { agent: 'string', parent: 'string' },
     throwOnFailure: true,
 });
 
 const RUN_STATUSES = new Set<string>(Object.values(RunStatus));
+
+const SORT_FIELDS: ReadonlySet<string> = new Set(RUN_LIST_SORT_FIELDS);
+
+const WAIT_KINDS: ReadonlySet<unknown> = new Set(RUN_LIST_WAIT_KINDS);
 
 /**
  * An ISO 8601 instant: a calendar day, a time to the minute or finer (at
@@ -74,53 +84,70 @@ function textOf(filter: IFilter, message: string): string {
 }
 
 /**
- * A decoded `GET /runs` filter as a filter on the run's fields, else 400:
- * `agent` (one name), `createdAt` (`gte` or `lte` an instant, as a `Date`), `parent` (one run id, on `parentRunId`), `status`
- * (run statuses, as `in`) and `waiting` (`approval` or `dispatch`).
+ * Per filter field of core-kit's vocabulary: the decoded filter as a filter
+ * on the run's fields, else 400.
  */
-function checkRunFilter(filter: IFilter): IFilter {
-    const { value } = filter;
-
-    switch (filter.field) {
-        case 'agent':
-            return eq('agent', textOf(filter, 'filter[agent] takes one agent name.'));
-        case 'createdAt':
-            if (filter.operator === 'gte') {
-                return gte('createdAt', instantOf(value));
-            }
-
-            if (filter.operator === 'lte') {
-                return lte('createdAt', instantOf(value));
-            }
-
-            throw new BadRequestError({ message: CREATED_AT_MESSAGE });
-        case 'parent':
-            return eq('parentRunId', textOf(filter, 'filter[parent] takes one run id.'));
-        case 'waiting':
-            if (filter.operator !== 'eq' || (value !== 'approval' && value !== 'dispatch')) {
-                throw new BadRequestError({ message: 'filter[waiting] takes approval or dispatch.' });
-            }
-
-            return filter;
-        default: {
-            let values: unknown[] | undefined;
-
-            if (filter.operator === 'eq') {
-                values = [value];
-            } else if (filter.operator === 'in' && Array.isArray(value)) {
-                values = value;
-            }
-
-            const hasInvalidStatus = values !== undefined &&
-                values.some((item) => !(typeof item === 'string' && RUN_STATUSES.has(item)));
-
-            if (!values || hasInvalidStatus) {
-                throw new BadRequestError({ message: 'filter[status] takes run statuses.' });
-            }
-
-            return inArray('status', values);
+const RUN_FILTER_RULES: Record<RunListFilterField, (filter: IFilter) => IFilter> = {
+    /** One agent name. */
+    agent: (filter) => eq('agent', textOf(filter, 'filter[agent] takes one agent name.')),
+    /** `gte` or `lte` an instant, as a `Date`. */
+    createdAt: (filter) => {
+        if (filter.operator === 'gte') {
+            return gte('createdAt', instantOf(filter.value));
         }
+
+        if (filter.operator === 'lte') {
+            return lte('createdAt', instantOf(filter.value));
+        }
+
+        throw new BadRequestError({ message: CREATED_AT_MESSAGE });
+    },
+    /** One run id, on `parentRunId`. */
+    parent: (filter) => eq('parentRunId', textOf(filter, 'filter[parent] takes one run id.')),
+    /** Run statuses, as `in`. */
+    status: (filter) => {
+        const { value } = filter;
+        let values: unknown[] | undefined;
+
+        if (filter.operator === 'eq') {
+            values = [value];
+        } else if (filter.operator === 'in' && Array.isArray(value)) {
+            values = value;
+        }
+
+        const hasInvalidStatus = values !== undefined &&
+            values.some((item) => !(typeof item === 'string' && RUN_STATUSES.has(item)));
+
+        if (!values || hasInvalidStatus) {
+            throw new BadRequestError({ message: 'filter[status] takes run statuses.' });
+        }
+
+        return inArray('status', values);
+    },
+    /** One wait point kind. */
+    waiting: (filter) => {
+        if (filter.operator !== 'eq' || !WAIT_KINDS.has(filter.value)) {
+            throw new BadRequestError({ message: 'filter[waiting] takes approval or dispatch.' });
+        }
+
+        return filter;
+    },
+};
+
+function isRunListFilterField(field: string): field is RunListFilterField {
+    return Object.hasOwn(RUN_FILTER_RULES, field);
+}
+
+/** A decoded `GET /runs` filter checked by its field's rule, else 400. */
+function checkRunFilter(filter: IFilter): IFilter {
+    const { field } = filter;
+
+    if (!isRunListFilterField(field)) {
+        // the schema refuses such a key first
+        throw new BadRequestError({ message: `filter[${field}] is not supported.` });
     }
+
+    return RUN_FILTER_RULES[field](filter);
 }
 
 /** 400 for a `createdAt` lower bound after its upper bound; the message names the key only. */
@@ -173,7 +200,7 @@ export function parseRunListQuery(searchParams: URLSearchParams): RunListInput {
 
     const [sort, ...others] = decoded.sorts;
 
-    if (others.length > 0 || (sort && sort.name !== 'createdAt')) {
+    if (others.length > 0 || (sort && !SORT_FIELDS.has(sort.name))) {
         throw new BadRequestError({ message: 'Only sort=createdAt or sort=-createdAt is supported.' });
     }
 

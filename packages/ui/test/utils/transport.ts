@@ -6,6 +6,7 @@
  */
 
 import type { ITransport, TransportRequest } from 'hapic';
+import type { App } from 'routup';
 
 export type RecordedRequest = {
     url: string;
@@ -42,4 +43,17 @@ export class FakeTransport implements ITransport {
 
         return typeof answer === 'function' ? answer(request) : answer;
     }
+}
+
+/** A hapic transport that dispatches to a routup app in process, with a socket address (the rate limiter keys by it). */
+export function appTransport(app: App): ITransport {
+    return {
+        async dispatch({ url, ...init }: TransportRequest): Promise<Response> {
+            const request = new Request(url, init);
+
+            (request as Request & { ip?: string }).ip = '10.0.0.1';
+
+            return app.fetch(request);
+        },
+    };
 }

@@ -6,8 +6,11 @@
  */
 
 import type {
+    ApproveBody,
     PeerRunView,
-    RunStatusLiteral,
+    RunDetailView,
+    RunListFields,
+    RunListView,
     RunView,
     Step,
 } from '@chamvi/core-kit';
@@ -18,37 +21,14 @@ export type RunWire = Wire<RunView>;
 
 export type StepWire = Wire<Step>;
 
-export type RunDetail = RunWire & { steps: StepWire[] };
+export type RunDetail = Wire<RunDetailView>;
 
 /** `GET /runs/:id` as a peer principal reads a run it started. */
 export type PeerRunViewWire = Wire<PeerRunView>;
 
-export type RunPage = {
-    data: RunWire[];
-    meta: {
-        total: number;
-        limit: number;
-        offset: number
-    };
-};
-
-/** The fields `GET /runs` filters and sorts by: `parent` is the dispatching run, `waiting` the kind of wait point. */
-export type RunListFields = {
-    agent: string;
-    parent: string;
-    status: RunStatusLiteral;
-    waiting: 'approval' | 'dispatch';
-    createdAt: string;
-};
+export type RunPage = Wire<RunListView>;
 
 export type RunListQuery = EntityQueryInput<RunListFields>;
-
-export type ApproveBody = {
-    approvalId: string;
-    approved: boolean;
-    reason?: string;
-    selected?: string[]
-};
 
 export type RunStreamQuery = {
     /** Resumes after this event id (`Last-Event-ID`). */

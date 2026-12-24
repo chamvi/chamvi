@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ArtifactInput } from '../artifact/types.ts';
+import type { ArtifactInput, AttachmentRequestBody } from '../artifact/types.ts';
 import type {
     RemoteApproval,
     RunStatusLiteral,
@@ -62,4 +62,17 @@ export type PeerStartBody = PeerStartInput['peer'];
 export type PeerStartRunBody = StartRunBody & {
     role: string;
     peer: PeerStartBody;
+};
+
+/** The body of `POST /agents/{name}/runs`. */
+export type StartRunRequestBody = {
+    payload?: unknown;
+    idempotencyKey?: string;
+    /** Where the run came from on the http channel (a caller-defined thread or conversation). */
+    address?: string;
+    attachments?: AttachmentRequestBody[];
+    /** Peer starts only: the receiving `agent.on()` role. Any other principal sending it gets 400. */
+    role?: string;
+    /** Peer starts only: the caller's lineage. Any other principal sending it gets 400. */
+    peer?: PeerStartBody;
 };

@@ -113,7 +113,7 @@ afterEach(() => {
 
 class TestEngine extends Engine {
     answerWait(runId: string): Promise<boolean> {
-        return answerDispatchWait(this.dispatchContext(), runId);
+        return answerDispatchWait(this.dispatchEngineContext, runId);
     }
 }
 

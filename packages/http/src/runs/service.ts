@@ -11,7 +11,7 @@ import {
     AgentNotFoundError,
     RunNotFoundError,
     agentNotFound,
-    agentResource,
+    canRunAgent,
     forbidden,
     requireAgent,
     validateBody,
@@ -30,12 +30,14 @@ import type {
     Artifact,
     ArtifactInput,
     Run,
+    RunListView,
     StartRunBody,
+    StartRunView,
 } from '@chamvi/core-kit';
 import { BadRequestError } from '@chamvi/errors';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { Container } from 'validup';
-import { buildActorContext, isGranted, toInvoker } from '../auth/helpers/index.ts';
+import { buildActorContext, toInvoker } from '../auth/helpers/index.ts';
 import type { Principal } from '../auth/types.ts';
 import { HTTP_CHANNEL_NAME } from '../channels/constants.ts';
 import { readIdempotencyHeader, validatePayload } from '../request/helpers/index.ts';
@@ -60,10 +62,8 @@ import type {
     RunFindFilter,
     RunFindView,
     RunHttpServiceContext,
-    RunListView,
     RunReadView,
     StartRunInput,
-    StartRunView,
 } from './types.ts';
 
 /** Starts, reads, cancels and answers runs over core's run, step and artifact services. */
@@ -303,7 +303,7 @@ export class RunHttpService implements IRunHttpService {
         const name = input.agent;
         const current = this.ctx.agents.get(name);
 
-        if (!current || !await isGranted(principal, Permission.AGENT_RUN, this.ctx.clock, agentResource(name, current))) {
+        if (!current || !await canRunAgent(this.actor(principal), name, current)) {
             throw agentNotFound(name);
         }
 
@@ -367,7 +367,7 @@ export class RunHttpService implements IRunHttpService {
     protected async resolveStart(name: string, principal: Principal): Promise<{ agent: Agent; subscription: ChannelSubscription }> {
         const current = this.ctx.agents.get(name);
 
-        if (!await isGranted(principal, Permission.AGENT_RUN, this.ctx.clock, agentResource(name, current))) {
+        if (!await canRunAgent(this.actor(principal), name, current)) {
             throw forbidden(Permission.AGENT_RUN);
         }
 

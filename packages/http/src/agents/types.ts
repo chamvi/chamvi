@@ -6,8 +6,8 @@
  */
 
 import type {
-    AgentIssue,
-    AgentSummary,
+    AgentListView,
+    KvEntry,
     KvWriteBody,
     ScheduleSummary,
 } from '@chamvi/core-kit';
@@ -19,18 +19,6 @@ import type { Principal } from '../auth/types.ts';
 
 
 // #region services
-/** `GET /agents`: the agents, and their load issues, whose runs the caller may read. */
-export type AgentListView = {
-    data: AgentSummary[];
-    issues: AgentIssue[];
-};
-
-/** A key and its value. */
-export type KvEntry = {
-    key: string;
-    value: unknown;
-};
-
 /** `GET/PATCH /agents/{name}/state/kv/{key}`: the key and its value (`null` when unset). */
 export type KvView = {
     key: string;

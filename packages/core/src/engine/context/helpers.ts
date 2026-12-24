@@ -5,13 +5,22 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { hostname } from 'node:os';
+import { pid } from 'node:process';
 import { assertChannelName, assertDefaultAddress } from '../../channel/helpers.ts';
 import type { IChannel } from '../../channel/types.ts';
+import { CLOCK_KEY } from '../../clock/context.ts';
+import type { IClock } from '../../clock/index.ts';
 import { contextKeyName, isContextKey } from '../../context/helpers.ts';
 import type { ContextKey } from '../../context/types.ts';
 import { Conversations } from '../../conversation/module.ts';
 import type { IConversations } from '../../conversation/types.ts';
+import { DISPATCH_CONTEXT } from '../../dispatch/constants.ts';
+import type { DispatchHost } from '../../dispatch/types.ts';
 import { InvalidAgentDefinitionError } from '../../errors/index.ts';
+import { MODEL_CONTEXT } from '../../model/constants.ts';
+import type { ModelContext } from '../../model/types.ts';
+import type { DispatchEngineContext } from '../dispatch/types.ts';
 import type { EngineEvent, EngineOptions } from '../types.ts';
 import type { EngineContext, EngineServices } from './types.ts';
 
@@ -76,6 +85,34 @@ export function provideEngineContextValue<T>(provided: EngineContext['provided']
     provided.set(key, value);
 }
 
+/** What the dispatch-wait operations need from the engine; built once per engine. */
+export function createDispatchEngineContext(
+    context: Pick<EngineContext, 'runService' | 'clock' | 'claimTtlMs' | 'onError' | 'emit'>,
+    operations: Pick<DispatchEngineContext, 'resume' | 'cancel'>,
+): DispatchEngineContext {
+    return {
+        runService: context.runService,
+        clock: context.clock,
+        claimTtlMs: context.claimTtlMs,
+        resume: operations.resume,
+        cancel: operations.cancel,
+        onError: (error, run) => context.onError(error, run),
+        emit: (run) => context.emit({ type: 'run.updated', run }),
+    };
+}
+
+/** Provides the engine's own values, set directly: their keys are module-private, so no provide() can collide. */
+export function provideEngineInternals(
+    provided: EngineContext['provided'],
+    models: ModelContext,
+    clock: IClock,
+    dispatchHost: DispatchHost,
+): void {
+    provided.set(MODEL_CONTEXT, models);
+    provided.set(CLOCK_KEY, clock);
+    provided.set(DISPATCH_CONTEXT, dispatchHost);
+}
+
 /** Adds `listener` for events of type `event` to `listeners`; the returned function removes it. */
 export function subscribeEngineEvent<T extends EngineEvent['type']>(
     listeners: EngineContext['listeners'],
@@ -110,5 +147,13 @@ export function engineServicesOf(source: EngineServices): EngineServices {
         connectionService: source.connectionService,
         conversationService: source.conversationService,
         limitService: source.limitService,
+    };
+}
+
+/** The claim settings of an engine, with their defaults: what its context shares. */
+export function engineSettingsOf(opts: Pick<EngineOptions, 'owner' | 'claimTtlMs'>): Pick<EngineContext, 'owner' | 'claimTtlMs'> {
+    return {
+        owner: opts.owner ?? `${hostname()}-${pid}`,
+        claimTtlMs: opts.claimTtlMs ?? 60_000,
     };
 }

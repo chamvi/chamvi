@@ -5,8 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { Permission, can } from '@chamvi/access';
 import { ErrorCode } from '@chamvi/errors';
+import { canApproveAgent, createHolderActor } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
 import type { ApprovalWaitPoint, Invoker, Run } from '@chamvi/core-kit';
 import type { LanguageModel } from 'ai';
@@ -73,12 +73,7 @@ function isChatReplyBeforeApproval(payload: ChatPayload, notifiedAt: Date | unde
  * engine clock's time; an agent the engine does not hold counts as private.
  */
 function canApproveChatRun(engine: IEngine, invoker: Invoker, run: Run): Promise<boolean> {
-    const agent = engine.getAgent(run.agent);
-
-    return can(invoker, Permission.AGENT_APPROVE, {
-        attributes: { name: run.agent, private: agent ? agent.definition.private === true : true },
-        now: new Date(engine.clock.now()),
-    });
+    return canApproveAgent(createHolderActor(invoker, engine.clock), run.agent, engine.getAgent(run.agent));
 }
 
 /** Whether the invoker may answer at least one of the runs. */

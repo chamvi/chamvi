@@ -5,9 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { buildQueryString, decodeRunListQuery } from '@chamvi/http-kit';
-import type { RunListFields, RunListQuery } from '@chamvi/http-kit';
-import type { RunStatusLiteral } from '@chamvi/core-kit';
+import { buildQueryString } from '@chamvi/http-kit';
+import type { RunListQuery } from '@chamvi/http-kit';
+import type { RunListFields, RunStatusLiteral } from '@chamvi/core-kit';
+import { createURLCodec } from '@rapiq/codec-url';
 import {
     and,
     eq,
@@ -15,11 +16,13 @@ import {
     inArray,
     lte,
 } from '@rapiq/core';
-import type { IFilter } from '@rapiq/core';
+import type { IFilter, IQuery, Schema } from '@rapiq/core';
 import { fromDateInput } from '@vuecs/forms';
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
-import { RUN_LIST_PAGE_SIZE, RUN_STATUSES } from './constants.ts';
+import { RUN_LIST_PAGE_SIZE, RUN_ROUTE_QUERY_SCHEMA, RUN_STATUSES } from './constants.ts';
 import type { RunListFilter } from './types.ts';
+
+const codec = createURLCodec();
 
 /** The route query keys of the day range, kept apart from the rapiq parameters. */
 const DAY_KEYS = ['from', 'to'] as const;
@@ -107,6 +110,21 @@ export function runStatusesOf(values: readonly unknown[]): RunStatusLiteral[] {
 }
 
 /**
+ * The rapiq part of the route query, checked by `RUN_ROUTE_QUERY_SCHEMA`: a
+ * key it does not allow is dropped; a malformed query reads as the empty one.
+ */
+function decodeRunRouteQuery(params: URLSearchParams): IQuery {
+    // rapiq's Schema is invariant in its record type; the codec takes any of them
+    const options = { schema: RUN_ROUTE_QUERY_SCHEMA as Schema<any> };
+
+    try {
+        return codec.decode(params.toString(), options) ?? codec.decode('', options)!;
+    } catch {
+        return codec.decode('', options)!;
+    }
+}
+
+/**
  * The runs list filter kept in the route query: agent, statuses, the order
  * and the offset as rapiq parameters (`filter[agent]`, `filter[status]`,
  * `sort`, `page[offset]`), decoded by rapiq; the days as `from` and `to`.
@@ -126,7 +144,7 @@ export function filterFromQuery(query: LocationQuery): RunListFilter {
         }
     }
 
-    const decoded = decodeRunListQuery(params);
+    const decoded = decodeRunRouteQuery(params);
     let agent: string | undefined;
     let status: RunStatusLiteral[] = [];
 

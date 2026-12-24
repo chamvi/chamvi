@@ -7,7 +7,12 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+} from 'vitest';
 import * as kit from '@chamvi/core-kit';
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
@@ -38,6 +43,9 @@ describe('public api', () => {
             'PEER_ORIGIN_MAX_LENGTH',
             'PeerStartValidator',
             'RECEIVED_MAX_LENGTH',
+            'RUN_LIST_FILTER_FIELDS',
+            'RUN_LIST_SORT_FIELDS',
+            'RUN_LIST_WAIT_KINDS',
             'RunStatus',
             'RunValidator',
             'STEP_STORED_ORDER',
@@ -66,6 +74,32 @@ describe('public api', () => {
         expect(kit.RECEIVED_MAX_LENGTH).toBe(256);
         expect(kit.boundReceived('a'.repeat(254))).toBe('a'.repeat(254));
         expect(kit.boundReceived('a'.repeat(255))).toBeUndefined();
+    });
+
+    it('holds the run list vocabulary', () => {
+        expect(kit.RUN_LIST_FILTER_FIELDS).toEqual(['agent', 'createdAt', 'parent', 'status', 'waiting']);
+        expect(kit.RUN_LIST_SORT_FIELDS).toEqual(['createdAt']);
+        expect(kit.RUN_LIST_WAIT_KINDS).toEqual(['approval', 'dispatch']);
+        expectTypeOf<kit.RunListWaitKind>().toEqualTypeOf<'approval' | 'dispatch'>();
+        expectTypeOf<keyof kit.RunListFields>().toEqualTypeOf<kit.RunListFilterField>();
+        expectTypeOf<kit.RunListWaitKind>().toExtend<kit.WaitPoint['kind']>();
+    });
+
+    it('declares the request and view types of the HTTP API', () => {
+        expectTypeOf<kit.StartRunRequestBody>().toEqualTypeOf<{
+            payload?: unknown;
+            idempotencyKey?: string;
+            address?: string;
+            attachments?: kit.AttachmentRequestBody[];
+            role?: string;
+            peer?: kit.PeerStartBody;
+        }>();
+        expectTypeOf<Omit<kit.StartRunRequestBody, 'role' | 'peer'>>().toEqualTypeOf<kit.StartRunBody>();
+        expectTypeOf<kit.StartRunRequestBody['address']>().toEqualTypeOf<string | undefined>();
+        expectTypeOf<kit.StartRunView>().toEqualTypeOf<{ runId: string; deduplicated: boolean }>();
+        expectTypeOf<kit.RunDetailView>().toEqualTypeOf<kit.RunView & { steps: kit.Step[] }>();
+        expectTypeOf<kit.KvEntry>().toEqualTypeOf<{ key: string; value: unknown }>();
+        expectTypeOf<kit.AgentListView>().toEqualTypeOf<{ data: kit.AgentSummary[]; issues: kit.AgentIssue[] }>();
     });
 
     it('reads legacy stored shapes back in the current shape', () => {

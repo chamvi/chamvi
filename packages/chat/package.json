@@ -54,7 +54,6 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@chamvi/access": "^0.14.1",
         "@chamvi/app": "^0.14.1",
         "@chamvi/core": "^0.14.1",
         "@chamvi/core-kit": "^0.14.1",
@@ -67,7 +66,6 @@
         "zod": "^4.6.7"
     },
     "peerDependencies": {
-        "@chamvi/access": "^0.14.1",
         "@chamvi/app": "^0.14.1",
         "@chamvi/core": "^0.14.1",
         "@chamvi/core-kit": "^0.14.1",

@@ -8,17 +8,22 @@
 import { describe, expect, it } from 'vitest';
 import type { PermissionBinding } from '@chamvi/access';
 import { HolderPermissionEvaluator, Permission } from '@chamvi/access';
+import type { Invoker } from '@chamvi/core-kit';
 import { NotFoundError } from '@chamvi/errors';
 import type { ActorContext, Agent, IAgentRegistry } from '@chamvi/core';
 import {
     agentNotFound,
     agentResource,
+    canApproveAgent,
     canReadAgentContent,
+    canRunAgent,
+    createHolderActor,
     defineSimpleAgent,
     isAgentContentProtected,
     readableAgents,
     requireAgent,
 } from '@chamvi/core';
+import { ControllableClock } from '../../utils/clock.ts';
 
 function registryOf(...agents: Agent[]): IAgentRegistry {
     return {
@@ -120,5 +125,49 @@ describe('readableAgents', () => {
         expect(await readableAgents(actorOf(bound(Permission.RUN_READ)), registry)).toEqual(['zeta', 'alpha', 'echo']);
         expect(await readableAgents(actorOf(bound(Permission.AGENT_READ)), registry)).toEqual(['zeta', 'secret', 'alpha', 'echo']);
         expect(await readableAgents(actorOf(), registry)).toEqual([]);
+    });
+});
+
+type AgentCheck = (actor: ActorContext, name: string, agent: Agent | undefined) => Promise<boolean>;
+
+const CHECKS: [string, string, AgentCheck][] = [
+    ['run', Permission.AGENT_RUN, (actor, name, agent) => canRunAgent(actor, name, agent)],
+    ['approve', Permission.AGENT_APPROVE, (actor, name, agent) => canApproveAgent(actor, name, agent)],
+    ['read', Permission.AGENT_READ, (actor, name, agent) => canReadAgentContent(actor, name, registryOf(...(agent ? [agent] : [])))],
+];
+
+describe('agent permissions over public, private and absent agents', () => {
+    it.each(CHECKS)('%s', async (_label, permission, check) => {
+        const decide = async (...bindings: PermissionBinding[]) => [
+            await check(actorOf(...bindings), 'echo', PUBLIC),
+            await check(actorOf(...bindings), 'secret', SECRET),
+            await check(actorOf(...bindings), 'gone', undefined),
+        ];
+
+        expect(await decide()).toEqual([false, false, false]);
+        expect(await decide(bound(permission))).toEqual([true, true, true]);
+        expect(await decide(bound(permission, { private: false }))).toEqual([true, false, false]);
+        expect(await decide(bound(permission, { name: 'gone' }))).toEqual([false, false, true]);
+        expect(await decide(bound(permission, { name: 'secret', private: true }))).toEqual([false, true, false]);
+    });
+
+    it('a grant of another agent permission runs nothing', async () => {
+        const reader = actorOf(bound(Permission.AGENT_READ));
+
+        expect(await canRunAgent(reader, 'echo', PUBLIC)).toBe(false);
+        expect(await canApproveAgent(reader, 'echo', PUBLIC)).toBe(false);
+        expect(await canApproveAgent(actorOf(bound(Permission.AGENT_RUN)), 'echo', PUBLIC)).toBe(false);
+    });
+
+    it('decides for a stored invoker through createHolderActor', async () => {
+        const invoker: Invoker = {
+            id: 'u1',
+            kind: 'oidc',
+            bindings: [bound(Permission.AGENT_APPROVE, { private: false })],
+        };
+        const actor = createHolderActor(invoker, new ControllableClock(new Date(2026, 10, 11, 10, 0)));
+
+        expect(await canApproveAgent(actor, 'echo', PUBLIC)).toBe(true);
+        expect(await canApproveAgent(actor, 'gone', undefined)).toBe(false);
     });
 });

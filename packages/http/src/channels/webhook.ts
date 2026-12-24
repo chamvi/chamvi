@@ -6,7 +6,7 @@
  */
 
 import { Permission } from '@chamvi/access';
-import { InvalidAgentDefinitionError, agentResource, forbidden } from '@chamvi/core';
+import { InvalidAgentDefinitionError, canRunAgent, forbidden } from '@chamvi/core';
 import type { ChannelContext, ChannelRequest } from '@chamvi/core';
 import {
     BadRequestError,
@@ -15,7 +15,7 @@ import {
 } from '@chamvi/errors';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { DEFAULT_BODY_LIMIT } from '../app/constants.ts';
-import { isGranted, resolvePrincipal } from '../auth/helpers/index.ts';
+import { buildActorContext, resolvePrincipal } from '../auth/helpers/index.ts';
 import {
     assertDerivedKey,
     isJsonMediaType,
@@ -75,7 +75,7 @@ export function webhookChannel(options: WebhookChannelOptions): WebhookChannel {
 
         const agent = ctx.engine.getAgent(target.agent);
 
-        if (!await isGranted(principal, Permission.AGENT_RUN, ctx.engine.clock, agentResource(target.agent, agent))) {
+        if (!await canRunAgent(buildActorContext(principal, ctx.engine.clock), target.agent, agent)) {
             throw forbidden(Permission.AGENT_RUN);
         }
 

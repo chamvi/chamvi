@@ -16,9 +16,9 @@ import {
     ApiError,
     Client,
     buildQueryString,
-    decodeRunListQuery,
 } from '@chamvi/http-kit';
-import type { PeerRunViewWire, RunListFields } from '@chamvi/http-kit';
+import type { RunListFields } from '@chamvi/core-kit';
+import type { PeerRunViewWire } from '@chamvi/http-kit';
 import { json, sse } from '../../utils/responses.ts';
 import { KIT_API, createKitClient, linesOf } from '../../utils/kit.ts';
 import { SilentTransport } from '../../utils/silent-transport.ts';
@@ -153,49 +153,5 @@ describe('RunAPI', () => {
         const { client } = createKitClient([json({ code: 'forbidden', message: 'no' }, 403)]);
 
         await expect(client.run.stream('r1')).rejects.toMatchObject({ status: 403, code: 'forbidden' });
-    });
-});
-
-describe('decodeRunListQuery', () => {
-    it('decodes what buildQueryString encodes', () => {
-        const text = buildQueryString<RunListFields>({ filters: { agent: 'a', status: ['queued', 'running'] }, pagination: { limit: 25, offset: 50 } });
-        const query = decodeRunListQuery(text);
-
-        expect(query.pagination).toMatchObject({ limit: 25, offset: 50 });
-        expect(JSON.stringify(query.filters)).toContain('queued');
-    });
-
-    it('keeps createdAt bounds', () => {
-        const query = decodeRunListQuery('?filter[createdAt]=>=2026-11-01T00:00:00.000Z');
-
-        expect(query.filters).toMatchObject({
-            value: [{
-                field: 'createdAt', 
-                operator: 'gte', 
-                value: '2026-11-01T00:00:00.000Z', 
-            }], 
-        });
-    });
-
-    it('reads an empty query as no filter', () => {
-        expect(decodeRunListQuery('').filters).toMatchObject({ value: [] });
-    });
-
-    it('drops what the schema does not allow and caps the page', () => {
-        const query = decodeRunListQuery(new URLSearchParams({
-            'filter[secret]': 'x', 
-            'filter[agent]': 'a', 
-            'page[limit]': '500', 
-        }));
-
-        expect(JSON.stringify(query.filters)).not.toContain('secret');
-        expect(query.filters).toMatchObject({
-            value: [{
-                field: 'agent', 
-                operator: 'eq', 
-                value: 'a', 
-            }], 
-        });
-        expect(query.pagination.limit).toBe(100);
     });
 });

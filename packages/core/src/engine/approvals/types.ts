@@ -61,5 +61,5 @@ export type EngineApprovalsContext = ApprovalDeliveryContext & Pick<
     cancelStored(runId: string, expectStatus: Run['status'][], reason?: CancelReason): Promise<void>;
     /** Updates a `running` run only while this engine holds its claim. */
     ownedUpdate(id: string, patch: Partial<Run>): Promise<Run | undefined>;
-    dispatchContext(): DispatchEngineContext;
+    dispatch: DispatchEngineContext;
 };

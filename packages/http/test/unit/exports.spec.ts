@@ -153,6 +153,7 @@ describe('public api', () => {
             reason?: string;
             selected?: string[];
         }>();
+        expectTypeOf<http.RunListQuery['waiting']>().toEqualTypeOf<kit.RunListWaitKind | undefined>();
     });
 
     it('exports the HttpComponent, ComponentView and ComponentListView types', () => {

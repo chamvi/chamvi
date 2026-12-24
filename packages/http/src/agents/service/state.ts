@@ -6,14 +6,13 @@
  */
 
 import type { ActorContext, AgentScope } from '@chamvi/core';
-import type { KvWriteBody } from '@chamvi/core-kit';
+import type { KvEntry, KvWriteBody } from '@chamvi/core-kit';
 import { buildActorContext } from '../../auth/helpers/index.ts';
 import type { Principal } from '../../auth/types.ts';
 import { parseCollectionQuery, parseKvListQuery, serializeDoc } from '../helpers/index.ts';
 import type {
     AgentStateServiceContext,
     IAgentStateService,
-    KvEntry,
     KvView,
     StateDocumentView,
 } from '../types.ts';

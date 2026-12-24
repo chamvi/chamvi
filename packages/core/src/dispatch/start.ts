@@ -6,9 +6,10 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import { Permission, can, isPermissionBinding } from '@chamvi/access';
+import { Permission, isPermissionBinding } from '@chamvi/access';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { isObject } from 'smob';
+import { createHolderActor } from '../actor/holder.ts';
 import { AGENT_CHANNEL_NAME } from '../channel/constants.ts';
 import type { DispatchResult } from '../channel/types.ts';
 import { inject } from '../context/module.ts';
@@ -16,6 +17,7 @@ import { assertFrameActive, currentToolCall } from '../effect/frame.ts';
 import { stableHash } from '../effect/helpers.ts';
 import { BudgetExceededError, InvalidRunStateError } from '../errors/index.ts';
 import type { Run, Usage } from '@chamvi/core-kit';
+import { canRunAgent } from '../permission/agent.ts';
 import type { StateSchema } from '../state/types.ts';
 import type { ToolContext } from '../tool/types.ts';
 import { DEFAULT_DISPATCH_ROLE, DISPATCH_CONTEXT } from './constants.ts';
@@ -151,10 +153,7 @@ async function start(
     const checked = cross && run.invoker !== undefined;
 
     if (checked) {
-        const allowed = await can(run.invoker, Permission.AGENT_RUN, {
-            attributes: { name: target, private: agent.definition.private === true },
-            now: new Date(host.clock.now()),
-        });
+        const allowed = await canRunAgent(createHolderActor(run.invoker, host.clock), target, agent);
 
         if (!allowed) {
             throw new ValidationError(`The run's invoker may not run agent "${target}" (${Permission.AGENT_RUN}).`);

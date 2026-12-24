@@ -8,8 +8,14 @@
 import type { ApprovalOption } from '../approval/types.ts';
 import type { AttachmentRequestBody } from '../artifact/types.ts';
 import type { ConversationBinding } from '../conversation/types.ts';
+import type { Step } from '../step/types.ts';
 import type { Invoker, TriggerEnvelope } from '../trigger/types.ts';
-import type { RunStatus } from './constants.ts';
+import type {
+    RUN_LIST_FILTER_FIELDS,
+    RUN_LIST_SORT_FIELDS,
+    RUN_LIST_WAIT_KINDS,
+    RunStatus,
+} from './constants.ts';
 
 export type RunStatusLiteral = `${RunStatus}`;
 
@@ -183,4 +189,40 @@ export type StartRunBody = {
     /** Where the run came from on the http channel (a caller-defined thread or conversation). */
     address?: string;
     attachments?: AttachmentRequestBody[];
+};
+
+/** The started (or deduplicated) run. */
+export type StartRunView = {
+    runId: string;
+    deduplicated: boolean;
+};
+
+/** `GET /runs`: a page of runs. */
+export type RunListView = {
+    data: RunView[];
+    meta: {
+        total: number;
+        limit: number;
+        offset: number;
+    };
+};
+
+/** `GET /runs/{id}`: the run with its steps. */
+export type RunDetailView = RunView & { steps: Step[] };
+
+export type RunListFilterField = typeof RUN_LIST_FILTER_FIELDS[number];
+
+export type RunListSortField = typeof RUN_LIST_SORT_FIELDS[number];
+
+export type RunListWaitKind = typeof RUN_LIST_WAIT_KINDS[number];
+
+/** The value each `GET /runs` filter field takes; `createdAt` is an ISO 8601 instant. */
+export type RunListFields = {
+    agent: string;
+    /** The run that dispatched the listed runs. */
+    parent: string;
+    status: RunStatusLiteral;
+    /** The kind of the wait point. */
+    waiting: RunListWaitKind;
+    createdAt: string;
 };

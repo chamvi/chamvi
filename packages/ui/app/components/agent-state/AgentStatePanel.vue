@@ -14,7 +14,8 @@ import {
     TranslatorTranslationStateKey,
 } from '@chamvi/i18n';
 import { computed, ref, watch } from 'vue';
-import type { DocEntry, KvEntry } from '@chamvi/http-kit';
+import type { KvEntry } from '@chamvi/core-kit';
+import type { DocEntry } from '@chamvi/http-kit';
 import type { useAgentState } from '../../state/composables.ts';
 import { DOC_PAGE_SIZE } from '../../state/constants.ts';
 import { docColumns, inlineJson } from '../../state/helpers.ts';

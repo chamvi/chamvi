@@ -5,7 +5,21 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+} from 'vitest';
+import type {
+    AgentListView,
+    ApproveBody,
+    KvEntry,
+    RunDetailView,
+    RunListView,
+    StartRunRequestBody,
+    StartRunView,
+} from '@chamvi/core-kit';
 import * as kit from '@chamvi/http-kit';
 
 describe('public api', () => {
@@ -27,7 +41,6 @@ describe('public api', () => {
             'RATE_LIMIT_BACKOFF_MS',
             'RECONNECT_DELAYS_MS',
             'REQUEST_TIMEOUT_MS',
-            'RUN_LIST_QUERY_SCHEMA',
             'RunAPI',
             'ScheduleAPI',
             'StateAPI',
@@ -36,7 +49,6 @@ describe('public api', () => {
             'buildQueryString',
             'buildRequestConfig',
             'createClient',
-            'decodeRunListQuery',
             'encodePathSegment',
             'openConnectionStream',
             'parseEventStream',
@@ -44,5 +56,15 @@ describe('public api', () => {
             'sleep',
             'toApiError',
         ]);
+    });
+
+    it('takes its bodies and views from core-kit', () => {
+        expectTypeOf<Parameters<kit.IAgentAPI['startRun']>[1]>().toEqualTypeOf<StartRunRequestBody>();
+        expectTypeOf<Awaited<ReturnType<kit.IAgentAPI['startRun']>>>().toEqualTypeOf<StartRunView>();
+        expectTypeOf<Parameters<kit.IRunAPI['approve']>[1]>().toEqualTypeOf<ApproveBody>();
+        expectTypeOf<kit.RunPage>().toEqualTypeOf<kit.Wire<RunListView>>();
+        expectTypeOf<kit.RunDetail>().toEqualTypeOf<kit.Wire<RunDetailView>>();
+        expectTypeOf<kit.AgentList>().toEqualTypeOf<kit.Wire<AgentListView>>();
+        expectTypeOf<Awaited<ReturnType<kit.IStateAPI['getKv']>>>().toEqualTypeOf<KvEntry[]>();
     });
 });

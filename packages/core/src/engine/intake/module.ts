@@ -30,7 +30,6 @@ import {
 import { idempotencyScope, toInvoker } from '../../trigger/helpers.ts';
 import { assertTriggerKey } from '../../trigger/key.ts';
 import { IDEMPOTENCY_TTL_MS } from '../constants.ts';
-import type { DispatchEngineContext } from '../dispatch/types.ts';
 import type { DispatchEnvelope } from '../types.ts';
 import type { EngineIntakeContext, IEngineIntake } from './types.ts';
 
@@ -266,19 +265,6 @@ export class EngineIntake implements IEngineIntake {
             lockTtlMs: this.ctx.claimTtlMs,
             createRun: (envelope, parent, taintSource) => this.ctx.createRun(envelope, parent, undefined, taintSource),
             serial: createDispatchSerial(),
-        };
-    }
-
-    /** What the dispatch-wait operations need from the engine. */
-    dispatchContext(): DispatchEngineContext {
-        return {
-            runService: this.ctx.runService,
-            clock: this.ctx.clock,
-            claimTtlMs: this.ctx.claimTtlMs,
-            resume: this.ctx.resume,
-            cancel: this.ctx.cancel,
-            onError: (error, run) => this.ctx.onError(error, run),
-            emit: (run) => this.ctx.emit({ type: 'run.updated', run }),
         };
     }
 }

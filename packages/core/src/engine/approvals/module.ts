@@ -118,7 +118,7 @@ export class EngineApprovals implements IEngineApprovals {
         }
 
         // a dispatch wait is never delivered or denied: answered once its runs settled, or expired
-        if (await healDispatchWaits(this.ctx.dispatchContext(), data, now)) {
+        if (await healDispatchWaits(this.ctx.dispatch, data, now)) {
             resumed = true;
         }
 
@@ -131,7 +131,7 @@ export class EngineApprovals implements IEngineApprovals {
         const hasRoles = this.ctx.engine.listAgents().some((agent) => declaresDispatchRole(agent));
 
         if (hasRoles) {
-            await healCancelCascade(this.ctx.dispatchContext()).catch((error: unknown) => this.ctx.onError(error));
+            await healCancelCascade(this.ctx.dispatch).catch((error: unknown) => this.ctx.onError(error));
         }
 
         // A one-shot job may drain next; finish admission of resumed approvals first.
@@ -314,7 +314,7 @@ export class EngineApprovals implements IEngineApprovals {
         }
 
         if (waiting.kind === 'dispatch') {
-            await answerDispatchWait(this.ctx.dispatchContext(), run.id).catch((error: unknown) => this.ctx.onError(error, updated));
+            await answerDispatchWait(this.ctx.dispatch, run.id).catch((error: unknown) => this.ctx.onError(error, updated));
 
             return;
         }
