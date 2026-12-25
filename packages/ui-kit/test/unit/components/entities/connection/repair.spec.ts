@@ -14,7 +14,12 @@ import {
     it,
     vi,
 } from 'vitest';
-import { createApp, defineComponent, h } from 'vue';
+import {
+    createApp,
+    defineComponent,
+    h,
+    ref,
+} from 'vue';
 import type { App } from 'vue';
 import { ApiError } from '@chamvi/http-kit';
 import type { ConnectionSettingsWire } from '@chamvi/http-kit';
@@ -55,10 +60,23 @@ async function mount(resetConfig: () => Promise<ConnectionSettingsWire> = async 
 
     document.body.append(root);
 
+    // the form's: one request at a time
+    const busy = ref(false);
+    const exclusive = async (run: () => Promise<void>) => {
+        if (busy.value) {
+            return;
+        }
+
+        busy.value = true;
+        await run();
+        busy.value = false;
+    };
     const app = createApp(defineComponent(() => () => h(ConnectionRepair, {
         name: 'mail-work',
         label: 'work',
         view: VIEW,
+        busy: busy.value,
+        exclusive,
         onReset: () => {
             emitted.push(['reset']);
         },

@@ -29,6 +29,10 @@ const props = defineProps<{
     label: string;
     /** The view that lists it as failed: only this stored state is reset. */
     view: ConnectionSettingsWire;
+    /** The form has a request on its way: the reset waits for it. */
+    busy: boolean;
+    /** Runs the reset as the form's one request at a time, so the form can read the result. */
+    exclusive: (run: () => Promise<void>) => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -59,32 +63,37 @@ function ask(open: boolean): void {
 }
 
 async function confirmReset(): Promise<void> {
-    if (resetting.value) {
+    const { revision, generation } = props.view;
+    let report: (() => void) | undefined;
+
+    await props.exclusive(async () => {
+        resetting.value = true;
+        error.value = undefined;
+
+        try {
+            await client.connection.resetConfig(props.name, { revision, ...(generation !== undefined && { generation }) });
+            report = () => emit('reset');
+        } catch (e) {
+            const failure = asApiError(e);
+
+            // held: the shown state still is the stored one, so the question stays
+            if (failure.status === 409 && failure.code !== 'connection_held') {
+                report = () => emit('outdated', failure.message);
+            } else {
+                error.value = failure;
+            }
+        } finally {
+            resetting.value = false;
+        }
+    });
+
+    // after the request, since the form reads the connection again as its next one
+    if (!report) {
         return;
     }
 
-    const { revision, generation } = props.view;
-
-    resetting.value = true;
-    error.value = undefined;
-
-    try {
-        await client.connection.resetConfig(props.name, { revision, ...(generation !== undefined && { generation }) });
-        confirming.value = false;
-        emit('reset');
-    } catch (e) {
-        const failure = asApiError(e);
-
-        // held: the shown state still is the stored one, so the question stays
-        if (failure.status === 409 && failure.code !== 'connection_held') {
-            confirming.value = false;
-            emit('outdated', failure.message);
-        } else {
-            error.value = failure;
-        }
-    } finally {
-        resetting.value = false;
-    }
+    confirming.value = false;
+    report();
 }
 
 // the button that had the focus leaves the DOM: the focus follows into the confirmation and back
@@ -160,7 +169,7 @@ watch(confirming, async (open) => {
                 <button
                     type="button"
                     class="ch-btn ch-btn-primary"
-                    :disabled="resetting"
+                    :disabled="busy"
                     data-testid="connection-repair-confirm"
                     @click="confirmReset()"
                 >

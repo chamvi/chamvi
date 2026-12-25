@@ -35,6 +35,7 @@ import {
     watch,
 } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
+import { documentVisibility } from '../../../core/polling/helpers.ts';
 import { createPoller } from '../../../core/polling/module.ts';
 import ConnectionRepair from './ConnectionRepair.vue';
 import { BOT_START_FOLLOW_MS, CONNECTIONS_POLL_MS } from './constants.ts';
@@ -170,14 +171,28 @@ const botStatus = shallowRef<ConnectionWire['status']>();
  * longer than BOT_START_FOLLOW_MS or its status could not be read, which ends the following.
  */
 const botStart = shallowRef<'starting' | 'unseen'>();
-/** The polls since `starting` began. */
-let startPolls = 0;
+/** When `starting` began, and what ends it then, however long the next poll takes. */
+let startedAt = 0;
+let startTimer: ReturnType<typeof setTimeout> | undefined;
 
-/** One more poll without an end of the start, counted in polls: a hidden page reads nothing. */
-function countBotStart(): void {
-    startPolls = botStart.value === 'starting' ? startPolls + 1 : 0;
-    botStart.value = startPolls * CONNECTIONS_POLL_MS < BOT_START_FOLLOW_MS ? 'starting' : 'unseen';
+/** The bot is not connected yet: `starting` begins or goes on, until its time is up. */
+function followBotStart(): void {
+    if (botStart.value === undefined) {
+        startedAt = Date.now();
+        clearTimeout(startTimer);
+        startTimer = setTimeout(() => {
+            // a hidden page reads nothing: the poll made once it is shown again decides
+            if (botStart.value === 'starting' && !documentVisibility()?.hidden()) {
+                botStart.value = 'unseen';
+            }
+        }, BOT_START_FOLLOW_MS);
+        botStart.value = 'starting';
+    } else if (Date.now() - startedAt >= BOT_START_FOLLOW_MS) {
+        botStart.value = 'unseen';
+    }
 }
+
+const isSameVersion = (a: ConnectionSettingsWire, b: ConnectionSettingsWire) => a.revision === b.revision && a.generation === b.generation;
 
 /**
  * The bot's status in the process that answered; undefined where none runs (another replica), which says nothing.
@@ -239,18 +254,8 @@ const applyingPoller = createPoller(async () => {
     let status: ConnectionWire['status'] | undefined;
     let isStatusUnread = false;
 
-    try {
-        next = await client.connection.getConfig(props.name);
-    } catch (e) {
-        if (botStart.value === 'starting' && view.value === before) {
-            countBotStart();
-        }
-
-        return retryDelayOf(asApiError(e));
-    }
-
-    // read after the config that says applied, so the replica that applied it answers with the new bot's status
-    if (props.bot && next.state === 'configured' && !next.applying && !next.restartRequired) {
+    // read before the config: one that still is the followed save then says that no other save's bot was seen
+    if (props.bot) {
         try {
             status = await readBotStatus(props.name);
         } catch {
@@ -258,12 +263,28 @@ const applyingPoller = createPoller(async () => {
         }
     }
 
+    try {
+        next = await client.connection.getConfig(props.name);
+    } catch (e) {
+        if (botStart.value === 'starting' && view.value === before) {
+            followBotStart();
+        }
+
+        return retryDelayOf(asApiError(e));
+    }
+
+    // a change that is not applied has no bot yet
+    if (next.state !== 'configured' || next.applying || next.restartRequired) {
+        status = undefined;
+        isStatusUnread = false;
+    }
+
     // a save or reload since the request has the newer view
     if (busy.value || view.value !== before) {
         return undefined;
     }
 
-    const same = next.revision === before.revision && next.generation === before.generation;
+    const same = isSameVersion(next, before);
 
     // another save landed: the edits must not take on a version they never saw
     if (!same) {
@@ -275,7 +296,7 @@ const applyingPoller = createPoller(async () => {
     botStatus.value = same ? status : undefined;
 
     if (same && isStarting(status)) {
-        countBotStart();
+        followBotStart();
     } else {
         botStart.value = same && isStatusUnread ? 'unseen' : undefined;
     }
@@ -307,21 +328,33 @@ watch(view, async (next) => {
     botStart.value = undefined;
     botStatus.value = undefined;
 
-    if (next.applying || next.restartRequired || next.state !== 'configured') {
+    // stale: another save landed, so the bot that runs is not the shown configuration's
+    if (stale.value || next.applying || next.restartRequired || next.state !== 'configured') {
         return;
     }
 
     let status: ConnectionWire['status'] | undefined;
     let isStatusUnread = false;
+    let isSuperseded = false;
 
     try {
-        status = await readBotStatus(props.name);
+        const answer = await readBotStatus(props.name);
+
+        // the outcome of this save only while no other one landed
+        isSuperseded = next === savedView && !isSameVersion(await client.connection.getConfig(props.name), next);
+        status = answer;
     } catch {
         // only a hint when the form opens: the page shows without it
         isStatusUnread = true;
     }
 
     if (view.value !== next) {
+        return;
+    }
+
+    if (isSuperseded) {
+        stale.value = true;
+
         return;
     }
 
@@ -333,7 +366,7 @@ watch(view, async (next) => {
 
     if (isStarting(status)) {
         applied.value = next;
-        countBotStart();
+        followBotStart();
     } else if (isStatusUnread) {
         botStart.value = 'unseen';
     }
@@ -350,7 +383,10 @@ watch(() => [view.value?.applying === true || botStart.value === 'starting', vie
         applyingPoller.stop();
     }
 });
-onScopeDispose(() => applyingPoller.stop());
+onScopeDispose(() => {
+    applyingPoller.stop();
+    clearTimeout(startTimer);
+});
 
 // adding: the create verdict was checked before the form opened; editing: an upper bound, a 403 shows inline
 const canWrite = computed(() => props.name === undefined || session.allowed(Permission.CONNECTION_WRITE));
@@ -537,6 +573,8 @@ watch(confirmation, async (open, previous) => {
             :name="name"
             :label="accountId ?? name"
             :view="view"
+            :busy="busy"
+            :exclusive="form.exclusive"
             @reset="form.showReset()"
             @outdated="form.refresh($event)"
         />

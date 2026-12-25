@@ -631,7 +631,7 @@ describe('ConnectionForm', () => {
             allowed?: readonly string[]; 
             current?: ConnectionSettingsWire 
         } = {}) {
-            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
             const { live = true } = options;
             const server: {
@@ -642,6 +642,10 @@ describe('ConnectionForm', () => {
                 fail?: boolean;
                 /** The configuration cannot be read either. */
                 down?: boolean;
+                /** With `down`: the seconds its answer asks to wait. */
+                retryAfter?: number;
+                /** Runs once the status was read. */
+                onStatus?: () => void;
                 /** What the next save answers. */
                 answer?: ConnectionSettingsWire 
             } = {
@@ -654,7 +658,7 @@ describe('ConnectionForm', () => {
                 routes: {
                     [CONFIG]: () => {
                         if (server.down) {
-                            throw new ApiError(502, 'bad_gateway', 'down');
+                            throw new ApiError(503, 'unavailable', 'down', server.retryAfter);
                         }
 
                         return server.config;
@@ -664,13 +668,17 @@ describe('ConnectionForm', () => {
                             throw new ApiError(502, 'bad_gateway', 'down');
                         }
 
-                        return {
+                        const answer = {
                             name: 'mail-work',
                             type: 'mail',
                             status: server.status,
                             ...(!live && { live: false }),
                             ...(server.pending && { pending: true }),
                         };
+
+                        server.onStatus?.();
+
+                        return answer;
                     },
                     'PUT /connections/mail-work/config': () => {
                         server.config = server.answer ?? view({ revision: server.config.revision + 1, applying: true });
@@ -908,6 +916,73 @@ describe('ConnectionForm', () => {
             expect(page.notice()).toBe(UNSEEN);
         });
 
+        it('stops following after 2 minutes also when the server asks to wait longer', async () => {
+            const page = await mountBot();
+
+            await page.save();
+            page.apply('connecting');
+            await page.poll();
+            page.server.down = true;
+            page.server.retryAfter = 600;
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+
+            const { length } = page.form.calls;
+
+            await vi.advanceTimersByTimeAsync(BOT_START_FOLLOW_MS - CONNECTIONS_POLL_MS - 1);
+            expect(page.notice()).toBe(STARTING);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(page.notice()).toBe(UNSEEN);
+            expect(page.form.calls).toHaveLength(length);
+        });
+
+        it('a page hidden meanwhile reads the status once more when it is shown again', async () => {
+            const page = await mountBot();
+            const visibility = vi.spyOn(document, 'visibilityState', 'get');
+
+            await page.save();
+            page.apply('connecting');
+            await page.poll();
+            visibility.mockReturnValue('hidden');
+            await vi.advanceTimersByTimeAsync(BOT_START_FOLLOW_MS * 2);
+            page.server.status = 'connected';
+            visibility.mockReturnValue('visible');
+            document.dispatchEvent(new Event('visibilitychange'));
+            await drive();
+            visibility.mockRestore();
+
+            expect(page.notice()).toBe(APPLIED);
+        });
+
+        it.each(['connected', 'failed'])('takes a %s bot of another save for no outcome of its own', async (status) => {
+            const page = await mountBot();
+
+            // followed: the other save lands around a status read
+            await page.save();
+            page.apply(status);
+            page.server.onStatus = () => {
+                page.server.config = view({ revision: 5 });
+            };
+            await page.poll();
+            expect(page.notice()).toBeUndefined();
+            expect(page.failure()).toBeUndefined();
+            expect(page.form.root.querySelector('[data-testid="connection-stale"]')).not.toBeNull();
+            mounted?.unmount();
+
+            // and after a save whose answer says applied already
+            const applied = await mountBot();
+
+            applied.server.answer = view({ revision: 4 });
+            applied.server.status = status;
+            applied.server.onStatus = () => {
+                applied.server.config = view({ revision: 5 });
+            };
+            await applied.save();
+            expect(applied.notice()).toBeUndefined();
+            expect(applied.failure()).toBeUndefined();
+            expect(applied.form.root.querySelector('[data-testid="connection-stale"]')).not.toBeNull();
+        });
+
         it('applies the configuration when only the status cannot be read, and stops following', async () => {
             const page = await mountBot();
 
@@ -1095,6 +1170,8 @@ describe('ConnectionForm', () => {
 
             expect(byId(page.form.root, 'connection-form-failure')?.textContent?.trim()).toBe(message);
             expect(byId(page.form.root, 'connection-repair-reset')).not.toBeNull();
+            // while the form reads again the focus goes to it, so it is never disabled
+            expect(document.activeElement).toBe(byId(page.form.root, 'connection-repair-reset'));
         });
 
         it('renders no repair action in an embedded form, whose panel has the reset of the session', async () => {
@@ -1166,6 +1243,118 @@ describe('ConnectionForm', () => {
 
             await page.form.submit();
             expect(page.form.calls.at(-1)?.body).toMatchObject({ revision: 5, settings: { host: 'imap.changed', port: 143 } });
+        });
+
+        describe('a typed secret over a configuration read again', () => {
+            const BOUND: ConnectionTypeWire = {
+                ...TYPE,
+                fields: TYPE.fields.map((field) => (['host', 'port'].includes(field.key) ? { ...field, bindsSecrets: true } : field)),
+            };
+
+            /** A refused reset, after which the store holds `current`, over a form the test filled. */
+            async function refuseReset(current: ConnectionSettingsWire, fill: (form: Awaited<ReturnType<typeof mount>>) => Promise<void>) {
+                const server = { current: failed };
+                const form = await mount({
+                    type: BOUND,
+                    routes: {
+                        [CONFIG]: () => server.current,
+                        [RESET]: () => {
+                            server.current = current;
+
+                            throw new ApiError(409, 'connection_changed', 'The connection "mail-work" was changed.');
+                        },
+                        'PUT /connections/mail-work/config': () => view({ revision: 6 }),
+                    },
+                });
+
+                await fill(form);
+                byId(form.root, 'connection-repair-reset')!.click();
+                await flush();
+                byId(form.root, 'connection-repair-confirm')!.click();
+                await flush();
+                await flush();
+
+                return form;
+            }
+
+            const replacePassword = async (form: Awaited<ReturnType<typeof mount>>) => {
+                form.button('Replace')!.click();
+                await flush();
+                form.type(form.input('password')!, 'typed');
+                await flush();
+            };
+
+            it.each([
+                ['host', { revision: 5, settings: { host: 'imap.other', port: 993 } }],
+                ['account', { revision: 3, generation: 'gen-2' }],
+            ])('drops it when the stored %s is another one now', async (_what, change) => {
+                const form = await refuseReset(view(change), replacePassword);
+
+                expect(form.input('password')).toBeNull();
+
+                await form.submit();
+                expect(form.calls.at(-1)?.method).toBe('PUT');
+                expect(JSON.stringify(form.calls.at(-1)?.body)).not.toContain('typed');
+            });
+
+            it('drops it when another part of an edited destination changed, and asks for it again', async () => {
+                const form = await refuseReset(view({ revision: 5, settings: { host: 'imap.example.com', port: 143 } }), async (filled) => {
+                    filled.type(filled.input('host')!, 'imap.typed');
+                    await flush();
+                    filled.type(filled.input('password')!, 'typed');
+                    await flush();
+                });
+
+                expect(form.input('host')!.value).toBe('imap.typed');
+                expect(form.input('password')?.value).toBe('');
+            });
+
+            it('keeps it, its input open, when the stored destination is the edited one by now', async () => {
+                const form = await refuseReset(view({ revision: 5, settings: { host: 'imap.typed', port: 993 } }), async (filled) => {
+                    filled.type(filled.input('host')!, 'imap.typed');
+                    await flush();
+                    filled.type(filled.input('password')!, 'typed');
+                    await flush();
+                });
+
+                expect(form.input('password')?.value).toBe('typed');
+
+                await form.submit();
+                expect(form.calls.at(-1)?.body).toMatchObject({ revision: 5, secrets: { set: { password: 'typed' } } });
+            });
+        });
+
+        it('offers no reset while a test runs, and no save or test while a reset runs', async () => {
+            const test = Promise.withResolvers<unknown>();
+            const reset = Promise.withResolvers<unknown>();
+            const page = await mountFailed({
+                'POST /connections/mail-work/test': () => test.promise,
+                [RESET]: () => reset.promise,
+            });
+            const { root } = page.form;
+            const isDisabled = (id: string) => (byId(root, id) as HTMLButtonElement).disabled;
+
+            byId(root, 'connection-repair-reset')!.click();
+            await flush();
+            page.form.button('Test')!.click();
+            await flush();
+            expect(isDisabled('connection-repair-confirm')).toBe(true);
+
+            test.resolve({ ok: true });
+            await flush();
+            expect(isDisabled('connection-repair-confirm')).toBe(false);
+
+            byId(root, 'connection-repair-confirm')!.click();
+            await flush();
+            expect(page.form.button('Test')!.disabled).toBe(true);
+            expect(page.form.button('Save')!.disabled).toBe(true);
+
+            page.server.current = afterReset;
+            reset.resolve(afterReset);
+            await flush();
+            await flush();
+            expect(byId(root, 'connection-notice')?.textContent?.trim()).toBe(RESET_DONE);
+            expect(page.form.button('Save')!.disabled).toBe(false);
         });
 
         it.each([
