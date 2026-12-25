@@ -212,6 +212,7 @@ async function readBotStatus(name: string): Promise<ConnectionWire['status'] | u
     return pending ? 'connecting' : status;
 }
 
+/** `held_elsewhere` is no start: another process runs the bot and applies the change itself, so there is nothing to wait for here. */
 const isStarting = (status: ConnectionWire['status'] | undefined) => status === 'connecting' || status === 'disconnected';
 
 const notice = computed(() => {

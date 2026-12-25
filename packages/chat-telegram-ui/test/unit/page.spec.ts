@@ -12,12 +12,13 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import { createApp, shallowRef } from 'vue';
 import type { App } from 'vue';
 import { Client } from '@chamvi/http-kit';
 import type { ConnectionSettingsWire, ConnectionTypeWire, ConnectionWire } from '@chamvi/http-kit';
-import { APP_CONTEXT, installVuecs } from '@chamvi/ui-kit';
+import { APP_CONTEXT, CONNECTIONS_POLL_MS, installVuecs } from '@chamvi/ui-kit';
 import type { AppContext } from '@chamvi/ui-kit';
 import Page from '../../app/App.vue';
 
@@ -88,6 +89,7 @@ let mounted: App | undefined;
 afterEach(() => {
     mounted?.unmount();
     mounted = undefined;
+    vi.useRealTimers();
     document.body.innerHTML = '';
     globalThis.history.replaceState({}, '', '/');
 });
@@ -102,7 +104,8 @@ async function flush(): Promise<void> {
 
 async function mount(options: {
     connections?: ConnectionWire[];
-    config?: ConnectionSettingsWire;
+    /** What the configuration answers, a save included. */
+    config?: ConnectionSettingsWire | ((method: string) => ConnectionSettingsWire);
     permissions?: readonly string[];
 } = {}) {
     const connections = options.connections ?? [BOT];
@@ -122,7 +125,9 @@ async function mount(options: {
         }
 
         if (url.endsWith('/config')) {
-            return new Response(JSON.stringify(options.config ?? SETTINGS));
+            const { config = SETTINGS } = options;
+
+            return new Response(JSON.stringify(typeof config === 'function' ? config(method) : config));
         }
 
         const detail = connections.find((entry) => url === `/connections/${entry.name}`);
@@ -244,6 +249,31 @@ describe('the Telegram page', () => {
 
         await emit('connected');
         expect(testId('telegram-held')).toBeNull();
+    });
+
+    it('takes a save on a bot held elsewhere for applied, and never says the bot is connected', async () => {
+        // setImmediate stays real: flush() runs on it
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        const { root, text } = await mount({
+            connections: [{ ...BOT, status: 'held_elsewhere' }],
+            config: (method) => ({
+                ...SETTINGS,
+                revision: 2,
+                ...(method === 'PUT' && { applying: true }),
+            }),
+        });
+
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        expect(text('connection-notice')).toBe('Saved. The change is being applied.');
+
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(text('connection-notice')).toBe('Saved. The change is applied.');
+        expect(text('connection-status')).toBe('held elsewhere');
+        expect(text('telegram-held')).toContain('it applies a saved change at its own next check');
+        expect(root.textContent).not.toContain('connected');
     });
 
     it('says that a failed bot is retried by saving again', async () => {

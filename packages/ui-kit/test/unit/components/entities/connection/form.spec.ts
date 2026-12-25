@@ -813,6 +813,41 @@ describe('ConnectionForm', () => {
             expect(page.notice()).toBe(APPLIED);
         });
 
+        it('takes a bot held elsewhere for applied, as this replica cannot know more, and stops following', async () => {
+            const page = await mountBot();
+
+            await page.save();
+            page.server.pending = true;
+            page.apply('held_elsewhere');
+            await page.poll();
+            // held under the previous configuration
+            expect(page.notice()).toBe(STARTING);
+
+            page.server.pending = false;
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+            expect(page.failure()).toBeUndefined();
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+        });
+
+        it('follows no bot held elsewhere after a save that answered the change as applied', async () => {
+            const page = await mountBot({ status: 'held_elsewhere' });
+
+            page.server.answer = view({ revision: 4 });
+            await page.save();
+            // neither starting nor unseen
+            expect(page.notice()).toBeUndefined();
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+        });
+
         it('stops following after 2 minutes when only a replica on the previous configuration answers', async () => {
             const page = await mountBot();
 

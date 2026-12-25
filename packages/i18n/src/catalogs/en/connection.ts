@@ -80,7 +80,7 @@ export const TranslatorTranslationConnectionEnglish : NamespaceTranslations<`${T
     [TranslatorTranslationConnectionKey.STATUS_STALE]: 'The status may be out of date: {{code}} · {{message}}',
     [TranslatorTranslationConnectionKey.TELEGRAM_EMPTY]: 'No Telegram bot in this app.',
     [TranslatorTranslationConnectionKey.TELEGRAM_FORM_TITLE]: 'Bot and access',
-    [TranslatorTranslationConnectionKey.TELEGRAM_HELD]: 'Another replica or instance polls this bot: Telegram hands its messages to one poller only. This one takes over once the other stops, and messages are sent from here as usual.',
+    [TranslatorTranslationConnectionKey.TELEGRAM_HELD]: 'Another replica or instance polls this bot: Telegram hands its messages to one poller only. If it is a replica of this app, it applies a saved change at its own next check. This one takes over once the other stops, and messages are sent from here as usual.',
     [TranslatorTranslationConnectionKey.TELEGRAM_IDS_HINT]: 'Users and chats are numeric ids, a group\'s is negative. Some Telegram clients show them, or a bot that reports ids. The Bot API\'s getUpdates works only while no app polls the bot: do not call it on a running one, it disturbs the poll.',
     [TranslatorTranslationConnectionKey.TELEGRAM_LOCKED_HINT]: 'A locked field is set in the environment or in code: change it there and restart the app.',
     [TranslatorTranslationConnectionKey.TELEGRAM_UNCONFIGURED]: 'No bot configured yet: enter the token from BotFather and the users who may start runs.',

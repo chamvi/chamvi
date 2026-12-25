@@ -92,7 +92,7 @@ const modules = [telegramModule({ state, resolveInvoker }), uiModule(), chatTele
   | `connecting` | The poll is starting |
   | `connected` | The bot is polled here |
   | `disconnected` | Not configured, or Telegram, the lock or a hand-over failed: it is tried again |
-  | `held elsewhere` | Another replica or instance [polls this bot](#replicas); this one takes over when it stops, and sends as usual |
+  | `held elsewhere` | Another replica or instance [polls this bot](#replicas); this one takes over when it stops, and sends as usual. A replica of this app that polls the bot applies a saved change within its own poll of the store; the page here can only say that the change is applied, not that the bot is connected |
   | `failed` | The token was refused, or the poll ended on an unexpected error; the app's log names the cause. Nothing is tried again until you save |
 
 - **The form** below takes the token, the users and chats, and the mention rule. The token is write-only: once saved the page shows "Set", with **Replace** and **Clear**. A field from env or code is locked and names its variable; it changes with a restart only.
