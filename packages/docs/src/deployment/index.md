@@ -34,4 +34,5 @@ The app writes structured JSON log lines to stderr, and the HTTP app serves Prom
 - [OpenClaw](/deployment/openclaw)
 - [WhatsApp](/deployment/whatsapp)
 - [Discord](/deployment/discord)
+- [Telegram](/deployment/telegram)
 - [GitHub App](/deployment/github-app)

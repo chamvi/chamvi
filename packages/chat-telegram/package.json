@@ -1,0 +1,84 @@
+{
+    "name": "@chamvi/chat-telegram",
+    "version": "0.14.1",
+    "type": "module",
+    "description": "A Telegram bot through long polling as a chat channel for chamvi agents.",
+    "author": {
+        "name": "Peter Placzek",
+        "email": "contact@tada5hi.net",
+        "url": "https://github.com/tada5hi"
+    },
+    "homepage": "https://chamvi.dev",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/chamvi/chamvi.git",
+        "directory": "packages/chat-telegram"
+    },
+    "main": "dist/index.mjs",
+    "types": "dist/index.d.mts",
+    "exports": {
+        "./package.json": "./package.json",
+        ".": {
+            "types": "./dist/index.d.mts",
+            "import": "./dist/index.mjs"
+        },
+        "./module": {
+            "types": "./dist/module.d.mts",
+            "import": "./dist/module.mjs"
+        }
+    },
+    "files": [
+        "dist",
+        "NOTICE"
+    ],
+    "engines": {
+        "node": ">=26.0.0"
+    },
+    "scripts": {
+        "build:types": "tsc --noEmit -p tsconfig.json",
+        "build:js": "tsdown",
+        "build": "npm run build:types && npm run build:js",
+        "test": "vitest --config test/vitest.config.ts --run",
+        "test:coverage": "vitest --config test/vitest.config.ts --run --coverage"
+    },
+    "keywords": [
+        "chamvi",
+        "chat",
+        "telegram",
+        "channel"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "license": "Apache-2.0",
+    "dependencies": {
+        "smob": "^1.6.2"
+    },
+    "devDependencies": {
+        "@chamvi/app": "^0.14.1",
+        "@chamvi/chat": "^0.14.1",
+        "@chamvi/core": "^0.14.1",
+        "@chamvi/core-kit": "^0.14.1",
+        "@chamvi/errors": "^0.14.1",
+        "@chamvi/store-memory": "^0.14.1",
+        "@chamvi/test-kit": "^0.14.1",
+        "@chat-adapter/telegram": "4.49.0",
+        "ai": "^7.1.5",
+        "chat": "^4.49.0",
+        "zod": "^4.6.7"
+    },
+    "peerDependencies": {
+        "@chamvi/app": "^0.14.1",
+        "@chamvi/chat": "^0.14.1",
+        "@chamvi/core": "^0.14.1",
+        "@chamvi/core-kit": "^0.14.1",
+        "@chamvi/errors": "^0.14.1",
+        "@chat-adapter/telegram": "4.49.0",
+        "chat": "^4.49.0"
+    },
+    "peerDependenciesMeta": {
+        "@chamvi/app": {
+            "optional": true
+        }
+    }
+}

@@ -195,3 +195,7 @@ Every chamvi-owned `CHAMVI_*` name lost its prefix (see the 0.12 table in `guide
 ## Stored connections: destination check and live reload (#239, #200, unreleased)
 
 Checked 2026-12-24 against this file's contract map, not a template checkout: no CLI, route or existing env name changes. Two new optional variables, `CONNECTIONS_ALLOW_PRIVATE` (default `false`) and `CONNECTIONS_POLL_MS` (default 5000), which `.env.example` may list. `@chamvi/app` only adds exports (`connectionsModule()`, `ModuleName.CONNECTIONS`, `DEFAULT_CONNECTIONS_POLL_MS`). No template change.
+
+## Telegram bot channel (unreleased)
+
+Checked 2026-12-25 against this file's contract map, not a template checkout: no CLI, route or existing env name changes, and `@chamvi/app`'s API is unchanged; `@chamvi/chat-telegram` is a new package the template does not depend on. New optional variables, read only by an app that lists `telegramModule()`: `TELEGRAM_TOKEN` (a secret), `TELEGRAM_USERS`, `TELEGRAM_CHATS`, `TELEGRAM_REQUIRE_MENTION`, `TELEGRAM_<NAME>_*`, each also as `<variable>_FILE`. No change required. Follow-up PR after the release, if the template should offer the bot: a commented `telegramModule()` in `src/modules.ts` with the variables in `.env.example` (`env-example.spec.ts` checks that each exists in the app) and a persistent Chat state adapter as a dependency.

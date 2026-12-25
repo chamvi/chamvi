@@ -81,6 +81,15 @@ A change saved in the dashboard to a mail, calendar, GitHub, Discord or WhatsApp
 - **`openConnectionStream()` (`@chamvi/http-kit`)** reports a 404 to the new `onUnavailable`, not to `onError`: another replica may hold the connection. The new `onDisconnect` is called for each drop it reconnects after.
 - **`@chamvi/ui-kit`**: `ConnectionForm` takes `embedded`, `title` and `unconfiguredText` and emits `changed`, for a form below a `ConnectionPanel`; the panel takes `sessionOnly`, which leaves configuration problems to that form.
 
+### Telegram
+
+A new package, [`@chamvi/chat-telegram`](/deployment/telegram): a Telegram bot as a chat channel. An app that does not add it changes nothing.
+
+- **Install** `@chat-adapter/telegram` at exactly `4.49.0` beside it, and allow the app to reach `api.telegram.org`, port 443. No public address or webhook is needed.
+- **New variables**, read by `telegramModule()` only: `TELEGRAM_TOKEN`, `TELEGRAM_USERS`, `TELEGRAM_CHATS` and `TELEGRAM_REQUIRE_MENTION`, for a named instance `TELEGRAM_<NAME>_*`, each also as `<variable>_FILE`. The adapter's own `TELEGRAM_BOT_TOKEN` is not read.
+- **No dashboard page yet**: a Telegram connection is listed in the dashboard and [cannot be edited there](/deployment/telegram#editing-it-in-the-dashboard).
+- **New in `@chamvi/chat`**: the optional platform hook [`acceptSignal(incoming)`](/reference/chat#platform-packages), a platform's own bound on accepting a message. A platform without it behaves as before.
+
 ### `web_fetch` connects to the address it checked
 
 The default client of `webTools()` connects to the addresses the check saw, so a host name that changes its answer in between (DNS rebinding) no longer gets past it. It also refuses Teredo and IPv4-translated (`::ffff:0:0:0/96`) IPv6 addresses. Requests go over `node:http(s)` instead of `fetch`: an undici dispatcher set with `setGlobalDispatcher()` and undici mocks or tracing do not see them; the [proxy variables](/reference/tool-web#webtools) still apply. A `client` of your own is used as before and resolves names itself.

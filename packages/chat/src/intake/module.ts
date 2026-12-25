@@ -27,7 +27,12 @@ import type {
 } from '../channel/types.ts';
 import type { ChatIncoming } from '../ingress/types.ts';
 import { chatConcurrencyKey, chatIdempotencyKey, matchesChatSubscription } from '../subscription/helpers.ts';
-import { isChatVoiceMessage, isChatVoiceWanted, transcribeChatVoice } from '../voice/module.ts';
+import {
+    isChatVoiceMessage,
+    isChatVoiceWanted,
+    transcribeChatVoice,
+    untilAborted,
+} from '../voice/module.ts';
 import { CHAT_ID_MAX_LENGTH, CHAT_INTAKE_RETRY_DELAYS_MS, TERMINAL_ERROR_CODES } from './constants.ts';
 import type { ChatDispatch, ChatDispatchFailure } from './types.ts';
 
@@ -272,12 +277,14 @@ function intakeError(options: ResolvedChatChannelOptions, adapter: string, failu
  * An agent whose run was created (or deduplicated) or that failed terminally
  * is not dispatched again; every retry re-reads the live agents. Resolves once
  * every run is stored (accepted, not executed); rejects with one error
- * otherwise, or with the abort reason when the channel stops meanwhile.
+ * otherwise, or with the abort reason when the channel stops or the platform
+ * gives the message up meanwhile.
  */
 async function deliver(
     {
         context,
         signal,
+        acceptSignal,
         options,
     }: ChatIntakeContext,
     incoming: ChatIncoming,
@@ -302,6 +309,9 @@ async function deliver(
 
         // one agent's failure never keeps the others from their run
         for (const dispatch of dispatches) {
+            // the message was given up; a stop alone does not keep it from its run
+            acceptSignal?.throwIfAborted();
+
             try {
                 await runDispatch(context, dispatch);
                 done.add(dispatch.agent);
@@ -360,23 +370,40 @@ async function deliver(
  * plain dispatch.
  *
  * Concurrent deliveries of one message share one intake (an in-flight map,
- * emptied once it settles: a failed message may come again); durable
+ * emptied once it settles: a failed message may come again). One that comes
+ * again after a restart, while the stopped channel is still accepting it, waits
+ * for that and is accepted anew when it failed. Durable
  * deduplication is the engine's idempotency key per agent and message.
  */
 export function createChatIntake(): ChatIntake {
-    const inFlight = new Map<string, Promise<void>>();
+    const inFlight = new Map<string, { task: Promise<void>; signal: AbortSignal }>();
 
-    const accept = async (incoming: ChatIncoming, ctx: ChatIntakeContext): Promise<void> => {
+    const accept = async (incoming: ChatIncoming, channelCtx: ChatIntakeContext): Promise<void> => {
         // the bot's own messages (an echo of what it sent) start nothing
         if (incoming.message?.author?.isMe === true) {
             return;
         }
 
-        const { options } = ctx;
+        const { options } = channelCtx;
+        const acceptSignal = options.platform?.acceptSignal?.(incoming);
+        const ctx: ChatIntakeContext = acceptSignal ?
+            {
+                ...channelCtx,
+                acceptSignal,
+                signal: AbortSignal.any([channelCtx.signal, acceptSignal]),
+            } :
+            channelCtx;
+
+        // the hooks take no signal: they are not waited for once the platform gave the message up
+        const bounded = async <T>(hook: () => T | Promise<T>): Promise<T> => {
+            const answer = (async () => hook())();
+
+            return acceptSignal ? untilAborted(answer, acceptSignal) : answer;
+        };
 
         let payload = readPayload(incoming, options);
 
-        if (await options.allowMessage(incoming) !== true) {
+        if (await bounded(() => options.allowMessage(incoming)) !== true) {
             return;
         }
 
@@ -393,7 +420,7 @@ export function createChatIntake(): ChatIntake {
             throw new ValidationError(`Chat channel "${options.name}" refused a message of adapter "${payload.adapter}": it has no text.`);
         }
 
-        const invoker = options.resolveInvoker ? await options.resolveInvoker(incoming) : undefined;
+        const invoker = await bounded(() => options.resolveInvoker?.(incoming));
 
         if (voice) {
             if (!isChatVoiceWanted(ctx, payload, invoker !== undefined)) {
@@ -425,18 +452,22 @@ export function createChatIntake(): ChatIntake {
             undefined;
         const running = key === undefined ? undefined : inFlight.get(key);
 
-        if (running) {
-            return running;
+        if (running && !running.signal.aborted) {
+            return running.task;
         }
 
-        const task = accept(incoming, ctx);
+        const task = running ? running.task.catch(() => accept(incoming, ctx)) : accept(incoming, ctx);
 
         if (key !== undefined) {
-            inFlight.set(key, task);
-            task.then(
-                () => inFlight.delete(key),
-                () => inFlight.delete(key),
-            );
+            const entry = { task, signal: ctx.signal };
+            const forget = () => {
+                if (inFlight.get(key) === entry) {
+                    inFlight.delete(key);
+                }
+            };
+
+            inFlight.set(key, entry);
+            task.then(forget, forget);
         }
 
         return task;

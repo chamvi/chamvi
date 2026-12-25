@@ -201,6 +201,7 @@ A platform package (such as [`@chamvi/chat-whatsapp`](https://www.npmjs.com/pack
 | `prepare({ adapter, threadId, text, key })` | per send, after the address decoded and the message rendered, before `online` | a throw refuses the target (its error as is); else the post `(signal) => Promise` the channel calls once, bounded by `timeoutMs` and the send's signal (a failure a `chat_request`); its `signal` aborts at whichever comes first, so the platform can cancel its request; `key` is the message key, so a transport can derive a stable message id. Default the adapter's `postMessage(threadId, { raw: text })` |
 | `conversationTarget(incoming, payload)` | per agent with `conversation`, after `allowMessage`, the text checks and `resolveInvoker` | the conversation identity; undefined refuses that agent (`chat_intake_failed`), a throw fails the message. Default from the payload |
 | `sentMessageId({ key })` | with `answers`, per reply that quotes a message | the platform id of the message sent under `key` (the id `prepare` sends), so a quote matches its approval; without it a quote never answers. Default none |
+| `acceptSignal(incoming)` | once per message, before `allowMessage` | a signal that bounds accepting it: its abort ends the transcription and every wait, and nothing is dispatched after it. Default none |
 
 The channel checks the platform at construction (`InvalidAgentDefinitionError` for one that is no object, a hook that is no function, or a plain object with a key that is no hook). Its socket lifecycle stays with `connect`/`disconnect`, its message policy with `allowMessage`/`resolveInvoker`.
 
@@ -238,7 +239,7 @@ Approvals (`ctx.channels.findOneOrFail('chat').approve()`) send a text with the 
 
 A note that is too long or too large gets `Voice message too long: at most <N> minutes.` (`1 minute.` for N = 1), one that cannot be transcribed `I could not understand the voice message.`; neither starts a run. The audio is never stored. At most two notes per channel hold a slot (downloaded and transcribed) at once; a timed-out note releases its slot while its download is abandoned, not cancelled, so a platform should bound its own download in time and bytes. A notice is sent once per delivery: a redelivery can post it again. A note no agent subscribes to (by adapter and event; filters run on the transcript) and no answer could take, or audio with typed text, is refused as an attachment: nothing is downloaded, no notice is sent.
 
-The channel checks the downloaded size only after the platform's `fetchData` returned and cannot cancel it, so `maxBytes` bounds memory only when `fetchData` bounds its own read (`@chamvi/chat-whatsapp` reads at most `maxBytes + 1` bytes); the Chat SDK's stock adapters download without a limit, which is why `@chamvi/chat-discord` removes theirs.
+The channel checks the downloaded size only after the platform's `fetchData` returned and cannot cancel it, so `maxBytes` bounds memory only when `fetchData` bounds its own read (as those of `@chamvi/chat-whatsapp` and `@chamvi/chat-telegram` do); the Chat SDK's stock adapters download without a limit, which is why `@chamvi/chat-discord` removes theirs.
 
 ## Memory
 

@@ -17,7 +17,7 @@ import { ChamviError, ErrorCode, ValidationError } from '@chamvi/errors';
 import { InvalidRunStateError, defineModelAgent } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
 import type { Invoker } from '@chamvi/core-kit';
-import { CHAT_INTAKE_FAILED_ERROR_CODE } from '@chamvi/chat';
+import { CHAT_INTAKE_FAILED_ERROR_CODE, CHAT_STOP_TIMEOUT_MS } from '@chamvi/chat';
 import type { ChatIncoming } from '@chamvi/chat';
 import { textModel } from '@chamvi/test-kit';
 import { createTextMessage } from '../../utils/adapter.ts';
@@ -275,6 +275,33 @@ describe('chat intake delivery', () => {
         expect(allowMessage).toHaveBeenCalledTimes(2);
     });
 
+    it('a message that comes again after a restart is accepted anew when the accept of the stopped channel fails', async () => {
+        const gate = Promise.withResolvers<boolean>();
+        const allowMessage = vi.fn()
+            .mockReturnValueOnce(gate.promise)
+            .mockReturnValue(true);
+        const fixture = await started({ patch: { allowMessage } });
+        const first = fixture.adapter.deliver(createTextMessage({ id: 'm-again' })).catch((caught: unknown) => caught);
+
+        await flush();
+
+        const stopping = fixture.engine.stop();
+
+        await flush();
+        fixture.clock.advance(CHAT_STOP_TIMEOUT_MS);
+        await stopping;
+        await fixture.engine.start();
+
+        const second = fixture.adapter.deliver(createTextMessage({ id: 'm-again' }));
+
+        await flush();
+        // one at a time
+        expect(allowMessage).toHaveBeenCalledTimes(1);
+        gate.reject(new Error('the old one failed'));
+        await Promise.all([first, second]);
+        expect(await fixture.runs()).toHaveLength(1);
+    });
+
     it('routes the deprecated handleIncomingMessage into the intake, not the SDK', async () => {
         const fixture = await started();
         const state = fixture.chat.getState() as unknown as { claimed: string[] };
@@ -359,6 +386,98 @@ describe('chat intake delivery', () => {
         await flush();
         expect(inserts).toBe(1);
         expect(fixture.errors).toHaveLength(1);
+    });
+
+    describe('platform.acceptSignal', () => {
+        it('an accept aborted while the store or a hook holds it dispatches nothing afterwards, and is reported once', async () => {
+            const gate = Promise.withResolvers<boolean>();
+            const given = new AbortController();
+            const reason = new Error('given up');
+            const fixture = await started({
+                patch: {
+                    allowMessage: () => gate.promise,
+                    platform: { acceptSignal: ({ message }) => (message.id === 'm-slow' ? given.signal : undefined) },
+                },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-slow' })).catch((caught: unknown) => caught);
+
+            await flush();
+            given.abort(reason);
+            // the hook still runs: it is not waited for
+            expect(await delivery).toBe(reason);
+            gate.resolve(true);
+            await flush();
+            expect(await fixture.runs()).toEqual([]);
+            expect(fixture.errors).toEqual([reason]);
+
+            // a message of its own, without a signal
+            await fixture.adapter.deliver(createTextMessage({ id: 'm-next' }));
+            expect(await fixture.runs()).toHaveLength(1);
+        });
+
+        it('ends a resolveInvoker that never answers', async () => {
+            const given = new AbortController();
+            const reason = new Error('given up');
+            const fixture = await started({
+                patch: {
+                    resolveInvoker: () => new Promise<undefined>(() => {}),
+                    platform: { acceptSignal: () => given.signal },
+                },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-invoker' })).catch((caught: unknown) => caught);
+
+            await flush();
+            given.abort(reason);
+            expect(await delivery).toBe(reason);
+            expect(await fixture.runs()).toEqual([]);
+        });
+
+        it('ends the wait before a retry', async () => {
+            let inserts = 0;
+            const inserted = Promise.withResolvers<void>();
+            const given = new AbortController();
+            const reason = new Error('given up');
+            const fixture = await started({
+                create: () => async () => {
+                    inserts += 1;
+                    inserted.resolve();
+
+                    throw new Error('store down');
+                },
+                patch: { platform: { acceptSignal: () => given.signal } },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-retry' })).catch((caught: unknown) => caught);
+
+            await inserted.promise;
+            // into the wait after the failed attempt
+            await flush();
+            expect(inserts).toBe(1);
+            given.abort(reason);
+            expect(await delivery).toBe(reason);
+            fixture.clock.advance(10_000);
+            await flush();
+            expect(inserts).toBe(1);
+        });
+
+        it('a stop alone still lets an accepted message be stored: a platform without redelivery would lose it', async () => {
+            const gate = Promise.withResolvers<boolean>();
+            const fixture = await started({
+                patch: {
+                    allowMessage: () => gate.promise,
+                    platform: { acceptSignal: () => new AbortController().signal },
+                },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-stop' }));
+
+            await flush();
+
+            const stopping = fixture.engine.stop();
+
+            await flush();
+            gate.resolve(true);
+            await Promise.all([delivery, stopping]);
+            expect(await fixture.runs()).toHaveLength(1);
+        });
     });
 
     it('treats a throwing filter as a terminal failure of its agent only', async () => {

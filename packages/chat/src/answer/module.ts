@@ -325,6 +325,9 @@ export async function answerChatApproval(
     }
 
     try {
+        // given up by the platform while it was read: the catch releases the claim
+        ctx.acceptSignal?.throwIfAborted();
+
         await context.engine.approve(plan.run.id, {
             approvalId: plan.approvalId,
             approved: plan.decision === 'approve',

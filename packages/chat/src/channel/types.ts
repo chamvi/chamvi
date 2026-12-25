@@ -229,13 +229,25 @@ export interface IChatPlatform {
      * the hook a reply is matched by its chat only.
      */
     sentMessageId?(send: { key: string }): string | undefined;
+    /**
+     * The platform's own bound on accepting one message, asked once before
+     * `allowMessage`; default none. Its abort ends the waits of the intake
+     * (`allowMessage`, `resolveInvoker`, a voice slot, the download and
+     * transcription, an answer's model call, a notice, a retry) and nothing is dispatched or approved after it: the
+     * intake rejects with its reason. A store call in flight is not cut off.
+     * A stop of the channel alone does not refuse a dispatch, as a platform
+     * without redelivery would lose the message.
+     */
+    acceptSignal?(incoming: ChatIncoming): AbortSignal | undefined;
 }
 
 /** What the intake of one message gets besides the message (internal). */
 export type ChatIntakeContext = {
     context: ChannelContext;
-    /** Aborts when the channel stops. */
+    /** Aborts when the channel stops, or with `acceptSignal`. */
     signal: AbortSignal;
+    /** The platform's bound on this message (IChatPlatform.acceptSignal): nothing is dispatched once it aborted. */
+    acceptSignal?: AbortSignal;
     options: ResolvedChatChannelOptions;
     /** The channel's own `out`, for the notices of answers and voice messages. */
     out: NonNullable<IChannel['out']>;

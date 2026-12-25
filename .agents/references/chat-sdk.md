@@ -4,10 +4,11 @@ Inspected 2026-11-01 from the published npm packages installed in this repositor
 
 - `chat` 4.49.0 (the rows below were read on 4.43.0 and re-checked on 4.49.0 by the `native:` specs), `dist/index.js` and the `dist/types-*.d.ts` chunk.
 - `@chat-adapter/discord` 4.49.0 (read 2026-11-03 on 4.44.0, re-checked on 4.49.0 by the `native:` specs), `dist/index.js` and `dist/index.d.ts`; it depends on exactly `chat` 4.49.0 and on `discord.js` `^14.25.1` (resolves 14.28.1).
+- `@chat-adapter/telegram` 4.49.0 (read 2026-12-24), `dist/index.js` and `dist/index.d.ts`.
 - `baileys` 7.2.3 (read 2026-11-01 on 7.0.0-rc14, the pin rationale and the symbols below re-read on 7.2.3 2026-12-15), `lib/index.d.ts` and the `lib/Types`, `lib/Utils`, `lib/WABinary` declarations (the public API), plus `lib/Socket/socket.js` for behaviour.
 - History only: `chat-adapter-baileys` 2.1.0 (rama-adi/chat-adapter-baileys, MIT), not a dependency (see the last section).
 
-Executable evidence: `packages/chat/test/unit/ingress/upstream.spec.ts` (tests named `native: ...` record upstream Chat SDK behaviour as it is), `packages/chat-discord/test/unit/discord/upstream.spec.ts` (the same for the Discord adapter) and `packages/chat-whatsapp/test/unit/whatsapp/*.spec.ts` (chamvi's adapter over a fake socket).
+Executable evidence: `packages/chat/test/unit/ingress/upstream.spec.ts` (tests named `native: ...` record upstream Chat SDK behaviour as it is), `packages/chat-discord/test/unit/discord/upstream.spec.ts` (the same for the Discord adapter), `packages/chat-telegram/test/unit/telegram/upstream.spec.ts` (for the Telegram adapter) and `packages/chat-whatsapp/test/unit/whatsapp/*.spec.ts` (chamvi's adapter over a fake socket).
 
 ## Chat SDK (`chat` 4.49.0)
 
@@ -37,6 +38,31 @@ Gate verdict for `@chamvi/chat-discord`: GO. Every member below is public and be
 | `handleWebhook(request)` | none (no Interactions endpoint) | Without `x-discord-gateway-token` the `webhookVerifier` decides; a refusing one answers 401 with no call (pinned). With the header equal to the bot token it skips the verifier and processes a forwarded Gateway event through `chat.handleIncomingMessage` (pinned), so the adapter's webhook must not be reachable without chamvi's intake. |
 | `startGatewayListener(options, durationMs, abortSignal?, webhookUrl?)` | none (rejected) | A fresh discord.js `Client` per call, needs `waitUntil`, swallows login errors into the logger, auto-creates a thread per top-level mention before any consumer code, ignores every bot author, hides public vs private thread type. chamvi owns the discord.js client (`src/discord/connection.ts`). |
 | `postMessage(threadId, message)` -> `discordFetch(path, method, body)` | none (rejected); `src/discord/send.ts` | No `allowed_mentions`, no `nonce`, no `AbortSignal`; the error text carries the response body. chamvi sends through its own REST post. |
+
+## Telegram adapter (`@chat-adapter/telegram` 4.49.0)
+
+chamvi uses it for parsing only. "Pinned" means a `native:` test of the spec above; "read" means the installed `dist/index.js`. chamvi files are in `packages/chat-telegram/src/telegram/`.
+
+| External member | chamvi counterpart | Behaviour / implication (4.49.0) |
+|---|---|---|
+| `createTelegramAdapter(config)` | `module.ts:createTelegramChat` | An option left undefined falls back to one of seven `TELEGRAM_*` variables (`_BOT_TOKEN`, `_BOT_USERNAME`, `_API_BASE_URL`, `_WEBHOOK_SECRET_TOKEN`, `_ALLOWED_USER_IDS`, `_MENTION_ON_REPLY`, `_ALLOW_UNVERIFIED_WEBHOOKS`); with all explicit it reads no env (pinned). `module/constants.ts:TELEGRAM_ADAPTER_VARIABLES` lists the two an instance name could collide with. |
+| `initialize(chat)` | never called (`module.ts:captureInitialize`) | Calls getMe also in webhook mode (pinned). The members below work without it (pinned). |
+| `parseMessage(raw)` | `message.ts:toChatMessage` | Id `<chat id>:<message id>`, thread `telegram:<chat id>[:<topic>]` (a topic only with `is_topic_message`, also in a private chat), formatting written into `text` as Markdown, a sticker, location or caption becomes text (pinned): chamvi filters kinds on the raw update first. Keeps parsed messages in a bounded cache (read). |
+| `isMention` of the result | `policy.ts:identityOf` | Matches the configured `userName` in plain text, never a reply to the bot (pinned): replaced. |
+| `replyTo` of the result | `message.ts`, `policy.ts` | Set for a real reply and, for every topic message, to the topic's first message (pinned): the latter is dropped. |
+| `encodeThreadId()` / `decodeThreadId()` / `isDM()` / `channelIdFromThreadId()` | own thread ids (`policy.ts`), own pattern (`send.ts`); `isDM` through `@chamvi/chat` | `decodeThreadId` checks no chat id and reads topic `7x` as 7; `isDM` is "does not start with `-`" (pinned). |
+| `attachments[].fetchData()` | removed; `media.ts:downloadTelegramFile` | getFile, then the global `fetch`, redirects followed, no caller signal (pinned); 25 MB cap and a 30 s real timer (read). A voice attachment has no duration (pinned): read from the raw message. |
+| `postMessage()`, polling, `handleWebhook()` | `send.ts`, `poll.ts`, none | Never used: they run on real timers and the adapter's own token. |
+| `allowedUserIds` | `policy.ts:isAllowed` | Does not apply to `parseMessage` (pinned). |
+
+### Bot API facts (documentation of 10.5, https://core.telegram.org/bots/api)
+
+| Fact | Status |
+|---|---|
+| `getUpdates`: offset, negative offset, limit 100, updates kept 24 hours, `allowed_updates` not applied to earlier updates; a new id sequence after a quiet week | Documented |
+| Entity offsets in UTF-16 units; `retry_after`, `migrate_to_chat_id`; 20 MB per download; `sendMessage` without a nonce, 1-4096 characters | Documented |
+| 401 for a wrong token; 409 for a second `getUpdates` or a set webhook (the newer poll wins); a `getUpdates` answer cut at 4 MiB | Not documented, read in the server source (tdlib/telegram-bot-api) |
+| 404 for a malformed token; what a "character" of the 4096 is; the topic's first message as the reply of a topic message | Not verified, marked `(verify)` in the code |
 
 ## Baileys 7.2.3 (public API chamvi's adapter uses)
 

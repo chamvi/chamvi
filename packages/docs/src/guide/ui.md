@@ -49,7 +49,7 @@ import { uiModule } from '@chamvi/ui/module';
 const modules = [uiModule(), toolMailModule(), toolMailUiModule()];
 ```
 
-Each page is served at `<uiBase>/ext/<slug>` and gets a sidebar item, shown to a principal who may read a connection of its type or holds `chamvi_connection_create` for that type. A connection without a page is listed under Connections and cannot be edited. A dashboard not at the default `/ui` needs the same value on both sides: `uiModule({ basePath: '/admin' })` and `toolMailUiModule({ uiBase: '/admin' })`. The package pages sign in like the dashboard: `uiModule({ auth })` in code configures them too, and without `uiModule()` they read the environment (`AUTHUP_URL`, `AUTHUP_CLIENT_ID`, `AUTHUP_REALM`) the same way.
+Each page is served at `<uiBase>/ext/<slug>` and gets a sidebar item, shown to a principal who may read a connection of its type or holds `chamvi_connection_create` for that type. A connection without a page, such as a [Telegram bot](/deployment/telegram#editing-it-in-the-dashboard), is listed under Connections and cannot be edited there. A dashboard not at the default `/ui` needs the same value on both sides: `uiModule({ basePath: '/admin' })` and `toolMailUiModule({ uiBase: '/admin' })`. The package pages sign in like the dashboard: `uiModule({ auth })` in code configures them too, and without `uiModule()` they read the environment (`AUTHUP_URL`, `AUTHUP_CLIENT_ID`, `AUTHUP_REALM`) the same way.
 
 A page shows one state per field:
 
@@ -77,6 +77,7 @@ Every replica compares the stored connections with the ones it loaded, every `CO
 |---|---|
 | Mail, calendar, GitHub | Applies on each replica within about one poll |
 | Discord | The same; the bot logs in again only when a value it uses changed, or when it gave up ([Discord](/deployment/discord#changing-the-connection-while-the-app-runs)) |
+| Telegram | The same; the bot reconnects only when a value it uses changed, or when it gave up. It has no page yet, so a change is saved over the API ([Telegram](/deployment/telegram#changing-the-connection-while-the-app-runs)) |
 | WhatsApp (senders, groups, require mention) | The same, for the next message; the session stays connected ([WhatsApp](/deployment/whatsapp#the-policy-on-the-dashboard)) |
 | A type of another package without a [reload hook](/guide/app#connections-that-reload) | Applies at the next start |
 
