@@ -11,6 +11,7 @@ export * from './agent-replaced.ts';
 export * from './artifact-not-found.ts';
 export * from './budget-exceeded.ts';
 export * from './channel-not-found.ts';
+export * from './class-name.ts';
 export * from './connection-changed.ts';
 export * from './connection-held.ts';
 export * from './connection-not-configured.ts';

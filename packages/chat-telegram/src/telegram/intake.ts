@@ -6,6 +6,7 @@
  */
 
 import type { TelegramUpdate } from '@chat-adapter/telegram';
+import { errorClassName } from '@chamvi/core';
 import type { ChamviError } from '@chamvi/errors';
 import type { Message } from 'chat';
 import {
@@ -23,10 +24,6 @@ import type {
     TelegramIncoming,
     TelegramIntakeContext,
 } from './types.ts';
-
-function nameTelegramFailure(error: unknown): string {
-    return Error.isError(error) ? error.name : typeof error;
-}
 
 /** A signal that never aborts: what was begun is waited for, also after a stop. */
 function unabortedSignal(): AbortSignal {
@@ -129,7 +126,7 @@ export class TelegramIntake {
 
     protected reportUnreadable(error: unknown) {
         // its text could repeat the message
-        this.report(telegramConnectionError(`A Telegram message could not be read (${nameTelegramFailure(error)}); it is passed.`));
+        this.report(telegramConnectionError(`A Telegram message could not be read (${errorClassName(error)}); it is passed.`));
     }
 
     protected async drain(queue: TelegramIncoming[], run: TelegramHandOver): Promise<void> {
