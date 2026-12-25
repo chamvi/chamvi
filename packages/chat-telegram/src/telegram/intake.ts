@@ -52,10 +52,11 @@ function unabortedSignal(): AbortSignal {
  *
  * Marked too, as the offset passes them: a message the channel refused or
  * failed to accept after its own retries (it reported that), and one whose
- * accept did not end within TELEGRAM_ACCEPT_TIMEOUT_MS. The latter is aborted,
- * starts no run any more and is reported here, so one message that hangs
- * cannot block the bot. Not marked, so it comes again: one whose accept was
- * running when the channel stopped, however that ended.
+ * accept did not end within TELEGRAM_ACCEPT_TIMEOUT_MS. The latter is aborted
+ * and reported here, so one message that hangs cannot block the bot; a store
+ * write already in flight may still create its run. Not marked, so it comes
+ * again: one whose accept was running when the channel stopped, however that
+ * ended.
  */
 export class TelegramIntake {
     protected ctx: TelegramIntakeContext;

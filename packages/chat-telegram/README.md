@@ -133,7 +133,7 @@ Who may start runs is `policy`, by Telegram ids only, never by names:
 
 A message starts runs only when the policy allows it and `resolveInvoker` names an invoker. The policy decides on the raw message, before it is parsed and before any call: everything it refuses leaves no trace. Only text messages, and voice notes with `voice`, are taken. Captions, stickers, files, edits, channel posts, anonymous admins and other bots start nothing and are dropped silently, as a voice note is without `voice`.
 
-An agent with `conversation` gets `{ account, thread, audience }` with the audience `direct:<user id>` in a private chat and `group:<chat id>` in a group. Each topic is a conversation of its own, also in a private chat, and an answer goes back into it.
+An agent with `conversation` gets `{ account, chat, audience }` with the audience `direct:<user id>` in a private chat and `group:<chat id>` in a group. Each topic is a conversation of its own, also in a private chat, and an answer goes back into it.
 
 ## Voice notes
 
@@ -156,7 +156,7 @@ An approval is a link into the chamvi UI (`approvalUrl`); a long text is cut, th
 
 - A bot's first start skips what was sent before it. Later, messages sent while the app was down are processed; Telegram keeps them for 24 hours.
 - A message that could not be accepted (a store that failed three times, about 3 seconds) is reported to `onError` and passed: a longer store outage loses the messages of that window.
-- One whose accept takes longer than 5 minutes is given up: reported, dropped, and it starts no run any more. An accept that a stop or a changed configuration interrupts is not: that message comes again.
+- One whose accept takes longer than 5 minutes is given up: aborted, reported and dropped. A store write already in flight may still create the run. An accept that a stop or a changed configuration interrupts is not: that message comes again.
 
 **Outbound** is at least once. The Bot API takes no nonce or idempotency key, so Telegram drops no duplicate.
 
@@ -197,7 +197,7 @@ createApp({ agents, modules: [telegram] });
 
 ## Operations
 
-- **One poller per bot.** Telegram ends all but one `getUpdates` call of a bot. Run one process per token, or pass `lock: { service: engine.lockService }`: then one replica polls and the others are `held-elsewhere` until it stops or dies (at most 90 s). Sending works on every replica.
+- **One poller per bot.** Telegram ends all but one `getUpdates` call of a bot. Run one process per token, or pass `lock: { service: engine.lockService }`: then one replica polls and the others are `held-elsewhere` until it stops, or at most about 100 s after it died. Sending works on every replica.
 - **`state` must be persistent** (and shared between replicas): it holds the poll's offset, and for 48 hours a mark per accepted update. Without it every start is a first start. With `telegramModule()` it is disconnected and connected again on every reconnect after a saved change; whether a real state adapter survives that is not verified (tested with an in-memory fake only).
 - **A conflict (409)** means another process polls the bot, or a webhook is set. chamvi removes no webhook: call `deleteWebhook` yourself. The poll keeps retrying.
 - **Outages** are retried without an end, at most 30 s apart. Only a refused token (`telegram_auth`: status 401 or 404, a malformed one, a failing provider) is `failed`.

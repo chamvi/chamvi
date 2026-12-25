@@ -332,8 +332,9 @@ export class TelegramPoll {
             return false;
         }
 
-        // The first poll is answered at once, so the status does not wait for a long poll. Not the first one after a
-        // failure: answered at once, it would reset the backoff of two processes that keep ending each other's poll.
+        // Until this loop's first success every poll is answered at once: the status waits for no long poll. After it
+        // none is, also not the one after a failure: answered at once, that would reset the backoff of two processes
+        // that keep ending each other's poll.
         let isShort = true;
 
         for (;;) {
