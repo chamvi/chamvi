@@ -171,7 +171,8 @@ export type ConnectionSettingsView = {
     /** Why the last load could not use it, when known and no save is waiting to be applied. */
     reason?: string;
     /**
-     * Only when `state` is `failed`: stored secrets do not open and `POST
+     * Only when the last load `failed`, also while a later save waits to be
+     * applied: stored secrets do not open and `POST
      * /connections/{name}/config/reset` can discard them now. Absent when it
      * would be refused, as without `ENCRYPTION_KEYS`.
      */

@@ -54,7 +54,8 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
     // so does a module that declared itself idle (a policy in code without its credentials)
     const idle = !pending && declared?.resolved.state === 'not_configured';
     // and a stored row the last load could not read (its secrets did not open)
-    const failed = !pending && declared?.resolved.state === 'failed';
+    const unread = declared?.resolved.state === 'failed';
+    const failed = !pending && unread;
     let state: ConnectionSettingsView['state'] = 'not_configured';
 
     if (failed) {
@@ -64,7 +65,8 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
     }
 
     const editable = isConnectionEditable(target, ctx.configs !== undefined);
-    const resettable = state === 'failed' && editable && await isConnectionResettable(ctx, name);
+    // also with a save pending: one of settings only leaves the secrets as unreadable as before
+    const resettable = unread && editable && await isConnectionResettable(ctx, name);
 
     return {
         type: definition.type,

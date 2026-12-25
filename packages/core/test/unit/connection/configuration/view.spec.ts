@@ -245,7 +245,7 @@ describe('the settings view', () => {
             expect(after.reason).toBeUndefined();
         });
 
-        it('is resettable only while failed, editable and with secrets a keyring at hand does not open', async () => {
+        it('is resettable only after a failed load, editable and with secrets a keyring at hand does not open', async () => {
             const definition = mailDefinition();
             const entry = declareMail(definition, 'mail-work', {}, { loadedRevision: 1 });
             let keyring: ReturnType<typeof createKeyring> | undefined = createKeyring([{ id: 'k1', key: new Uint8Array(32) }]);
@@ -282,9 +282,37 @@ describe('the settings view', () => {
             expect(await describeOnly(service)).not.toHaveProperty('resettable');
             entry.editable = true;
 
-            // a change waiting to be applied is not failed
+            // a settings-only save waits for a restart: the secrets still do not open, and the reset would be taken
             await real.update('mail-work', { settings: { host: 'h2' } });
-            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+            expect(await describeOnly(service)).toMatchObject({
+                state: 'configured', 
+                restartRequired: true, 
+                resettable: true, 
+            });
+
+            // the reset leaves nothing to discard, though it waits for the restart too
+            await real.reset('mail-work', 'test');
+
+            const after = await describeOnly(service);
+
+            expect(after).toMatchObject({ state: 'incomplete', restartRequired: true });
+            expect(after).not.toHaveProperty('resettable');
+        });
+
+        it('stays resettable while a settings-only save of a failed connection is being applied', async () => {
+            const {
+                declared,
+                real,
+                rotateKeyring,
+                service,
+            } = configWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1, reload: () => Promise.resolve() })] });
+
+            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+            rotateKeyring();
+            declared[0]!.resolved = { ...declared[0]!.resolved, state: 'failed' };
+            await real.update('mail-work', { settings: { host: 'h2' } });
+
+            expect(await describeOnly(service)).toMatchObject({ applying: true, resettable: true });
         });
 
         it('reports a connection whose stored secrets the last start could not read as failed, until a save waits for a restart', async () => {
