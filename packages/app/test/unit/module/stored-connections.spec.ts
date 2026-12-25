@@ -124,7 +124,7 @@ describe('connectionErrorFields', () => {
 
     it('says unknown for what is no error or has no class name', () => {
         expect(connectionErrorFields(SECRET)).toEqual({ reason: 'unknown' });
-        expect(connectionErrorFields(Object.assign(new Error('x'), { constructor: undefined }))).toEqual({ reason: 'unknown' });
+        expect(connectionErrorFields(Object.setPrototypeOf(new Error('x'), null))).toEqual({ reason: 'unknown' });
     });
 
     it.each(['constructor', 'name'])('says unknown for an error whose class throws on reading its %s', (property) => {
@@ -132,9 +132,12 @@ describe('connectionErrorFields', () => {
             throw new Error(SECRET);
         };
         const holder = property === 'name' ? Object.defineProperty(() => undefined, 'name', { get: refuse }) : undefined;
-        const error = Object.defineProperty(new Error('x'), 'constructor', holder ? { value: holder } : { get: refuse });
+        const descriptor = holder ? { value: holder } : { get: refuse };
+        const error = Object.setPrototypeOf(new Error('x'), Object.defineProperty({}, 'constructor', descriptor));
 
         expect(connectionErrorFields(error)).toEqual({ reason: 'unknown' });
+        // set on the error itself it is never read: the class is the prototype's
+        expect(connectionErrorFields(Object.defineProperty(new Error('x'), 'constructor', descriptor))).toEqual({ reason: 'Error' });
     });
 });
 

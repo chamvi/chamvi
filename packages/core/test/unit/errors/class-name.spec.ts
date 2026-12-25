@@ -15,6 +15,24 @@ describe('errorClassName()', () => {
         expect(errorClassName(Object.assign(new Error('x'), { name: 'a secret' }))).toBe('Error');
     });
 
+    it('ignores a constructor set on the error itself', () => {
+        expect(errorClassName(Object.assign(new TypeError('x'), { constructor: { name: 'a secret' } }))).toBe('TypeError');
+        expect(errorClassName(Object.assign(new Error('x'), { constructor: undefined }))).toBe('Error');
+    });
+
+    it('says unknown when reading the class throws', () => {
+        const refuse = () => {
+            throw new Error('a secret');
+        };
+        const unnamed = Object.defineProperty(() => undefined, 'name', { get: refuse });
+
+        for (const descriptor of [{ get: refuse }, { value: unnamed }]) {
+            const prototype = Object.defineProperty({}, 'constructor', descriptor);
+
+            expect(errorClassName(Object.setPrototypeOf(new Error('x'), prototype))).toBe('unknown');
+        }
+    });
+
     it('cuts a class name at 64 characters', () => {
         const LongError = { ['X'.repeat(100)]: class extends Error {} }['X'.repeat(100)]!;
 
@@ -25,7 +43,7 @@ describe('errorClassName()', () => {
         expect(errorClassName('a secret')).toBe('unknown');
         expect(errorClassName(undefined)).toBe('unknown');
         expect(errorClassName({ constructor: { name: 'a secret' } })).toBe('unknown');
-        expect(errorClassName(Object.assign(new Error('x'), { constructor: undefined }))).toBe('unknown');
-        expect(errorClassName(Object.assign(new Error('x'), { constructor: { name: 1 } }))).toBe('unknown');
+        expect(errorClassName(Object.setPrototypeOf(new Error('x'), null))).toBe('unknown');
+        expect(errorClassName(Object.setPrototypeOf(new Error('x'), { constructor: { name: 1 } }))).toBe('unknown');
     });
 });
