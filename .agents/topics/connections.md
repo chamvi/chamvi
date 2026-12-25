@@ -48,6 +48,7 @@ A connection is one configured account of a provider, in three tiers: plain sett
 | `core/src/address/` | `createDestinationGuard()` (`guard.ts`), `createGuardedFetch()` (`fetch.ts`), the pinned request over node:http(s) (`pinned.ts`, internal), `lookupHostAddresses()`, `resolveHostAddresses()`, `pinnedLookup()` (`lookup.ts`), `isBlockedAddress()` (`module.ts`), the blocked ranges (`constants.ts`); also under `web_fetch` ([web-tools.md](web-tools.md)) |
 | `{tool-mail,tool-calendar,github,chat-discord,chat-telegram}/src/module/` | The connection type of each (`type.ts`) over `readStoredConnections()`; the hooks of GitHub, Discord and Telegram in `reload.ts`; `test` in `client/login.ts`, `app/verify.ts`, `{discord,telegram}/verify.ts` |
 | `ui-kit/src/components/entities/connection/` | `useConnections()`, `useConnection()` (`composables.ts`), `statusBadge()`, `connectionBadge()`, `connectionProblem()` (`helpers.ts`), form state (`form.ts`, `drafts.ts`), `STATUS_BADGES`, `CONNECTIONS_POLL_MS`, `StatusBadge.vue`, `ConnectionPanel.vue`, `ConnectionForm.vue`, `ConnectionRepair.vue`, `ConnectionsPage.vue`; the routes and `openConnectionStream()` live in `@chamvi/http-kit` (`domains/connection/`) |
+| `chat-telegram-ui/app/` | The Telegram page: `App.vue` |
 | `chat-whatsapp-ui/app/` | The WhatsApp page: `App.vue`, `QrWidget.vue`, `qrDataUrl()` (`helpers.ts`) |
 
 ## Testing

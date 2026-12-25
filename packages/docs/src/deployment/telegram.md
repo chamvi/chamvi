@@ -93,12 +93,12 @@ const modules = [telegramModule({ state, resolveInvoker }), uiModule(), chatTele
   | `connected` | The bot is polled here |
   | `disconnected` | Not configured, or Telegram, the lock or a hand-over failed: it is tried again |
   | `held elsewhere` | Another replica or instance [polls this bot](#replicas); this one takes over when it stops, and sends as usual |
-  | `failed` | The token was refused; nothing is tried again until you save |
+  | `failed` | The token was refused, or the poll ended on an unexpected error; the app's log names the cause. Nothing is tried again until you save |
 
 - **The form** below takes the token, the users and chats, and the mention rule. The token is write-only: once saved the page shows "Set", with **Replace** and **Clear**. A field from env or code is locked and names its variable; it changes with a restart only.
-- **Users and chats are numeric ids.** To find them before the app polls the bot, write to it (in a group `/start@name`) and call the Bot API's `getUpdates`: `message.from.id` is the user, `message.chat.id` the group.
+- **Users and chats are numeric ids.** Some Telegram clients show them, and so does a bot that reports ids; both work at any time. While no app polls your bot yet you can also write to it (in a group `/start@name`) and call the Bot API's `getUpdates`: `message.from.id` is the user, `message.chat.id` the group. **Do not call `getUpdates` on a running bot**, which one with a token from env is from the start: it ends the app's poll with a conflict (409), so the bot turns `disconnected` until the poll recovers, and it may show you nothing.
 - **A bot with a token and no users polls and answers nobody.** Messages it gets meanwhile are confirmed at Telegram and lost, so save the users together with the token.
-- **After a save** the page [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed. For a failed one it says that saving again retries it.
+- **After a save** the page [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed. For a failed one it says that saving again retries it. That does not repair a wrong token from env or code: correct it there and restart the app.
 - **Test** checks the saved token with `getMe`.
 - **Reset connection** shows when the stored token [can no longer be read](/guide/ui#when-stored-secrets-cannot-be-read), for example after its key was removed from `ENCRYPTION_KEYS`: reset, then enter the token again.
 
