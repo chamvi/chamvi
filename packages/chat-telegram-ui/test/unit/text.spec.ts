@@ -195,9 +195,8 @@ describe('the Telegram page text, over the real module', () => {
           telegram
           Bot and access
           No bot configured yet: enter the token from BotFather and the users who may start runs.
-          Users and chats take numeric Telegram ids, never names: a user id is positive, a group id negative. To find them, write to the bot before its token is saved here, then call getUpdates of the Bot API: message.from.id is the user, message.chat.id the group.
-          An empty user list admits nobody: a bot with a token but no users still polls, answers nobody, and the messages it gets meanwhile are lost.
-          A locked field is set in the environment or in code: change it there and restart the app.
+          Users and chats are numeric ids, a group's is negative. Some Telegram clients show them, or a bot that reports ids. The Bot API's getUpdates works only while no app polls the bot: do not call it on a running one, it disturbs the poll.
+          Without users the bot answers nobody, and the messages it gets are lost.
           Bot token
           *
           The value is required

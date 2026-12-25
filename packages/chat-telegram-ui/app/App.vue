@@ -105,14 +105,16 @@ function open(name: string): void {
             :unconfigured-text="t.telegramUnconfigured"
             @changed="refresh()"
         >
-            <template #intro>
+            <template #intro="{ locked }">
                 <div
                     class="ch-hint"
                     data-testid="telegram-hints"
                 >
                     <p>{{ t.telegramIdsHint }}</p>
                     <p>{{ t.telegramUsersHint }}</p>
-                    <p>{{ t.telegramLockedHint }}</p>
+                    <p v-if="locked">
+                        {{ t.telegramLockedHint }}
+                    </p>
                 </div>
             </template>
         </ConnectionForm>

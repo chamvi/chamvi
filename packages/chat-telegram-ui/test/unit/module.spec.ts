@@ -5,11 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { 
-    afterEach, 
-    describe, 
-    expect, 
-    it, 
+import {
+    afterEach,
+    describe,
+    expect,
+    it,
 } from 'vitest';
 import { AppToken, configModule } from '@chamvi/app';
 import { buildModuleHarness } from '@chamvi/app/testing';
@@ -45,9 +45,9 @@ describe('chatTelegramUiModule()', () => {
 
         expect(routes).toHaveLength(1);
         expect(routes[0]).toMatchObject({
-            method: 'GET', 
-            path: '/ui/ext/chat-telegram', 
-            prefix: true, 
+            method: 'GET',
+            path: '/ui/ext/chat-telegram',
+            prefix: true,
         });
         expect(pages).toEqual([{
             slug: 'chat-telegram',

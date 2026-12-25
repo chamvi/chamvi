@@ -108,9 +108,9 @@ describe('ConnectionPanel', () => {
 
     it('a bot has nothing to pair or reset: a reader gets the status without that notice', async () => {
         const reader = {
-            name: 'telegram', 
-            type: 'telegram', 
-            status: 'held_elsewhere', 
+            name: 'telegram',
+            type: 'telegram',
+            status: 'held_elsewhere',
         } as ConnectionDetailWire;
         const { root, unmount } = await mount({ status: ({ connection }) => h('p', { 'data-testid': 'custom' }, connection.status) }, reader, true, true);
 

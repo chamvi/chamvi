@@ -1185,9 +1185,9 @@ describe('ConnectionForm', () => {
 
         it('offers the repair in the embedded form of a bot, which has no session to reset', async () => {
             const form = await mount({
-                current: failed, 
-                embedded: { title: 'Bot', unconfiguredText: 'No bot.' }, 
-                bot: true, 
+                current: failed,
+                embedded: { title: 'Bot', unconfiguredText: 'No bot.' },
+                bot: true,
             });
 
             expect(byId(form.root, 'connection-repair-reset')).not.toBeNull();

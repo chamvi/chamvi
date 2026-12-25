@@ -10,8 +10,5 @@
         "src/**/*",
         "app/**/*",
         "test/**/*"
-    ],
-    "exclude": [
-        "test/e2e"
     ]
 }

@@ -597,8 +597,11 @@ watch(confirmation, async (open, previous) => {
             </ITranslateT>
         </div>
 
-        <!-- what the fields need explained beyond their descriptions -->
-        <slot name="intro" />
+        <!-- what the fields need explained beyond their descriptions; `locked`: env or code sets one of them -->
+        <slot
+            name="intro"
+            :locked="fields.some((field) => field.lock !== undefined)"
+        />
 
         <form
             class="ch-card ch-connection-fields"

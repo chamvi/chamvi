@@ -35,19 +35,19 @@ const TYPE: ConnectionTypeWire = {
             required: true,
         },
         {
-            key: 'users', 
-            label: 'Users', 
-            kind: 'list', 
+            key: 'users',
+            label: 'Users',
+            kind: 'list',
         },
         {
-            key: 'chats', 
-            label: 'Chats', 
-            kind: 'list', 
+            key: 'chats',
+            label: 'Chats',
+            kind: 'list',
         },
         {
-            key: 'requireMention', 
-            label: 'Require mention', 
-            kind: 'boolean', 
+            key: 'requireMention',
+            label: 'Require mention',
+            kind: 'boolean',
         },
     ],
 };
@@ -58,9 +58,9 @@ const SETTINGS: ConnectionSettingsWire = {
     settings: { users: ['1', '2'] },
     fields: [
         {
-            key: 'token', 
-            source: { kind: 'store' }, 
-            set: true, 
+            key: 'token',
+            source: { kind: 'store' },
+            set: true,
         },
         { key: 'users', source: { kind: 'store' } },
         { key: 'chats', source: { kind: 'unset' } },
@@ -180,9 +180,9 @@ async function mount(options: {
 describe('the Telegram page', () => {
     it('shows the status of the bot above the form, under one heading', async () => {
         const {
-            root, 
-            testId, 
-            text, 
+            root,
+            testId,
+            text,
         } = await mount();
         const form = root.querySelector('form')!;
 
@@ -204,15 +204,29 @@ describe('the Telegram page', () => {
         expect(field('requireMention').querySelector('[role="combobox"]')).not.toBeNull();
     });
 
-    it('explains the ids, an empty user list and locked fields above the fields', async () => {
+    it('explains the ids and an empty user list above the fields', async () => {
         const { root, testId } = await mount();
         const hints = testId('telegram-hints')!;
 
-        expect(hints.textContent).toContain('numeric Telegram ids');
+        expect(hints.textContent).toContain('numeric ids');
         expect(hints.textContent).toContain('getUpdates');
-        expect(hints.textContent).toContain('An empty user list admits nobody');
-        expect(hints.textContent).toContain('A locked field is set in the environment or in code');
+        expect(hints.textContent).toContain('do not call it on a running one');
+        expect(hints.textContent).toContain('Without users the bot answers nobody');
+        expect(hints.textContent).not.toContain('locked');
         expect(hints.compareDocumentPosition(root.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('says how to change a locked field only when there is one', async () => {
+        const { text } = await mount({
+            config: {
+                ...SETTINGS,
+                fields: SETTINGS.fields.map((field) => (field.key === 'token' ?
+                    { ...field, source: { kind: 'env', variable: 'TELEGRAM_TOKEN' } } :
+                    field)),
+            },
+        });
+
+        expect(text('telegram-hints')).toContain('A locked field is set in the environment or in code');
     });
 
     it('follows the live status and says what held elsewhere means while it lasts', async () => {
@@ -243,10 +257,10 @@ describe('the Telegram page', () => {
     it('offers Reset for a stored token that cannot be read, and only then', async () => {
         const failed = await mount({
             config: {
-                ...SETTINGS, 
-                state: 'failed', 
-                resettable: true, 
-            }, 
+                ...SETTINGS,
+                state: 'failed',
+                resettable: true,
+            },
         });
 
         expect(failed.testId('connection-repair-reset')).not.toBeNull();
@@ -303,10 +317,10 @@ describe('the Telegram page', () => {
 
         const { calls, root } = await mount({
             connections: [{
-                name: 'other', 
-                type: 'mail', 
-                status: 'disconnected', 
-            }, BOT], 
+                name: 'other',
+                type: 'mail',
+                status: 'disconnected',
+            }, BOT],
         });
 
         expect(root.querySelector('[data-account="other"]')).toBeNull();
