@@ -360,6 +360,61 @@ describe('connection configuration', () => {
             expect(await real.describe('mail-work')).toMatchObject({ secretsSet: ['password', 'token'], revision: 1 });
         });
 
+        it.each([
+            ['reset', 'POST', RESET, {}],
+            ['repairing save', 'PUT', '/connections/mail-work/config', { secrets: { set: { password: PASSWORD, token: 'new-token' } } }],
+        ])('a %s whose lease is lost answers 409 with a fixed sentence and changes nothing', async (_label, method, path, body) => {
+            const {
+                app,
+                clock,
+                connections,
+                errors,
+                lockService,
+                real,
+                state,
+            } = await unreadableWorld();
+            const replace = connections.replace.bind(connections);
+
+            // stalled past the lease, which the next holder takes
+            vi.spyOn(connections, 'replace').mockImplementationOnce(async (...args) => {
+                clock.advance(60_000);
+                expect(await lockService.acquire('connection:mail-work', 'next', 60_000)).toBeTypeOf('number');
+
+                return replace(...args);
+            });
+
+            const response = await call(app, method, path, { token: ADMIN_TOKEN, body: { ...body, ...state } });
+
+            expect(response.status).toBe(409);
+            expect(await readJson(response)).toMatchObject({
+                code: 'conflict',
+                message: 'The change of the connection "mail-work" took too long and was not made: try again.',
+            });
+            expect(errors).toEqual([]);
+            expect(await real.describe('mail-work')).toMatchObject({ secretsSet: ['password', 'token'], ...state });
+        });
+
+        it('a delete whose lease is lost answers 409 and deletes nothing', async () => {
+            const {
+                app, 
+                clock, 
+                connections, 
+            } = await unreadableWorld();
+            const remove = connections.delete.bind(connections);
+
+            vi.spyOn(connections, 'delete').mockImplementationOnce(async (...args) => {
+                clock.advance(60_000);
+
+                return remove(...args);
+            });
+
+            const response = await call(app, 'DELETE', '/connections/mail-work', { token: ADMIN_TOKEN });
+
+            expect(response.status).toBe(409);
+            expect((await readJson(response)).message).toBe('The change of the connection "mail-work" took too long and was not made: try again.');
+            expect(await connections.findOne('mail-work')).toBeDefined();
+        });
+
         it('a PUT that sets only one of two unreadable secrets answers 409 naming the other field label', async () => {
             const {
                 app, 

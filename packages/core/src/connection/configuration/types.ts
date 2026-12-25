@@ -84,8 +84,9 @@ export interface IConnectionConfigService {
      * `data` is untrusted, a ConnectionResetBody validated after the access
      * check. A ConflictError for a connection set in code, without a row or
      * whose secrets can be read (nothing changes), a ConnectionChangedError
-     * for another stored state, a ConnectionHeldError while a session holds
-     * the connection. `owner` as in `save`.
+     * for another stored state, a ConnectionHeldError while a session or
+     * another change holds the connection, a ConflictError when its own lease
+     * ran out before the write. `owner` as in `save`.
      */
     reset(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView>;
     /**

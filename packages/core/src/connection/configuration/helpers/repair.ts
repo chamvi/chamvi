@@ -5,7 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError } from '../../../errors/index.ts';
+import { ConflictError } from '@chamvi/errors';
+import { InvalidAgentDefinitionError, LeaseLostError } from '../../../errors/index.ts';
 import type { ConnectionConfigUpdate, ConnectionField } from '../../types.ts';
 import type { ConnectionConfigServiceContext } from '../types.ts';
 import { connectionFieldLock } from './declared.ts';
@@ -26,6 +27,23 @@ export function missingRepairFields(
         !connectionFieldLock(target.declared, field) &&
         update.secrets?.set?.[field.key] === undefined &&
         (field.required || !update.secrets?.clear?.includes(field.key)));
+}
+
+/**
+ * Runs a write of `name` under its one-shot lease. A lease lost before the
+ * write is a refusal the caller may retry, since nothing was written: mapped
+ * here, as `lease_lost` is also the engine's internal error of a run.
+ */
+export async function refuseLostLease<T>(name: string, run: () => Promise<T>): Promise<T> {
+    try {
+        return await run();
+    } catch (error) {
+        if (error instanceof LeaseLostError) {
+            throw new ConflictError({ message: `The change of the connection "${name}" took too long and was not made: try again.` });
+        }
+
+        throw error;
+    }
 }
 
 /** Whether a reset of `name` has something to discard and a keyring to do it with. */

@@ -43,6 +43,7 @@ import {
     listConnectionTargets,
     lockedConnectionValues,
     missingRepairFields,
+    refuseLostLease,
     refuseWithoutKeyring,
     requireConnectionConfigs,
     requireConnectionTarget,
@@ -179,10 +180,10 @@ export class ConnectionConfigService implements IConnectionConfigService {
             throw new ConflictError({ message: `The connection "${target.name}" has nothing stored to reset.` });
         }
 
-        const revision = await refuseWithoutKeyring(() => configs.reset(target.name, owner, undefined, {
+        const revision = await refuseWithoutKeyring(() => refuseLostLease(target.name, () => configs.reset(target.name, owner, undefined, {
             revision: stored.revision,
             generation: stored.generation,
-        }));
+        })));
 
         if (revision === undefined) {
             throw new ConflictError({ message: `The stored secrets of the connection "${target.name}" can be read: there is nothing to reset.` });
@@ -199,7 +200,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
             throw new ConflictError({ message: `The connection "${target.name}" is declared by a module or the environment and cannot be deleted.` });
         }
 
-        await configs.delete(target.name, owner);
+        await refuseLostLease(target.name, () => configs.delete(target.name, owner));
 
         // the state the delete left, as the view of a deleted row would ask: no row
         return { restartRequired: isConnectionLoaded(this.ctx, target.name) && !isConnectionReloadAwaited(this.ctx, target, undefined) };
@@ -317,7 +318,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
             }
         }
 
-        if (await configs.reset(name, owner, update, expected) === undefined) {
+        if (await refuseLostLease(name, () => configs.reset(name, owner, update, expected)) === undefined) {
             // the row opens by now, so nothing was written: this save never saw its values
             throw new ConnectionChangedError(name);
         }
