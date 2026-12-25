@@ -92,13 +92,13 @@ const modules = [telegramModule({ state, resolveInvoker }), uiModule(), chatTele
   | `connecting` | The poll is starting |
   | `connected` | The bot is polled here |
   | `disconnected` | Not configured, or Telegram, the lock or a hand-over failed: it is tried again |
-  | `held elsewhere` | Another replica or instance [polls this bot](#replicas); this one takes over when it stops, and sends as usual. A replica of this app that polls the bot applies a saved change within its own poll of the store; the page here can only say that the change is applied, not that the bot is connected |
+  | `held elsewhere` | Another replica or instance [polls this bot](#replicas); this one takes over when it stops, and sends as usual. A replica of this app that polls the bot for the same connection applies a saved change within its own poll of the store; another connection or app with the same token keeps its own users and chats, so a user removed here can still start runs there; the page here can only say that the change is applied, not that the bot is connected |
   | `failed` | The token was refused, or the poll ended on an unexpected error; the app's log names the cause. Nothing is tried again until you save |
 
 - **The form** below takes the token, the users and chats, and the mention rule. The token is write-only: once saved the page shows "Set", with **Replace** and **Clear**. A field from env or code is locked and names its variable; it changes with a restart only.
 - **Users and chats are numeric ids.** Some Telegram clients show them, and so does a bot that reports ids; both work at any time. While no app polls your bot yet you can also write to it (in a group `/start@name`) and call the Bot API's `getUpdates`: `message.from.id` is the user, `message.chat.id` the group. **Do not call `getUpdates` on a running bot**, which one with a token from env is from the start: it ends the app's poll with a conflict (409), so the bot turns `disconnected` until the poll recovers, and it may show you nothing.
 - **A bot with a token and no users polls and answers nobody.** Messages it gets meanwhile are confirmed at Telegram and lost, so save the users together with the token.
-- **After a save** the page [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed. For a failed one it says that saving again retries it. That does not repair a wrong token from env or code: correct it there and restart the app.
+- **After a save** the page [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed. For a failed one it says that saving again retries it, with several replicas only when the save [reaches one whose bot failed](#changing-the-connection-while-the-app-runs). That does not repair a wrong token from env or code: correct it there and restart the app.
 - **Test** checks the saved token with `getMe`.
 - **Reset connection** shows when the stored token [can no longer be read](/guide/ui#when-stored-secrets-cannot-be-read), for example after its key was removed from `ENCRYPTION_KEYS`: reset, then enter the token again.
 
@@ -217,7 +217,7 @@ A text above 4096 characters (UTF-16 units) is refused, never split. Only the pr
 
 Telegram takes one `getUpdates` consumer per bot. With `lock` (always set by `telegramModule()`) the poll runs under the store lock `telegram-poll:<bot id>`: one replica polls, the others are `held-elsewhere` and take over when it stops, or at most about 100 seconds after it died. Sending works on every replica. All of them need the same store and a shared `state`.
 
-The lock is per bot, not per connection. Two instances configured with the same token are not refused: the second one stays `held-elsewhere`.
+The lock is per bot, not per connection. Two instances configured with the same token are not refused: the second one stays `held-elsewhere`, and the first one's users and chats decide who may start runs.
 
 ### With @chamvi/app
 

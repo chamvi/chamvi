@@ -278,7 +278,9 @@ describe('the Telegram page', () => {
         await flush();
         expect(text('connection-notice')).toBe('Saved. The change is applied.');
         expect(text('connection-status')).toBe('held elsewhere');
-        expect(text('telegram-held')).toContain('it applies a saved change at its own next check');
+        expect(text('telegram-held')).toContain('polls for this connection, it applies a saved change at its own next check');
+        // the lock is per bot: the poller may run another connection with the same token
+        expect(text('telegram-held')).toContain('Another connection or app with the same token keeps its own users and chats');
         expect(root.textContent).not.toContain('connected');
     });
 
@@ -288,6 +290,8 @@ describe('the Telegram page', () => {
         expect(text('connection-status')).toBe('failed');
         expect(text('connection-bot-failed')).toContain('The bot has failed');
         expect(text('connection-bot-retry')).toContain('save again to retry');
+        // an unchanged save that reaches a healthy replica writes nothing
+        expect(text('connection-bot-retry')).toContain('With several replicas an unchanged save retries only when it reaches one whose bot failed');
     });
 
     it('offers Reset for a stored token that cannot be read, and only then', async () => {
@@ -386,9 +390,9 @@ describe('the Telegram page', () => {
 
         let down = true;
         const {
-            root, 
-            testId, 
-            text, 
+            root,
+            testId,
+            text,
         } = await mount({ listDown: () => down });
 
         expect(text('connections-error')).toBe('database_unavailable · The database is away.');

@@ -42,7 +42,7 @@ Telegram appears in the dashboard's sidebar and is served at `<uiBase>/ext/chat-
 
 - **The status of the bot**, live: connecting, connected, disconnected, held elsewhere (another replica or instance polls this bot) or failed.
 - **The form**: the token (write-only), the users and chats by their numeric ids, and the mention rule. An empty user list admits nobody: such a bot polls and answers nobody.
-- **A saved change applies [without a restart](https://chamvi.dev/guide/ui#when-a-saved-change-applies)**, and the page follows the bot until it is connected or has failed; saving again retries a failed one. A value set in the environment or in code is locked here and needs a restart.
+- **A saved change applies [without a restart](https://chamvi.dev/guide/ui#when-a-saved-change-applies)**, and the page follows the bot until it is connected or has failed; saving again retries a failed one (with several replicas an unchanged save does so only when it reaches one whose bot failed). A value set in the environment or in code is locked here and needs a restart.
 - **Reset connection** discards a stored token that can no longer be read, for example after its encryption key was lost.
 
 ## Options
