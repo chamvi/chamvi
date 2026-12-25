@@ -75,9 +75,9 @@ export type FakeBotApi = {
 };
 
 type Outcome =    {
-    type: 'fail'; 
-    status: number; 
-    body: FakeBotApiFailure 
+    type: 'fail';
+    status: number;
+    body: FakeBotApiFailure
 } |
     { type: 'drop' } |
     { type: 'hang' };
@@ -116,9 +116,9 @@ export function telegramMessage(input: Partial<TelegramMessage> = {}): TelegramM
         message_id: 1,
         date: 1_798_106_400,
         chat: {
-            id: USER, 
-            type: 'private', 
-            first_name: 'Ada', 
+            id: USER,
+            type: 'private',
+            first_name: 'Ada',
         },
         from: {
             id: USER,
@@ -188,14 +188,14 @@ export function createFakeBotApi(input: { token?: string; me?: typeof BOT } = {}
         }
 
         const {
-            promise, 
-            resolve, 
-            reject, 
+            promise,
+            resolve,
+            reject,
         } = Promise.withResolvers<Response>();
         const pending: PendingPoll = {
-            url, 
-            resolve, 
-            reject, 
+            url,
+            resolve,
+            reject,
         };
 
         poll = pending;
@@ -328,9 +328,9 @@ export function createFakeBotApi(input: { token?: string; me?: typeof BOT } = {}
         fail(method, status, body = {}) {
             if (method !== 'getUpdates' || !settlePoll((pending) => pending.resolve(answerRefusal(status, body)))) {
                 plan(method, {
-                    type: 'fail', 
-                    status, 
-                    body, 
+                    type: 'fail',
+                    status,
+                    body,
                 });
             }
         },

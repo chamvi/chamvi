@@ -622,10 +622,8 @@ describe('createTelegramConnection', () => {
         await advance(TELEGRAM_REQUEST_TIMEOUT_MS);
         expect(connection.status()).toBe('disconnected');
 
-        const closing = connection.close();
-
-        await advance(TELEGRAM_SHUTDOWN_TIMEOUT_MS);
-        await expect(closing).resolves.toBeUndefined();
+        // the client gave the provider up with the call, so there is nothing left to wait for
+        await expect(connection.close()).resolves.toBeUndefined();
         expect(fake.calls).toEqual([]);
     });
 

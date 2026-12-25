@@ -50,7 +50,7 @@ export function untilTelegramAborted<T>(promise: Promise<T>, signal: AbortSignal
 /**
  * `work` bounded by `ms` on the clock and by `signal`: its own signal aborts
  * at either, and the result rejects at once, also when the work ignores the
- * abort (a token provider that never settles).
+ * abort (a store that never answers).
  */
 export async function withTelegramDeadline<T>(
     clock: IClock,

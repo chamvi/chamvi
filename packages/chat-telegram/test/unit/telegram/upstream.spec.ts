@@ -88,11 +88,11 @@ function createAdapter(patch: TelegramAdapterConfig = {}): TelegramAdapter {
     return createTelegramAdapter(explicitConfig(patch));
 }
 
-/** Replaces process.env by one that records every read of a TELEGRAM_* variable. */
+/** Replaces process.env by one that records every variable read, asked for or listed (`*`) from now on. */
 function recordEnvReads(): string[] {
     const list: string[] = [];
     const record = (key: string | symbol) => {
-        if (typeof key !== 'string' || !key.startsWith('TELEGRAM_') || list.includes(key)) {
+        if (typeof key !== 'string' || list.includes(key)) {
             return;
         }
 
@@ -109,6 +109,11 @@ function recordEnvReads(): string[] {
             record(key);
 
             return Reflect.has(target, key);
+        },
+        ownKeys(target) {
+            record('*');
+
+            return Reflect.ownKeys(target);
         },
     });
 
@@ -167,12 +172,16 @@ describe('@chat-adapter/telegram explicit options', () => {
         expect(adapter.userName).toBe(ENV.TELEGRAM_BOT_USERNAME);
     });
 
-    it('native: an adapter with every option explicit reads none of them', async () => {
+    it('native: an adapter with every option explicit reads no env var at all', async () => {
         const reads = recordEnvReads();
         const adapter = createAdapter();
 
-        adapter.parseMessage(telegramMessage());
+        const { threadId } = adapter.parseMessage(telegramMessage());
+
+        adapter.isDM(adapter.encodeThreadId(adapter.decodeThreadId(threadId)));
+        adapter.channelIdFromThreadId(threadId);
         await adapter.initialize({} as ChatInstance);
+        await adapter.postMessage(threadId, { raw: 'hi' }).catch(() => undefined);
 
         expect(reads).toEqual([]);
         expect(adapter.userName).toBe('chamvi');
@@ -236,13 +245,38 @@ describe('@chat-adapter/telegram explicit options', () => {
             ['file', { path: 'https://elsewhere.invalid/x' }],
         ]);
     });
+
+    it('native: fetchData takes no signal of a caller: an aborted one neither stops the download nor reaches fetch', async () => {
+        const { adapter, fake } = createCallingAdapter();
+        const signal = AbortSignal.abort(new Error('stopped'));
+
+        fake.files.set('voice-1', { path: 'voice/file_1.oga', bytes: new Uint8Array([1]) });
+
+        const { fetchData } = adapter.parseMessage(telegramMessage({
+            text: undefined,
+            voice: { file_id: 'voice-1', duration: 3 },
+        })).attachments[0]!;
+
+        expect(fetchData).toHaveLength(0);
+
+        for (const argument of [signal, { signal }]) {
+            fake.calls.length = 0;
+            await (fetchData as (input: unknown) => Promise<unknown>)(argument);
+
+            expect(fake.calls.map((call) => call.method)).toEqual(['getFile', 'file']);
+            // getFile has no bound at all, the download only the adapter's own timer
+            expect(fake.calls[0]!.signal).toBeUndefined();
+            expect(fake.calls[1]!.signal).toBeInstanceOf(AbortSignal);
+            expect(fake.calls[1]!.signal!.aborted).toBe(false);
+        }
+    });
 });
 
 describe('@chat-adapter/telegram on a never-initialized adapter', () => {
     const group = {
-        id: GROUP, 
-        type: 'supergroup' as const, 
-        title: 'team', 
+        id: GROUP,
+        type: 'supergroup' as const,
+        title: 'team',
     };
 
     it('native: parseMessage gives a private chat the thread telegram:<chat id> and the id <chat id>:<message id>', () => {
@@ -331,8 +365,17 @@ describe('@chat-adapter/telegram on a never-initialized adapter', () => {
             fetchMetadata: { fileId: 'voice-1', fileUniqueId: 'unique-1' },
         });
         expect(message.attachments[0]!.fetchData).toBeTypeOf('function');
-        // the duration is dropped: chamvi reads it from the raw message
-        expect(message.attachments[0]).not.toHaveProperty('durationSeconds');
+        // no key holds the duration: chamvi reads it from the raw message
+        expect(Object.keys(message.attachments[0]!).sort()).toEqual([
+            'fetchData',
+            'fetchMetadata',
+            'height',
+            'mimeType',
+            'name',
+            'size',
+            'type',
+            'width',
+        ]);
     });
 
     it('native: a sticker without text parses to its emoji as text', () => {
@@ -356,9 +399,9 @@ describe('@chat-adapter/telegram on a never-initialized adapter', () => {
             text: undefined,
             caption: 'look',
             photo: [{
-                file_id: 'photo-1', 
-                width: 1, 
-                height: 1, 
+                file_id: 'photo-1',
+                width: 1,
+                height: 1,
             }],
         })).text).toBe('look');
     });
@@ -373,13 +416,43 @@ describe('@chat-adapter/telegram on a never-initialized adapter', () => {
         expect(message.replyTo?.text).toBe('before');
     });
 
+    it('native: a topic message has replyTo set to the topic\'s first message, as a real reply has', () => {
+        const adapter = createAdapter();
+        const topic = {
+            chat: group,
+            is_topic_message: true,
+            message_thread_id: 7,
+        };
+        const root = telegramMessage({
+            ...topic,
+            message_id: 7,
+            from: BOT,
+            text: undefined,
+        });
+        const implicit = adapter.parseMessage(telegramMessage({
+            ...topic,
+            message_id: 43,
+            reply_to_message: root,
+        }));
+        const real = adapter.parseMessage(telegramMessage({
+            ...topic,
+            message_id: 44,
+            reply_to_message: telegramMessage({ ...topic, message_id: 42 }),
+        }));
+
+        expect(implicit.threadId).toBe(`telegram:${GROUP}:7`);
+        expect(implicit.replyTo?.id).toBe(`${GROUP}:7`);
+        expect(implicit.isMention).toBe(false);
+        expect(real.replyTo?.id).toBe(`${GROUP}:42`);
+    });
+
     it('native: formatting entities are written into the text as Markdown', () => {
         const message = createAdapter().parseMessage(telegramMessage({
             text: 'hello world',
             entities: [{
-                type: 'bold', 
-                offset: 6, 
-                length: 5, 
+                type: 'bold',
+                offset: 6,
+                length: 5,
             }],
         }));
 
@@ -399,9 +472,9 @@ describe('@chat-adapter/telegram on a never-initialized adapter', () => {
             chat: group,
             text: `@${BOT.username} hi`,
             entities: [{
-                type: 'mention', 
-                offset: 0, 
-                length: BOT.username.length + 1, 
+                type: 'mention',
+                offset: 0,
+                length: BOT.username.length + 1,
             }],
         })).isMention).toBe(false);
         expect(adapter.parseMessage(telegramMessage(reply)).isMention).toBe(false);

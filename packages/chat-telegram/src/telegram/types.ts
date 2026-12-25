@@ -17,16 +17,30 @@ export type TelegramApiOptions = {
     fetch: typeof fetch;
 };
 
+/** A file whose download was accepted, its body unread: read it once, or cancel it. */
+export type TelegramFileDownload = {
+    /** The length the answer announces; a hint, `read` counts itself. */
+    size: number | undefined;
+    /**
+     * The whole body; a TelegramRequestError once it holds more than
+     * `maxBytes` (the rest is cancelled) or when reading fails. An abort of
+     * `signal` or of the signal given to `file()` rejects with its reason.
+     */
+    read(options: { maxBytes: number; signal: AbortSignal }): Promise<Uint8Array>;
+    /** Lets an unread body go. */
+    cancel(): void;
+};
+
 /**
  * The Bot API over `fetch`: one request per call, no retry, no timer of its
- * own (the signal bounds it). A failure is a TelegramRequestError; an abort
- * rethrows the signal's reason.
+ * own (the signal bounds it, also a token provider or a body that ignores
+ * it). A failure is a TelegramRequestError; an abort rethrows the signal's reason.
  */
 export interface ITelegramApi {
     /** `POST {apiUrl}/bot<token>/<method>` with a JSON body; resolves the answer's `result`. */
     call<T>(method: string, payload: Record<string, unknown> | undefined, signal: AbortSignal): Promise<T>;
-    /** `GET {apiUrl}/file/bot<token>/<filePath>` without following a redirect; resolves the 2xx response, unread. */
-    file(filePath: string, signal: AbortSignal): Promise<Response>;
+    /** `GET {apiUrl}/file/bot<token>/<filePath>` without following a redirect; resolves a 2xx answer, its body unread. */
+    file(filePath: string, signal: AbortSignal): Promise<TelegramFileDownload>;
 }
 
 export type TelegramTokenVerifyOptions = {

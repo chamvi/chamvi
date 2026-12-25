@@ -12,14 +12,15 @@ import { TELEGRAM_API_URL, TELEGRAM_AUTH_ERROR_CODE } from '@chamvi/chat-telegra
 import { ValidationError } from '@chamvi/errors';
 import { TelegramRequestError } from '../../../src/errors/index.ts';
 import { createTelegramApi } from '../../../src/telegram/api.ts';
+import { TELEGRAM_ANSWER_MAX_BYTES } from '../../../src/telegram/constants.ts';
 import type { ITelegramApi, TelegramApiOptions } from '../../../src/telegram/types.ts';
 import { BOT, SENTINEL_TOKEN, createFakeBotApi } from '../../utils/telegram.ts';
 import type { FakeBotApi } from '../../utils/telegram.ts';
 
 function createFixture(patch: Partial<TelegramApiOptions> = {}): {
-    api: ITelegramApi; 
-    fake: FakeBotApi; 
-    signal: AbortSignal 
+    api: ITelegramApi;
+    fake: FakeBotApi;
+    signal: AbortSignal
 } {
     const fake = createFakeBotApi();
     const api = createTelegramApi({
@@ -30,9 +31,9 @@ function createFixture(patch: Partial<TelegramApiOptions> = {}): {
     });
 
     return {
-        api, 
-        fake, 
-        signal: new AbortController().signal, 
+        api,
+        fake,
+        signal: new AbortController().signal,
     };
 }
 
@@ -42,6 +43,36 @@ async function failureOf(work: Promise<unknown>): Promise<TelegramRequestError> 
     expect(error).toBeInstanceOf(TelegramRequestError);
 
     return error as TelegramRequestError;
+}
+
+/** A body of 64 MiB, far above every cap, that counts what was pulled; bounded so a reader without a cap ends. */
+function createLargeBody(chunkBytes: number): {
+    body: ReadableStream<Uint8Array>;
+    pulled: () => number;
+    cancelled: () => boolean
+} {
+    let pulled = 0;
+    let cancelled = false;
+
+    return {
+        body: new ReadableStream<Uint8Array>({
+            pull(controller) {
+                if (pulled >= 64 * 1024 * 1024) {
+                    controller.close();
+
+                    return;
+                }
+
+                pulled += chunkBytes;
+                controller.enqueue(new Uint8Array(chunkBytes));
+            },
+            cancel() {
+                cancelled = true;
+            },
+        }),
+        pulled: () => pulled,
+        cancelled: () => cancelled,
+    };
 }
 
 /** Everything a log could print of an error: its fields, message, stack and cause. */
@@ -74,9 +105,9 @@ describe('createTelegramApi call()', () => {
             signal,
         });
         expect(fake.calls[0]).toMatchObject({
-            method: 'getMe', 
-            token: SENTINEL_TOKEN, 
-            payload: {}, 
+            method: 'getMe',
+            token: SENTINEL_TOKEN,
+            payload: {},
         });
         expect(fake.sent).toEqual([{ chat_id: 111, text: 'hi' }]);
     });
@@ -84,9 +115,9 @@ describe('createTelegramApi call()', () => {
     it('reads the token per call', async () => {
         const tokens = [SENTINEL_TOKEN, '123456:SENTINEL-rotated'];
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture({ token: async () => tokens.shift()! });
 
         await api.call('getMe', undefined, signal);
@@ -97,9 +128,9 @@ describe('createTelegramApi call()', () => {
 
     it('reports status, error_code and the description of a refusal, cut to 200 characters', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         fake.fail('getMe', 400, { description: 'Bad Request: chat not found' });
@@ -109,9 +140,9 @@ describe('createTelegramApi call()', () => {
 
         expect(short.message).toBe('Telegram answered getMe with status 400 (code 400): Bad Request: chat not found');
         expect(short).toMatchObject({
-            code: CHAT_REQUEST_ERROR_CODE, 
-            method: 'getMe', 
-            status: 400, 
+            code: CHAT_REQUEST_ERROR_CODE,
+            method: 'getMe',
+            status: 400,
         });
 
         const long = await failureOf(api.call('getMe', undefined, signal));
@@ -134,9 +165,9 @@ describe('createTelegramApi call()', () => {
 
     it('carries retry_after and migrate_to_chat_id of the answer', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         fake.fail('sendMessage', 429, { parameters: { retry_after: 7 } });
@@ -146,17 +177,17 @@ describe('createTelegramApi call()', () => {
         const limited = await failureOf(api.call('sendMessage', {}, signal));
 
         expect(limited).toMatchObject({
-            status: 429, 
-            retryAfterSeconds: 7, 
-            migratedTo: undefined, 
+            status: 429,
+            retryAfterSeconds: 7,
+            migratedTo: undefined,
         });
 
         const migrated = await failureOf(api.call('sendMessage', {}, signal));
 
         expect(migrated).toMatchObject({
-            status: 400, 
-            retryAfterSeconds: undefined, 
-            migratedTo: '-1009876543210', 
+            status: 400,
+            retryAfterSeconds: undefined,
+            migratedTo: '-1009876543210',
         });
 
         const malformed = await failureOf(api.call('sendMessage', {}, signal));
@@ -166,9 +197,9 @@ describe('createTelegramApi call()', () => {
 
     it('never repeats the token: not from a description that echoes it, a network error whose text is the URL, or a provider that throws it', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         fake.fail('getMe', 400, { description: `no bot${SENTINEL_TOKEN}/getMe or ${encodeURIComponent(SENTINEL_TOKEN)}` });
@@ -191,6 +222,113 @@ describe('createTelegramApi call()', () => {
             expect(printed(error)).not.toContain('api.telegram.org');
             expect(error.cause).toBeUndefined();
         }
+    });
+
+    it.each([
+        'SENTINEL',
+        ':SENTINEL',
+        '123456:',
+        '123456:SENTINEL/../../x',
+        '123456:SENTINEL?x=1',
+        '123456:SENTINEL#x',
+        '123456:SENTINEL\n',
+        ' 123456:SENTINEL',
+        'https://evil.invalid/123456:SENTINEL',
+    ])('refuses a token that is not <digits>:<letters, digits, _ or -> before any request, without a part of it: %j', async (token) => {
+        const {
+            api,
+            fake,
+            signal,
+        } = createFixture({ token: async () => token });
+
+        for (const start of [() => api.call('getMe', undefined, signal), () => api.file('voice/file_1.oga', signal)]) {
+            const error = await failureOf(start());
+
+            expect(error.message).toBe('The Telegram bot token is malformed; nothing was sent.');
+            expect(error).toMatchObject({ code: TELEGRAM_AUTH_ERROR_CODE, status: undefined });
+            expect(printed(error)).not.toContain('SENTINEL');
+            expect(printed(error)).not.toContain('123456');
+        }
+
+        expect(fake.calls).toEqual([]);
+    });
+
+    it('does not wait for a token provider that never settles once the signal aborts', async () => {
+        const reason = new Error('stopped');
+        const { api, fake } = createFixture({ token: () => Promise.withResolvers<string>().promise });
+
+        for (const start of [
+            (signal: AbortSignal) => api.call('getMe', undefined, signal),
+            (signal: AbortSignal) => api.file('voice/file_1.oga', signal),
+        ]) {
+            const controller = new AbortController();
+            const pending = start(controller.signal);
+
+            controller.abort(reason);
+
+            await expect(pending).rejects.toBe(reason);
+        }
+
+        expect(fake.calls).toEqual([]);
+    });
+
+    it('reports a token provider that throws at once like one that rejects', async () => {
+        const { api, signal } = createFixture({
+            token: () => {
+                throw new Error(SENTINEL_TOKEN);
+            },
+        });
+
+        expect((await failureOf(api.call('getMe', undefined, signal))).message)
+            .toBe('The Telegram bot token provider failed; nothing was sent.');
+    });
+
+    it('stops reading an answer above TELEGRAM_ANSWER_MAX_BYTES and reports its status alone', async () => {
+        const large = createLargeBody(1024 * 1024);
+        const { api, signal } = createFixture({ fetch: async () => new Response(large.body, { status: 200 }) });
+        const error = await failureOf(api.call('getUpdates', {}, signal));
+
+        expect(error.message).toBe('Telegram answered getUpdates with status 200');
+        expect(error.status).toBe(200);
+        expect(large.cancelled()).toBe(true);
+        expect(large.pulled()).toBeLessThanOrEqual(TELEGRAM_ANSWER_MAX_BYTES + 2 * 1024 * 1024);
+        // Telegram's server cuts a getUpdates answer at 4 MiB: a smaller cap could refuse the same batch forever
+        expect(TELEGRAM_ANSWER_MAX_BYTES).toBeGreaterThan(4 * 1024 * 1024);
+    });
+
+    it('decodes a character split over two chunks', async () => {
+        const bytes = new TextEncoder().encode(JSON.stringify({ ok: true, result: 'ä👍' }));
+        const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+                for (const byte of bytes) {
+                    controller.enqueue(new Uint8Array([byte]));
+                }
+
+                controller.close();
+            },
+        });
+        const { api, signal } = createFixture({ fetch: async () => new Response(body) });
+
+        await expect(api.call('getMe', undefined, signal)).resolves.toBe('ä👍');
+    });
+
+    it('throws a payload that is no JSON as the programming error it is, before the token is read', async () => {
+        let reads = 0;
+        const {
+            api,
+            fake,
+            signal,
+        } = createFixture({
+            token: async () => {
+                reads += 1;
+
+                return SENTINEL_TOKEN;
+            },
+        });
+
+        await expect(api.call('sendMessage', { chat_id: 1n }, signal)).rejects.toBeInstanceOf(TypeError);
+        expect(reads).toBe(0);
+        expect(fake.calls).toEqual([]);
     });
 
     it('sends nothing without a token', async () => {
@@ -255,9 +393,9 @@ describe('createTelegramApi call()', () => {
 
     it('makes one request per call, also after a 429 and a 500', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         for (const status of [429, 500]) {
@@ -270,19 +408,18 @@ describe('createTelegramApi call()', () => {
 });
 
 describe('createTelegramApi file()', () => {
-    it('resolves the response of {apiUrl}/file/bot<token>/<path>, unread', async () => {
+    it('resolves the body of {apiUrl}/file/bot<token>/<path>, unread', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         fake.files.set('voice-1', { path: 'voice/file_1.oga', bytes: new Uint8Array([1, 2, 3]) });
 
-        const response = await api.file('voice/file_1.oga', signal);
+        const file = await api.file('voice/file_1.oga', signal);
 
-        expect(response.bodyUsed).toBe(false);
-        expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+        await expect(file.read({ maxBytes: 3, signal })).resolves.toEqual(new Uint8Array([1, 2, 3]));
         expect(fake.calls).toEqual([{
             method: 'file',
             payload: { path: 'voice/file_1.oga' },
@@ -307,9 +444,9 @@ describe('createTelegramApi file()', () => {
         'voice/file\n',
     ])('file() refuses a path with "..", a leading "/", a scheme or a query before any request: %j', async (path) => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
         const error: unknown = await api.file(path, signal).then(() => undefined, (reason: unknown) => reason);
 
@@ -320,9 +457,9 @@ describe('createTelegramApi file()', () => {
 
     it('file() does not follow a redirect', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         fake.files.set('voice-1', {
@@ -338,11 +475,89 @@ describe('createTelegramApi file()', () => {
         expect(fake.calls).toHaveLength(1);
     });
 
+    it('gives the announced size, and nothing that leads to the request URL', async () => {
+        const respond = (headers: Record<string, string>) => {
+            const response = new Response(new Uint8Array([1, 2]), { headers });
+
+            Object.defineProperty(response, 'url', { value: `${TELEGRAM_API_URL}/file/bot${SENTINEL_TOKEN}/voice/file_1.oga` });
+
+            return response;
+        };
+
+        for (const [headers, size] of [
+            [{ 'content-length': '2' }, 2],
+            [{}, undefined],
+            [{ 'content-length': 'many' }, undefined],
+            [{ 'content-length': '-1' }, undefined],
+        ] as const) {
+            const { api, signal } = createFixture({ fetch: async () => respond(headers) });
+            const file = await api.file('voice/file_1.oga', signal);
+
+            expect(file.size).toBe(size);
+            expect(Object.keys(file).sort()).toEqual(['cancel', 'read', 'size']);
+            expect(inspect(file, { depth: 10, showHidden: true })).not.toContain('SENTINEL');
+        }
+    });
+
+    it('stops reading above maxBytes, cancels the body and reports it with a fixed sentence', async () => {
+        const large = createLargeBody(16);
+        const { api, signal } = createFixture({ fetch: async () => new Response(large.body) });
+        const file = await api.file('voice/file_1.oga', signal);
+        const error = await failureOf(file.read({ maxBytes: 100, signal }));
+
+        expect(error.message).toBe('The Telegram file is larger than 100 bytes.');
+        expect(large.cancelled()).toBe(true);
+        expect(large.pulled()).toBeLessThanOrEqual(100 + 32);
+    });
+
+    it('a body that fails is the fixed sentence without its text; an abort of the read rejects with its reason and cancels', async () => {
+        const failing = createFixture({
+            fetch: async () => new Response(new ReadableStream({
+                pull(controller) {
+                    controller.error(new Error(`terminated ${SENTINEL_TOKEN}`));
+                },
+            }, { highWaterMark: 0 })),
+        });
+        const error = await failureOf((await failing.api.file('voice/file_1.oga', failing.signal))
+            .read({ maxBytes: 10, signal: failing.signal }));
+
+        expect(error.message).toBe('The Telegram request file failed before an answer.');
+        expect(printed(error)).not.toContain('SENTINEL');
+
+        // a body that never yields and does not know the signal
+        let cancelled = false;
+        const stuck = createFixture({
+            fetch: async () => new Response(new ReadableStream({
+                cancel() {
+                    cancelled = true;
+                },
+            })),
+        });
+        const reason = new Error('stopped');
+        const controller = new AbortController();
+        const pending = (await stuck.api.file('voice/file_1.oga', stuck.signal))
+            .read({ maxBytes: 10, signal: controller.signal });
+
+        controller.abort(reason);
+
+        await expect(pending).rejects.toBe(reason);
+        expect(cancelled).toBe(true);
+    });
+
+    it('cancel() lets an unread body go', async () => {
+        const large = createLargeBody(16);
+        const { api, signal } = createFixture({ fetch: async () => new Response(large.body) });
+
+        (await api.file('voice/file_1.oga', signal)).cancel();
+
+        expect(large.cancelled()).toBe(true);
+    });
+
     it('reports a refused download by its status, never the path or the body', async () => {
         const {
-            api, 
-            fake, 
-            signal, 
+            api,
+            fake,
+            signal,
         } = createFixture();
 
         fake.fail('file', 404, { description: 'no such file voice/file_1.oga' });

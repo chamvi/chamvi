@@ -9,15 +9,8 @@ import { CHAT_REQUEST_ERROR_CODE } from '@chamvi/chat';
 import { ChamviError } from '@chamvi/errors';
 import { TelegramRequestError } from '../errors/index.ts';
 import { createTelegramApi } from './api.ts';
-import { TELEGRAM_API_URL, TELEGRAM_AUTH_ERROR_CODE } from './constants.ts';
+import { TELEGRAM_API_URL, TELEGRAM_AUTH_ERROR_CODE, TELEGRAM_TOKEN_REFUSED_STATUSES } from './constants.ts';
 import type { TelegramTokenVerifyOptions } from './types.ts';
-
-/**
- * The statuses of a refused token: 401 for an unknown, revoked or malformed
- * one (tdlib/telegram-bot-api, ClientManager::send). (verify) The hosted API
- * is said to answer 404 for a malformed one; the documentation names neither.
- */
-const TOKEN_REFUSED_STATUSES: readonly (number | undefined)[] = [401, 404];
 
 function describeVerifyFailure(error: TelegramRequestError): string {
     if (error.code === TELEGRAM_AUTH_ERROR_CODE) {
@@ -28,7 +21,7 @@ function describeVerifyFailure(error: TelegramRequestError): string {
         return 'Telegram cannot be reached.';
     }
 
-    return TOKEN_REFUSED_STATUSES.includes(error.status) ?
+    return TELEGRAM_TOKEN_REFUSED_STATUSES.includes(error.status) ?
         'Telegram refused the bot token.' :
         `Telegram answered with status ${error.status}.`;
 }

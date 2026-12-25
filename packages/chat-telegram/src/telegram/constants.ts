@@ -14,6 +14,13 @@ export const TELEGRAM_API_URL = 'https://api.telegram.org';
 /** The bot token was refused, empty, or its provider failed: nothing retries. */
 export const TELEGRAM_AUTH_ERROR_CODE = 'telegram_auth';
 
+/**
+ * The most bytes of a JSON answer that are read. Telegram's server cuts a
+ * getUpdates answer at 4 MiB (tdlib/telegram-bot-api, Client::JsonUpdates);
+ * a cap below that would refuse the same batch forever.
+ */
+export const TELEGRAM_ANSWER_MAX_BYTES = 8 * 1024 * 1024;
+
 /** The connection failed or waits: a conflict, a rate limit, retries exhausted, the offset or the lock unavailable. */
 export const TELEGRAM_CONNECTION_ERROR_CODE = 'telegram_connection';
 
@@ -56,7 +63,12 @@ export const TELEGRAM_SHUTDOWN_TIMEOUT_MS = 30_000;
 /** The Chat state key of a bot's offset: this prefix and the bot id. */
 export const TELEGRAM_OFFSET_KEY_PREFIX = 'chamvi:telegram:offset:';
 
-/** The statuses of a refused bot token (see verify.ts for their sources). */
+/**
+ * The statuses of a refused bot token: 401 for an unknown, revoked or
+ * malformed one (tdlib/telegram-bot-api, ClientManager::send). (verify) The
+ * hosted API is said to answer 404 for a malformed one; the documentation
+ * names neither.
+ */
 export const TELEGRAM_TOKEN_REFUSED_STATUSES: readonly (number | undefined)[] = [401, 404];
 
 /** The store lock of a bot's poll: this prefix and the bot id, as Telegram takes one getUpdates consumer per bot. */
