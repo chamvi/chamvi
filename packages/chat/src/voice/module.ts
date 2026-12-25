@@ -188,7 +188,7 @@ async function refuseChatVoice(
 }
 
 /** Settles with `promise`, or rejects with the signal's reason once it aborts (a call ignoring its signal holds nothing). */
-function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSignal): Promise<T> {
+export function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSignal): Promise<T> {
     let release = () => {};
     const aborted = new Promise<never>((_resolve, reject) => {
         if (signal.aborted) {

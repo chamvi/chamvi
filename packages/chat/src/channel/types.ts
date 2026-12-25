@@ -231,9 +231,9 @@ export interface IChatPlatform {
     sentMessageId?(send: { key: string }): string | undefined;
     /**
      * The platform's own bound on accepting one message, asked once before
-     * `allowMessage`; default none. Its abort ends the waits of the intake (a
-     * voice slot, the download and transcription, an answer's model call, a
-     * notice, a retry) and nothing is dispatched or approved after it: the
+     * `allowMessage`; default none. Its abort ends the waits of the intake
+     * (`allowMessage`, `resolveInvoker`, a voice slot, the download and
+     * transcription, an answer's model call, a notice, a retry) and nothing is dispatched or approved after it: the
      * intake rejects with its reason. A store call in flight is not cut off.
      * A stop of the channel alone does not refuse a dispatch, as a platform
      * without redelivery would lose the message.
