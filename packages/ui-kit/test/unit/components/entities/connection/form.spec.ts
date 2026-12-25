@@ -126,6 +126,8 @@ async function mount(options: {
     type?: ConnectionTypeWire;
     embedded?: { title: string; unconfiguredText: string };
     bot?: boolean;
+    /** The text of the `intro` slot. */
+    intro?: string;
 }) {
     const name = 'name' in options ? options.name : 'mail-work';
     const calls: Call[] = [];
@@ -182,7 +184,7 @@ async function mount(options: {
         onDeleted: (deleted: unknown) => {
             emitted.deleted.push(deleted);
         },
-    })));
+    }, { ...(options.intro !== undefined && { intro: () => h('p', { 'data-testid': 'intro' }, options.intro) }) })));
 
     installFormKit(app);
     app.provide(APP_CONTEXT, context);
@@ -1179,6 +1181,16 @@ describe('ConnectionForm', () => {
 
             expect(byId(form.root, 'connection-state')?.textContent).toContain('no key "old"');
             expect(byId(form.root, 'connection-repair')).toBeNull();
+        });
+
+        it('offers the repair in the embedded form of a bot, which has no session to reset', async () => {
+            const form = await mount({
+                current: failed, 
+                embedded: { title: 'Bot', unconfiguredText: 'No bot.' }, 
+                bot: true, 
+            });
+
+            expect(byId(form.root, 'connection-repair-reset')).not.toBeNull();
         });
 
         it('names the account in the question as the heading does', async () => {
@@ -2202,6 +2214,14 @@ describe('ConnectionForm', () => {
         });
 
         expect(form.root.textContent).toContain('chamvi_connection_read');
+    });
+
+    it('renders the intro slot above the fields', async () => {
+        const form = await mount({ intro: 'Ids are numbers.' });
+        const intro = form.root.querySelector('[data-testid="intro"]')!;
+
+        expect(intro.textContent).toBe('Ids are numbers.');
+        expect(intro.compareDocumentPosition(form.root.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('embedded renders no heading', async () => {

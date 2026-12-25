@@ -391,8 +391,8 @@ onScopeDispose(() => {
 // adding: the create verdict was checked before the form opened; editing: an upper bound, a 403 shows inline
 const canWrite = computed(() => props.name === undefined || session.allowed(Permission.CONNECTION_WRITE));
 const canEdit = computed(() => canWrite.value && (view.value?.editable ?? true));
-// an `embedded` form has the session's own reset in the panel above
-const canReset = computed(() => !props.embedded && view.value?.resettable === true && canWrite.value);
+// an `embedded` form has the session's own reset in the panel above, a bot has no session
+const canReset = computed(() => (!props.embedded || props.bot) && view.value?.resettable === true && canWrite.value);
 const canTest = computed(() => !adding.value && canWrite.value && definition.value?.testable === true);
 const canDelete = computed(() => canWrite.value && view.value?.deletable === true);
 const accountId = computed(() => {
@@ -596,6 +596,9 @@ watch(confirmation, async (open, previous) => {
                 </template>
             </ITranslateT>
         </div>
+
+        <!-- what the fields need explained beyond their descriptions -->
+        <slot name="intro" />
 
         <form
             class="ch-card ch-connection-fields"

@@ -27,6 +27,8 @@ const props = defineProps<{
     write: boolean;
     /** An embedded `ConnectionForm` below names what the configuration lacks: the chip shows the session's status alone. */
     sessionOnly?: boolean;
+    /** The connection runs a bot: nothing to pair and no session to reset, so a reader misses nothing here. */
+    bot?: boolean;
 }>();
 
 const state = useConnection(props.api, props.name, { write: props.write });
@@ -140,8 +142,13 @@ watch(confirming, async (open) => {
         >
             {{ errorText(TranslatorTranslationConnectionKey.STATUS_STALE, error) }}
         </div>
+        <!-- what the live status means, for a reader too -->
+        <slot
+            name="status"
+            :connection="connection"
+        />
         <div
-            v-if="!writable"
+            v-if="!writable && !bot"
             class="ch-card ch-notice"
             data-testid="connection-readonly"
         >
@@ -157,7 +164,7 @@ watch(confirming, async (open) => {
                 </template>
             </ITranslateT>
         </div>
-        <template v-else>
+        <template v-else-if="writable">
             <div
                 v-if="error"
                 class="ch-card ch-notice"

@@ -27,6 +27,7 @@
     "packages/tool-calendar-ui": "0.14.1",
     "packages/github-ui": "0.14.1",
     "packages/chat-discord-ui": "0.14.1",
+    "packages/chat-telegram-ui": "0.14.1",
     "packages/chat-whatsapp-ui": "0.14.1",
     "packages/app": "0.14.1",
     "apps/cli": "0.14.1",
