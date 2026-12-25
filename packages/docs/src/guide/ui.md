@@ -115,7 +115,7 @@ What a reset, or such a save, does:
 | Encryption | A new data key under the first key of `ENCRYPTION_KEYS` | Unchanged |
 | Settings (host, user, allowlists) | Kept | Kept |
 
-The change applies like any save, [without a restart](#when-a-saved-change-applies). It is done completely or not at all. A reset is refused without `chamvi_connection_write` (403), and with a 409 when all stored secrets can be read, while a running session holds the connection, when the connection changed since the page read it, and while `ENCRYPTION_KEYS` is unset (naming the variable). The page offers the button only for a `failed` connection with secrets to discard and a usable `ENCRYPTION_KEYS`: the API says so with `resettable: true` in `GET /connections/:name/config`.
+The change applies like any save, [without a restart](#when-a-saved-change-applies). It is done completely or not at all. A reset is refused without `chamvi_connection_write` (403), and with a 409 when all stored secrets can be read, while a running session or another change holds the connection, when the connection changed since the page read it, when the reset took too long and changed nothing (try again), and while `ENCRYPTION_KEYS` is unset (naming the variable). The page offers the button only for a connection whose last load `failed` (also while a later save waits to be applied), with secrets to discard and a usable `ENCRYPTION_KEYS`: the API says so with `resettable: true` in `GET /connections/:name/config`.
 
 A connection without a page, such as a Telegram bot, is reset or saved over the [API](/guide/http#routes).
 
