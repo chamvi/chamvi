@@ -359,6 +359,31 @@ describe('the WhatsApp page', () => {
         expect(root.innerHTML).not.toContain('secret-pairing-material');
     });
 
+    it('never offers the reset of the configuration, also for a connection that cannot be read', async () => {
+        const { root, testId } = await mount({
+            permissions: ALL,
+            connections: [{
+                name: 'wa',
+                type: 'whatsapp',
+                status: 'disconnected',
+                state: 'failed',
+                editable: true,
+            }],
+            config: {
+                ...UNSET,
+                state: 'failed',
+                reason: 'The stored secrets cannot be read.',
+                resettable: true,
+            },
+        });
+
+        // the form is there and names the problem; the session's own reset is the panel's
+        expect(root.querySelector('form')).not.toBeNull();
+        expect(testId('connection-state')?.textContent).toContain('cannot be read');
+        expect(testId('connection-reset')).not.toBeNull();
+        expect(testId('connection-repair-reset')).toBeNull();
+    });
+
     it('a save reads the list again, so the accounts column follows the new configuration', async () => {
         const { calls, root } = await mount({
             permissions: ALL,
