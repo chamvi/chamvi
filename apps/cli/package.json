@@ -61,7 +61,7 @@
     "license": "Apache-2.0",
     "dependencies": {
         "@chamvi/store-db": "^0.14.1",
-        "@oxc-project/runtime": "^0.163.0",
+        "@oxc-project/runtime": "^0.164.0",
         "citty": "^0.2.2"
     },
     "devDependencies": {
