@@ -26,10 +26,9 @@ chamvi/
 │   ├── core-kit/                    # @chamvi/core-kit (src/domains/<domain>/)
 │   ├── test-kit/                    # @chamvi/test-kit (same layout)
 │   ├── github/                      # @chamvi/github (same layout)
-│   ├── channel-openclaw/            # @chamvi/channel-openclaw (fake gateway in test/utils/openclaw.ts)
-│   ├── chat/                        # @chamvi/chat (fake Chat SDK adapter in test/utils/)
-│   ├── chat-discord/                # @chamvi/chat-discord (fake discord.js clients and fetch in test/utils/)
-│   ├── chat-whatsapp/               # @chamvi/chat-whatsapp (fake Baileys sockets and auth in test/utils/)
+│   ├── channel-openclaw/            # @chamvi/channel-openclaw
+│   ├── chat/                        # @chamvi/chat
+│   ├── chat-{discord,telegram,whatsapp}/ # the platforms on @chamvi/chat
 │   ├── sandbox/                     # @chamvi/sandbox (same layout; private test/utils/clock.ts)
 │   ├── sandbox-local/               # @chamvi/sandbox-local
 │   ├── sandbox-docker/              # @chamvi/sandbox-docker (fixture images in test/fixtures/{no-git,no-cache,no-init,entrypoint})
@@ -38,9 +37,9 @@ chamvi/
 │   ├── skills/                      # @chamvi/skills (optional skill runtime, catalogs, bundles and pinned Git sources)
 │   ├── tool-files/                  # @chamvi/tool-files
 │   ├── tool-utils/                  # @chamvi/tool-utils
-│   ├── tool-web/                    # @chamvi/tool-web (fake transport, fetch and lookup in test/utils/web.ts)
-│   ├── tool-mail/                   # @chamvi/tool-mail (fake IMAP/SMTP in test/utils/)
-│   ├── tool-calendar/               # @chamvi/tool-calendar (fake CalDAV)
+│   ├── tool-web/                    # @chamvi/tool-web
+│   ├── tool-mail/                   # @chamvi/tool-mail
+│   ├── tool-calendar/               # @chamvi/tool-calendar
 │   ├── knowledge/                   # @chamvi/knowledge
 │   ├── ui/                          # @chamvi/ui
 │   │   ├── src/                     # Node entries (tsdown -> dist/index.mjs: uiRoutes(); dist/module.mjs: uiModule())
@@ -122,6 +121,7 @@ chamvi/
 | `@chamvi/peer` | Exists | `createPeerResolver()` (core's `IPeerResolver`, a transport per peer over http-kit: start, read, cancel, wake); `/module`: `peerModule()` (`AppToken.PEERS`); depends on http-kit, `smob`, peer on core |
 | `@chamvi/chat` | Exists (unpublished) | `chatChannel()` over Chat SDK (`chat`) adapters (`createChatIngressAdapter()`), `chat.on()`/`chat.to()`, policy-first intake with conversation binding, text/approval-link outbound, webhooks on the channel mount, the platform seam `IChatPlatform`; `/module`: `chatModule()`; depends on `smob`, peer on core, http and `chat`; no platform SDK |
 | `@chamvi/chat-discord` | Exists (unpublished) | `createDiscordChat()`: a discord.js Gateway client, `@chat-adapter/discord` for parsing, own REST send; `/module`: `discordModule()`; depends on `smob`, peer on core, chat, `chat`, `discord.js` and the adapter (exactly `4.49.0`) |
+| `@chamvi/chat-telegram` | Exists (unreleased) | `createTelegramChat()`: a Bot API long poll under a store lock, `@chat-adapter/telegram` (exactly `4.49.0`) for parsing, own send; `/module`: `telegramModule()`; depends on `smob`, peer on core, chat, `chat` |
 | `@chamvi/chat-whatsapp` | Exists (unpublished) | `createWhatsAppChat()`: a chamvi-owned adapter on Baileys over `@chamvi/chat`'s public API only, `createStoreWhatsAppAuth()`; `/module`: `whatsappModule()`; depends on `smob`, peer on core, chat, `chat` and `baileys` (exactly `7.2.3`) |
 
 The module maps of each package are in the `## Module map` section of its [topic file](architecture.md#topic-files); core's in [topics/core.md](topics/core.md).

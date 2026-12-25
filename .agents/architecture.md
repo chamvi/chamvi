@@ -99,7 +99,7 @@ Read on demand before changing that area.
 | [http.md](topics/http.md) | `@chamvi/http`: routes, auth, channel mount, SSE, MCP, plugins, shutdown |
 | [github.md](topics/github.md) | `@chamvi/github`: App auth, channel, tools, credentials, proposals |
 | [openclaw.md](topics/openclaw.md) | `@chamvi/channel-openclaw` |
-| [chat.md](topics/chat.md) | `@chamvi/chat` (Chat SDK channels, platform seam), `@chamvi/chat-whatsapp`, `@chamvi/chat-discord` |
+| [chat.md](topics/chat.md) | `@chamvi/chat` (Chat SDK channels, platform seam), `@chamvi/chat-whatsapp`, `@chamvi/chat-discord`, `@chamvi/chat-telegram` |
 | [sandbox.md](topics/sandbox.md) | `@chamvi/sandbox` contracts and rules, providers, manager, module, image |
 | [sandbox-git.md](topics/sandbox-git.md) | Workspace git credentials, redaction, git tools |
 | [coding.md](topics/coding.md) | `@chamvi/coding` tools, repository instructions |
