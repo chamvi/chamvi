@@ -80,7 +80,7 @@ export type TelegramIdentity = {
 /**
  * `connecting`: until the first answered poll. `disconnected`: a call failed,
  * or a hand-over was given up, and is retried. `held-elsewhere`: another replica polls this bot.
- * `failed`: Telegram refused the token, or a call in a way no retry changes; nothing reconnects.
+ * `failed`: Telegram refused the token, or the loop ended on an unexpected error; nothing reconnects.
  */
 export type TelegramConnectionStatus = 'stopped' | 'connecting' | 'connected' | 'disconnected' | 'held-elsewhere' | 'failed';
 

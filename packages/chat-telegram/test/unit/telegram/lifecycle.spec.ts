@@ -842,26 +842,34 @@ describe('createTelegramConnection', () => {
         expect(connection.status()).toBe('connected');
     });
 
-    it.each([400, 403])('an answer no retry changes (%i) is failed', async (status) => {
+    it.each([400, 403, 451])('an answer with status %i is retried as an outage: only a refused token is failed', async (status) => {
         const fake = createFakeBotApi();
 
-        fake.fail('getMe', status);
+        // e.g. a proxy in front of the Bot API that refuses while the network is down
+        for (let i = 0; i < 20; i++) {
+            fake.fail('getMe', status);
+        }
 
         const {
             connect,
             connection,
             errors,
+            statuses,
+            times,
             advance,
         } = createFixture({ fake });
 
         await connect();
         await advance(5 * MINUTE);
-        expect(connection.status()).toBe('failed');
+        expect(connection.status()).toBe('disconnected');
         expect(errors).toMatchObject([{
             code: 'telegram_connection',
-            message: `Telegram refused getMe with status ${status}; nothing retries.`,
+            message: `Telegram answered getMe with status ${status}; the poll tries again.`,
         }]);
-        expect(fake.calls).toHaveLength(1);
+        expect(Math.max(...times.slice(1).map((time, index) => time - times[index]!))).toBeLessThanOrEqual(TELEGRAM_RECONNECT.maxMs);
+        await advance(5 * MINUTE);
+        // the fake never ends the long poll that follows, so it may be disconnected again by now
+        expect(statuses.slice(0, 3)).toEqual(['connecting', 'disconnected', 'connected']);
     });
 
     it('scales a wait with the injected random source', async () => {

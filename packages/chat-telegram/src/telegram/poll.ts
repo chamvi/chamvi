@@ -46,9 +46,6 @@ const CONFLICT_STATUS = 409;
 
 const RATE_LIMIT_STATUS = 429;
 
-/** The 4xx a retry can change (408: the request timed out); another one refuses the call itself. */
-const RETRIED_STATUSES: readonly number[] = [408, CONFLICT_STATUS, RATE_LIMIT_STATUS];
-
 const CONFLICT = 'Telegram refused getUpdates with a conflict: another process polls this bot, or a webhook is set for it.';
 
 /**
@@ -536,7 +533,11 @@ export class TelegramPoll {
         await this.bounded(signal, TELEGRAM_REQUEST_TIMEOUT_MS, async () => this.ctx.options.state.set(`${TELEGRAM_OFFSET_KEY_PREFIX}${bot.id}`, offset));
     }
 
-    /** After a failed call: false when nothing retries, else true once the wait is over. */
+    /**
+     * After a failed call: false for a refused token, which nothing retries,
+     * else true once the wait is over. Any other status is retried, also a
+     * 4xx: a proxy may answer it during an outage.
+     */
     protected async recover(error: unknown, signal: AbortSignal): Promise<boolean> {
         const refusal = error instanceof TelegramRequestError ? error : undefined;
 
@@ -550,12 +551,6 @@ export class TelegramPoll {
         }
 
         const status = refusal?.status;
-
-        if (status !== undefined && status >= 400 && status < 500 && !RETRIED_STATUSES.includes(status)) {
-            this.fail(telegramConnectionError(`Telegram refused ${refusal!.method} with status ${status}; nothing retries.`));
-
-            return false;
-        }
 
         let delay = telegramBackoffMs(this.streak, this.ctx.random);
 
