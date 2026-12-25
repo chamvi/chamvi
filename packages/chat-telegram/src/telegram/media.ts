@@ -19,7 +19,7 @@ function telegramFileError(message: string): TelegramRequestError {
 }
 
 /** getFile; a refusal names its status only, as Telegram's description could echo the file. */
-async function readTelegramFileInfo(api: ITelegramApi, fileId: string, signal: AbortSignal): Promise<{ path: string; size: unknown }> {
+async function readTelegramFileInfo(api: Pick<ITelegramApi, 'call'>, fileId: string, signal: AbortSignal): Promise<{ path: string; size: unknown }> {
     let info: unknown;
 
     try {
@@ -47,7 +47,7 @@ async function readTelegramFileInfo(api: ITelegramApi, fileId: string, signal: A
  * URL (it holds the token) or the file id. A local Bot API server answers an
  * absolute path, which is refused.
  */
-export async function downloadTelegramFile(api: ITelegramApi, fileId: string, options: TelegramDownloadOptions): Promise<Buffer> {
+export async function downloadTelegramFile(api: Pick<ITelegramApi, 'call' | 'file'>, fileId: string, options: TelegramDownloadOptions): Promise<Buffer> {
     const {
         clock,
         maxBytes,

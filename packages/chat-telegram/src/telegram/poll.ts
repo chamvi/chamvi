@@ -34,7 +34,7 @@ import {
     withTelegramDeadline,
 } from './helpers.ts';
 import { TelegramPollLease } from './lease.ts';
-import type { TelegramBot, TelegramPollContext } from './types.ts';
+import type { ITelegramApi, TelegramBot, TelegramPollContext } from './types.ts';
 
 /**
  * (verify) 409 is not in the Bot API documentation. Telegram's server
@@ -67,6 +67,9 @@ const CONFLICT = 'Telegram refused getUpdates with a conflict: another process p
 export class TelegramPoll {
     protected ctx: TelegramPollContext;
 
+    /** Pinned to the bot of getMe: a poll with another bot's token would confirm its updates by this one's offset. */
+    protected api: ITelegramApi;
+
     /** The lease to release at the end; undefined without `lock`, and once it was given up. */
     protected lease?: TelegramPollLease;
 
@@ -84,6 +87,7 @@ export class TelegramPoll {
 
     constructor(ctx: TelegramPollContext) {
         this.ctx = ctx;
+        this.api = ctx.options.api.pinned();
     }
 
     /** Runs until the signal aborts or nothing retries, and until what it called settled; never rejects. */
@@ -148,7 +152,7 @@ export class TelegramPoll {
     /** A Bot API call; a missed deadline is a call without an answer. */
     protected async call(method: string, payload: Record<string, unknown> | undefined, ms: number, signal: AbortSignal): Promise<unknown> {
         try {
-            return await this.bounded(signal, ms, (inner) => this.ctx.options.api.call<unknown>(method, payload, inner));
+            return await this.bounded(signal, ms, (inner) => this.api.call<unknown>(method, payload, inner));
         } catch (error) {
             signal.throwIfAborted();
 
@@ -196,6 +200,9 @@ export class TelegramPoll {
         const { signal } = this.ctx;
 
         for (;;) {
+            // no bot is known yet: each attempt takes the token's
+            this.api = this.ctx.options.api.pinned();
+
             try {
                 const me = await this.call('getMe', undefined, TELEGRAM_REQUEST_TIMEOUT_MS, signal);
 

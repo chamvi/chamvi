@@ -80,8 +80,11 @@ function telegramRefusalOf(method: string, status: number, body: unknown, token:
  * and no Response (its `url`) leaves the client.
  */
 export function createTelegramApi(options: TelegramApiOptions): ITelegramApi {
-    const base = options.apiUrl.replace(/\/+$/, '');
+    return createTelegramClient(options, options.apiUrl.replace(/\/+$/, ''));
+}
 
+/** With `pin` every request is refused whose token is of another bot than the first one's. */
+function createTelegramClient(options: TelegramApiOptions, base: string, pin?: { bot?: string }): ITelegramApi {
     const readToken = async (method: string, signal: AbortSignal): Promise<string> => {
         const refuse = (message: string) => new TelegramRequestError({
             message,
@@ -111,12 +114,23 @@ export function createTelegramApi(options: TelegramApiOptions): ITelegramApi {
             throw refuse('The Telegram bot token is malformed; nothing was sent.');
         }
 
+        if (pin) {
+            const [bot] = token.split(':');
+
+            pin.bot ??= bot;
+
+            if (bot !== pin.bot) {
+                throw refuse('The Telegram bot token is of another bot; nothing was sent.');
+            }
+        }
+
         return token;
     };
 
     /** Reaching Telegram and reading its body fail alike: with the abort reason, else a fixed sentence. */
     const exchange = async <T>(method: string, signal: AbortSignal, work: () => Promise<T>): Promise<T> => {
         try {
+            // a fetch that ignores the signal is waited for: every caller has its bound, and the poll no second request meanwhile
             return await work();
         } catch {
             signal.throwIfAborted();
@@ -129,6 +143,7 @@ export function createTelegramApi(options: TelegramApiOptions): ITelegramApi {
     };
 
     return {
+        pinned: () => createTelegramClient(options, base, {}),
         async call<T>(method: string, payload: Record<string, unknown> | undefined, signal: AbortSignal): Promise<T> {
             // outside of exchange(): a payload that is no JSON is a programming error, not a failed request
             const requestBody = JSON.stringify(payload ?? {});

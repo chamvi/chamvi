@@ -30,6 +30,7 @@ import {
     BOT,
     SENTINEL_TOKEN,
     createFakeBotApi,
+    createFakeBots,
     createMemoryState,
     settle,
     telegramMessage,
@@ -678,6 +679,35 @@ describe('createTelegramConnection', () => {
         expect(connection.status()).toBe('failed');
         expect(errors).toMatchObject([{ code: 'telegram_auth' }]);
         expect(fake.calls).toHaveLength(3);
+    });
+
+    it('a token provider that switches to another bot ends the poll before a request; a new token of the same bot goes on', async () => {
+        const bots = createFakeBots();
+        const rotated = '123456:rotated';
+        const other = '654321:other-bot';
+        let token = SENTINEL_TOKEN;
+        const {
+            connect,
+            connection,
+            errors,
+            batches,
+        } = createFixture({ token: async () => token, fetch: bots.fetch });
+
+        await connect();
+        token = rotated;
+        bots.of(SENTINEL_TOKEN).deliver(...updatesOf(500));
+        await settle();
+        expect(bots.of(rotated).callsOf('getUpdates')).toHaveLength(1);
+        expect(connection.status()).toBe('connected');
+
+        token = other;
+        bots.of(rotated).deliver(...updatesOf(501));
+        await settle();
+        expect(batches).toEqual([[500], [501]]);
+        expect(bots.of(other).calls).toEqual([]);
+        expect(connection.status()).toBe('failed');
+        expect(errors).toMatchObject([{ code: 'telegram_auth', message: 'The Telegram bot token is of another bot; nothing was sent.' }]);
+        await connection.close();
     });
 
     it('reports a throwing token provider as telegram_auth without its text', async () => {

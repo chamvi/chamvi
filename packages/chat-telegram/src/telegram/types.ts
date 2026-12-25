@@ -47,9 +47,16 @@ export type TelegramFileDownload = {
 /**
  * The Bot API over `fetch`: one request per call, no retry, no timer of its
  * own (the signal bounds it, also a token provider or a body that ignores
- * it). A failure is a TelegramRequestError; an abort rethrows the signal's reason.
+ * it, but not a `fetch` that does). A failure is a TelegramRequestError; an
+ * abort rethrows the signal's reason.
  */
 export interface ITelegramApi {
+    /**
+     * The same client for one bot, the first request's: a later token of
+     * another one (the id in front of its colon) is refused before a request,
+     * a new token of the same bot is not.
+     */
+    pinned(): ITelegramApi;
     /** `POST {apiUrl}/bot<token>/<method>` with a JSON body; resolves the answer's `result`. */
     call<T>(method: string, payload: Record<string, unknown> | undefined, signal: AbortSignal): Promise<T>;
     /** `GET {apiUrl}/file/bot<token>/<filePath>` without following a redirect; resolves a 2xx answer, its body unread. */
@@ -93,7 +100,7 @@ export type TelegramIdentity = {
 /**
  * `connecting`: until the first answered poll. `disconnected`: a call failed,
  * or a hand-over was given up, and is retried. `held-elsewhere`: another replica polls this bot.
- * `failed`: Telegram refused the token, or the loop ended on an unexpected error; nothing reconnects.
+ * `failed`: Telegram refused the token, it is of another bot now, or the loop ended on an unexpected error; nothing reconnects.
  */
 export type TelegramConnectionStatus = 'stopped' | 'connecting' | 'connected' | 'disconnected' | 'held-elsewhere' | 'failed';
 
@@ -192,14 +199,19 @@ export type TelegramChatOptions = {
     name?: string;
     /** The operator's non-secret alias of the bot (the conversation account): not the token, not an id. */
     account: string;
-    /** The bot token, or a provider read per request (never in a store, run, log or error). */
+    /**
+     * The bot token, or a provider read per request (never in a store, run, log
+     * or error). A provider keeps to one bot: a token of another one ends the
+     * poll as `failed`.
+     */
     token: string | (() => string | Promise<string>);
     /** Who may start runs: ids only, everyone else is denied. */
     policy: TelegramPolicy;
     /**
      * The invoker of an allowed message's runs; undefined denies the message.
      * It has to answer fast and must not throw for an outage: a message it
-     * throws for is passed without a retry, one it hangs on is given up after 300 s.
+     * throws for is passed without a retry, one it hangs on is given up after
+     * 300 s, or comes again when the channel stops meanwhile.
      */
     resolveInvoker: (identity: TelegramIdentity) => Invoker | undefined | Promise<Invoker | undefined>;
     /** The Chat SDK state adapter of the Chat; it also keeps the poll's offset, so a persistent one. */
