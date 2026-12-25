@@ -583,6 +583,104 @@ describe('connection configuration', () => {
         });
     });
 
+    describe('a live status beside a stored change', () => {
+        const STORED = { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } };
+
+        /** A bot this process runs with revision 1, `connected`; `load` applies revision 2, whose bot is `connecting`. */
+        async function botWorld() {
+            const clock = new ControllableClock(new Date(1_000_000));
+            const engine = createTestEngine({ agents: [], clock });
+            const definition = mailDefinition();
+            const connection = declareMail(definition, 'mail-work', {}, { loadedRevision: 1 });
+            const real = createConnectionConfigStore({
+                connectionService: engine.connectionService!,
+                lockService: engine.lockService,
+                clock,
+                keyring: (() => {
+                    const keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
+
+                    return () => keyring;
+                })(),
+            });
+            const hooks: { onDescribe?: () => void } = {};
+            let status: 'connected' | 'connecting' = 'connected';
+            const { app } = createTestApp({
+                engine,
+                connections: () => [{
+                    name: 'mail-work',
+                    type: 'mail',
+                    status: () => status,
+                    widgets: () => [],
+                    subscribe: () => () => undefined,
+                    actions: {},
+                }],
+                connectionTypes: () => [{
+                    definition,
+                    creatable: () => false,
+                    connections: () => [connection],
+                }],
+                connectionConfigs: {
+                    ...real,
+                    describe: async (name) => {
+                        const stored = await real.describe(name);
+
+                        hooks.onDescribe?.();
+
+                        return stored;
+                    },
+                },
+            });
+
+            await real.create('mail-work', 'mail', STORED);
+
+            return {
+                real,
+                hooks,
+                load: () => {
+                    connection.loadedRevision = 2;
+                    status = 'connecting';
+                },
+                read: async (token = ADMIN_TOKEN) => readJson(await call(app, 'GET', '/connections/mail-work', { token })),
+            };
+        }
+
+        it('says that the status is of the configuration before it, to a reader too', async () => {
+            const {
+                real, 
+                load, 
+                read, 
+            } = await botWorld();
+            const reader = tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' }));
+
+            expect(await read()).not.toHaveProperty('pending');
+
+            await real.update('mail-work', { settings: { host: 'h2' } });
+            expect(await read()).toMatchObject({ status: 'connected', pending: true });
+            expect(await read(reader)).toMatchObject({ status: 'connected', pending: true });
+
+            load();
+            expect(await read()).toMatchObject({ status: 'connecting' });
+            expect(await read()).not.toHaveProperty('pending');
+        });
+
+        it('never pairs the status of the previous bot with a change loaded while the request runs', async () => {
+            const {
+                real,
+                hooks,
+                load,
+                read,
+            } = await botWorld();
+
+            await real.update('mail-work', { settings: { host: 'h2' } });
+            hooks.onDescribe = load;
+
+            const view = await read();
+
+            expect(view).not.toHaveProperty('pending');
+            expect(view.status).toBe('connecting');
+        });
+    });
+
     describe('fields that decide where a secret goes', () => {
         function boundDefinition(overrides: Partial<ConnectionTypeDefinition> = {}): ConnectionTypeDefinition {
             return mailDefinition({

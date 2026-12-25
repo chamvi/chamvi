@@ -116,6 +116,12 @@ export type ConnectionView = {
     reason?: string;
     /** `false`: no handle runs in this process, so `status` says nothing about the connection. */
     live?: boolean;
+    /**
+     * The stored configuration is not the one this process loaded (its
+     * settings view says `applying` or `restartRequired`): `status` is still
+     * that of the previous one.
+     */
+    pending?: boolean;
     editable?: boolean;
     deletable?: boolean;
 };

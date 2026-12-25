@@ -888,7 +888,7 @@ describe('public api', () => {
             .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'reset' | 'delete' | 'test'>();
         expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<() => Promise<core.ConnectionListEntry[]>>();
         expectTypeOf<keyof core.ConnectionListEntry>()
-            .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>();
+            .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'pending' | 'editable' | 'deletable'>();
         // @ts-expect-error internal to the service
         expectTypeOf<core.ConnectionTarget>().toBeAny();
 

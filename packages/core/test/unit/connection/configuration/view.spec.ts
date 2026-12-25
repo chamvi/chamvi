@@ -54,6 +54,7 @@ describe('list', () => {
                 type: 'mail',
                 state: 'incomplete',
                 missing: ['Password'],
+                pending: true,
                 editable: true,
                 deletable: true,
             },
@@ -63,6 +64,7 @@ describe('list', () => {
                 account: 'a',
                 state: 'incomplete',
                 missing: ['Password'],
+                pending: true,
                 editable: true,
                 deletable: true,
             },
@@ -215,6 +217,7 @@ describe('the settings view', () => {
                 type: 'mail',
                 account: 'late',
                 state: 'configured',
+                pending: true,
                 editable: true,
                 deletable: true,
             }]);
@@ -410,6 +413,29 @@ describe('the settings view', () => {
                 applying: true,
                 restartRequired: false,
             });
+        });
+
+        it.each([
+            { waits: 'for the reload', reload },
+            { waits: 'for a restart', reload: undefined },
+        ])('lists a connection as pending while its stored state waits $waits', async (options) => {
+            const {
+                service,
+                real,
+                declared,
+            } = configWorld({
+                ...(options.reload && { reload: options.reload }),
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })],
+            });
+
+            await real.create('mail-work', 'mail', STORED);
+            expect((await service.list())[0]).not.toHaveProperty('pending');
+
+            await real.update('mail-work', { settings: { host: 'h2' } });
+            expect((await service.list())[0]).toMatchObject({ pending: true });
+
+            declared[0]!.loadedRevision = 2;
+            expect((await service.list())[0]).not.toHaveProperty('pending');
         });
 
         it('a connection without a hook keeps restartRequired and has no applying', async () => {

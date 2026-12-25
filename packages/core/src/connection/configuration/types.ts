@@ -38,6 +38,8 @@ export type ConnectionListEntry = {
     name: string;
     /** The account id tools and variables use, for a multi-instance type. */
     account?: string;
+    /** The stored state is not the one this process loaded: whatever runs here still uses the previous one. */
+    pending?: boolean;
 } & Pick<ConnectionSettingsView, 'type' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>;
 
 /**

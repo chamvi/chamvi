@@ -93,6 +93,8 @@ export async function buildConnectionListEntry(ctx: ConnectionConfigServiceConte
         state,
         missing,
         reason,
+        restartRequired,
+        applying,
         editable,
         deletable,
     } = await buildConnectionSettingsView(ctx, target);
@@ -105,6 +107,7 @@ export async function buildConnectionListEntry(ctx: ConnectionConfigServiceConte
         state,
         ...(missing && { missing }),
         ...(reason !== undefined && { reason }),
+        ...((restartRequired || applying) && { pending: true }),
         editable,
         deletable,
     };
