@@ -8,6 +8,7 @@
 import type { ActorContext } from '@chamvi/core';
 import type {
     ConnectionCreateBody,
+    ConnectionResetBody,
     ConnectionSaveBody,
     ConnectionSettingsView,
     ConnectionTestView,
@@ -61,6 +62,10 @@ export class ConnectionConfigHttpService implements IConnectionConfigHttpService
 
     async update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView> {
         return this.ctx.connectionConfigService.save(name, data, this.actor(principal), this.owner(principal));
+    }
+
+    async reset(name: string, data: ConnectionResetBody, principal: Principal): Promise<ConnectionSettingsView> {
+        return this.ctx.connectionConfigService.reset(name, data, this.actor(principal), this.owner(principal));
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {

@@ -288,6 +288,11 @@ const REQUESTS: Request[] = [
         path: '/connections/mail-work/config',
         body: {},
     },
+    {
+        method: 'POST',
+        path: '/connections/mail-work/config/reset',
+        body: {},
+    },
     { method: 'DELETE', path: '/connections/mail-work' },
     { method: 'POST', path: '/connections/mail-work/test' },
     { method: 'POST', path: '/connections/mail-work/reset' },

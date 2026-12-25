@@ -162,6 +162,23 @@ describe('ConnectionAPI', () => {
     });
 });
 
+describe('ConnectionAPI.resetConfig', () => {
+    it('resetConfig posts the body to /connections/:name/config/reset with the name encoded', async () => {
+        const view = {
+            type: 'mail', 
+            state: 'incomplete', 
+            revision: 4, 
+        };
+        const { api, requests } = setup([json(view)]);
+        const { signal } = new AbortController();
+
+        await expect(api.resetConfig('mail a', { revision: 3, generation: 'g' }, { signal })).resolves.toEqual(view);
+        expect(linesOf(requests)).toEqual(['POST /api/connections/mail%20a/config/reset']);
+        expect(JSON.parse(requests[0]!.body!)).toEqual({ revision: 3, generation: 'g' });
+        expect(requests[0]!.signal).toBeDefined();
+    });
+});
+
 describe('openConnectionStream', () => {
     function follow(answers: FakeAnswer[]) {
         const { api, requests } = setup(answers);

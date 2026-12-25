@@ -18,6 +18,7 @@ const BODY_ROUTES: Array<[string, string]> = [
     ['POST', '/runs/0190e2a8-0000-7000-8000-000000000000/approve'],
     ['POST', '/connection-types/github/connections'],
     ['PUT', '/connections/github/config'],
+    ['POST', '/connections/github/config/reset'],
 ];
 
 describe('routes with a body', () => {

@@ -10,7 +10,7 @@ import { path } from '../../helpers/path.ts';
 import { BaseAPI } from '../base.ts';
 import { dataOf } from '../helpers.ts';
 import type { APIRequestOptions } from '../types.ts';
-import type { ConnectionCreateBody, ConnectionSaveBody } from '@chamvi/core-kit';
+import type { ConnectionCreateBody, ConnectionResetBody, ConnectionSaveBody } from '@chamvi/core-kit';
 import type {
     ConnectionDetailWire,
     ConnectionSettingsWire,
@@ -63,6 +63,14 @@ export class ConnectionAPI extends BaseAPI implements IConnectionAPI {
         return this.request({
             url: `${path('connections', name)}/config`,
             method: 'PUT',
+            body,
+        }, options);
+    }
+
+    async resetConfig(name: string, body: ConnectionResetBody, options?: APIRequestOptions): Promise<ConnectionSettingsWire> {
+        return this.request({
+            url: `${path('connections', name)}/config/reset`,
+            method: 'POST',
             body,
         }, options);
     }

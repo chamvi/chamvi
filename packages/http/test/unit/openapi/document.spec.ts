@@ -13,6 +13,7 @@ import type { IConnectionHandle } from '@chamvi/core';
 import {
     ApprovalValidator,
     AuthorizationValidator,
+    ConnectionResetValidator,
     ConnectionValidator,
     PeerStartValidator,
     RunValidator,
@@ -85,6 +86,7 @@ const ROUTES: [string, string, string][] = [
     ['/connection-types/{type}/connections', 'post', 'connection-type'],
     ['/connections/{name}/config', 'get', 'connection'],
     ['/connections/{name}/config', 'put', 'connection'],
+    ['/connections/{name}/config/reset', 'post', 'connection'],
     ['/connections/{name}/test', 'post', 'connection'],
 ];
 
@@ -136,6 +138,7 @@ const BODY_ROUTES: [string, string][] = [
     ['/runs/{id}/approve', 'post'],
     ['/connection-types/{type}/connections', 'post'],
     ['/connections/{name}/config', 'put'],
+    ['/connections/{name}/config/reset', 'post'],
 ];
 
 /**
@@ -171,6 +174,7 @@ const BODY_CONTRACTS: Record<string, { body: Schema; required?: unknown }> = {
     'post /runs/{id}/approve': { body: new ApprovalValidator().describe() },
     'post /connection-types/{type}/connections': { body: new ConnectionValidator().describe({ group: ValidatorGroup.CREATE }) },
     'put /connections/{name}/config': { body: new ConnectionValidator().describe({ group: ValidatorGroup.UPDATE }) },
+    'post /connections/{name}/config/reset': { body: new ConnectionResetValidator().describe() },
 };
 
 const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
@@ -551,6 +555,7 @@ describe.skipIf(!document)('the generated openapi document', () => {
             ['/agents/{name}/runs', 'post'],
             ['/runs/{id}/approve', 'post'],
             ['/connections/{name}/config', 'put'],
+            ['/connections/{name}/config/reset', 'post'],
             ['/connection-types/{type}/connections', 'post'],
         ] as const) {
             const content = (doc.paths[path]?.[method] as Operation).requestBody?.content;

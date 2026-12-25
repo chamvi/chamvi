@@ -426,6 +426,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 404,
   },
+  "full admin POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "not_found",
+      "message": "The connection "mail-work" has no configuration.",
+      "status": 404,
+    },
+    "status": 404,
+  },
   "full admin POST /connections/mail-work/reset": {
     "body": {
       "code": "not_found",
@@ -906,6 +914,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full agent_approve{name:gate} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -1395,6 +1411,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full agent_approve{private:false} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -1912,6 +1936,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full agent_read{name:vault} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full agent_read{name:vault} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -2421,6 +2453,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full agent_read{private:false} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full agent_read{private:false} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -2901,6 +2941,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full agent_run{name:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full agent_run{name:echo} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -3359,6 +3407,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "status": 401,
   },
   "full anonymous POST /connection-types/mail/connections {}": {
+    "body": {
+      "code": "unauthorized",
+      "message": "Authentication required.",
+      "status": 401,
+    },
+    "status": 401,
+  },
+  "full anonymous POST /connections/mail-work/config/reset {}": {
     "body": {
       "code": "unauthorized",
       "message": "Authentication required.",
@@ -3833,6 +3889,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full chamvi_agent_approve POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -4384,6 +4448,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_agent_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_agent_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -4868,6 +4940,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_agent_run POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_agent_run POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -5336,6 +5416,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full chamvi_component_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -5811,6 +5899,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 404,
   },
+  "full chamvi_connection_create POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_connection_create POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -6283,6 +6379,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full chamvi_connection_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -6766,6 +6870,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_connection_write POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "not_found",
+      "message": "The connection "mail-work" has no configuration.",
+      "status": 404,
+    },
+    "status": 404,
+  },
   "full chamvi_connection_write POST /connections/mail-work/reset": {
     "body": {
       "code": "not_found",
@@ -7233,6 +7345,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full chamvi_knowledge_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -7708,6 +7828,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_knowledge_write POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_knowledge_write POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -8175,6 +8303,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full chamvi_run_cancel POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -8691,6 +8827,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_run_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_run_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -9172,6 +9316,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_state_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_state_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -9636,6 +9788,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full chamvi_state_write POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -10111,6 +10271,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full chamvi_tool_use POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full chamvi_tool_use POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -10581,6 +10749,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "status": 404,
     },
     "status": 404,
+  },
+  "full connection_create{type:mail} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
   },
   "full connection_create{type:mail} POST /connections/mail-work/reset": {
     "body": {
@@ -11058,6 +11234,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full connection_read{type:mail} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full connection_read{type:mail} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -11525,6 +11709,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full connection_write{name:other} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -12000,6 +12192,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full none POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full none POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -12467,6 +12667,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full run_cancel{agent:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -13008,6 +13216,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full run_read+agent_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full run_read+agent_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -13503,6 +13719,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full run_read{agent:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full run_read{agent:echo} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -13979,6 +14203,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     },
     "status": 403,
   },
+  "full state_read{name:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "full state_read{name:echo} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -14446,6 +14678,14 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "full state_write{name:vault} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -14995,6 +15235,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 404,
   },
+  "listed admin POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "not_found",
+      "message": "The connection "mail-work" has no configuration.",
+      "status": 404,
+    },
+    "status": 404,
+  },
   "listed admin POST /connections/mail-work/reset": {
     "body": {
       "code": "not_found",
@@ -15475,6 +15723,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed agent_approve{name:gate} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -15964,6 +16220,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed agent_approve{private:false} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -16481,6 +16745,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed agent_read{name:vault} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed agent_read{name:vault} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -16972,6 +17244,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed agent_read{private:false} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed agent_read{private:false} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -17452,6 +17732,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed agent_run{name:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed agent_run{name:echo} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -17910,6 +18198,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "status": 401,
   },
   "listed anonymous POST /connection-types/mail/connections {}": {
+    "body": {
+      "code": "unauthorized",
+      "message": "Authentication required.",
+      "status": 401,
+    },
+    "status": 401,
+  },
+  "listed anonymous POST /connections/mail-work/config/reset {}": {
     "body": {
       "code": "unauthorized",
       "message": "Authentication required.",
@@ -18384,6 +18680,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_agent_approve POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -18935,6 +19239,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed chamvi_agent_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed chamvi_agent_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -19402,6 +19714,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_agent_run POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -19878,6 +20198,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed chamvi_component_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed chamvi_component_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -20348,6 +20676,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "status": 404,
     },
     "status": 404,
+  },
+  "listed chamvi_connection_create POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
   },
   "listed chamvi_connection_create POST /connections/mail-work/reset": {
     "body": {
@@ -20821,6 +21157,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_connection_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -21304,6 +21648,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed chamvi_connection_write POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "not_found",
+      "message": "The connection "mail-work" has no configuration.",
+      "status": 404,
+    },
+    "status": 404,
+  },
   "listed chamvi_connection_write POST /connections/mail-work/reset": {
     "body": {
       "code": "not_found",
@@ -21771,6 +22123,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_knowledge_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -22246,6 +22606,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed chamvi_knowledge_write POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed chamvi_knowledge_write POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -22713,6 +23081,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_run_cancel POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -23210,6 +23586,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed chamvi_run_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed chamvi_run_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -23682,6 +24066,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_state_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -24159,6 +24551,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed chamvi_state_write POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed chamvi_state_write POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -24626,6 +25026,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed chamvi_tool_use POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -25100,6 +25508,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "status": 404,
     },
     "status": 404,
+  },
+  "listed connection_create{type:mail} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
   },
   "listed connection_create{type:mail} POST /connections/mail-work/reset": {
     "body": {
@@ -25577,6 +25993,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed connection_read{type:mail} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed connection_read{type:mail} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -26044,6 +26468,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed connection_write{name:other} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -26519,6 +26951,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed none POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed none POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -26986,6 +27426,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed run_cancel{agent:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,
@@ -27526,6 +27974,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed run_read+agent_read POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed run_read+agent_read POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -28021,6 +28477,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed run_read{agent:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed run_read{agent:echo} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -28497,6 +28961,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     },
     "status": 403,
   },
+  "listed state_read{name:echo} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
+      "status": 403,
+    },
+    "status": 403,
+  },
   "listed state_read{name:echo} POST /connections/mail-work/reset": {
     "body": {
       "code": "forbidden",
@@ -28964,6 +29436,14 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
     "body": {
       "code": "forbidden",
       "message": "Missing permission "chamvi_connection_create".",
+      "status": 403,
+    },
+    "status": 403,
+  },
+  "listed state_write{name:vault} POST /connections/mail-work/config/reset {}": {
+    "body": {
+      "code": "forbidden",
+      "message": "Missing permission "chamvi_connection_write".",
       "status": 403,
     },
     "status": 403,

@@ -282,6 +282,125 @@ describe('connection configuration', () => {
         });
     });
 
+    describe('secrets that no longer open', () => {
+        const RESET = '/connections/mail-work/config/reset';
+
+        /** `mail-work` stored with two secrets under a key the keyring dropped since. */
+        async function unreadableWorld() {
+            const base = mailDefinition();
+            let keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
+            const world = connectionWorld({
+                definition: {
+                    ...base,
+                    fields: [...base.fields, {
+                        key: 'token',
+                        label: 'Token',
+                        kind: 'secret',
+                    }],
+                },
+                keyring: () => keyring,
+            });
+
+            await world.real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: 'old-password', token: 'old-token' } } });
+            keyring = createKeyring([{ id: 'k2', key: randomBytes(32) }]);
+
+            const { revision, generation } = (await world.real.describe('mail-work'))!;
+
+            return { ...world, state: { revision, generation } };
+        }
+
+        it('POST /connections/:name/config/reset answers 200 with the view and private, no-store', async () => {
+            const {
+                app, 
+                real, 
+                state, 
+            } = await unreadableWorld();
+            const response = await call(app, 'POST', RESET, {
+                token: tokenFor(restricted(Permission.CONNECTION_WRITE, { name: 'mail-work', type: 'mail' })),
+                body: state,
+            });
+
+            expect(response.status).toBe(200);
+            expect(response.headers.get('cache-control')).toBe('private, no-store');
+            expect(await readJson(response)).toMatchObject({
+                type: 'mail',
+                state: 'incomplete',
+                missing: ['Password'],
+                settings: { host: 'h' },
+                revision: 2,
+                generation: state.generation,
+            });
+            expect(await real.describe('mail-work')).toMatchObject({ secretsSet: [], revision: 2 });
+        });
+
+        it('answers 403 before 404, 409 connection_changed for a stale revision and 409 connection_held while a session holds the lease', async () => {
+            const {
+                app,
+                lockService,
+                real,
+                state,
+            } = await unreadableWorld();
+            const reader = tokenFor(Permission.CONNECTION_READ);
+            const refusalOf = async (path: string, token: string | undefined, body: unknown) => {
+                const response = await call(app, 'POST', path, { ...(token && { token }), body });
+
+                expect(response.headers.get('cache-control')).toBe(response.status === 401 ? null : 'private, no-store');
+
+                return [response.status, (await readJson(response)).code];
+            };
+
+            expect((await refusalOf(RESET, undefined, state))[0]).toBe(401);
+            expect(await refusalOf(RESET, reader, state)).toEqual([403, 'forbidden']);
+            expect(await refusalOf('/connections/nope/config/reset', reader, state)).toEqual([403, 'forbidden']);
+            expect(await refusalOf('/connections/nope/config/reset', ADMIN_TOKEN, state)).toEqual([404, 'not_found']);
+            expect(await refusalOf(RESET, ADMIN_TOKEN, { ...state, revision: 0 })).toEqual([409, 'connection_changed']);
+
+            await lockService.acquire('connection:mail-work', 'session', 60_000);
+            expect(await refusalOf(RESET, ADMIN_TOKEN, state)).toEqual([409, 'connection_held']);
+            expect(await real.describe('mail-work')).toMatchObject({ secretsSet: ['password', 'token'], revision: 1 });
+        });
+
+        it('a PUT that sets only one of two unreadable secrets answers 409 naming the other field label', async () => {
+            const {
+                app, 
+                errors, 
+                real, 
+            } = await unreadableWorld();
+            const save = (set: Record<string, string>) => putAsForm(app, '/connections/mail-work/config', { token: ADMIN_TOKEN, body: { secrets: { set } } });
+            const refused = await save({ password: PASSWORD });
+            const text = await refused.text();
+
+            expect(refused.status).toBe(409);
+            expect(JSON.parse(text)).toMatchObject({
+                code: 'conflict',
+                message: 'The stored secrets of the connection "mail-work" cannot be read: set Token too, or reset the connection.',
+            });
+            expect(text).not.toContain(PASSWORD);
+            expect(JSON.stringify(errors.map(String))).not.toContain(PASSWORD);
+
+            const saved = await save({ password: PASSWORD, token: 'new-token' });
+
+            expect(saved.status).toBe(200);
+            expect(await saved.text()).not.toContain(PASSWORD);
+            expect((await real.read('mail-work'))!.values).toEqual({
+                host: 'h', 
+                password: PASSWORD, 
+                token: 'new-token', 
+            });
+        });
+
+        it('refuses a body that is no JSON', async () => {
+            const { app, state } = await unreadableWorld();
+            const response = await call(app, 'POST', RESET, {
+                token: ADMIN_TOKEN,
+                body: state,
+                headers: { 'content-type': 'text/plain' },
+            });
+
+            expect(response.status).toBe(415);
+        });
+    });
+
     describe('creating', () => {
         const body = {
             account: 'work',

@@ -91,6 +91,26 @@ describe('ConnectionConfigHttpService', () => {
         await expectWriter(core.save.mock.calls[0]![2]);
     });
 
+    it('resets with the body as it came', async () => {
+        const { core, service } = setup();
+        const body = { revision: 3, generation: 'g' };
+
+        expect(await service.reset('mail-work', body, writer)).toBe(VIEW);
+        expect(core.reset.mock.calls[0]![1]).toBe(body);
+    });
+
+    it('reset and update pass the owner http:<principal id> and the actor of the principal', async () => {
+        const { core, service } = setup();
+
+        await service.reset('mail-work', { revision: 0 }, writer);
+        await service.update('mail-work', { revision: 0 }, writer);
+
+        for (const method of [core.reset, core.save]) {
+            expect(method).toHaveBeenCalledExactlyOnceWith('mail-work', { revision: 0 }, expect.anything(), `http:${writer.id}`);
+            await expectWriter(method.mock.calls[0]![2]);
+        }
+    });
+
     it('deletes under a lease owner naming the principal', async () => {
         const { core, service } = setup();
 
