@@ -5,25 +5,41 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ConnectionConfigUpdate, ConnectionConfigView, ConnectionField } from '../../types.ts';
-import { connectionFieldLock, isConnectionFieldStored } from './declared.ts';
+import { InvalidAgentDefinitionError } from '../../../errors/index.ts';
+import type { ConnectionConfigUpdate, ConnectionField } from '../../types.ts';
+import type { ConnectionConfigServiceContext } from '../types.ts';
+import { connectionFieldLock } from './declared.ts';
 import type { ConnectionTarget } from './types.ts';
 
 /**
- * What a save of a row whose data key does not open lacks to replace it as a
- * whole: the stored secrets the update neither sets nor clears, then the
- * required secret fields it does not set. A field env or code sets is never
- * among them: the form cannot set it, and its stored value is not used.
+ * What a save lacks to replace the stored secrets that do not open
+ * (`unreadable`): the fields it does not set, an optional one also counting
+ * as replaced when it is cleared. A field env or code sets is never among
+ * them: the form cannot set it, and its stored value is not used.
  */
 export function missingRepairFields(
     target: ConnectionTarget,
-    stored: ConnectionConfigView,
+    unreadable: readonly string[],
     update: ConnectionConfigUpdate,
 ): ConnectionField[] {
-    const unset = target.definition.fields.filter((field) => field.kind === 'secret' &&
+    return target.definition.fields.filter((field) => unreadable.includes(field.key) &&
         !connectionFieldLock(target.declared, field) &&
-        update.secrets?.set?.[field.key] === undefined);
-    const lost = unset.filter((field) => isConnectionFieldStored(field, stored) && !update.secrets?.clear?.includes(field.key));
+        update.secrets?.set?.[field.key] === undefined &&
+        (field.required || !update.secrets?.clear?.includes(field.key)));
+}
 
-    return [...lost, ...unset.filter((field) => field.required && !lost.includes(field))];
+/** Whether a reset of `name` has something to discard and a keyring to do it with. */
+export async function isConnectionResettable(ctx: ConnectionConfigServiceContext, name: string): Promise<boolean> {
+    try {
+        const unreadable = await ctx.configs?.findUnreadableSecrets(name) ?? [];
+
+        return unreadable.length > 0;
+    } catch (error) {
+        // no usable keyring: the reset would be refused, naming the variable
+        if (error instanceof InvalidAgentDefinitionError) {
+            return false;
+        }
+
+        throw error;
+    }
 }

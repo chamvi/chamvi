@@ -170,6 +170,12 @@ export type ConnectionSettingsView = {
     missing?: string[];
     /** Why the last load could not use it, when known and no save is waiting to be applied. */
     reason?: string;
+    /**
+     * Only when `state` is `failed`: stored secrets do not open and `POST
+     * /connections/{name}/config/reset` can discard them now. Absent when it
+     * would be refused, as without `ENCRYPTION_KEYS`.
+     */
+    resettable?: boolean;
     settings: Record<string, unknown>;
     fields: ConnectionSettingsFieldView[];
     /** The stored config revision, 0 without a row: a save sends it back. */

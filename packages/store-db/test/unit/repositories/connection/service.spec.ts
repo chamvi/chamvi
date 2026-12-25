@@ -398,6 +398,7 @@ describePostgres('connection service in postgres', () => {
             });
 
             return {
+                connections,
                 current: configOf(newRing),
                 lockService,
                 old,
@@ -440,6 +441,32 @@ describePostgres('connection service in postgres', () => {
 
             expect(await old.reset('mail-work', 'api')).toBeUndefined();
             expect(await stateOf()).toEqual(before);
+        });
+
+        it('reset of a row whose key unwraps but one secret does not open removes that secret only', async () => {
+            const {
+                connections, 
+                old, 
+                stateOf, 
+            } = await createRotated();
+            const { secrets, wrappedKey } = (await stateOf()).config!;
+
+            await connections.writeConfig('mail-work', { setSecrets: { token: secrets.get('password')! } }, { wrappedKey });
+
+            const before = await stateOf();
+
+            expect(await old.reset('mail-work', 'api')).toBe(3);
+
+            const after = await stateOf();
+
+            expect(after.row).toMatchObject({
+                id: before.row.id, 
+                keyId: 'old', 
+                wrappedKey: before.row.wrappedKey, 
+            });
+            expect(after.entries).toEqual(before.entries);
+            expect(after.entries.size).toBe(1);
+            expect((await old.read('mail-work'))!.values).toEqual({ host: 'h', password: 'old-secret' });
         });
 
         it('reset is refused while the lease is held, and for a stale state, and changes nothing', async () => {

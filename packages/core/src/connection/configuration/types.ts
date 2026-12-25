@@ -70,16 +70,17 @@ export interface IConnectionConfigService {
     /**
      * `data` is untrusted, a ConnectionSaveBody validated after the access
      * check. A ConnectionChangedError when its revision or generation is not
-     * the stored one. A save that sets a secret of a row whose data key does
-     * not open repairs it as `reset` does, and is a ConflictError naming the
-     * fields unless it sets every stored and every required secret; `owner`
-     * is then the prefix of the lease owner handed to
-     * `IConnectionConfigStore.reset`.
+     * the stored one. A save that sets a secret must also replace every
+     * stored secret that does not open (set it, or clear an optional one),
+     * else it is a ConflictError naming those fields; when the row's data key
+     * does not open it repairs the row as `reset` does. `owner` is then the
+     * prefix of the lease owner handed to `IConnectionConfigStore.reset`.
      */
     save(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView>;
     /**
-     * Discards the stored secrets and entries of a connection whose secrets
-     * cannot be read and gives it a fresh data key; the settings stay.
+     * Discards the stored secrets that cannot be read; the settings stay.
+     * When the row's data key does not open, that is every secret and the
+     * session entries, and it gets a fresh key.
      * `data` is untrusted, a ConnectionResetBody validated after the access
      * check. A ConflictError for a connection set in code, without a row or
      * whose secrets can be read (nothing changes), a ConnectionChangedError

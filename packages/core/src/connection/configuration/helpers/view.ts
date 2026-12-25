@@ -9,6 +9,7 @@ import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamv
 import { connectionFieldSource, isConnectionReloadAwaited } from './declared.ts';
 import { storedConnectionAccount } from '../../resolve.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
+import { isConnectionResettable } from './repair.ts';
 import { isConnectionDeletable, isConnectionEditable } from './target.ts';
 import type { ConnectionTarget } from './types.ts';
 
@@ -62,18 +63,22 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
         state = missing.length === 0 && !refused ? 'configured' : 'incomplete';
     }
 
+    const editable = isConnectionEditable(target, ctx.configs !== undefined);
+    const resettable = state === 'failed' && editable && await isConnectionResettable(ctx, name);
+
     return {
         type: definition.type,
         state,
         ...(state === 'incomplete' && missing.length > 0 && { missing }),
         ...((refused || failed) && declared?.resolved.reason !== undefined && { reason: declared.resolved.reason }),
+        ...(resettable && { resettable }),
         settings: Object.fromEntries(settings),
         fields,
         revision: stored?.revision ?? 0,
         ...(stored && { generation: stored.generation }),
         restartRequired: pending && !applying,
         ...(applying && { applying }),
-        editable: isConnectionEditable(target, ctx.configs !== undefined),
+        editable,
         deletable: isConnectionDeletable(target, ctx.configs !== undefined),
     };
 }

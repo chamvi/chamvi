@@ -832,6 +832,22 @@ describe('createConnectionConfigStore', () => {
                 await session.close();
             };
 
+            /** The entry as a session opens it. */
+            const readEntry = async () => {
+                const session = await createConnectionVault({
+                    connectionService: connections,
+                    lockService,
+                    keyring: oldRing,
+                    clock,
+                }).open(NAME, { type: 'mail', owner: 'session' });
+
+                try {
+                    return decode(await session.readOne('creds'));
+                } finally {
+                    await session.close();
+                }
+            };
+
             const stateOf = async () => ({
                 row: await connections.findOneOrFail(NAME),
                 config: await connections.findConfig(NAME),
@@ -844,8 +860,10 @@ describe('createConnectionConfigStore', () => {
                 connections,
                 lockService,
                 newRing,
+                oldRing,
                 old: configOf(() => oldRing),
                 current: configOf(() => newRing),
+                readEntry,
                 stateOf,
                 writeEntry,
             };
@@ -953,17 +971,106 @@ describe('createConnectionConfigStore', () => {
             expect((await stateOf()).entries.size).toBe(0);
         });
 
-        it('reset of a row whose key unwraps but one secret does not open resets it', async () => {
-            const { connections, old } = rotated();
+        /** `mail-work` under an opening key with an entry, a readable `password` and a `token` that does not open. */
+        async function damaged() {
+            const world = rotated();
+            const {
+                connections, 
+                old, 
+                writeEntry, 
+            } = world;
 
-            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT, token: 'fine' } } });
+            await old.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: PLAINTEXT, token: 'lost' } } });
+            await writeEntry();
 
-            const { wrappedKey } = await connections.findOneOrFail(NAME);
+            const { secrets, wrappedKey } = (await connections.findConfig(NAME))!;
 
-            await connections.writeConfig(NAME, { setSecrets: { password: new Uint8Array(40) } }, { wrappedKey });
+            // a value moved from another field: the AAD binds it to its own
+            await connections.writeConfig(NAME, { setSecrets: { token: secrets.get('password')! } }, { wrappedKey });
 
-            expect(await old.reset(NAME, 'api')).toBe(3);
-            expect((await old.describe(NAME))!.secretsSet).toEqual([]);
+            return world;
+        }
+
+        it('reset of a row whose key unwraps but one secret does not open removes that secret only', async () => {
+            const {
+                old, 
+                readEntry, 
+                stateOf, 
+            } = await damaged();
+            const before = await stateOf();
+
+            expect(before.entries.size).toBe(1);
+            await expect(old.read(NAME)).rejects.toBeInstanceOf(DecryptionFailedError);
+
+            expect(await old.reset(NAME, 'api')).toBe(before.config!.revision + 1);
+
+            const after = await stateOf();
+
+            expect(after.row).toMatchObject({
+                id: before.row.id, 
+                keyId: 'old', 
+                wrappedKey: before.row.wrappedKey, 
+            });
+            expect(after.entries).toEqual(before.entries);
+            expect(await readEntry()).toBe('state');
+            expect((await old.read(NAME))!.values).toEqual({ host: 'h', password: PLAINTEXT });
+            // a second one finds nothing to do
+            expect(await old.reset(NAME, 'api')).toBeUndefined();
+        });
+
+        it('reset with an update under an opening key saves it and keeps the readable rest', async () => {
+            const { old, readEntry } = await damaged();
+
+            expect(await old.reset(NAME, 'api', { settings: { host: 'other' }, secrets: { set: { token: 'typed-again', extra: 'x' } } })).toBe(3);
+            expect((await old.read(NAME))!.values).toEqual({
+                host: 'other',
+                password: PLAINTEXT,
+                token: 'typed-again',
+                extra: 'x',
+            });
+
+            await old.update(NAME, { settings: {} });
+            expect(await readEntry()).toBe('state');
+        });
+
+        it('a save that lands during the reset of a damaged secret refuses it', async () => {
+            const {
+                configOf,
+                connections,
+                old,
+                oldRing,
+            } = await damaged();
+            const racing: IConnectionService = Object.create(connections, {
+                writeConfig: {
+                    value: async (...args: Parameters<IConnectionService['writeConfig']>) => {
+                        await old.update(NAME, { secrets: { set: { token: 'saved-meanwhile' } } });
+
+                        return connections.writeConfig(...args);
+                    },
+                },
+            });
+
+            await expect(configOf(() => oldRing, racing).reset(NAME, 'api')).rejects.toBeInstanceOf(ConnectionChangedError);
+            expect((await old.read(NAME))!.values.token).toBe('saved-meanwhile');
+        });
+
+        it('findUnreadableSecrets names the secrets that do not open, all of them without the data key', async () => {
+            const {
+                configOf, 
+                current, 
+                old, 
+            } = await damaged();
+            const missing = new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
+            const unset = configOf(throwingKeyring(missing));
+
+            expect(await old.findUnreadableSecrets(NAME)).toEqual(['token']);
+            expect(await current.findUnreadableSecrets(NAME)).toEqual(['password', 'token']);
+            await expect(unset.findUnreadableSecrets(NAME)).rejects.toBe(missing);
+
+            // nothing stored needs no keyring
+            await old.update(NAME, { secrets: { clear: ['password', 'token'] } });
+            expect(await unset.findUnreadableSecrets(NAME)).toEqual([]);
+            expect(await unset.findUnreadableSecrets('mail-none')).toEqual([]);
         });
 
         it('reset is refused with ConnectionHeldError while the lease is held and changes nothing', async () => {
@@ -1045,6 +1152,36 @@ describe('createConnectionConfigStore', () => {
 
             await expect(configOf(() => newRing, racing).reset(NAME, 'api')).rejects.toBeInstanceOf(ConnectionChangedError);
             expect(await old.read(NAME)).toMatchObject({ values: { host: 'saved-meanwhile', password: PLAINTEXT }, revision: 2 });
+        });
+
+        it('fences the reset: one stalled past its lease changes nothing of the next holder', async () => {
+            const {
+                clock,
+                configOf,
+                connections,
+                lockService,
+                newRing,
+                old,
+                stateOf,
+            } = rotated();
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT } } });
+
+            const before = await stateOf();
+            const stalled: IConnectionService = Object.create(connections, {
+                replace: {
+                    value: async (...args: Parameters<IConnectionService['replace']>) => {
+                        clock.advance(DEFAULT_CONNECTION_LEASE_TTL_MS);
+                        expect(await lockService.acquire(LOCK, 'next', 60_000)).toBeTypeOf('number');
+
+                        return connections.replace(...args);
+                    },
+                },
+            });
+
+            await expect(configOf(() => newRing, stalled).reset(NAME, 'api')).rejects.toBeInstanceOf(LeaseLostError);
+            expect(await stateOf()).toEqual(before);
+            expect(await lockService.renew(LOCK, 'next', 60_000)).toBe(true);
         });
 
         it('reset of a connection that does not exist is a RepositoryNotFoundError and creates nothing', async () => {

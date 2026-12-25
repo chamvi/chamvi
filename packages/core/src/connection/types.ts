@@ -250,6 +250,12 @@ export interface IConnectionConfigStore {
         generation: string
     } | undefined>;
     /**
+     * The names of the stored secrets that do not open, sorted: all of them
+     * when the data key does not unwrap. Resolves the keyring only when
+     * secrets exist, and rejects as it does.
+     */
+    findUnreadableSecrets(name: string): Promise<string[]>;
+    /**
      * Saves `update` and returns the new revision; resolves the keyring only
      * to set a secret. RepositoryNotFoundError when absent,
      * ConnectionChangedError when a recreate replaced the data key meanwhile,
@@ -260,13 +266,15 @@ export interface IConnectionConfigStore {
     /** Removes the connection under a one-shot lease; ConnectionHeldError while the lease is held. */
     delete(name: string, owner: string): Promise<void>;
     /**
-     * Discards what is sealed under a data key that no longer opens: the
-     * secrets and the entries go, a fresh data key is wrapped under the
-     * active key and `update` is saved (its `secrets.clear` ignored), in one
-     * transaction under a one-shot lease. The row keeps its id, `createdAt`
-     * and, without `update.settings`, its settings. Resolves the new
-     * revision, or undefined (nothing changed) when the data key unwraps and
-     * every stored secret opens. ConnectionHeldError while the lease is held,
+     * Discards what no longer opens and saves `update`, under a one-shot
+     * lease and with one revision bump. When the data key unwraps, only the
+     * secrets that do not open go: the key, the entries and the other secrets
+     * stay. When it does not, every secret and entry goes (`secrets.clear` is
+     * then ignored) and a fresh data key is wrapped under the active key, in
+     * one transaction. The row keeps its id, `createdAt` and, without
+     * `update.settings`, its settings. Resolves the new revision, or
+     * undefined (nothing changed) when the data key unwraps and every stored
+     * secret opens. ConnectionHeldError while the lease is held,
      * RepositoryNotFoundError without a row, ConnectionChangedError when
      * `options` names another stored state or a save lands meanwhile.
      */

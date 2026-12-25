@@ -117,26 +117,47 @@ export function createConnectionConfigStore(options: ConnectionConfigStoreOption
         }
     };
 
-    /** Whether the data key of `config` unwraps and every secret opens; another failure than the decryption is thrown. */
-    const isReadable = (name: string, config: ConnectionConfig): boolean => {
-        try {
-            withDataKey(name, config, (dataKey) => {
-                for (const [field, sealed] of config.secrets) {
-                    open(dataKey, sealed, secretAadOf(name, field)).fill(0);
-                }
-            });
+    /** What of `config` does not open: all of it without its data key, else single secrets. Another failure is thrown. */
+    const inspectConfig = (name: string, config: ConnectionConfig): { isKeyLost: boolean; secrets: string[] } => {
+        const opens = (dataKey: Uint8Array, field: string, sealed: Uint8Array): boolean => {
+            try {
+                open(dataKey, sealed, secretAadOf(name, field)).fill(0);
 
-            return true;
+                return true;
+            } catch (error) {
+                if (error instanceof DecryptionFailedError) {
+                    return false;
+                }
+
+                throw error;
+            }
+        };
+
+        try {
+            return withDataKey(name, config, (dataKey) => ({
+                isKeyLost: false,
+                secrets: [...config.secrets].filter(([field, sealed]) => !opens(dataKey, field, sealed)).map(([field]) => field).sort(),
+            }));
         } catch (error) {
             if (error instanceof DecryptionFailedError) {
-                return false;
+                return { isKeyLost: true, secrets: config.secrets.keys().toArray().sort() };
             }
 
             throw error;
         }
     };
 
-    /** Runs `use` under a one-shot lease of connection `name`; ConnectionHeldError while another holds it. */
+    /**
+     * Runs `use` under a one-shot lease of connection `name`;
+     * ConnectionHeldError while another holds it. It is not renewed: `use`
+     * deletes the row or replaces its data key in one transaction with the
+     * fence. Before that locks the lease row, an expired lease is a
+     * LeaseLostError and nothing is written; from then on the row stays
+     * locked until the commit, so a takeover waits however long the
+     * transaction runs, and reads the new data key. Without the fence another
+     * holder could open on the old key and later write entries under a
+     * discarded one. A write that keeps the key and the entries needs none.
+     */
     const withLease = async <T>(name: string, owner: string, use: (fence: ConnectionFence) => Promise<T>): Promise<T> => {
         const lock = lockKeyOf(name);
         const holder = `${owner}:${randomUUID()}`;
@@ -242,6 +263,12 @@ export function createConnectionConfigStore(options: ConnectionConfigStoreOption
             };
         },
 
+        async findUnreadableSecrets(name: string): Promise<string[]> {
+            const config = await connections.findConfig(name);
+
+            return config && config.secrets.size > 0 ? inspectConfig(name, config).secrets : [];
+        },
+
         async update(name: string, update: ConnectionConfigUpdate, options: ConnectionConfigUpdateOptions = {}): Promise<number> {
             const connection = await connections.findOneOrFail(name);
             const write = hasSecretsToSet(update) ?
@@ -280,8 +307,22 @@ export function createConnectionConfigStore(options: ConnectionConfigStoreOption
                     throw new ConnectionChangedError(name);
                 }
 
-                if (isReadable(name, config)) {
-                    return undefined;
+                const { isKeyLost, secrets } = inspectConfig(name, config);
+                const expected = { revision: config.revision, generation: config.generation };
+
+                if (!isKeyLost) {
+                    if (secrets.length === 0) {
+                        return undefined;
+                    }
+
+                    // the key still opens the entries and the other secrets: only what is damaged goes
+                    const saved = withDataKey(name, config, (dataKey) => toConfigWrite(name, update, dataKey));
+                    const damaged = secrets.filter((field) => !Object.hasOwn(saved.setSecrets ?? {}, field));
+
+                    return connections.writeConfig(name, {
+                        ...saved,
+                        clearSecrets: [...saved.clearSecrets ?? [], ...damaged],
+                    }, { ...expected, wrappedKey: config.wrappedKey });
                 }
 
                 const { key, wrapped } = keyring().createDataKey(dataKeyContextOf(name));
@@ -302,10 +343,7 @@ export function createConnectionConfigStore(options: ConnectionConfigStoreOption
                     wrappedKey: wrapped.wrapped,
                     createdAt: connection.createdAt,
                     updatedAt: new Date(clock.now()),
-                }, fence, {
-                    config: write,
-                    expected: { revision: config.revision, generation: config.generation },
-                });
+                }, fence, { config: write, expected });
             });
         },
     };

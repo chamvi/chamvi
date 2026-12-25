@@ -805,7 +805,11 @@ describe('ConnectionForm', () => {
         const CONFIG = 'GET /connections/mail-work/config';
         const RESET = 'POST /connections/mail-work/config/reset';
         const REASON = 'The stored secrets cannot be read (decryption_failed): Decryption failed: the keyring holds no key "old".';
-        const failed = view({ state: 'failed', reason: REASON });
+        const failed = view({
+            state: 'failed', 
+            reason: REASON, 
+            resettable: true, 
+        });
         const afterReset = withField(view({
             state: 'incomplete',
             missing: ['Password'],
@@ -860,9 +864,10 @@ describe('ConnectionForm', () => {
             expect(page.form.input('host')?.value).toBe('imap.example.com');
         });
 
-        it('renders no repair action for a failed connection that is not editable, for a session without chamvi_connection_write, and for any other state', async () => {
+        it('renders no repair action for a failed connection the server does not call resettable, for a session without chamvi_connection_write, and for any other state', async () => {
             const cases: Parameters<typeof mount>[0][] = [
-                { current: { ...failed, editable: false } },
+                // ENCRYPTION_KEYS unset, or a view the server would not reset: the reason stays, the action goes
+                { current: view({ state: 'failed', reason: 'The stored secrets cannot be read: ENCRYPTION_KEYS is not set.' }) },
                 { current: failed, allowed: [Permission.CONNECTION_READ] },
                 { current: view({ state: 'incomplete', reason: 'The host is refused.' }) },
                 { current: view({ state: 'not_configured' }) },

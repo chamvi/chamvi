@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ConnectionSettingsView } from '@chamvi/core-kit';
-import { resolveConnection } from '@chamvi/core';
+import { InvalidAgentDefinitionError, createKeyring, resolveConnection } from '@chamvi/core';
 import type { ConnectionTypeDefinition } from '@chamvi/core';
 import {
     PASSWORD,
@@ -243,6 +243,48 @@ describe('the settings view', () => {
 
             expect(after.state).toBe('configured');
             expect(after.reason).toBeUndefined();
+        });
+
+        it('is resettable only while failed, editable and with secrets a keyring at hand does not open', async () => {
+            const definition = mailDefinition();
+            const entry = declareMail(definition, 'mail-work', {}, { loadedRevision: 1 });
+            let keyring: ReturnType<typeof createKeyring> | undefined = createKeyring([{ id: 'k1', key: new Uint8Array(32) }]);
+            const { service, real } = configWorld({
+                definition,
+                declared: () => [entry],
+                keyring: () => {
+                    if (!keyring) {
+                        throw new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
+                    }
+
+                    return keyring;
+                },
+            });
+
+            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+            entry.resolved = {
+                ...entry.resolved, 
+                state: 'failed', 
+                reason: 'cannot be read', 
+            };
+
+            // the secrets open by now, as after a restored key: the reset would be refused
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+
+            keyring = undefined;
+            expect(await describeOnly(service)).toMatchObject({ state: 'failed', reason: 'cannot be read' });
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+
+            keyring = createKeyring([{ id: 'k2', key: new Uint8Array(32) }]);
+            expect(await describeOnly(service)).toMatchObject({ state: 'failed', resettable: true });
+
+            entry.editable = false;
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+            entry.editable = true;
+
+            // a change waiting to be applied is not failed
+            await real.update('mail-work', { settings: { host: 'h2' } });
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
         });
 
         it('reports a connection whose stored secrets the last start could not read as failed, until a save waits for a restart', async () => {

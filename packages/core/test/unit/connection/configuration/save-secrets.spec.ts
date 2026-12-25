@@ -21,6 +21,7 @@ import {
 import type { ConnectionTypeDefinition } from '@chamvi/core';
 import {
     PASSWORD,
+    admin,
     configWorld,
     declareMail,
     issuesOf,
@@ -407,5 +408,111 @@ describe('a save of a row whose data key does not open', () => {
         await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD, token: 'new-token' } } });
 
         expect(owners.mock.calls).toEqual([['test']]);
+    });
+});
+
+describe('a save of a row whose data key opens and one secret does not', () => {
+    const NAME = 'mail-work';
+
+    /** `password` and an entry open, `token` does not. */
+    async function damaged(options: Parameters<typeof configWorld>[0] = {}) {
+        const world = configWorld({ definition: twoSecretsDefinition(), ...options });
+        const {
+            connections, 
+            lockService, 
+            real, 
+        } = world;
+        const fence = { lock: `connection:${NAME}`, owner: 'session' };
+
+        await real.create(NAME, 'mail', { settings: {}, secrets: { set: { password: 'kept', token: 'lost' } } });
+        await lockService.acquire(fence.lock, fence.owner, 60_000);
+        await connections.writeEntries(NAME, { set: { creds: new Uint8Array([1]) } }, fence);
+        await lockService.release(fence.lock, fence.owner);
+
+        const { secrets, wrappedKey } = (await connections.findConfig(NAME))!;
+
+        await connections.writeConfig(NAME, { setSecrets: { token: secrets.get('password')! } }, { wrappedKey });
+
+        return { ...world, wrappedKey };
+    }
+
+    it('needs only that secret again: the readable one, the key and the entries stay', async () => {
+        const {
+            connections,
+            real,
+            service,
+            wrappedKey,
+        } = await damaged();
+
+        expect(await saveAsForm(service, NAME, { secrets: { set: { token: 'typed-again' } } })).toMatchObject({ state: 'configured', revision: 3 });
+        expect((await real.read(NAME))!.values).toEqual({ password: 'kept', token: 'typed-again' });
+        expect(await connections.findOneOrFail(NAME)).toMatchObject({ keyId: 'k1', wrappedKey });
+        expect(await connections.findEntry(NAME, 'creds')).toEqual(new Uint8Array([1]));
+    });
+
+    it('a save that sets only the readable one is a ConflictError naming the other and writes nothing', async () => {
+        const { connections, service } = await damaged();
+        const before = await connections.findConfig(NAME);
+        const error = await rejectionOf(saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD } } }));
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error.message).toBe(`The stored secrets of the connection "${NAME}" cannot be read: set Token too, or reset the connection.`);
+        expect(await connections.findConfig(NAME)).toEqual(before);
+    });
+
+    it('while a session holds the lease the secret can still be set again', async () => {
+        const {
+            lockService, 
+            real, 
+            service, 
+        } = await damaged();
+
+        await lockService.acquire(`connection:${NAME}`, 'session', 60_000);
+        await saveAsForm(service, NAME, { secrets: { set: { token: 'typed-again' } } });
+
+        expect((await real.read(NAME))!.values).toEqual({ password: 'kept', token: 'typed-again' });
+    });
+
+    it('drops a damaged secret env shadows, which the form cannot set, and keeps the entries', async () => {
+        const definition = twoSecretsDefinition();
+        const {
+            connections, 
+            real, 
+            service, 
+        } = await damaged({
+            definition: { ...definition, fields: definition.fields.map((field) => (field.key === 'token' ? { ...field, env: () => 'MAIL_TOKEN' } : field)) },
+            declared: (type) => [declareMail(type, NAME, {}, {
+                resolved: resolveConnection({
+                    definition: type,
+                    name: NAME,
+                    readVariable: (variable) => (variable === 'MAIL_TOKEN' ? 'env-token' : undefined),
+                    stored: { password: 'kept' },
+                }),
+            })],
+        });
+
+        await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD } } });
+
+        expect((await real.read(NAME))!.values).toEqual({ password: PASSWORD });
+        expect(await connections.findEntry(NAME, 'creds')).toEqual(new Uint8Array([1]));
+    });
+
+    it('a reset removes it and leaves the readable one set', async () => {
+        const {
+            connections, 
+            real, 
+            service, 
+        } = await damaged();
+        const { revision, generation } = await service.getOne(NAME, admin);
+        const view = await service.reset(NAME, { revision, generation }, admin, 'test');
+
+        expect(view).toMatchObject({
+            state: 'incomplete', 
+            missing: ['Token'], 
+            revision: 3, 
+        });
+        expect(view.fields.map((field) => field.set)).toEqual([true, false]);
+        expect((await real.read(NAME))!.values).toEqual({ password: 'kept' });
+        expect(await connections.findEntry(NAME, 'creds')).toEqual(new Uint8Array([1]));
     });
 });

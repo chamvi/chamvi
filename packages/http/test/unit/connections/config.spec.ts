@@ -389,6 +389,32 @@ describe('connection configuration', () => {
             });
         });
 
+        it('the view of a failed connection says whether a reset would be taken', async () => {
+            const definition = mailDefinition();
+            const entry = declareMail(definition, 'mail-work', {}, { loadedRevision: 1 });
+            let keyring: ReturnType<typeof createKeyring> | undefined = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
+            const { app, real } = connectionWorld({
+                definition,
+                declared: () => [entry],
+                keyring: () => {
+                    if (!keyring) {
+                        throw new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
+                    }
+
+                    return keyring;
+                },
+            });
+            const viewOf = async () => readJson(await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN }));
+
+            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+            entry.resolved = { ...entry.resolved, state: 'failed' };
+            keyring = createKeyring([{ id: 'k2', key: randomBytes(32) }]);
+            expect(await viewOf()).toMatchObject({ state: 'failed', resettable: true });
+
+            keyring = undefined;
+            expect(await viewOf()).not.toHaveProperty('resettable');
+        });
+
         it('refuses a body that is no JSON', async () => {
             const { app, state } = await unreadableWorld();
             const response = await call(app, 'POST', RESET, {

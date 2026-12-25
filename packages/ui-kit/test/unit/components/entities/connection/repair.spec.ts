@@ -33,6 +33,7 @@ const VIEW: ConnectionSettingsWire = {
     fields: [],
     revision: 3,
     generation: 'gen-1',
+    resettable: true,
     restartRequired: false,
     editable: true,
     deletable: false,

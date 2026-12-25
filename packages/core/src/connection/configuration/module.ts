@@ -278,10 +278,11 @@ export class ConnectionConfigService implements IConnectionConfigService {
     }
 
     /**
-     * Saves `update` over the row the checks read. Only an update that sets a
-     * secret needs the row's data key; when that does not open, everything
-     * sealed under it is lost, so the update must replace all of it (the
-     * fenced reset): no row is left half readable.
+     * Saves `update` over the row the checks read. One that sets a secret
+     * must replace every stored secret that does not open, so no row is left
+     * half readable. It goes through the fenced reset when the data key does
+     * not open, or when an unreadable secret is left that no form can set
+     * (env or code sets it, or the type no longer has the field).
      */
     protected async updateOrRepair(
         configs: IConnectionConfigStore,
@@ -291,24 +292,29 @@ export class ConnectionConfigService implements IConnectionConfigService {
         owner: string,
     ): Promise<void> {
         const { name } = target;
+        const { set = {}, clear = [] } = update.secrets ?? {};
         const expected = { revision: stored.revision, generation: stored.generation };
-
-        try {
-            await configs.update(name, update, expected);
-
-            return;
-        } catch (error) {
-            if (!(error instanceof DecryptionFailedError)) {
-                throw error;
-            }
-        }
-
-        const missing = missingRepairFields(target, stored, update);
+        const unreadable = Object.keys(set).length > 0 ? await configs.findUnreadableSecrets(name) : [];
+        const missing = missingRepairFields(target, unreadable, update);
 
         if (missing.length > 0) {
             const labels = missing.map((field) => field.label).join(', ');
 
             throw new ConflictError({ message: `The stored secrets of the connection "${name}" cannot be read: set ${labels} too, or reset the connection.` });
+        }
+
+        const isReplaced = unreadable.every((key) => Object.hasOwn(set, key) || clear.includes(key));
+
+        if (isReplaced) {
+            try {
+                await configs.update(name, update, expected);
+
+                return;
+            } catch (error) {
+                if (!(error instanceof DecryptionFailedError)) {
+                    throw error;
+                }
+            }
         }
 
         if (await configs.reset(name, owner, update, expected) === undefined) {
