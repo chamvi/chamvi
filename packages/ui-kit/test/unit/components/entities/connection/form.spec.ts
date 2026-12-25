@@ -900,7 +900,7 @@ describe('ConnectionForm', () => {
     describe('a connection whose stored secrets cannot be read', () => {
         const CONFIG = 'GET /connections/mail-work/config';
         const RESET = 'POST /connections/mail-work/config/reset';
-        const RESET_DONE = 'The connection was reset. Enter its secrets again and save.';
+        const RESET_DONE = 'The stored secrets that could not be read were removed. Enter them again and save.';
         const REASON = 'The stored secrets cannot be read (decryption_failed): Decryption failed: the keyring holds no key "old".';
         const failed = view({
             state: 'failed', 
@@ -977,6 +977,29 @@ describe('ConnectionForm', () => {
                 expect(byId(form.root, 'connection-repair')).toBeNull();
                 mounted?.unmount();
             }
+        });
+
+        it.each([
+            { restartRequired: true },
+            { applying: true },
+        ])('keeps the repair action while a settings-only save is pending: %o', async (pending) => {
+            const form = await mount({ current: view({ resettable: true, ...pending }) });
+
+            expect(byId(form.root, 'connection-repair')).not.toBeNull();
+        });
+
+        it('shows the sentence of a reset that lost its lease and offers it again', async () => {
+            const message = 'The change of the connection "mail-work" took too long and was not made: try again.';
+            const page = await mountFailed({
+                [RESET]: () => {
+                    throw new ApiError(409, 'conflict', message);
+                },
+            });
+
+            await page.reset();
+
+            expect(byId(page.form.root, 'connection-form-failure')?.textContent?.trim()).toBe(message);
+            expect(byId(page.form.root, 'connection-repair-reset')).not.toBeNull();
         });
 
         it('renders no repair action in an embedded form, whose panel has the reset of the session', async () => {

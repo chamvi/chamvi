@@ -150,14 +150,14 @@ describe('ConnectionRepair', () => {
         expect(repair.emitted).toEqual([['reset']]);
     });
 
-    it('a reset refused as held keeps the question open and says to stop the session first', async () => {
+    it('a reset refused as held keeps the question open and says what may hold it', async () => {
         const repair = await mount(() => Promise.reject(new ApiError(409, 'connection_held', 'The connection "mail-work" is held elsewhere.')));
 
         await repair.click('connection-repair-reset');
         await repair.click('connection-repair-confirm');
 
         expect(repair.find('connection-repair-error')?.textContent).toContain('The connection "mail-work" is held elsewhere.');
-        expect(repair.find('connection-repair-error')?.textContent).toContain('stop it first');
+        expect(repair.find('connection-repair-error')?.textContent).toContain('by a running session or by another change in progress: stop the session if there is one, or try again in a minute.');
         expect(repair.root.querySelector('[role="alertdialog"]')).not.toBeNull();
         expect(repair.emitted).toEqual([]);
     });
