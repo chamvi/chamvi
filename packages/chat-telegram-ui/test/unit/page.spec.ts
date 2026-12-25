@@ -107,6 +107,8 @@ async function mount(options: {
     /** What the configuration answers, a save included. */
     config?: ConnectionSettingsWire | ((method: string) => ConnectionSettingsWire);
     permissions?: readonly string[];
+    /** While it answers true, the list of connections fails. */
+    listDown?: () => boolean;
 } = {}) {
     const connections = options.connections ?? [BOT];
     const permissions = options.permissions ?? ALL;
@@ -128,6 +130,10 @@ async function mount(options: {
             const { config = SETTINGS } = options;
 
             return new Response(JSON.stringify(typeof config === 'function' ? config(method) : config));
+        }
+
+        if (url === '/connections' && options.listDown?.()) {
+            return new Response(JSON.stringify({ code: 'database_unavailable', message: 'The database is away.' }), { status: 503 });
         }
 
         const detail = connections.find((entry) => url === `/connections/${entry.name}`);
@@ -372,6 +378,42 @@ describe('the Telegram page', () => {
         const { text } = await mount({ connections: [] });
 
         expect(text('connections-empty')).toBe('No Telegram bot in this app.');
+    });
+
+    it('shows a failed list as an error, never as an app without a bot, until a later poll answers', async () => {
+        // setImmediate stays real: flush() runs on it
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        let down = true;
+        const {
+            root, 
+            testId, 
+            text, 
+        } = await mount({ listDown: () => down });
+
+        expect(text('connections-error')).toBe('database_unavailable · The database is away.');
+        expect(testId('connections-empty')).toBeNull();
+        expect(root.textContent).not.toContain('No accounts yet.');
+
+        down = false;
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(testId('connections-error')).toBeNull();
+        expect(text('connection-status')).toBe('connected');
+    });
+
+    it('keeps the open bot when a later read of the list fails', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        let down = false;
+        const { root, testId } = await mount({ listDown: () => down });
+
+        down = true;
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(testId('connections-error')).toBeNull();
+        expect(root.querySelector('[data-account="telegram"]')).not.toBeNull();
+        expect(root.querySelector('form')).not.toBeNull();
     });
 
     it('a save reads the list again, so the accounts column follows the new configuration', async () => {

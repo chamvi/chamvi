@@ -24,6 +24,7 @@ export function useUiPages() {
     const { client, session } = useAppContext();
     const {
         connections,
+        error: connectionsError,
         loaded,
         refresh,
     } = useConnections(client.connection);
@@ -61,6 +62,8 @@ export function useUiPages() {
         types,
         typesLoaded,
         connections,
+        /** Why the last read of `connections` failed: an empty list then says nothing about the app. */
+        connectionsError,
         loaded,
         refresh,
     };

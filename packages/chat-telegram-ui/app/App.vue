@@ -22,6 +22,7 @@ import { CONNECTION_WRITE, TELEGRAM_TYPE } from './constants.ts';
 const { client, session } = useAppContext();
 const {
     connections,
+    connectionsError,
     loaded,
     refresh,
 } = useUiPages();
@@ -66,7 +67,9 @@ function open(name: string): void {
         current="chat-telegram"
     >
         <template #accounts>
+            <!-- its "No accounts yet." is a claim only an answered list can make -->
             <AccountsColumn
+                v-if="current || !connectionsError"
                 :type="TELEGRAM_TYPE"
                 :connections="connections"
                 :current="current"
@@ -119,7 +122,15 @@ function open(name: string): void {
             </template>
         </ConnectionForm>
         <div
-            v-if="loaded && !current"
+            v-if="!current && connectionsError"
+            class="ch-card ch-notice"
+            role="status"
+            data-testid="connections-error"
+        >
+            {{ connectionsError.code }} · {{ connectionsError.message }}
+        </div>
+        <div
+            v-else-if="loaded && !current"
             class="ch-card ch-notice"
             data-testid="connections-empty"
         >
