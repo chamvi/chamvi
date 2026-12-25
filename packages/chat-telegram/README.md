@@ -113,11 +113,11 @@ export function createTelegramApp(
 }
 ```
 
-The app entry's default export is `createTelegramApp(model, { state })`. Nothing is called when the setup is built, and `chamvi start --check` reads no token. The channel's start begins the poll and does not wait for Telegram, so an app starts while Telegram is out of reach. `setup.status()` is `stopped`, `connecting`, `connected`, `disconnected` (it retries), `held-elsewhere` (another replica polls) or `failed` (the token was refused; nothing retries).
+The app entry's default export is `createTelegramApp(model, { state })`. Nothing is called when the setup is built, and `chamvi start --check` sends nothing to Telegram. This example reads its variables when the app is loaded, so the check needs them too. The channel's start begins the poll and does not wait for Telegram, so an app starts while Telegram is out of reach. `setup.status()` is `stopped`, `connecting`, `connected`, `disconnected` (it retries), `held-elsewhere` (another replica polls) or `failed` (the token was refused; nothing retries).
 
 `resolveInvoker` must be fast and must not throw for an outage: a message it throws for is passed without a retry, one it hangs on is given up after 5 minutes.
 
-`token` is the bot token or a provider of it, read per request; it never reaches a store, a run, a log, `onError` or an error message.
+`token` is the bot token or a provider of it, read per request; it never reaches a store, a run, a log, `onError` or an error message. A provider has to keep to one bot: a new token of the same bot is taken, one of another bot ends the poll as `failed`.
 
 The message text agents get is Markdown: Telegram's formatting is written into it (`**bold**`). Replies are sent as written, without a `parse_mode`.
 

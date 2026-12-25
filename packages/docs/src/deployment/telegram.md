@@ -43,7 +43,7 @@ The package is tested against a fake Bot API and against the installed adapter, 
 The channel's start does not wait for Telegram, so the app starts while Telegram is out of reach.
 
 - **Outages are retried without an end**, at most about 30 seconds apart, and reported to `onError` once per outage (`telegram_connection`). A rate limit (429) is waited out as long as Telegram asks, at most an hour.
-- **Only a refused token is final** (`telegram_auth`: status 401 or 404, a malformed or empty token, or a token provider that throws). Save the connection again to [retry it](#changing-the-connection-while-the-app-runs). A token from env must be fixed there, and the app restarted.
+- **Only a refused token is final** (`telegram_auth`: status 401 or 404, a malformed or empty token, or a token provider that throws or changes to another bot). Save the connection again to [retry it](#changing-the-connection-while-the-app-runs). A token from env must be fixed there, and the app restarted.
 - **A conflict (409)** means that another process polls the bot, or that a webhook is set. The poll backs off and goes on by itself once the cause is gone.
 - **A first start skips the backlog.** Messages sent before the bot's first start are not answered. Every later start continues from the stored position, so messages sent while the app was down are processed. Telegram keeps them for 24 hours.
 - **Stop** ends the poll within 25 seconds.
@@ -57,7 +57,7 @@ The Chat `state` adapter holds, per bot, the poll position (`chamvi:telegram:off
 With `telegramModule()`, a saved change applies [without a restart](/guide/ui#when-a-saved-change-applies), within about one poll of the store (`CONNECTIONS_POLL_MS`). A bot that was not configured at the start goes live on its first save.
 
 - **Any change to the token, the users, the chats or the mention rule reconnects the bot.** Reordering a list, or saving the same values, does not.
-- **Messages sent during the switch are not lost.** The new poll continues from the stored position, and a message whose accept the switch interrupted comes again.
+- **Messages sent during the switch are not lost** when the bot has a stored position: the new poll continues from it, and a message whose accept the switch interrupted comes again. A token of a bot that never ran here is a [first start](#state): what was sent to it before is skipped, also during the switch.
 - **Saving again retries a bot that gave up**, also without a change. For a bot set from env that save stores a row, so it needs `ENCRYPTION_KEYS`. With several replicas the save counts as a retry only when it reaches a replica whose bot failed.
 - **The switch can take up to about 50 seconds** when a poll and an accept both hang. Until the new channel started, sends fail with `chat_request` and can be retried.
 - **Removing somebody from an allowlist is not instant.** The old list stays in force until the change was applied.
@@ -106,7 +106,7 @@ const TELEGRAM_POLL_LOCK_TTL_MS: 90_000;
 | Option | |
 |---|---|
 | `account` | Required. A non-secret alias of the bot (the conversation account) |
-| `token` | Required. The bot token, or a function that returns it, read per request; never in a store, run, log, `onError` or error message |
+| `token` | Required. The bot token, or a function that returns it, read per request; never in a store, run, log, `onError` or error message. A function has to keep to one bot: a token of another one ends the poll as `failed` |
 | `policy` | Required. `{ users, chats?, requireMention? }` ([below](#policy)) |
 | `resolveInvoker(identity)` | Required. The invoker of an allowed message's runs; `undefined` denies the message. **It must be fast and must not throw for an outage**: a message it throws for is passed without a retry, one it hangs on is given up after 300 seconds |
 | `state` | Required. The Chat SDK `StateAdapter`, a persistent one ([above](#state)) |
@@ -120,7 +120,7 @@ const TELEGRAM_POLL_LOCK_TTL_MS: 90_000;
 | `onError`, `onStatusChange` | Failures nobody awaits (default `console.error`); called after every change of `status()` |
 | `logger`, `userName` | The Chat SDK logger (default level `warn`) and bot user name (default `chamvi`; mentions are matched by the name Telegram gives the bot) |
 
-Throws `InvalidAgentDefinitionError` (`createTelegramChat: ...`) for a missing or malformed option, without echoing the value. The factory reads no token and calls nothing; neither does `chamvi start --check`. None of the adapter's own variables (`TELEGRAM_BOT_TOKEN`, ...) is read.
+Throws `InvalidAgentDefinitionError` (`createTelegramChat: ...`) for a missing or malformed option, without echoing the value. The factory reads no token and calls nothing, and `chamvi start --check` sends nothing to Telegram (variables your app entry reads itself have to be set for it). None of the adapter's own variables (`TELEGRAM_BOT_TOKEN`, ...) is read.
 
 ### Policy
 
@@ -133,6 +133,8 @@ Ids only, compared exactly. Names and usernames are never consulted. An empty li
 | Channel post, anonymous admin, another bot | Never |
 
 The bot is addressed by a mention Telegram marked as one (`@name`), a command addressed to it (`/start@name`), or a reply to one of its messages. Plain text that happens to contain the name does not count, and neither does a command without `@name`.
+
+With `requireMention: false` a message that does not address the bot arrives as the event `message`, which a subscription does not take by default: `channel.on({ events: ['direct', 'mention', 'message'] })`.
 
 When a group becomes a supergroup its id changes. A send to the old one fails and names the new id: update `chats`.
 
