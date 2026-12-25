@@ -176,14 +176,18 @@ export function createFakeBotApi(input: { token?: string; me?: typeof BOT } = {}
         const { offset } = payload;
         const limit = typeof payload.limit === 'number' ? payload.limit : UPDATES_LIMIT;
 
-        if (typeof offset === 'number') {
+        if (typeof offset === 'number' && offset < 0) {
+            // the last -offset updates stay, the ones before are forgotten
+            updates = updates.slice(offset);
+        } else if (typeof offset === 'number') {
             updates = updates.filter((update) => !hasUpdateId(update) || update.update_id >= offset);
         }
 
         // Telegram ends the earlier long poll when another getUpdates arrives
         settlePoll((pending) => pending.resolve(answerRefusal(409, { description: 'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running' })));
 
-        if (updates.length > 0) {
+        // a short poll never waits
+        if (updates.length > 0 || payload.timeout === 0) {
             return Promise.resolve(answerOk(takeBatch(limit)));
         }
 

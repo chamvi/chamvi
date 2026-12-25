@@ -7,17 +7,20 @@
 
 import { inspect } from 'node:util';
 import type { TelegramUpdate } from '@chat-adapter/telegram';
+import { CHAT_STOP_TIMEOUT_MS, CHAT_VOICE_TIMEOUT_MS } from '@chamvi/chat';
 import { ControllableClock } from '@chamvi/test-kit';
 import { describe, expect, it } from 'vitest';
 import { createTelegramApi } from '../../../src/telegram/api.ts';
 import { createTelegramConnection } from '../../../src/telegram/connection.ts';
 import {
     TELEGRAM_API_URL,
+    TELEGRAM_HAND_OVER_TIMEOUT_MS,
     TELEGRAM_OFFSET_KEY_PREFIX,
     TELEGRAM_POLL_DEADLINE_MS,
     TELEGRAM_POLL_LIMIT,
     TELEGRAM_POLL_TIMEOUT_SECONDS,
     TELEGRAM_RECONNECT,
+    TELEGRAM_RELEASE_TIMEOUT_MS,
     TELEGRAM_REQUEST_TIMEOUT_MS,
     TELEGRAM_RETRY_AFTER_MAX_MS,
     TELEGRAM_SHUTDOWN_TIMEOUT_MS,
@@ -52,10 +55,17 @@ function createFixture(input: {
     token?: () => Promise<string>;
     fetch?: typeof fetch;
     options?: Partial<TelegramConnectionOptions>;
+    /** What the state holds as the offset; default 0 (started before, nothing received), null for a first start. */
+    stored?: unknown;
 } = {}) {
     const fake = input.fake ?? createFakeBotApi();
     const clock = new ControllableClock();
     const state = createMemoryState();
+
+    if (input.stored !== null) {
+        void state.set(OFFSET_KEY, input.stored ?? 0);
+    }
+
     const errors: { code?: string; message: string }[] = [];
     const statuses: TelegramConnectionStatus[] = [];
     const batches: number[][] = [];
@@ -73,6 +83,8 @@ function createFixture(input: {
             }) as typeof fetch,
         }),
         state,
+        // no jitter
+        random: () => 0.5,
         onUpdates: async (updates) => {
             batches.push(updates.map((update) => update.update_id));
         },
@@ -118,15 +130,21 @@ describe('createTelegramConnection', () => {
         expect(TELEGRAM_POLL_DEADLINE_MS).toBe(40_000);
         expect(TELEGRAM_REQUEST_TIMEOUT_MS).toBe(30_000);
         expect(TELEGRAM_RETRY_AFTER_MAX_MS).toBe(60 * MINUTE);
-        expect(TELEGRAM_SHUTDOWN_TIMEOUT_MS).toBe(30_000);
+        expect(TELEGRAM_HAND_OVER_TIMEOUT_MS).toBe(10 * MINUTE);
+        expect(TELEGRAM_SHUTDOWN_TIMEOUT_MS).toBe(20_000);
+        expect(TELEGRAM_RELEASE_TIMEOUT_MS).toBe(5000);
         expect(TELEGRAM_OFFSET_KEY_PREFIX).toBe('chamvi:telegram:offset:');
         expect(TELEGRAM_RECONNECT).toEqual({
             initialMs: 2000,
             factor: 1.8,
             maxMs: 30_000,
             jitter: 0.25,
-            maxAttempts: 12,
         });
+    });
+
+    it('a close ends before the chat stop gives up on it, and a hand-over outlasts a voice transcription', () => {
+        expect(TELEGRAM_SHUTDOWN_TIMEOUT_MS + TELEGRAM_RELEASE_TIMEOUT_MS).toBeLessThan(CHAT_STOP_TIMEOUT_MS);
+        expect(TELEGRAM_HAND_OVER_TIMEOUT_MS).toBeGreaterThanOrEqual(5 * CHAT_VOICE_TIMEOUT_MS);
     });
 
     it('makes no call and reads no token before connect', async () => {
@@ -154,9 +172,9 @@ describe('createTelegramConnection', () => {
         fake.hang('getMe');
 
         const {
-            connect, 
-            connection, 
-            advance, 
+            connect,
+            connection,
+            advance,
         } = createFixture({ fake });
 
         await connect();
@@ -167,10 +185,16 @@ describe('createTelegramConnection', () => {
         expect(fake.calls.map((call) => [call.method, call.payload])).toEqual([
             ['getMe', {}],
             ['getMe', {}],
+            // answered at once, so the status does not wait for a long poll
             ['getUpdates', {
-                limit: 100, 
-                timeout: 30, 
-                allowed_updates: ['message'], 
+                limit: 100,
+                timeout: 0,
+                allowed_updates: ['message'],
+            }],
+            ['getUpdates', {
+                limit: 100,
+                timeout: 30,
+                allowed_updates: ['message'],
             }],
         ]);
         expect(connection.bot()).toEqual({ id: String(BOT.id), username: BOT.username });
@@ -178,17 +202,15 @@ describe('createTelegramConnection', () => {
 
     it('is connecting until the first getUpdates answer, then connected, and tells onStatusChange each time', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            statuses, 
+            connection,
+            statuses,
+            clock,
         } = createFixture();
 
-        await connect();
+        await connection.connect({ signal: new AbortController().signal, clock });
         expect(connection.status()).toBe('connecting');
-
-        fake.idle();
         await settle();
+        // no long poll ended yet
         expect(connection.status()).toBe('connected');
 
         await connection.close();
@@ -197,35 +219,35 @@ describe('createTelegramConnection', () => {
 
     it('polls again after an empty answer, and never at once when it came early', async () => {
         const {
-            connect, 
-            fake, 
-            advance, 
-            clock, 
+            connect,
+            fake,
+            advance,
+            clock,
         } = createFixture();
 
         await connect();
         fake.idle();
         await settle();
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
+        expect(fake.callsOf('getUpdates')).toHaveLength(2);
 
         await advance(1000);
-        expect(fake.callsOf('getUpdates')).toHaveLength(2);
+        expect(fake.callsOf('getUpdates')).toHaveLength(3);
 
         // a whole long poll
         await advance(30_000);
         fake.idle();
         await settle();
-        expect(fake.callsOf('getUpdates')).toHaveLength(3);
+        expect(fake.callsOf('getUpdates')).toHaveLength(4);
         expect(clock.now()).toBe(31_000);
     });
 
     it('hands a batch over in update_id order, saves last + 1 under chamvi:telegram:offset:<bot id>, and sends it as the next offset', async () => {
         const {
-            connect, 
-            fake, 
-            state, 
-            batches, 
-            offsets, 
+            connect,
+            fake,
+            state,
+            batches,
+            offsets,
         } = createFixture();
         const [first, second, third] = updatesOf(10, 3);
 
@@ -235,46 +257,150 @@ describe('createTelegramConnection', () => {
 
         expect(batches).toEqual([[10, 11, 12]]);
         expect(await state.get(OFFSET_KEY)).toBe(13);
-        expect(offsets()).toEqual([undefined, 13]);
+        expect(offsets()).toEqual([undefined, undefined, 13]);
     });
 
-    it('starts from the stored offset, and without one sends no offset', async () => {
-        for (const [stored, offset] of [[42, 42], [undefined, undefined], ['42', undefined], [1.5, undefined]]) {
+    it('starts from the stored offset; 0 and a malformed one send none', async () => {
+        for (const [stored, offset] of [[42, 42], [0, undefined], ['42', undefined], [1.5, undefined], [-5, undefined]]) {
             const {
-                connect, 
-                state, 
-                offsets, 
-                connection, 
-            } = createFixture();
-
-            if (stored !== undefined) {
-                await state.set(OFFSET_KEY, stored);
-            }
+                connect,
+                offsets,
+                connection,
+            } = createFixture({ stored });
 
             await connect();
-            expect(offsets()).toEqual([offset]);
+            expect(offsets()).toEqual([offset, offset]);
             await connection.close();
         }
     });
 
-    it('polls without an offset when the stored one cannot be read', async () => {
+    it('a first start skips the backlog, saves where it ends and hands over what comes after it', async () => {
         const {
-            connect, 
-            offsets, 
-            errors, 
-        } = createFixture({ options: { state: { get: () => Promise.reject(new Error('down')), set: async () => undefined } } });
+            connect,
+            fake,
+            batches,
+            offsets,
+            state,
+        } = createFixture({ stored: null });
+
+        fake.deliver(...updatesOf(1, 150));
+        await connect();
+
+        expect(fake.callsOf('getUpdates')[0]?.payload).toEqual({
+            offset: -1,
+            limit: 1,
+            timeout: 0,
+            allowed_updates: ['message'],
+        });
+        expect(offsets()).toEqual([-1, 151, 151]);
+        expect(await state.get(OFFSET_KEY)).toBe(151);
+
+        fake.deliver(...updatesOf(151));
+        await settle();
+        expect(batches).toEqual([[151]]);
+    });
+
+    it('a restart hands over what came while the app was down, also when the first start had received nothing', async () => {
+        const {
+            connect,
+            connection,
+            fake,
+            batches,
+            offsets,
+            state,
+        } = createFixture({ stored: null });
 
         await connect();
-        expect(offsets()).toEqual([undefined]);
+        expect(connection.status()).toBe('connected');
+        expect(await state.get(OFFSET_KEY)).toBe(0);
+        await connection.close();
+
+        fake.deliver(...updatesOf(5, 2));
+        await connect();
+        expect(batches).toEqual([[5, 6]]);
+        expect(offsets()).toEqual([-1, undefined, undefined, undefined, 7]);
+    });
+
+    it('a first start whose offset cannot be saved is retried without skipping twice', async () => {
+        let isDown = true;
+        const saved: unknown[] = [];
+        const {
+            connect,
+            connection,
+            fake,
+            batches,
+            offsets,
+            errors,
+            advance,
+        } = createFixture({
+            options: {
+                state: {
+                    get: async () => null,
+                    set: async (_key, value) => {
+                        if (isDown) {
+                            throw new Error('down');
+                        }
+
+                        saved.push(value);
+                    },
+                },
+            },
+        });
+
+        fake.deliver(...updatesOf(1));
+        await connect();
+        expect(connection.status()).toBe('disconnected');
         expect(errors).toMatchObject([{ code: 'telegram_connection' }]);
+
+        // sent after the start: it counts
+        fake.deliver(...updatesOf(2));
+        isDown = false;
+        await advance(2000);
+        expect(offsets()).toEqual([-1, 2, 3]);
+        expect(saved).toEqual([2, 3]);
+        expect(batches).toEqual([[2]]);
+    });
+
+    it('does not poll while the offset cannot be read: a first start is not told from a restart', async () => {
+        let isDown = true;
+        const {
+            connect,
+            connection,
+            offsets,
+            errors,
+            advance,
+        } = createFixture({
+            options: {
+                state: {
+                    get: async () => {
+                        if (isDown) {
+                            throw new Error('down');
+                        }
+
+                        return 42 as never;
+                    },
+                    set: async () => undefined,
+                },
+            },
+        });
+
+        await connect();
+        await advance(MINUTE);
+        expect(connection.status()).toBe('disconnected');
+        expect(offsets()).toEqual([]);
+        expect(errors).toMatchObject([{ code: 'telegram_connection' }]);
+
+        isDown = false;
+        await advance(30_000);
+        expect(offsets()).toEqual([42, 42]);
     });
 
     it('drains a backlog of 250 updates in three calls, each offset one past the batch before', async () => {
         const {
-            connect, 
-            fake, 
-            batches, 
-            offsets, 
+            connect,
+            fake,
+            batches,
+            offsets,
         } = createFixture();
 
         fake.deliver(...updatesOf(1, 250));
@@ -289,9 +415,9 @@ describe('createTelegramConnection', () => {
         const handOver = Promise.withResolvers<void>();
         const signals: AbortSignal[] = [];
         const {
-            connect, 
-            connection, 
-            fake, 
+            connect,
+            connection,
+            fake,
             state,
         } = createFixture({
             options: {
@@ -308,8 +434,8 @@ describe('createTelegramConnection', () => {
         await settle();
 
         // the offset waits for the hand-over
-        expect(await state.get(OFFSET_KEY)).toBeNull();
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
+        expect(await state.get(OFFSET_KEY)).toBe(0);
+        expect(fake.callsOf('getUpdates')).toHaveLength(2);
 
         const closing = connection.close();
 
@@ -318,8 +444,8 @@ describe('createTelegramConnection', () => {
         await closing;
         await settle();
 
-        expect(await state.get(OFFSET_KEY)).toBeNull();
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
+        expect(await state.get(OFFSET_KEY)).toBe(0);
+        expect(fake.callsOf('getUpdates')).toHaveLength(2);
 
         // at least once: the next connect gets the batch again
         await connection.connect({ signal: new AbortController().signal, clock: new ControllableClock() });
@@ -331,10 +457,10 @@ describe('createTelegramConnection', () => {
     it('passes a batch whose hand-over rejects: it never blocks the updates behind it', async () => {
         const seen: number[] = [];
         const {
-            connect, 
-            fake, 
-            errors, 
-            offsets, 
+            connect,
+            fake,
+            errors,
+            offsets,
         } = createFixture({
             options: {
                 onUpdates: async (updates) => {
@@ -354,17 +480,17 @@ describe('createTelegramConnection', () => {
         await settle();
 
         expect(seen).toEqual([10, 11]);
-        expect(offsets()).toEqual([undefined, 11, 12]);
+        expect(offsets()).toEqual([undefined, undefined, 11, 12]);
         expect(errors).toMatchObject([{ code: 'telegram_connection' }]);
         expect(inspect(errors)).not.toContain('content of a message');
     });
 
     it('skips a malformed update and passes its neighbours', async () => {
         const {
-            connect, 
-            fake, 
-            batches, 
-            offsets, 
+            connect,
+            fake,
+            batches,
+            offsets,
         } = createFixture();
 
         await connect();
@@ -378,15 +504,15 @@ describe('createTelegramConnection', () => {
         await settle();
 
         expect(batches).toEqual([[10, 12]]);
-        expect(offsets()).toEqual([undefined, 13]);
+        expect(offsets()).toEqual([undefined, undefined, 13]);
     });
 
     it('backs off from an answer without one usable update instead of asking for it again at once', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            batches, 
+            connect,
+            connection,
+            fake,
+            batches,
         } = createFixture();
 
         await connect();
@@ -395,16 +521,16 @@ describe('createTelegramConnection', () => {
 
         expect(batches).toEqual([]);
         expect(connection.status()).toBe('disconnected');
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
+        expect(fake.callsOf('getUpdates')).toHaveLength(2);
     });
 
     it('reports a failing state.set once and keeps polling with the offset in memory', async () => {
         const {
-            connect, 
-            fake, 
-            errors, 
-            offsets, 
-        } = createFixture({ options: { state: { get: async () => null, set: () => Promise.reject(new Error('down')) } } });
+            connect,
+            fake,
+            errors,
+            offsets,
+        } = createFixture({ options: { state: { get: async () => 0 as never, set: () => Promise.reject(new Error('down')) } } });
 
         await connect();
         fake.deliver(...updatesOf(10));
@@ -412,23 +538,104 @@ describe('createTelegramConnection', () => {
         fake.deliver(...updatesOf(11));
         await settle();
 
-        expect(offsets()).toEqual([undefined, 11, 12]);
+        expect(offsets()).toEqual([undefined, undefined, 11, 12]);
         expect(errors).toMatchObject([{ code: 'telegram_connection' }]);
     });
 
-    it('a state that never settles holds the poll up for one deadline only', async () => {
+    it('a state that never settles is a failure at its deadline, and no close waits for it afterwards', async () => {
         const {
-            connect, 
-            fake, 
-            errors, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            errors,
+            advance,
         } = createFixture({ options: { state: { get: () => never(), set: async () => undefined } } });
 
         await connect();
-        expect(fake.callsOf('getUpdates')).toHaveLength(0);
         await advance(TELEGRAM_REQUEST_TIMEOUT_MS);
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
+        expect(connection.status()).toBe('disconnected');
+        expect(fake.callsOf('getUpdates')).toHaveLength(0);
         expect(errors).toHaveLength(1);
+        // the clock stands still
+        await expect(connection.close()).resolves.toBeUndefined();
+    });
+
+    it('bounds a hand-over that never settles: reported once, given up unsaved, handed over again after a wait', async () => {
+        const signals: AbortSignal[] = [];
+        const {
+            connect,
+            connection,
+            fake,
+            errors,
+            state,
+            advance,
+            clock,
+        } = createFixture({
+            options: {
+                onUpdates: (_updates, _bot, signal) => {
+                    signals.push(signal);
+
+                    return signals.length < 3 ? never() : Promise.resolve();
+                },
+            },
+        });
+
+        await connect();
+        fake.deliver(...updatesOf(10));
+        await settle();
+        await advance(TELEGRAM_HAND_OVER_TIMEOUT_MS - 1000, 60_000);
+        expect(connection.status()).toBe('connected');
+        expect(signals[0]?.aborted).toBe(false);
+
+        await advance(1000);
+        expect(signals[0]?.aborted).toBe(true);
+        expect(connection.status()).toBe('disconnected');
+        expect(errors).toMatchObject([{ code: 'telegram_connection' }]);
+
+        // it may still run: the same batch waits for it, bounded
+        await advance(TELEGRAM_SHUTDOWN_TIMEOUT_MS - 1000);
+        expect(signals).toHaveLength(1);
+        await advance(1000 + 2000);
+        expect(signals).toHaveLength(2);
+        expect(await state.get(OFFSET_KEY)).toBe(0);
+
+        await advance(TELEGRAM_HAND_OVER_TIMEOUT_MS + TELEGRAM_SHUTDOWN_TIMEOUT_MS + 3600, 1000);
+        await advance(1000);
+        expect(signals).toHaveLength(3);
+        expect(await state.get(OFFSET_KEY)).toBe(11);
+        expect(errors).toHaveLength(1);
+
+        const closedAt = clock.now();
+
+        // what was given up is not waited for again
+        await connection.close();
+        expect(clock.now()).toBe(closedAt);
+    });
+
+    it('a hand-over that settles because its bound aborted it is not confirmed either', async () => {
+        let calls = 0;
+        const {
+            connect,
+            fake,
+            state,
+            advance,
+        } = createFixture({
+            options: {
+                onUpdates: (_updates, _bot, signal) => new Promise((resolve) => {
+                    calls += 1;
+                    signal.addEventListener('abort', () => resolve(), { once: true });
+                }),
+            },
+        });
+
+        await connect();
+        fake.deliver(...updatesOf(10));
+        await settle();
+        await advance(TELEGRAM_HAND_OVER_TIMEOUT_MS, 60_000);
+        expect(await state.get(OFFSET_KEY)).toBe(0);
+        // nothing is left running: only the backoff
+        await advance(2000);
+        expect(calls).toBe(2);
     });
 
     it.each([401, 404])('fails on a refused token (%i) with telegram_auth and never calls again', async (status) => {
@@ -437,10 +644,10 @@ describe('createTelegramConnection', () => {
         fake.fail('getMe', status);
 
         const {
-            connect, 
-            connection, 
-            errors, 
-            advance, 
+            connect,
+            connection,
+            errors,
+            advance,
         } = createFixture({ fake });
 
         await connect();
@@ -456,11 +663,11 @@ describe('createTelegramConnection', () => {
 
     it('fails on a token refused by getUpdates', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            errors, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            errors,
+            advance,
         } = createFixture();
 
         await connect();
@@ -470,15 +677,15 @@ describe('createTelegramConnection', () => {
 
         expect(connection.status()).toBe('failed');
         expect(errors).toMatchObject([{ code: 'telegram_auth' }]);
-        expect(fake.calls).toHaveLength(2);
+        expect(fake.calls).toHaveLength(3);
     });
 
     it('reports a throwing token provider as telegram_auth without its text', async () => {
         const {
-            connect, 
-            connection, 
-            errors, 
-            fake, 
+            connect,
+            connection,
+            errors,
+            fake,
         } = createFixture({ token: () => Promise.reject(new Error(`vault says ${SENTINEL_TOKEN}`)) });
 
         await connect();
@@ -488,45 +695,44 @@ describe('createTelegramConnection', () => {
         expect(fake.calls).toEqual([]);
     });
 
-    it('on 409 is disconnected, reports telegram_connection once naming the other consumer and the webhook, retries with backoff past maxAttempts, and is connected again when a poll succeeds', async () => {
+    it('on 409 is disconnected, reports telegram_connection once naming the other consumer and the webhook, retries with a capped backoff without an end, and is connected again when a poll succeeds', async () => {
         const fake = createFakeBotApi();
-        const conflicts = TELEGRAM_RECONNECT.maxAttempts + 1;
+        const conflicts = 20;
 
         for (let i = 0; i < conflicts; i++) {
             fake.fail('getUpdates', 409, { description: 'Conflict: can\'t use getUpdates method while webhook is active' });
         }
 
         const {
-            connect, 
-            connection, 
-            errors, 
-            statuses, 
-            advance, 
-            times, 
+            connect,
+            connection,
+            errors,
+            statuses,
+            advance,
+            times,
         } = createFixture({ fake });
 
         await connect();
         expect(connection.status()).toBe('disconnected');
 
-        for (let seconds = 0; seconds < 600 && fake.callsOf('getUpdates').length <= conflicts; seconds++) {
+        for (let seconds = 0; seconds < 900 && connection.status() !== 'connected'; seconds++) {
             await advance(1000);
         }
 
-        expect(fake.callsOf('getUpdates')).toHaveLength(conflicts + 1);
+        expect(fake.callsOf('getUpdates')).toHaveLength(conflicts + 2);
         expect(errors).toMatchObject([{
             code: 'telegram_connection',
             message: 'Telegram refused getUpdates with a conflict: another process polls this bot, or a webhook is set for it.',
         }]);
 
-        const polls = times.slice(1);
+        const polls = times.slice(1, conflicts + 2);
 
         for (let i = 1; i < polls.length; i++) {
-            expect(polls[i]! - polls[i - 1]!).toBeGreaterThanOrEqual(1500);
+            expect(polls[i]! - polls[i - 1]!).toBeGreaterThanOrEqual(2000);
+            // the clock moves in seconds
+            expect(polls[i]! - polls[i - 1]!).toBeLessThanOrEqual(TELEGRAM_RECONNECT.maxMs + 1000);
         }
 
-        fake.idle();
-        await settle();
-        expect(connection.status()).toBe('connected');
         expect(statuses).toEqual(['connecting', 'disconnected', 'connected']);
     });
 
@@ -539,20 +745,20 @@ describe('createTelegramConnection', () => {
         await second.connect();
 
         expect(first.connection.status()).toBe('disconnected');
-        expect(fake.callsOf('getUpdates')).toHaveLength(2);
+        expect(fake.callsOf('getUpdates')).toHaveLength(4);
 
         await first.advance(3000);
         expect(second.connection.status()).toBe('disconnected');
-        expect(fake.callsOf('getUpdates')).toHaveLength(3);
+        expect(fake.callsOf('getUpdates')).toHaveLength(5);
     });
 
     it('waits at least retry_after after a 429, bounded, and never gives up on it', async () => {
         const fake = createFakeBotApi();
         const {
-            connect, 
-            connection, 
-            errors, 
-            advance, 
+            connect,
+            connection,
+            errors,
+            advance,
         } = createFixture({ fake });
 
         await connect();
@@ -560,62 +766,126 @@ describe('createTelegramConnection', () => {
         await settle();
         await advance(89_000);
         expect(connection.status()).toBe('disconnected');
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
-        await advance(1000);
         expect(fake.callsOf('getUpdates')).toHaveLength(2);
+        await advance(1000);
+        expect(fake.callsOf('getUpdates')).toHaveLength(3);
 
         // far beyond what a timer holds: a real one would fire at once
         fake.fail('getUpdates', 429, { parameters: { retry_after: 1e12 } });
         await settle();
         await advance(TELEGRAM_RETRY_AFTER_MAX_MS - MINUTE, MINUTE);
-        expect(fake.callsOf('getUpdates')).toHaveLength(2);
-        await advance(MINUTE);
         expect(fake.callsOf('getUpdates')).toHaveLength(3);
+        await advance(MINUTE);
+        expect(fake.callsOf('getUpdates')).toHaveLength(4);
 
         expect(errors).toMatchObject([{ code: 'telegram_connection' }]);
     });
 
-    it('retries a network failure and a missed deadline with backoff and gives up after maxAttempts with telegram_connection', async () => {
+    it('retries network failures and 5xx answers for as long as an outage lasts, with a capped backoff and one report', async () => {
         const fake = createFakeBotApi();
+        const outage = 60;
 
-        fake.hang('getUpdates');
-
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < outage; i++) {
             if (i % 2 === 0) {
                 fake.drop('getMe');
             } else {
-                fake.fail('getMe', 502);
+                fake.fail('getMe', 502, { description: 'Bad Gateway' });
             }
         }
 
-        const failing = createFixture({ fake });
+        const {
+            connect,
+            connection,
+            errors,
+            statuses,
+            times,
+            advance,
+        } = createFixture({ fake });
 
-        await failing.connect();
-        expect(failing.connection.status()).toBe('disconnected');
-        await failing.advance(10 * MINUTE);
-        expect(failing.connection.status()).toBe('failed');
-        expect(fake.calls).toHaveLength(TELEGRAM_RECONNECT.maxAttempts);
-        expect(failing.errors).toMatchObject([{ code: 'telegram_connection' }]);
+        await connect();
+        expect(connection.status()).toBe('disconnected');
 
-        const hanging = createFixture();
+        for (let seconds = 0; seconds < outage * 30 && connection.status() !== 'connected'; seconds++) {
+            await advance(1000);
+        }
 
-        hanging.fake.hang('getUpdates');
-        await hanging.connect();
-        await hanging.advance(TELEGRAM_POLL_DEADLINE_MS - 1000);
-        expect(hanging.connection.status()).toBe('connecting');
-        await hanging.advance(1000);
-        expect(hanging.connection.status()).toBe('disconnected');
-        expect(hanging.fake.callsOf('getUpdates')[0]?.signal?.aborted).toBe(true);
-        await hanging.advance(3000);
-        expect(hanging.fake.callsOf('getUpdates')).toHaveLength(2);
+
+        expect(connection.status()).toBe('connected');
+        expect(statuses).toEqual(['connecting', 'disconnected', 'connected']);
+        expect(fake.callsOf('getMe')).toHaveLength(outage + 1);
+        expect(errors).toMatchObject([{ code: 'telegram_connection', message: 'Telegram cannot be reached; the poll tries again.' }]);
+
+        const waits = times.slice(1, outage).map((time, index) => time - times[index]!);
+
+        expect(waits[0]).toBe(2000);
+        expect(Math.max(...waits)).toBe(TELEGRAM_RECONNECT.maxMs);
+    });
+
+    it('a missed deadline is retried too', async () => {
+        const {
+            connect,
+            connection,
+            fake,
+            errors,
+            advance,
+        } = createFixture();
+
+        fake.hang('getUpdates');
+        await connect();
+        await advance(TELEGRAM_POLL_DEADLINE_MS - 1000);
+        expect(connection.status()).toBe('connecting');
+        await advance(1000);
+        expect(connection.status()).toBe('disconnected');
+        expect(errors).toMatchObject([{ message: 'Telegram cannot be reached; the poll tries again.' }]);
+        expect(fake.callsOf('getUpdates')[0]?.signal?.aborted).toBe(true);
+        await advance(2000);
+        expect(connection.status()).toBe('connected');
+    });
+
+    it.each([400, 403])('an answer no retry changes (%i) is failed', async (status) => {
+        const fake = createFakeBotApi();
+
+        fake.fail('getMe', status);
+
+        const {
+            connect,
+            connection,
+            errors,
+            advance,
+        } = createFixture({ fake });
+
+        await connect();
+        await advance(5 * MINUTE);
+        expect(connection.status()).toBe('failed');
+        expect(errors).toMatchObject([{
+            code: 'telegram_connection',
+            message: `Telegram refused getMe with status ${status}; nothing retries.`,
+        }]);
+        expect(fake.calls).toHaveLength(1);
+    });
+
+    it('scales a wait with the injected random source', async () => {
+        for (const [random, wait] of [[0, 1500], [0.5, 2000], [1, 2500]] as const) {
+            const fake = createFakeBotApi();
+
+            fake.drop('getMe');
+
+            const { connect, advance } = createFixture({ fake, options: { random: () => random } });
+
+            await connect();
+            await advance(wait - 1);
+            expect(fake.calls).toHaveLength(1);
+            await advance(1);
+            expect(fake.calls.length).toBeGreaterThan(1);
+        }
     });
 
     it('a token provider that never settles hangs neither the loop nor a stop', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            advance,
         } = createFixture({ token: () => never() });
 
         await connect();
@@ -637,35 +907,35 @@ describe('createTelegramConnection', () => {
         expect(fake.callsOf('getUpdates')).toEqual([]);
     });
 
-    it('a success resets the failure count', async () => {
+    it('a success resets the backoff and the report', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            errors, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            errors,
+            advance,
         } = createFixture();
 
         await connect();
 
-        for (let i = 0; i < TELEGRAM_RECONNECT.maxAttempts + 3; i++) {
+        for (let i = 1; i <= 5; i++) {
             fake.drop('getUpdates');
             await settle();
             expect(connection.status()).toBe('disconnected');
-            await advance(3000);
+            await advance(2000);
             fake.idle();
-            await advance(1000);
+            await settle();
             expect(connection.status()).toBe('connected');
+            expect(errors).toHaveLength(i);
+            await advance(1000);
         }
-
-        expect(errors).toEqual([]);
     });
 
     it('rejects a second connect while connected; connects again after close with a new getMe', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
+            connect,
+            connection,
+            fake,
         } = createFixture();
 
         await connect();
@@ -677,37 +947,37 @@ describe('createTelegramConnection', () => {
 
         expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
         expect(fake.callsOf('getMe')).toHaveLength(2);
-        expect(fake.callsOf('getUpdates')).toHaveLength(2);
+        expect(fake.callsOf('getUpdates')).toHaveLength(4);
     });
 
     it('close aborts the pending getUpdates at once, is stopped, and nothing is called after it', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            advance,
         } = createFixture();
 
         await connect();
 
         const closing = connection.close();
 
-        expect(fake.callsOf('getUpdates')[0]?.signal?.aborted).toBe(true);
+        expect(fake.callsOf('getUpdates')[1]?.signal?.aborted).toBe(true);
         expect(connection.status()).toBe('stopped');
         await closing;
         expect(connection.close()).toBe(closing);
 
         await advance(10 * MINUTE, 10_000);
-        expect(fake.calls).toHaveLength(2);
+        expect(fake.calls).toHaveLength(3);
         expect(connection.status()).toBe('stopped');
     });
 
     it('close ends a backoff', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            advance,
         } = createFixture();
 
         await connect();
@@ -715,14 +985,14 @@ describe('createTelegramConnection', () => {
         await settle();
         await connection.close();
         await advance(MINUTE);
-        expect(fake.callsOf('getUpdates')).toHaveLength(1);
+        expect(fake.callsOf('getUpdates')).toHaveLength(2);
     });
 
     it('close resolves at TELEGRAM_SHUTDOWN_TIMEOUT_MS when a request ignores its abort', async () => {
         const {
-            connect, 
-            connection, 
-            clock, 
+            connect,
+            connection,
+            clock,
         } = createFixture({ fetch: () => never() });
         let closed = false;
 
@@ -742,11 +1012,11 @@ describe('createTelegramConnection', () => {
 
     it('an abort of the connect signal stops the loop like close', async () => {
         const {
-            connect, 
-            connection, 
-            controller, 
-            fake, 
-            advance, 
+            connect,
+            connection,
+            controller,
+            fake,
+            advance,
         } = createFixture();
 
         await connect();
@@ -755,17 +1025,17 @@ describe('createTelegramConnection', () => {
 
         expect(connection.status()).toBe('stopped');
         await advance(MINUTE);
-        expect(fake.calls).toHaveLength(2);
+        expect(fake.calls).toHaveLength(3);
         await expect(connection.connect({ signal: controller.signal, clock: new ControllableClock() })).rejects.toThrow('stop');
         expect(connection.status()).toBe('stopped');
     });
 
     it('a throwing onError or onStatusChange does not end the loop', async () => {
         const {
-            connect, 
-            connection, 
-            fake, 
-            advance, 
+            connect,
+            connection,
+            fake,
+            advance,
         } = createFixture({
             options: {
                 onError: () => {
@@ -801,18 +1071,18 @@ describe('createTelegramConnection', () => {
             prepare(fake);
 
             const {
-                connect, 
-                connection, 
-                errors, 
-                statuses, 
-                advance, 
+                connect,
+                connection,
+                errors,
+                statuses,
+                advance,
             } = createFixture({ fake });
 
             await connect();
             await advance(6 * MINUTE);
             await connection.close();
 
-            expect(errors).toHaveLength(1);
+            expect(errors.length).toBeGreaterThan(0);
             expect(inspect([errors, statuses, connection], { depth: 10, showHidden: true })).not.toContain('SENTINEL');
         }
     });

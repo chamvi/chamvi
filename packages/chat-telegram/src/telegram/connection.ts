@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { InvalidRunStateError } from '@chamvi/core';
 import type { IClock } from '@chamvi/core';
-import { TELEGRAM_SHUTDOWN_TIMEOUT_MS } from './constants.ts';
+import { TELEGRAM_RELEASE_TIMEOUT_MS, TELEGRAM_SHUTDOWN_TIMEOUT_MS } from './constants.ts';
 import { withTelegramDeadline } from './helpers.ts';
 import { TelegramPoll } from './poll.ts';
 import type {
@@ -34,8 +34,9 @@ type Generation = {
  * (TelegramPoll) and does not wait for Telegram; its failures set the status
  * and go to `onError`. `close` (idempotent per connect, also run by the
  * connect's abort) aborts the call in flight and waits at most
- * TELEGRAM_SHUTDOWN_TIMEOUT_MS for what ignores the abort, then for the
- * release of the lock, so the next poller finds no call of this one left.
+ * TELEGRAM_SHUTDOWN_TIMEOUT_MS for what ignores the abort. The lock is
+ * released before it resolves, unless the store takes longer than
+ * TELEGRAM_RELEASE_TIMEOUT_MS more.
  */
 export function createTelegramConnection(options: TelegramConnectionOptions): ITelegramConnection {
     let current: Generation | undefined;
@@ -70,11 +71,16 @@ export function createTelegramConnection(options: TelegramConnectionOptions): IT
         generation.controller.abort(new InvalidRunStateError('The Telegram connection closed.'));
         changeStatus('stopped');
 
-        try {
-            await withTelegramDeadline(generation.clock, new AbortController().signal, TELEGRAM_SHUTDOWN_TIMEOUT_MS, () => generation.running);
-        } catch {
-            // the loop never rejects: this is the bound, and what is left was aborted
-            generation.poll?.abandon();
+        const within = (ms: number, work: () => Promise<void>) => withTelegramDeadline(
+            generation.clock,
+            new AbortController().signal,
+            ms,
+            work,
+        ).then(() => true, () => false);
+
+        // neither work rejects: false is the bound, and what is left was aborted
+        if (!await within(TELEGRAM_SHUTDOWN_TIMEOUT_MS, () => generation.running)) {
+            await within(TELEGRAM_RELEASE_TIMEOUT_MS, async () => generation.poll?.release());
         }
     };
 
@@ -102,9 +108,9 @@ export function createTelegramConnection(options: TelegramConnectionOptions): IT
 
             const controller = new AbortController();
             const generation: Generation = {
-                clock, 
-                controller, 
-                running: Promise.resolve(), 
+                clock,
+                controller,
+                running: Promise.resolve(),
             };
             const isCurrent = () => current === generation && !generation.closing;
             const onAbort = () => {
@@ -124,6 +130,7 @@ export function createTelegramConnection(options: TelegramConnectionOptions): IT
             generation.poll = new TelegramPoll({
                 options,
                 ...(lock ? { lock } : {}),
+                random: options.random ?? Math.random,
                 clock,
                 signal: controller.signal,
                 onStatus: (next) => {

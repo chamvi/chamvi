@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { randomUUID } from 'node:crypto';
 import type { ClockTimer } from '@chamvi/core';
 import { TELEGRAM_POLL_LOCK_TTL_MS } from './constants.ts';
 import { telegramConnectionError, withTelegramDeadline } from './helpers.ts';
@@ -21,6 +22,9 @@ const RENEW_MS = TELEGRAM_POLL_LOCK_TTL_MS / 3;
 export class TelegramPollLease {
     protected ctx: TelegramPollLeaseContext;
 
+    /** Of this lease only: a release that ends late never frees a later lease of the same process. */
+    protected owner: string;
+
     protected loss = new AbortController();
 
     protected stop = new AbortController();
@@ -36,6 +40,7 @@ export class TelegramPollLease {
 
     constructor(ctx: TelegramPollLeaseContext) {
         this.ctx = ctx;
+        this.owner = `${ctx.owner}:${randomUUID()}`;
     }
 
     get lost(): AbortSignal {
@@ -65,7 +70,7 @@ export class TelegramPollLease {
 
     protected async take(): Promise<boolean> {
         const at = this.ctx.clock.now();
-        const token = await this.ctx.service.acquire(this.ctx.key, this.ctx.owner, TELEGRAM_POLL_LOCK_TTL_MS);
+        const token = await this.ctx.service.acquire(this.ctx.key, this.owner, TELEGRAM_POLL_LOCK_TTL_MS);
 
         if (token === undefined) {
             return false;
@@ -83,7 +88,7 @@ export class TelegramPollLease {
 
         try {
             if (await this.acquiring?.catch(() => false)) {
-                await this.ctx.service.release(this.ctx.key, this.ctx.owner);
+                await this.ctx.service.release(this.ctx.key, this.owner);
             }
         } catch (error) {
             this.ctx.report(telegramConnectionError('Releasing the Telegram poll lock failed; it expires by itself.', error));
@@ -110,7 +115,7 @@ export class TelegramPollLease {
                 this.ctx.clock,
                 this.stop.signal,
                 RENEW_MS,
-                async () => this.ctx.service.renew(this.ctx.key, this.ctx.owner, TELEGRAM_POLL_LOCK_TTL_MS),
+                async () => this.ctx.service.renew(this.ctx.key, this.owner, TELEGRAM_POLL_LOCK_TTL_MS),
             );
         } catch {
             // as a refusal: whether the lease was extended is unknown

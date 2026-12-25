@@ -21,7 +21,7 @@ export const TELEGRAM_AUTH_ERROR_CODE = 'telegram_auth';
  */
 export const TELEGRAM_ANSWER_MAX_BYTES = 8 * 1024 * 1024;
 
-/** The connection failed or waits: a conflict, a rate limit, retries exhausted, the offset or the lock unavailable. */
+/** The connection waits or failed: Telegram out of reach, a conflict, a rate limit, the offset or the lock unavailable, a hand-over given up. */
 export const TELEGRAM_CONNECTION_ERROR_CODE = 'telegram_connection';
 
 /** The `timeout` of a long poll. */
@@ -36,7 +36,7 @@ export const TELEGRAM_POLL_DEADLINE_MS = 40_000;
 /** An empty answer that came sooner is followed by the next poll only this long after the last one began. */
 export const TELEGRAM_POLL_INTERVAL_MIN_MS = 1000;
 
-/** The bound on every other call, and on a read or write of the offset. */
+/** The bound on every other call, on a read or write of the offset and on an acquire of the lock. */
 export const TELEGRAM_REQUEST_TIMEOUT_MS = 30_000;
 
 /** The longest wait a `retry_after` gets: an unbounded one could exceed what a timer holds, which fires at once. */
@@ -45,22 +45,35 @@ export const TELEGRAM_RETRY_AFTER_MAX_MS = 3_600_000;
 /**
  * Retry after a failed call: attempt n (0-based) waits
  * `min(maxMs, initialMs * factor^n)`, scaled by a random factor in
- * `1 ± jitter` and capped at `maxMs`; after `maxAttempts` failures in a row
- * the connection stays failed. A conflict (409) and a rate limit (429) are
- * retried without that end.
+ * `1 ± jitter` and capped at `maxMs`, without an end: a bot comes back by
+ * itself after an outage of any length. An answered call resets it.
  */
 export const TELEGRAM_RECONNECT = Object.freeze({
     initialMs: 2000,
     factor: 1.8,
     maxMs: 30_000,
     jitter: 0.25,
-    maxAttempts: 12,
 });
 
-/** The bound on ending the poll when the channel stops. */
-export const TELEGRAM_SHUTDOWN_TIMEOUT_MS = 30_000;
+/**
+ * The backstop on handing one batch over; past it the batch is given up and
+ * comes again. One accept takes about a minute at most (a voice message:
+ * CHAT_VOICE_TIMEOUT_MS of @chamvi/chat, 60 s, plus intake's retries), but the
+ * messages of one chat go one after another, so it leaves room for several.
+ */
+export const TELEGRAM_HAND_OVER_TIMEOUT_MS = 600_000;
 
-/** The Chat state key of a bot's offset: this prefix and the bot id. */
+/**
+ * The bound on what ignores its abort: when the channel stops, and before a
+ * batch is handed over again. With TELEGRAM_RELEASE_TIMEOUT_MS it stays below
+ * CHAT_STOP_TIMEOUT_MS of @chamvi/chat (30 s), the bound around a stop.
+ */
+export const TELEGRAM_SHUTDOWN_TIMEOUT_MS = 20_000;
+
+/** How long a stop that reached TELEGRAM_SHUTDOWN_TIMEOUT_MS still waits for the release of the lock. */
+export const TELEGRAM_RELEASE_TIMEOUT_MS = 5000;
+
+/** The Chat state key of a bot's offset: this prefix and the bot id. 0: started, no update received yet; absent: never started. */
 export const TELEGRAM_OFFSET_KEY_PREFIX = 'chamvi:telegram:offset:';
 
 /**

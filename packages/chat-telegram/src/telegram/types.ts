@@ -78,16 +78,16 @@ export type TelegramIdentity = {
 };
 
 /**
- * `connecting`: until the first answered poll. `disconnected`: a call failed
- * and is retried. `held-elsewhere`: another replica polls this bot.
- * `failed`: the token was refused or the retries are exhausted; nothing reconnects.
+ * `connecting`: until the first answered poll. `disconnected`: a call failed,
+ * or a hand-over was given up, and is retried. `held-elsewhere`: another replica polls this bot.
+ * `failed`: Telegram refused the token, or a call in a way no retry changes; nothing reconnects.
  */
 export type TelegramConnectionStatus = 'stopped' | 'connecting' | 'connected' | 'disconnected' | 'held-elsewhere' | 'failed';
 
 /** The store lock that lets one replica poll a bot (Telegram answers a second getUpdates with a conflict). */
 export type TelegramPollLock = {
     service: Pick<ILockService, 'acquire' | 'renew' | 'release'>;
-    /** Default a random uuid per connection object. */
+    /** Names this process in the lease, each acquire adds its own suffix; default a random uuid per connection object. */
     owner?: string;
 };
 
@@ -98,14 +98,17 @@ export type TelegramConnectionOptions = {
     /**
      * One batch in update_id order; resolves when every update was handed over
      * or dropped, never rejects (a rejection is reported and the whole batch
-     * passed). The next poll waits for it. `signal` aborts when the batch is
-     * given up (a stop, a lost lock): Telegram then delivers it again.
+     * passed). The next poll waits for it, at most
+     * TELEGRAM_HAND_OVER_TIMEOUT_MS. `signal` aborts when the batch is given up
+     * (a stop, a lost lock, that bound): Telegram then delivers it again.
      */
     onUpdates: (updates: TelegramUpdate[], bot: TelegramBot, signal: AbortSignal) => Promise<void>;
     onError: (error: unknown) => void;
     onStatusChange?: () => void;
     /** Without it nothing keeps a second process from polling the same bot. */
     lock?: TelegramPollLock;
+    /** The source of the jitter, 0 to 1; default Math.random. */
+    random?: () => number;
 };
 
 export interface ITelegramConnection {
@@ -122,6 +125,7 @@ export interface ITelegramConnection {
 export type TelegramPollContext = {
     options: Pick<TelegramConnectionOptions, 'api' | 'state' | 'onUpdates'>;
     lock?: Required<TelegramPollLock>;
+    random: () => number;
     clock: IClock;
     /** Aborts when the connection closes. */
     signal: AbortSignal;

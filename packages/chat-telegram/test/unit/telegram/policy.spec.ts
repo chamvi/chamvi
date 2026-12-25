@@ -116,9 +116,9 @@ describe('identityOf', () => {
             direct: false,
         });
         expect(identify({
-            chat: CHAT, 
-            is_topic_message: true, 
-            message_thread_id: 7, 
+            chat: CHAT,
+            is_topic_message: true,
+            message_thread_id: 7,
         })).toMatchObject({
             chat: `telegram:${GROUP}:7`,
             chatId: String(GROUP),
@@ -142,9 +142,9 @@ describe('identityOf', () => {
             { chat: CHAT },
             { chat: CHAT, message_thread_id: 7 },
             {
-                chat: CHAT, 
-                is_topic_message: true, 
-                message_thread_id: 7, 
+                chat: CHAT,
+                is_topic_message: true,
+                message_thread_id: 7,
             },
         ] satisfies Partial<TelegramMessage>[]) {
             expect(identify(input)?.chat).toBe(adapter.parseMessage(telegramMessage(input)).threadId);
@@ -159,10 +159,10 @@ describe('identityOf', () => {
         for (const input of [
             {
                 from: {
-                    id: OTHER_USER, 
-                    is_bot: true, 
-                    first_name: 'other', 
-                }, 
+                    id: OTHER_USER,
+                    is_bot: true,
+                    first_name: 'other',
+                },
             },
             { from: BOT },
             { from: { ...BOT, is_bot: false } },
@@ -173,16 +173,16 @@ describe('identityOf', () => {
                 text: undefined,
                 caption: 'look',
                 photo: [{
-                    file_id: 'p', 
-                    width: 1, 
-                    height: 1, 
-                }], 
+                    file_id: 'p',
+                    width: 1,
+                    height: 1,
+                }],
             },
             { text: undefined, sticker: { file_id: 's', emoji: '👍' } },
             {
-                text: undefined, 
-                voice, 
-                caption: 'listen', 
+                text: undefined,
+                voice,
+                caption: 'listen',
             },
             { from: undefined },
         ] as Partial<TelegramMessage>[]) {
@@ -255,6 +255,20 @@ describe('the mention rule', () => {
         }
     });
 
+    it('ignores an entity whose offset or length is no non-negative safe integer', () => {
+        const text = 'hi @chamvi_bot';
+
+        for (const patch of [
+            // String.prototype.slice would count from the end, or read a missing one as 0
+            { offset: -11 },
+            { offset: '3' },
+            { offset: 3.5 },
+            { offset: 3, length: Infinity },
+        ]) {
+            expect(identify(withEntity(text, 'mention', '@chamvi_bot', patch))?.mentioned, JSON.stringify(patch)).toBe(false);
+        }
+    });
+
     it('reads the mention at its UTF-16 offset after an emoji', () => {
         const input = withEntity('👍👍 @chamvi_bot hi', 'mention', '@chamvi_bot');
 
@@ -279,9 +293,9 @@ describe('isAllowed', () => {
 
         expect(isAllowed(policy, identify(mention)!)).toBe(true);
         expect(isAllowed(policy, identify({
-            ...mention, 
-            is_topic_message: true, 
-            message_thread_id: 7, 
+            ...mention,
+            is_topic_message: true,
+            message_thread_id: 7,
         })!)).toBe(true);
         expect(isAllowed(policy, identify({ chat: CHAT })!)).toBe(false);
         expect(isAllowed(policy, identify({ ...mention, from: other })!)).toBe(false);
@@ -291,9 +305,9 @@ describe('isAllowed', () => {
 
     it('allows an unmentioned group message with requireMention false', () => {
         const open = resolvePolicy({
-            users: [String(USER)], 
-            chats: [String(GROUP)], 
-            requireMention: false, 
+            users: [String(USER)],
+            chats: [String(GROUP)],
+            requireMention: false,
         });
 
         expect(isAllowed(open, identify({ chat: CHAT })!)).toBe(true);

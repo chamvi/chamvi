@@ -5,8 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TelegramUpdate } from '@chat-adapter/telegram';
 import { ChamviError } from '@chamvi/errors';
 import type { ClockTimer, IClock } from '@chamvi/core';
+import { isObject } from 'smob';
+import { TelegramRequestError } from '../errors/index.ts';
 import { TELEGRAM_CONNECTION_ERROR_CODE, TELEGRAM_RECONNECT } from './constants.ts';
 
 export function telegramConnectionError(message: string, cause?: unknown): ChamviError {
@@ -17,20 +20,20 @@ export function telegramConnectionError(message: string, cause?: unknown): Chamv
     });
 }
 
-/** `ms` scaled by a random factor in `1 ± TELEGRAM_RECONNECT.jitter`. */
-export function jitterTelegramDelay(ms: number): number {
-    return Math.max(1, Math.round(ms * (1 + TELEGRAM_RECONNECT.jitter * (2 * Math.random() - 1))));
+/** `ms` scaled by a factor in `1 ± TELEGRAM_RECONNECT.jitter`; `random` yields 0 to 1. */
+export function jitterTelegramDelay(ms: number, random: () => number): number {
+    return Math.max(1, Math.round(ms * (1 + TELEGRAM_RECONNECT.jitter * (2 * random() - 1))));
 }
 
 /** The wait before retry `attempt` (0-based), see TELEGRAM_RECONNECT. */
-export function telegramBackoffMs(attempt: number): number {
+export function telegramBackoffMs(attempt: number, random: () => number): number {
     const {
         initialMs,
         factor,
         maxMs,
     } = TELEGRAM_RECONNECT;
 
-    return Math.min(maxMs, jitterTelegramDelay(Math.min(maxMs, initialMs * factor ** attempt)));
+    return Math.min(maxMs, jitterTelegramDelay(Math.min(maxMs, initialMs * factor ** attempt), random));
 }
 
 /** `promise`, or the signal's reason once it aborts first; a promise left behind is never unhandled. */
@@ -89,4 +92,31 @@ export async function waitTelegramDelay(clock: IClock, signal: AbortSignal, ms: 
     } finally {
         timer?.clear();
     }
+}
+
+/** The fixed reason of what is retried: never Telegram's text or a fetch error's. */
+export function describeTelegramFailure(error: unknown): ChamviError {
+    if (error instanceof TelegramRequestError && error.status !== undefined) {
+        return telegramConnectionError(`Telegram answered ${error.method} with status ${error.status}; the poll tries again.`);
+    }
+
+    // the loop's own: the state failed, or nothing can be read from an answer
+    if (error instanceof ChamviError && !(error instanceof TelegramRequestError)) {
+        return error;
+    }
+
+    return telegramConnectionError('Telegram cannot be reached; the poll tries again.');
+}
+
+/** The updates with an id, in its order; undefined when the answer is no list, or a list without one of them. */
+export function readTelegramBatch(answer: unknown): TelegramUpdate[] | undefined {
+    if (!Array.isArray(answer)) {
+        return undefined;
+    }
+
+    const batch = answer
+        .filter((update: unknown): update is TelegramUpdate => isObject(update) && Number.isSafeInteger(update.update_id))
+        .sort((a, b) => a.update_id - b.update_id);
+
+    return batch.length === 0 && answer.length > 0 ? undefined : batch;
 }

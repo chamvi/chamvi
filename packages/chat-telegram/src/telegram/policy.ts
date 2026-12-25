@@ -34,9 +34,9 @@ function readTelegramIds(
     value: unknown,
     option: string,
     rule: {
-        list: string; 
-        entry: string; 
-        matches: (entry: unknown) => boolean 
+        list: string;
+        entry: string;
+        matches: (entry: unknown) => boolean
     },
 ): string[] {
     if (!Array.isArray(value)) {
@@ -98,8 +98,14 @@ function hasBotEntity(message: TelegramMessage, bot: TelegramBot): boolean {
             return isObject(entity.user) && String(entity.user.id) === bot.id;
         }
 
+        const { offset, length } = entity;
+
+        if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0) {
+            return false;
+        }
+
         // offsets and lengths count UTF-16 code units, as JavaScript strings do
-        const part = text.slice(entity.offset, entity.offset + entity.length).toLowerCase();
+        const part = text.slice(offset, offset + length).toLowerCase();
 
         return entity.type === 'mention' ? part === name : entity.type === 'bot_command' && part.endsWith(name);
     });
