@@ -22,7 +22,6 @@ import type {
     ILogger,
     ResolvedConnection,
 } from '@chamvi/core';
-import { isChamviError } from '@chamvi/errors';
 import { createTelegramChat } from '../telegram/module.ts';
 import type { TelegramChatOptions, TelegramChatSetup } from '../telegram/types.ts';
 import { ERROR_CLASS_MAX_LENGTH, TELEGRAM_CONNECTION_TYPE } from './constants.ts';
@@ -40,7 +39,7 @@ function invalid(message: string): InvalidAgentDefinitionError {
 }
 
 /**
- * How a log line or a reason names an error whose message may quote a value:
+ * How a reason names an error whose message may quote a value:
  * by its class only, never by its `name`, which anyone can set.
  */
 function unexpectedError(error: unknown): string {
@@ -268,7 +267,7 @@ function swapTelegramChannel(input: TelegramInstanceInput): void {
 
         container.resolve(AppToken.LOGGER).error('telegram channel start failed', undefined, {
             connection: instance.name,
-            ...(isChamviError(error) ? connectionErrorFields(error) : { reason: unexpectedError(error) }),
+            ...connectionErrorFields(error),
         });
         instance.chat = undefined;
         instance.connection = {

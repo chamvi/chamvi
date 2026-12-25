@@ -23,6 +23,7 @@ import type { ConnectionTypeDefinition, IKeyring } from '@chamvi/core';
 import {
     AppToken,
     configModule,
+    connectionErrorFields,
     createLogger,
     engineModule,
     readStoredConnections,
@@ -94,6 +95,33 @@ async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
 
     throw new Error('expected a rejection');
 }
+
+describe('connectionErrorFields', () => {
+    it('shows the code and message of a ChamviError', () => {
+        expect(connectionErrorFields(new DecryptionFailedError())).toEqual({
+            code: 'decryption_failed',
+            reason: new DecryptionFailedError().message,
+        });
+    });
+
+    it('names any other error by its class, never by its message or its name, which anyone can set', () => {
+        const error = Object.assign(new TypeError(`refused ${SECRET}`), { name: SECRET });
+
+        expect(connectionErrorFields(error)).toEqual({ reason: 'TypeError' });
+    });
+
+    it('cuts a class name to 64 characters', () => {
+        const name = `${'X'.repeat(500)}Error`;
+        const { [name]: LongError } = { [name]: class extends Error {} };
+
+        expect(connectionErrorFields(new LongError!())).toEqual({ reason: 'X'.repeat(64) });
+    });
+
+    it('says unknown for what is no error or has no class name', () => {
+        expect(connectionErrorFields(SECRET)).toEqual({ reason: 'unknown error' });
+        expect(connectionErrorFields(Object.assign(new Error('x'), { constructor: undefined }))).toEqual({ reason: 'unknown error' });
+    });
+});
 
 describe('readStoredConnections()', () => {
     it('returns the rows of the type with their values, revision and id', async () => {
