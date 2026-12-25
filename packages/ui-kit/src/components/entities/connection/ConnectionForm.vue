@@ -36,6 +36,7 @@ import {
 } from 'vue';
 import { useAppContext } from '../../../core/context/module.ts';
 import { createPoller } from '../../../core/polling/module.ts';
+import ConnectionRepair from './ConnectionRepair.vue';
 import { CONNECTIONS_POLL_MS } from './constants.ts';
 import { useConnectionForm } from './form.ts';
 import { connectionProblem } from './helpers.ts';
@@ -215,6 +216,8 @@ onScopeDispose(() => applyingPoller.stop());
 // adding: the create verdict was checked before the form opened; editing: an upper bound, a 403 shows inline
 const canWrite = computed(() => props.name === undefined || session.allowed(Permission.CONNECTION_WRITE));
 const canEdit = computed(() => canWrite.value && (view.value?.editable ?? true));
+// an `embedded` form has the session's own reset in the panel above
+const canReset = computed(() => !props.embedded && view.value?.state === 'failed' && view.value.editable && canWrite.value);
 const canTest = computed(() => !adding.value && canWrite.value && definition.value?.testable === true);
 const canDelete = computed(() => canWrite.value && view.value?.deletable === true);
 const accountId = computed(() => {
@@ -373,6 +376,14 @@ watch(confirmation, async (open, previous) => {
         >
             {{ problem }}
         </div>
+
+        <ConnectionRepair
+            v-if="canReset && name !== undefined && view"
+            :name="name"
+            :view="view"
+            @reset="form.refresh()"
+            @outdated="form.refresh($event)"
+        />
 
         <div
             v-if="!canWrite"

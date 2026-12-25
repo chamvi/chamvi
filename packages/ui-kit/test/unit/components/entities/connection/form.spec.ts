@@ -606,6 +606,155 @@ describe('ConnectionForm', () => {
         });
     });
 
+    describe('a connection whose stored secrets cannot be read', () => {
+        const CONFIG = 'GET /connections/mail-work/config';
+        const RESET = 'POST /connections/mail-work/config/reset';
+        const REASON = 'The stored secrets cannot be read (decryption_failed): Decryption failed: the keyring holds no key "old".';
+        const failed = view({ state: 'failed', reason: REASON });
+        const afterReset = withField(view({
+            state: 'incomplete',
+            missing: ['Password'],
+            revision: 4,
+            applying: true,
+        }), 'password', { source: { kind: 'unset' }, set: false });
+
+        const byId = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`);
+
+        async function mountFailed(routes: Record<string, Responder> = {}) {
+            const server = { current: failed };
+            const form = await mount({ routes: { [CONFIG]: () => server.current, ...routes } });
+
+            return {
+                form,
+                server,
+                reset: async () => {
+                    byId(form.root, 'connection-repair-reset')!.click();
+                    await flush();
+                    byId(form.root, 'connection-repair-confirm')!.click();
+                    await flush();
+                    await flush();
+                },
+            };
+        }
+
+        it('renders the repair action under the failed reason and re-reads the view after a reset', async () => {
+            const page = await mountFailed({
+                [RESET]: () => {
+                    page.server.current = afterReset;
+
+                    return afterReset;
+                },
+            });
+            const { root } = page.form;
+
+            expect(byId(root, 'connection-state')?.textContent).toContain('no key "old"');
+            expect(byId(root, 'connection-repair')).not.toBeNull();
+
+            // typed before the reset: still what the connection needs
+            page.form.button('Replace')!.click();
+            await flush();
+            page.form.type(page.form.input('password')!, 'typed');
+            await page.reset();
+
+            expect(page.form.calls.find((call) => `${call.method} ${call.url}` === RESET)?.body).toEqual({ revision: 3, generation: 'gen-1' });
+            expect(byId(root, 'connection-repair')).toBeNull();
+            expect(byId(root, 'connection-state')?.textContent).toContain('Password missing');
+            expect(byId(root, 'connection-notice')?.textContent).toContain('The change is being applied.');
+            expect(root.querySelector('[data-testid="secret-set"]')).toBeNull();
+            expect(page.form.input('password')?.value).toBe('typed');
+            expect(page.form.input('host')?.value).toBe('imap.example.com');
+        });
+
+        it('renders no repair action for a failed connection that is not editable, for a session without chamvi_connection_write, and for any other state', async () => {
+            const cases: Parameters<typeof mount>[0][] = [
+                { current: { ...failed, editable: false } },
+                { current: failed, allowed: [Permission.CONNECTION_READ] },
+                { current: view({ state: 'incomplete', reason: 'The host is refused.' }) },
+                { current: view({ state: 'not_configured' }) },
+                { current: view() },
+                { current: failed, embedded: { title: 'Access policy', unconfiguredText: 'Nobody.' } },
+            ];
+
+            for (const options of cases) {
+                const form = await mount(options);
+
+                expect(byId(form.root, 'connection-repair')).toBeNull();
+                mounted?.unmount();
+            }
+        });
+
+        it.each([
+            ['connection_changed', 'The connection "mail-work" was changed.'],
+            ['conflict', 'The stored secrets can be read: there is nothing to reset.'],
+        ])('a reset answered 409 %s re-reads the view, shows the sentence and keeps what was typed', async (code, message) => {
+            const page = await mountFailed({
+                [RESET]: () => {
+                    page.server.current = view({ revision: 5, settings: { host: 'imap.changed', port: 993 } });
+
+                    throw new ApiError(409, code, message);
+                },
+                'PUT /connections/mail-work/config': () => view({ revision: 6 }),
+            });
+
+            page.form.type(page.form.input('port')!, '143');
+            await page.reset();
+
+            expect(byId(page.form.root, 'connection-repair')).toBeNull();
+            expect(byId(page.form.root, 'connection-form-failure')?.textContent?.trim()).toBe(message);
+            expect(page.form.input('host')?.value).toBe('imap.changed');
+            expect(page.form.input('port')?.value).toBe('143');
+
+            await page.form.submit();
+            expect(page.form.calls.at(-1)?.body).toMatchObject({ revision: 5, settings: { host: 'imap.changed', port: 143 } });
+        });
+
+        it.each([
+            [409, 'connection_held', 'The connection "mail-work" is held elsewhere.'],
+            [403, 'forbidden', 'Missing permission.'],
+        ])('a reset refused with %i %s shows the sentence and changes nothing', async (status, code, message) => {
+            const page = await mountFailed({
+                [RESET]: () => {
+                    throw new ApiError(status, code, message);
+                },
+            });
+
+            await page.reset();
+
+            expect(byId(page.form.root, 'connection-repair-error')?.textContent).toContain(message);
+            expect(byId(page.form.root, 'connection-state')?.textContent).toContain('no key "old"');
+            expect(page.form.calls.filter((call) => `${call.method} ${call.url}` === CONFIG)).toHaveLength(1);
+        });
+
+        it('repairs without the button by a save that sets the secret, and names what a save left out', async () => {
+            let saves = 0;
+            const page = await mountFailed({
+                'PUT /connections/mail-work/config': () => {
+                    saves += 1;
+
+                    if (saves === 1) {
+                        throw new ApiError(409, 'conflict', 'The stored secrets of the connection "mail-work" cannot be read: set SMTP password too, or reset the connection.');
+                    }
+
+                    return view({ revision: 4, applying: true });
+                },
+            });
+
+            page.form.button('Replace')!.click();
+            await flush();
+            page.form.type(page.form.input('password')!, 'again');
+            await page.form.submit();
+
+            expect(byId(page.form.root, 'connection-form-failure')?.textContent).toContain('set SMTP password too');
+            expect(page.form.input('password')?.value).toBe('again');
+
+            await page.form.submit();
+
+            expect(page.form.calls.at(-1)?.body).toMatchObject({ secrets: { set: { password: 'again' } } });
+            expect(byId(page.form.root, 'connection-repair')).toBeNull();
+            expect(byId(page.form.root, 'connection-notice')?.textContent).toContain('The change is being applied.');
+        });
+    });
+
     it('reports a field issue at its field and keeps a typed secret for another try', async () => {
         const unset = withField(view(), 'password', { source: { kind: 'unset' }, set: false });
         const form = await mount({

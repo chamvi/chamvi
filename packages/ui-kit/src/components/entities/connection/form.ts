@@ -458,6 +458,45 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         });
     }
 
+    /**
+     * Loads the stored config again and keeps what was typed: every edited
+     * control, and a secret whose input is still open. `message` says why.
+     */
+    async function refresh(message?: string): Promise<void> {
+        if (name === undefined) {
+            return;
+        }
+
+        await exclusive(async () => {
+            const before = view.value;
+
+            try {
+                const next = await client.connection.getConfig(name);
+                const typed = fields.value
+                    .filter((field) => (values[field.key] ?? '') !== (field.kind === 'secret' ? '' : toDraft(before?.settings[field.key])))
+                    .map((field) => [field.key, values[field.key] ?? ''] as const);
+
+                view.value = next;
+                testResult.value = undefined;
+                v.setExternalIssues([]);
+                seedValues();
+
+                for (const [key, draft] of typed) {
+                    // a field env or code sets by now has no control
+                    if (Object.hasOwn(values, key)) {
+                        values[key] = draft;
+                    }
+                }
+
+                v.$reset();
+                stale.value = false;
+                formError.value = message;
+            } catch (e) {
+                formError.value = statusOf(asApiError(e));
+            }
+        });
+    }
+
     void load();
 
     return {
@@ -484,6 +523,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         askDelete,
         cancelConfirmation,
         confirm,
+        refresh,
         reload,
     };
 }
