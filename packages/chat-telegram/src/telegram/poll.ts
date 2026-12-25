@@ -6,6 +6,7 @@
  */
 
 import type { TelegramUpdate } from '@chat-adapter/telegram';
+import { errorClassName } from '@chamvi/core';
 import { ChamviError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { TelegramRequestError } from '../errors/index.ts';
@@ -100,7 +101,7 @@ export class TelegramPoll {
             }
         } catch (error) {
             if (!this.ctx.signal.aborted) {
-                this.fail(telegramConnectionError(`The Telegram poll ended on an unexpected error (${Error.isError(error) ? error.name : typeof error}).`));
+                this.fail(telegramConnectionError(`The Telegram poll ended on an unexpected error (${errorClassName(error)}).`));
             }
         }
 
@@ -500,7 +501,7 @@ export class TelegramPoll {
 
             if (!inner.aborted) {
                 // its text could repeat a message
-                this.ctx.report(telegramConnectionError(`Handing over ${batch.length} Telegram update(s) failed (${Error.isError(error) ? error.name : typeof error}); they are passed.`));
+                this.ctx.report(telegramConnectionError(`Handing over ${batch.length} Telegram update(s) failed (${errorClassName(error)}); they are passed.`));
             }
         }
 

@@ -48,6 +48,7 @@
         "packages/tool-calendar-ui": {"component": "tool-calendar-ui"},
         "packages/github-ui": {"component": "github-ui"},
         "packages/chat-discord-ui": {"component": "chat-discord-ui"},
+        "packages/chat-telegram-ui": {"component": "chat-telegram-ui"},
         "packages/chat-whatsapp-ui": {"component": "chat-whatsapp-ui"}
     },
     "plugins": [
@@ -98,6 +99,7 @@
                 "tool-calendar-ui",
                 "github-ui",
                 "chat-discord-ui",
+                "chat-telegram-ui",
                 "chat-whatsapp-ui"
             ]
         },

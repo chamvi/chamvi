@@ -336,7 +336,7 @@ describe('Telegram intake', () => {
         const value = await started();
 
         parse.mockImplementationOnce(() => {
-            throw new TypeError('hello');
+            throw Object.assign(new TypeError('hello'), { name: 'hello' });
         });
         await value.deliver(telegramMessage(), telegramMessage({ message_id: 2, text: 'next' }));
 

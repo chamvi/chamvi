@@ -26,3 +26,5 @@ packages/tool-mail-ui/test-results/
 packages/tool-mail-ui/playwright-report/
 packages/chat-whatsapp-ui/test-results/
 packages/chat-whatsapp-ui/playwright-report/
+packages/chat-telegram-ui/test-results/
+packages/chat-telegram-ui/playwright-report/

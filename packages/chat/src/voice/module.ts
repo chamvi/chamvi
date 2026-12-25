@@ -6,7 +6,7 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import { TimeoutError } from '@chamvi/core';
+import { TimeoutError, errorClassName } from '@chamvi/core';
 import type { ChamviError } from '@chamvi/errors';
 import { transcribe } from 'ai';
 import { isObject } from 'smob';
@@ -208,11 +208,11 @@ export function untilAborted<T>(promise: PromiseLike<T>, signal: AbortSignal): P
 
 /**
  * A failed download or transcription as a `chat_request` error naming only
- * the original's name and message (cut), never the original: a provider
+ * the original's class and message (cut), never the original: a provider
  * error may carry the request body, and with it the audio.
  */
 function chatVoiceFailure(options: ResolvedChatChannelOptions, error: unknown): ChamviError {
-    const name = Error.isError(error) ? error.name : typeof error;
+    const name = errorClassName(error);
     const message = Error.isError(error) ? error.message : '';
     const detail = `${name}${message ? `: ${message}` : ''}`;
 

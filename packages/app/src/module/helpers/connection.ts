@@ -7,7 +7,12 @@
 
 import type { ChamviError } from '@chamvi/errors';
 import { isChamviError, isStorageError } from '@chamvi/errors';
-import { DecryptionFailedError, InvalidAgentDefinitionError, resolveConnection } from '@chamvi/core';
+import {
+    DecryptionFailedError,
+    InvalidAgentDefinitionError,
+    errorClassName,
+    resolveConnection,
+} from '@chamvi/core';
 import type { ConnectionValues, ResolveConnectionInput, ResolvedConnection } from '@chamvi/core';
 import type { AgentIssue } from '@chamvi/core-kit';
 import type { IContainer } from 'eldin';
@@ -23,25 +28,9 @@ import { isSchemaBehindError } from './schema.ts';
 /** The unreadable rows (name and generation) already warned about per app: a reload of the type reads them again. */
 const WARNED_UNREADABLE = new WeakMap<IContainer, Set<string>>();
 
-/** The longest class name `connectionErrorClass()` returns. */
-const ERROR_CLASS_MAX_LENGTH = 64;
-
-/**
- * The class name of an error met around a connection, at most 64 characters:
- * what a reason or a log line may show of one whose message may quote a value
- * (so may its `name`, which anyone can set). `unknown` for no error. Never
- * throws: it runs while a failed load is being handled.
- */
+/** The class name of an error met around a connection: what a reason or a log line may show of it (`errorClassName()`). */
 export function connectionErrorClass(error: unknown): string {
-    let name: unknown;
-
-    try {
-        name = Error.isError(error) ? error.constructor?.name : undefined;
-    } catch {
-        // a getter that throws names no class
-    }
-
-    return typeof name === 'string' && name.length > 0 ? name.slice(0, ERROR_CLASS_MAX_LENGTH) : 'unknown';
+    return errorClassName(error);
 }
 
 /**

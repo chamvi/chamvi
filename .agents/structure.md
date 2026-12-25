@@ -46,7 +46,7 @@ chamvi/
 │   │   ├── app/                     # The SPA (Vite root -> dist/app), own tsconfig for vue-tsc
 │   │   └── test/{unit,e2e}/         # Vitest (routes, app modules), Playwright smoke spec + demo server
 │   ├── {http,ui}-kit/               # @chamvi/{http,ui}-kit
-│   ├── {tool-mail,tool-calendar,github,chat-discord,chat-whatsapp}-ui/ # src/module (Node), app/ (a page, Vite root -> dist/app)
+│   ├── {tool-mail,tool-calendar,github,chat-{discord,telegram,whatsapp}}-ui/ # src/module (Node), app/ (page, Vite root -> dist/app)
 │   ├── app/                         # @chamvi/app
 │   │   ├── src/                     # main entry src/index.ts, subpath entries src/{authup,testing}/index.ts
 │   │   └── test/                    # global-setup.ts (postgres:18-alpine via testcontainers), utils/harness.ts (aliases @chamvi/app/testing's harness)
@@ -112,7 +112,7 @@ chamvi/
 | `@chamvi/ui-kit` | Exists (unpublished) | Vue base of the dashboard and pages: session, `AppShell`, connections, `mountPage()`, `/vite` |
 | `@chamvi/i18n` | Exists (unpublished) | ilingo catalogs (`CATALOGS`, en), `LOCALES`, `matchLocale()`; on `ilingo` |
 | `@chamvi/ui-kit-theme` | Exists (unpublished) | `uiKitTheme()`, the raw `assets/css` |
-| `@chamvi/{tool-mail,tool-calendar,github,chat-discord,chat-whatsapp}-ui` | Exists (unpublished) | One prebuilt dashboard page each at `<uiBase>/ext/<slug>`; `/module`: `toolMailUiModule()`, ... over `uiPageModule()`; only peer the optional `@chamvi/app`; `chat-whatsapp-ui` owns the QR |
+| `@chamvi/{tool-mail,tool-calendar,github,chat-{discord,telegram,whatsapp}}-ui` | Exists (unpublished) | A prebuilt dashboard page each at `<uiBase>/ext/<slug>`; `/module`: `toolMailUiModule()`, ... over `uiPageModule()`; only peer the optional `@chamvi/app`; WhatsApp's owns the QR |
 | `@chamvi/app` | Exists | `createApp()` (`IApp`), built-in orkos modules (config, store, static tokens, engine, agents, scheduler, components, http: see app.md; plus the optional `consoleChannelModule()`, `uiPageModule()`) over an eldin container, `AppToken`s (a repository and a service token per aggregate, `HTTP_CONTROLLERS`, `OPENAPI_DOCUMENTS`), `databaseModule()`, env readers, `readConfig()`, the JSON line logger, the model settings and resolver (`MODEL`, `PROVIDER_*`, `chamvi.json`); the module contract (tokens, `ModuleName`, `approvalUrlOf`, `AppContext`, `ILifecycleHook`, the orkos `IModule` and eldin `IContainer` types); subpaths `/authup` (`authupModule`, `oidcModule`) and `/testing` (`buildModuleHarness()`, `createModuleHarness()`, `memoryStoreModule()`), the other optional modules live in their feature packages on `/module`; re-exports core, access and part of http; depends on access, core, store, store-memory, store-db, http, channel-cron, `hubwire`, `orkos`, `eldin`, `envix`, `routup`, `smob`, `locter`, peer on `ai`, `typeorm`, `pg`, `@routup/decorators` (optional: the AI SDK provider packages and the two `@authup/*` packages; no `@chamvi/*` feature package in any dependency field) |
 | `@chamvi/cli` (`apps/cli`) | Exists | The `chamvi` bin (citty): `dev`, `build`, `start` (`--check`), `run-job`, `migrate`, `migration`, entry loading (a TypeScript entry through `module.registerHooks()` and tsdown's rolldown with the tsconfig tsdown finds from the cwd), signals, exit codes `0/1/2`; `runCli()`; depends on store-db, `citty`, `@oxc-project/runtime`, peer on app (optional `tsdown`) |
 | `@chamvi/coding-claude-code` | Planned | Claude Code coding backend |

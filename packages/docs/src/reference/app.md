@@ -189,7 +189,7 @@ function openclawModule(options?: OpenclawModuleOptions): IModule;         // 'c
 // @chamvi/ui/module
 function uiModule(options?: UiModuleOptions): IModule;                     // 'chamvi:ui'
 
-// @chamvi/tool-mail-ui/module, and likewise the calendar, GitHub, Discord and WhatsApp pages
+// @chamvi/tool-mail-ui/module, and likewise the calendar, GitHub, Discord, Telegram and WhatsApp pages
 function toolMailUiModule(options?: { uiBase?: string }): IModule;         // serves a page at <uiBase>/ext/<slug>
 
 // @chamvi/app

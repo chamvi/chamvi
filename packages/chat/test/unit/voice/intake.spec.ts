@@ -314,8 +314,11 @@ describe('voice messages in chat intake', () => {
     });
 
     it('reports a model error without its request body', async () => {
-        const failure = Object.assign(new Error('provider refused'), {
-            name: 'AI_APICallError',
+        class ProviderError extends Error {}
+
+        const failure = Object.assign(new ProviderError('provider refused'), {
+            // anyone can set the name: the report shows the class
+            name: 'secret-in-the-name',
             requestBodyValues: { audio: 'secret-audio-base64' },
         });
         const ctx = await setup({ model: transcriptionModel(failure) });
@@ -330,7 +333,8 @@ describe('voice messages in chat intake', () => {
         expect(reported).toBeInstanceOf(ChamviError);
         expect((reported as ChamviError).code).toBe(CHAT_REQUEST_ERROR_CODE);
         expect(reported).not.toBe(failure);
-        expect(reported.message).toContain('AI_APICallError: provider refused');
+        expect(reported.message).toContain('ProviderError: provider refused');
+        expect(reported.message).not.toContain('secret-in-the-name');
         expect(reported.cause).toBeUndefined();
         expect(JSON.stringify(reported)).not.toContain('secret-audio-base64');
         expect(inspect(reported, { depth: 10, showHidden: true })).not.toContain('secret-audio-base64');

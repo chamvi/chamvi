@@ -91,8 +91,8 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 - **`PUT /connections/:name/config` on such a connection behaves differently.** A save that sets every secret that cannot be read repairs the connection; with a removed key it answered 409 `decryption_failed`. A save that sets another secret but leaves one that cannot be read is a 409 `conflict` naming the field; beside a single damaged secret it was accepted.
 - **Adding an account whose earlier creation was interrupted** under a key that is gone still answers 409 `decryption_failed`. The reset route, or a save of that connection with its secrets, repairs it.
 - **`@chamvi/core`, for own implementations and callers**: `IConnectionConfigStore` has `reset()` and `findUnreadableSecrets()`; `IConnectionService.replace()` takes `{ config, expected }` and returns the revision; `IConnectionConfigService` has `reset()`, and its `save()` takes the lease owner as a fourth argument.
-- **`@chamvi/ui-kit`**: `ConnectionsPage` and `ConnectionForm` take `bot`, for connections that run a bot: after a save the form [follows it](/guide/ui#when-a-saved-change-applies) until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes).
-- **`connectionErrorClass()` of `@chamvi/app`** names an unexpected error by its class, at most 64 characters. `connectionErrorFields()` uses it too and shows the class, not the error's `name`; for something that is no error it says `unknown` (was `unknown error`).
+- **`@chamvi/ui-kit`**: `ConnectionsPage` and `ConnectionForm` take `bot`, for connections that run a bot: after a save the form [follows it](/guide/ui#when-a-saved-change-applies) until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes). An `embedded` form with `bot` offers **Reset connection** itself. `ConnectionPanel` takes `bot` too (no notice about pairing) and has a `status` slot, `ConnectionForm` an `intro` slot.
+- **`connectionErrorClass()` of `@chamvi/app`** names an unexpected error by its class, at most 64 characters. `connectionErrorFields()` uses it too and shows the class, not the error's `name`; for something that is no error it says `unknown` (was `unknown error`). It is `errorClassName()` of `@chamvi/core`, which a package without `@chamvi/app` can use. `@chamvi/chat` uses it for a failed voice transcription, whose report now starts with the class (`APICallError`) instead of the error's `name` (`AI_APICallError`): adjust an `onError` or a log filter that matches the text.
 
 ### Telegram
 
@@ -100,7 +100,7 @@ A new package, [`@chamvi/chat-telegram`](/deployment/telegram): a Telegram bot a
 
 - **Install** `@chat-adapter/telegram` at exactly `4.49.0` beside it, and allow the app to reach `api.telegram.org`, port 443. No public address or webhook is needed.
 - **New variables**, read by `telegramModule()` only: `TELEGRAM_TOKEN`, `TELEGRAM_USERS`, `TELEGRAM_CHATS` and `TELEGRAM_REQUIRE_MENTION`, for a named instance `TELEGRAM_<NAME>_*`, each also as `<variable>_FILE`. The adapter's own `TELEGRAM_BOT_TOKEN` is not read.
-- **No dashboard page yet**: a Telegram connection is listed in the dashboard and [cannot be edited there](/deployment/telegram#editing-it-in-the-dashboard).
+- **Its dashboard page is a package of its own**, [`@chamvi/chat-telegram-ui`](/deployment/telegram#editing-it-in-the-dashboard): add `chatTelegramUiModule()` to see the status of the bot and to save its token, users, chats and mention rule.
 - **New in `@chamvi/chat`**: the optional platform hook [`acceptSignal(incoming)`](/reference/chat#platform-packages), a platform's own bound on accepting a message. A platform without it behaves as before.
 
 ### `web_fetch` connects to the address it checked

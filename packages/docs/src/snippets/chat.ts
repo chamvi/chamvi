@@ -28,6 +28,7 @@ import { discordModule } from '@chamvi/chat-discord/module';
 import { chatDiscordUiModule } from '@chamvi/chat-discord-ui/module';
 import { createTelegramChat } from '@chamvi/chat-telegram';
 import { telegramModule } from '@chamvi/chat-telegram/module';
+import { chatTelegramUiModule } from '@chamvi/chat-telegram-ui/module';
 import { createWhatsAppChat } from '@chamvi/chat-whatsapp';
 import type { IWhatsAppAuthProvider } from '@chamvi/chat-whatsapp';
 import { whatsappModule } from '@chamvi/chat-whatsapp/module';
@@ -381,7 +382,7 @@ export const telegramApp = createApp({
 // #endregion telegram-module
 
 // #region telegram-app-module
-// no token in code: TELEGRAM_* or the connection store configure the bot
+// no token in code: TELEGRAM_* or the dashboard configure the bot
 const telegramBot = telegramModule({
     state,
     resolveInvoker: (identity) => ({
@@ -404,7 +405,7 @@ export const telegramBotAssistant = defineModelAgent({
 export const telegramBotApp = createApp({
     agents: [telegramBotAssistant],
     // no chatModule: telegramModule contributes the channel itself
-    modules: [telegramBot, uiModule()],
+    modules: [telegramBot, uiModule(), chatTelegramUiModule()],
     conversations: { authorize: ({ agent }) => agent === 'assistant' },
 });
 // #endregion telegram-app-module

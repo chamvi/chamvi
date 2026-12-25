@@ -257,6 +257,7 @@ describe('public api', () => {
         'AgentNotFoundError',
         'AgentReplacedError',
         'PeerStartBusyError',
+        'errorClassName',
         'checkAgentModel',
         'resolveContextWindow',
         'resolveModel',

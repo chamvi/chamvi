@@ -328,3 +328,5 @@ const systemClock: IClock;
 <<< ../../../errors/src/constants.ts{ts}
 
 See [Errors](/guide/errors) for when each is thrown.
+
+`errorClassName(error)` returns the class name of an error, at most 64 characters, and `unknown` for something that is no error: what a log line or a status may show of an unexpected error, whose message and settable `name` may quote a value.

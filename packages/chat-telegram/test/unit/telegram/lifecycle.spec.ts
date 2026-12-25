@@ -455,6 +455,28 @@ describe('createTelegramConnection', () => {
         expect(await state.get(OFFSET_KEY)).toBe(11);
     });
 
+    it('names an unexpected error by its class, cut to 64 characters, never by its settable name', async () => {
+        const LongError = { ['X'.repeat(100)]: class extends Error {} }['X'.repeat(100)]!;
+        const value = createFixture({
+            options: {
+                random: () => {
+                    throw Object.assign(new LongError('a secret'), { name: 'a secret' });
+                },
+            },
+        });
+
+        value.fake.fail('getMe', 500);
+        await value.connect();
+
+        expect(value.connection.status()).toBe('failed');
+        expect(value.errors.at(-1)).toMatchObject({
+            code: 'telegram_connection',
+            message: `The Telegram poll ended on an unexpected error (${'X'.repeat(64)}).`,
+        });
+        expect(inspect(value.errors, { depth: 10 })).not.toContain('a secret');
+        await value.connection.close();
+    });
+
     it('passes a batch whose hand-over rejects: it never blocks the updates behind it', async () => {
         const seen: number[] = [];
         const {
@@ -468,7 +490,7 @@ describe('createTelegramConnection', () => {
                     seen.push(...updates.map((update) => update.update_id));
 
                     if (seen.length === 1) {
-                        throw new Error('hello, the content of a message');
+                        throw Object.assign(new Error('hello, the content of a message'), { name: 'hello' });
                     }
                 },
             },

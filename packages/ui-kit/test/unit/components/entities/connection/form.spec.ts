@@ -126,6 +126,8 @@ async function mount(options: {
     type?: ConnectionTypeWire;
     embedded?: { title: string; unconfiguredText: string };
     bot?: boolean;
+    /** The text of the `intro` slot. */
+    intro?: string;
 }) {
     const name = 'name' in options ? options.name : 'mail-work';
     const calls: Call[] = [];
@@ -182,7 +184,7 @@ async function mount(options: {
         onDeleted: (deleted: unknown) => {
             emitted.deleted.push(deleted);
         },
-    })));
+    }, { ...(options.intro !== undefined && { intro: () => h('p', { 'data-testid': 'intro' }, options.intro) }) })));
 
     installFormKit(app);
     app.provide(APP_CONTEXT, context);
@@ -811,6 +813,41 @@ describe('ConnectionForm', () => {
             expect(page.notice()).toBe(APPLIED);
         });
 
+        it('takes a bot held elsewhere for applied, as this replica cannot know more, and stops following', async () => {
+            const page = await mountBot();
+
+            await page.save();
+            page.server.pending = true;
+            page.apply('held_elsewhere');
+            await page.poll();
+            // held under the previous configuration
+            expect(page.notice()).toBe(STARTING);
+
+            page.server.pending = false;
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+            expect(page.failure()).toBeUndefined();
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+        });
+
+        it('follows no bot held elsewhere after a save that answered the change as applied', async () => {
+            const page = await mountBot({ status: 'held_elsewhere' });
+
+            page.server.answer = view({ revision: 4 });
+            await page.save();
+            // neither starting nor unseen
+            expect(page.notice()).toBeUndefined();
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+        });
+
         it('stops following after 2 minutes when only a replica on the previous configuration answers', async () => {
             const page = await mountBot();
 
@@ -1179,6 +1216,16 @@ describe('ConnectionForm', () => {
 
             expect(byId(form.root, 'connection-state')?.textContent).toContain('no key "old"');
             expect(byId(form.root, 'connection-repair')).toBeNull();
+        });
+
+        it('offers the repair in the embedded form of a bot, which has no session to reset', async () => {
+            const form = await mount({
+                current: failed,
+                embedded: { title: 'Bot', unconfiguredText: 'No bot.' },
+                bot: true,
+            });
+
+            expect(byId(form.root, 'connection-repair-reset')).not.toBeNull();
         });
 
         it('names the account in the question as the heading does', async () => {
@@ -2202,6 +2249,14 @@ describe('ConnectionForm', () => {
         });
 
         expect(form.root.textContent).toContain('chamvi_connection_read');
+    });
+
+    it('renders the intro slot above the fields', async () => {
+        const form = await mount({ intro: 'Ids are numbers.' });
+        const intro = form.root.querySelector('[data-testid="intro"]')!;
+
+        expect(intro.textContent).toBe('Ids are numbers.');
+        expect(intro.compareDocumentPosition(form.root.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('embedded renders no heading', async () => {

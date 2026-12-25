@@ -58,6 +58,7 @@
             "@chamvi/tool-calendar-ui/module": ["./packages/tool-calendar-ui/src/module/index.ts"],
             "@chamvi/github-ui/module": ["./packages/github-ui/src/module/index.ts"],
             "@chamvi/chat-discord-ui/module": ["./packages/chat-discord-ui/src/module/index.ts"],
+            "@chamvi/chat-telegram-ui/module": ["./packages/chat-telegram-ui/src/module/index.ts"],
             "@chamvi/chat-whatsapp-ui/module": ["./packages/chat-whatsapp-ui/src/module/index.ts"]
         }
     }

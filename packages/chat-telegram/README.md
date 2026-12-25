@@ -193,7 +193,7 @@ createApp({ agents, modules: [telegram] });
 - Any variable set without a token anywhere fails the start, and so does a malformed value, naming the variable and never the value.
 - With nothing set the channel stays idle: it polls nothing and its `out` throws `ConnectionNotConfiguredError`.
 - A saved change applies without a restart. A change to the token, the users, the chats or the mention rule reconnects the bot; saving again retries one that is `failed`. Values from env or code, a rotated `_FILE` secret included, change with a restart only.
-- There is no dashboard page yet: the connection is listed in the dashboard and cannot be edited there.
+- [`@chamvi/chat-telegram-ui`](https://www.npmjs.com/package/@chamvi/chat-telegram-ui) adds the dashboard page: the status of the bot and a form for its token and policy.
 
 ## Operations
 

@@ -46,9 +46,10 @@ function fakeApi(detail: ConnectionDetailWire = DETAIL): IConnectionAPI {
 }
 
 async function mount(
-    slots: Record<string, (props: { widgets: ConnectionWidgetWire[] }) => unknown>,
+    slots: Record<string, (props: { widgets: ConnectionWidgetWire[]; connection: ConnectionDetailWire }) => unknown>,
     detail: ConnectionDetailWire = DETAIL,
     sessionOnly = false,
+    bot = false,
 ) {
     const root = document.createElement('div');
     const app = createApp(defineComponent(() => () => h(ConnectionPanel, {
@@ -56,6 +57,7 @@ async function mount(
         name: 'whatsapp',
         write: true,
         sessionOnly,
+        bot,
     }, slots)));
 
     installTranslator(app);
@@ -100,6 +102,21 @@ describe('ConnectionPanel', () => {
 
         expect(root.querySelector('[data-testid="connection-readonly"]')).not.toBeNull();
         expect(root.querySelector('[data-testid="custom"]')).toBeNull();
+        expect(root.querySelector('[data-testid="connection-reset"]')).toBeNull();
+        unmount();
+    });
+
+    it('a bot has nothing to pair or reset: a reader gets the status without that notice', async () => {
+        const reader = {
+            name: 'telegram',
+            type: 'telegram',
+            status: 'held_elsewhere',
+        } as ConnectionDetailWire;
+        const { root, unmount } = await mount({ status: ({ connection }) => h('p', { 'data-testid': 'custom' }, connection.status) }, reader, true, true);
+
+        expect(root.querySelector('[data-testid="connection-status"]')?.textContent).toBe('held elsewhere');
+        expect(root.querySelector('[data-testid="custom"]')?.textContent).toBe('held_elsewhere');
+        expect(root.querySelector('[data-testid="connection-readonly"]')).toBeNull();
         expect(root.querySelector('[data-testid="connection-reset"]')).toBeNull();
         unmount();
     });
