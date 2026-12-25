@@ -388,11 +388,13 @@ describe('chat intake delivery', () => {
 
         it('ends the wait before a retry', async () => {
             let inserts = 0;
+            const inserted = Promise.withResolvers<void>();
             const given = new AbortController();
             const reason = new Error('given up');
             const fixture = await started({
                 create: () => async () => {
                     inserts += 1;
+                    inserted.resolve();
 
                     throw new Error('store down');
                 },
@@ -400,7 +402,10 @@ describe('chat intake delivery', () => {
             });
             const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-retry' })).catch((caught: unknown) => caught);
 
-            await vi.waitFor(() => expect(inserts).toBe(1));
+            await inserted.promise;
+            // into the wait after the failed attempt
+            await flush();
+            expect(inserts).toBe(1);
             given.abort(reason);
             expect(await delivery).toBe(reason);
             fixture.clock.advance(10_000);

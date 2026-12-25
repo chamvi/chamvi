@@ -547,6 +547,43 @@ describe('answering approvals in chat intake', () => {
         expect(await ctx.assistantRuns()).toEqual([]);
     });
 
+    it('approves nothing once the platform gave the reply up after its claim, and a redelivery answers', async () => {
+        const model = mockModel([
+            { parts: [{ type: 'text', text: '{"decision":"approve"}' }] },
+            { parts: [{ type: 'text', text: '{"decision":"approve"}' }] },
+        ]);
+        const given = new AbortController();
+        const reason = new Error('given up');
+        const signals = [given.signal];
+        const ctx = await setup({ model, patch: { platform: { acceptSignal: () => signals.shift() } } });
+        const { engine } = ctx.fixture;
+        const service = engine.idempotencyService;
+        const claim = service.claim.bind(service);
+        const approve = vi.spyOn(engine, 'approve');
+
+        service.claim = async (...args) => {
+            const result = await claim(...args);
+
+            given.abort(reason);
+
+            return result;
+        };
+
+        const message = ctx.reply({ id: 'r-1', text: 'yes' });
+
+        await expect(ctx.fixture.adapter.deliver(message)).rejects.toBe(reason);
+        expect(approve).not.toHaveBeenCalled();
+        expect((await ctx.run(ctx.ids[0]!)).status).toBe('waiting');
+        expect(await ctx.assistantRuns()).toEqual([]);
+
+        // the claim was released
+        await ctx.fixture.adapter.deliver(message);
+        await engine.idle();
+        expect(approve).toHaveBeenCalledTimes(1);
+        expect((await ctx.wait(ctx.ids[0]!))?.output).toMatchObject({ approved: true });
+        expect(await ctx.assistantRuns()).toEqual([]);
+    });
+
     it('reports a failing release and still fails the intake with the approve error', async () => {
         const ctx = await setup({ model: classifier('approve') });
         const { engine } = ctx.fixture;
