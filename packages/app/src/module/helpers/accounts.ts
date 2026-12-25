@@ -28,7 +28,7 @@ import { envSecret } from '../../env/index.ts';
 import type { Env } from '../../env/types.ts';
 import { AppToken } from '../constants.ts';
 import type { ConnectionAccountInput, ConnectionAccountsSpec, StoredConnection } from '../types.ts';
-import { readStoredConnections, resolveStoredConnection } from './connection.ts';
+import { connectionErrorClass, readStoredConnections, resolveStoredConnection } from './connection.ts';
 
 /** Only the stored secrets: what stays of a row whose settings the type refuses. */
 function storedSecretsOf(definition: ConnectionTypeDefinition, values: ConnectionValues): ConnectionValues {
@@ -209,7 +209,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
             return connections;
         } catch (error) {
-            const reason = `The account could not be used: the client refused the accounts (${Error.isError(error) ? error.name : 'unknown'}).`;
+            const reason = `The account could not be used: the client refused the accounts (${connectionErrorClass(error)}).`;
             // our own refusals name a field, another error's message may quote a value
             const detail = error instanceof InvalidAgentDefinitionError ? ` ${error.message}` : '';
 
@@ -399,7 +399,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         const { definition } = this.spec;
         const refusal = error instanceof InvalidAgentDefinitionError ? error : undefined;
         // another error's message may quote a value: only its class is shown
-        const reason = refusal?.message ?? `The account could not be loaded: an unexpected error (${Error.isError(error) ? error.name : 'unknown'}).`;
+        const reason = refusal?.message ?? `The account could not be loaded: an unexpected error (${connectionErrorClass(error)}).`;
 
         this.warn(refusal ? `${reason} The account is not used.` : `${definition.label} account "${id}": ${reason} It is not used.`);
 

@@ -24,6 +24,7 @@ import {
     AppToken,
     ModuleName,
     approvalUrlOf,
+    connectionErrorClass,
     readStoredConnections,
     resolveStoredConnection,
 } from '@chamvi/app';
@@ -284,7 +285,7 @@ export class WhatsAppModule implements IModule {
             // our message names the option and an index, never the value; any other could quote one
             const reason = error instanceof InvalidAgentDefinitionError ?
                 error.message :
-                `The connection could not be loaded: an unexpected error (${Error.isError(error) ? error.constructor.name : 'unknown'}).`;
+                `The connection could not be loaded: an unexpected error (${connectionErrorClass(error)}).`;
 
             this.logger?.warn(`The policy of the WhatsApp connection "${name}" cannot be used (${reason}); nobody may write until it is repaired.`);
 

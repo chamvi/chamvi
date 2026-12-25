@@ -141,7 +141,8 @@ const REPLY: ConnectionAccountOptionalFields = {
 function accountOf({ id, values }: { id: string; values: ConnectionValues }): FakeAccount {
     for (const key of ['sendHost', 'replyHost', 'region', 'host']) {
         if (values[key] === 'boom') {
-            throw new TypeError(`broken ${key}`);
+            // the name is settable, so it may quote a value too
+            throw Object.assign(new TypeError(`broken ${key}`), { name: `broken ${key}` });
         }
 
         if (values[key] === 'bad') {
@@ -1299,7 +1300,7 @@ describe('the reload of loadConnectionAccounts()', () => {
                 applied.push(idsOf(accounts));
 
                 if (refuse && accounts.length > 0) {
-                    throw new TypeError(`refused ${STORED_PASSWORD}`);
+                    throw Object.assign(new TypeError(`refused ${STORED_PASSWORD}`), { name: STORED_PASSWORD });
                 }
             },
         });

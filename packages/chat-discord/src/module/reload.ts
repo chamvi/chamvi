@@ -8,6 +8,7 @@
 import {
     AppToken,
     approvalUrlOf,
+    connectionErrorClass,
     connectionErrorFields,
     envSecret,
     readStoredConnections,
@@ -24,7 +25,7 @@ import type {
 } from '@chamvi/core';
 import { createDiscordChat } from '../discord/module.ts';
 import type { DiscordChatOptions, DiscordChatSetup } from '../discord/types.ts';
-import { DISCORD_CONNECTION_TYPE, ERROR_CLASS_MAX_LENGTH } from './constants.ts';
+import { DISCORD_CONNECTION_TYPE } from './constants.ts';
 import { policyOf, presetOf } from './helpers.ts';
 import { discordConnectionDefinition, isStoreMade, refusedField } from './type.ts';
 import type {
@@ -38,21 +39,11 @@ function invalid(message: string): InvalidAgentDefinitionError {
     return new InvalidAgentDefinitionError(`discordModule: ${message}`);
 }
 
-/**
- * How a reason names an error whose message may quote a value:
- * by its class only, never by its `name`, which anyone can set.
- */
-function unexpectedError(error: unknown): string {
-    const name: unknown = Error.isError(error) ? error.constructor?.name : undefined;
-
-    return `an unexpected error (${typeof name === 'string' && name.length > 0 ? name.slice(0, ERROR_CLASS_MAX_LENGTH) : 'unknown'})`;
-}
-
 /** Why the channel did not start, as a fixed text. */
 function startFailureOf(error: unknown): string {
     return error instanceof TimeoutError && error.message === CHAT_START_BLOCKED_MESSAGE ?
         CHAT_START_BLOCKED_MESSAGE :
-        `${unexpectedError(error)}.`;
+        `an unexpected error (${connectionErrorClass(error)}).`;
 }
 
 /** A connection without values. */
@@ -296,7 +287,7 @@ function refusedDiscordConnection(input: DiscordInstanceInput, row: StoredConnec
     const { fields, ...definition } = discordConnectionDefinition();
     const reason = error instanceof InvalidAgentDefinitionError ?
         error.message :
-        `The connection could not be loaded: ${unexpectedError(error)}.`;
+        `The connection could not be loaded: an unexpected error (${connectionErrorClass(error)}).`;
 
     input.container.resolve(AppToken.LOGGER).warn(`The Discord connection "${name}" is not used until it is repaired: ${reason}`);
 

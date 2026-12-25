@@ -22,9 +22,6 @@ export const TELEGRAM_ADAPTER_VARIABLES: readonly string[] = ['TELEGRAM_BOT_TOKE
 /** The form of a bot token, for the refusal of one that has another. */
 export const TELEGRAM_TOKEN_FORM = 'a bot token as BotFather gives it (digits, a colon, then letters, digits, `_` or `-`)';
 
-/** The longest class name of an error a connection's reason shows. */
-export const ERROR_CLASS_MAX_LENGTH = 64;
-
 /** The connection field each option a `createTelegramChat` refusal starts with stands for. */
 export const TELEGRAM_OPTION_FIELDS: Readonly<Record<string, TelegramField>> = {
     token: 'token',

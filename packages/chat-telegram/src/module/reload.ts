@@ -8,6 +8,7 @@
 import {
     AppToken,
     approvalUrlOf,
+    connectionErrorClass,
     connectionErrorFields,
     envSecret,
     readStoredConnections,
@@ -24,7 +25,7 @@ import type {
 } from '@chamvi/core';
 import { createTelegramChat } from '../telegram/module.ts';
 import type { TelegramChatOptions, TelegramChatSetup } from '../telegram/types.ts';
-import { ERROR_CLASS_MAX_LENGTH, TELEGRAM_CONNECTION_TYPE } from './constants.ts';
+import { TELEGRAM_CONNECTION_TYPE } from './constants.ts';
 import { policyOf, presetOf } from './helpers.ts';
 import { isStoreMade, refusedField, telegramConnectionDefinition } from './type.ts';
 import type {
@@ -38,21 +39,11 @@ function invalid(message: string): InvalidAgentDefinitionError {
     return new InvalidAgentDefinitionError(`telegramModule: ${message}`);
 }
 
-/**
- * How a reason names an error whose message may quote a value:
- * by its class only, never by its `name`, which anyone can set.
- */
-function unexpectedError(error: unknown): string {
-    const name: unknown = Error.isError(error) ? error.constructor?.name : undefined;
-
-    return `an unexpected error (${typeof name === 'string' && name.length > 0 ? name.slice(0, ERROR_CLASS_MAX_LENGTH) : 'unknown'})`;
-}
-
 /** Why the channel did not start, as a fixed text. */
 function startFailureOf(error: unknown): string {
     return error instanceof TimeoutError && error.message === CHAT_START_BLOCKED_MESSAGE ?
         CHAT_START_BLOCKED_MESSAGE :
-        `${unexpectedError(error)}.`;
+        `an unexpected error (${connectionErrorClass(error)}).`;
 }
 
 /** A connection without values. */
@@ -325,7 +316,7 @@ function refusedTelegramConnection(input: TelegramInstanceInput, row: StoredConn
     const { fields, ...definition } = telegramConnectionDefinition();
     const reason = error instanceof InvalidAgentDefinitionError ?
         error.message :
-        `The connection could not be loaded: ${unexpectedError(error)}.`;
+        `The connection could not be loaded: an unexpected error (${connectionErrorClass(error)}).`;
 
     input.container.resolve(AppToken.LOGGER).warn(`The Telegram connection "${name}" is not used until it is repaired: ${reason}`);
 

@@ -8,7 +8,7 @@
 import {
     AppToken,
     connectionDestinationGuard,
-    connectionErrorFields,
+    connectionErrorClass,
     envSecret,
     readStoredConnections,
     resolveStoredConnection,
@@ -84,10 +84,10 @@ function refusedGithubConnection(input: GithubInstanceInput, row: StoredConnecti
     const { name } = input.instance;
     const definition = githubConnectionDefinition();
     const refusal = error instanceof InvalidAgentDefinitionError ? error : undefined;
-    // a client's message may quote a value: of an error that is not ours only the class is shown
+    // another error's message may quote a value: only its class is shown
     const reason = refusal ?
         withoutValue(refusal.message) :
-        `The connection could not be loaded: an unexpected error (${connectionErrorFields(error).reason}).`;
+        `The connection could not be loaded: an unexpected error (${connectionErrorClass(error)}).`;
 
     input.container.resolve(AppToken.LOGGER).warn(`The GitHub connection "${name}" is not used until it is repaired: ${reason}`);
 

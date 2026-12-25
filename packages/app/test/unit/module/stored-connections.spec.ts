@@ -23,6 +23,7 @@ import type { ConnectionTypeDefinition, IKeyring } from '@chamvi/core';
 import {
     AppToken,
     configModule,
+    connectionErrorClass,
     connectionErrorFields,
     createLogger,
     engineModule,
@@ -117,9 +118,13 @@ describe('connectionErrorFields', () => {
         expect(connectionErrorFields(new LongError!())).toEqual({ reason: 'X'.repeat(64) });
     });
 
+    it('names a ChamviError by its class too when only the class is asked for', () => {
+        expect(connectionErrorClass(new DecryptionFailedError())).toBe('DecryptionFailedError');
+    });
+
     it('says unknown for what is no error or has no class name', () => {
-        expect(connectionErrorFields(SECRET)).toEqual({ reason: 'unknown error' });
-        expect(connectionErrorFields(Object.assign(new Error('x'), { constructor: undefined }))).toEqual({ reason: 'unknown error' });
+        expect(connectionErrorFields(SECRET)).toEqual({ reason: 'unknown' });
+        expect(connectionErrorFields(Object.assign(new Error('x'), { constructor: undefined }))).toEqual({ reason: 'unknown' });
     });
 });
 
