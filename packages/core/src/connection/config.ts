@@ -9,16 +9,28 @@ import { ValidationError } from '@chamvi/errors';
 import { randomUUID } from 'node:crypto';
 import { isObject } from 'smob';
 import { systemClock } from '../clock/module.ts';
-import { ConnectionHeldError, InvalidAgentDefinitionError } from '../errors/index.ts';
+import {
+    ConnectionChangedError,
+    ConnectionHeldError,
+    DecryptionFailedError,
+    InvalidAgentDefinitionError,
+} from '../errors/index.ts';
 import { open, seal } from '../keyring/module.ts';
 import { DEFAULT_CONNECTION_LEASE_TTL_MS } from './constants.ts';
-import { dataKeyContextOf, lockKeyOf, secretAadOf } from './helpers.ts';
+import {
+    dataKeyContextOf,
+    isExpectedConfig,
+    lockKeyOf,
+    secretAadOf,
+} from './helpers.ts';
 import type {
+    ConnectionConfig,
     ConnectionConfigStoreOptions,
     ConnectionConfigUpdate,
     ConnectionConfigUpdateOptions,
     ConnectionConfigView,
     ConnectionConfigWrite,
+    ConnectionFence,
     ConnectionValues,
     IConnectionConfigStore,
 } from './types.ts';
@@ -102,6 +114,42 @@ export function createConnectionConfigStore(options: ConnectionConfigStoreOption
             return use(dataKey);
         } finally {
             dataKey.fill(0);
+        }
+    };
+
+    /** Whether the data key of `config` unwraps and every secret opens; another failure than the decryption is thrown. */
+    const isReadable = (name: string, config: ConnectionConfig): boolean => {
+        try {
+            withDataKey(name, config, (dataKey) => {
+                for (const [field, sealed] of config.secrets) {
+                    open(dataKey, sealed, secretAadOf(name, field)).fill(0);
+                }
+            });
+
+            return true;
+        } catch (error) {
+            if (error instanceof DecryptionFailedError) {
+                return false;
+            }
+
+            throw error;
+        }
+    };
+
+    /** Runs `use` under a one-shot lease of connection `name`; ConnectionHeldError while another holds it. */
+    const withLease = async <T>(name: string, owner: string, use: (fence: ConnectionFence) => Promise<T>): Promise<T> => {
+        const lock = lockKeyOf(name);
+        const holder = `${owner}:${randomUUID()}`;
+
+        if (await lockService.acquire(lock, holder, DEFAULT_CONNECTION_LEASE_TTL_MS) === undefined) {
+            throw new ConnectionHeldError(name);
+        }
+
+        try {
+            return await use({ lock, owner: holder });
+        } finally {
+            // a failed release: the lease then expires on its own after its ttl
+            await lockService.release(lock, holder).catch(() => undefined);
         }
     };
 
@@ -213,19 +261,52 @@ export function createConnectionConfigStore(options: ConnectionConfigStoreOption
         async delete(name: string, owner: string): Promise<void> {
             assertConnectionName(name);
 
-            const lock = lockKeyOf(name);
-            const holder = `${owner}:${randomUUID()}`;
+            await withLease(name, owner, (fence) => connections.delete(name, fence));
+        },
 
-            if (await lockService.acquire(lock, holder, DEFAULT_CONNECTION_LEASE_TTL_MS) === undefined) {
-                throw new ConnectionHeldError(name);
-            }
+        async reset(
+            name: string,
+            owner: string,
+            update: ConnectionConfigUpdate = {},
+            options: ConnectionConfigUpdateOptions = {},
+        ): Promise<number | undefined> {
+            assertConnectionName(name);
 
-            try {
-                await connections.delete(name, { lock, owner: holder });
-            } finally {
-                // the lease then expires on its own after its ttl
-                await lockService.release(lock, holder).catch(() => undefined);
-            }
+            return withLease(name, owner, async (fence) => {
+                const connection = await connections.findOneOrFail(name);
+                const config = await connections.findConfig(name);
+
+                if (!config || config.generation !== connection.id || !isExpectedConfig(config, options)) {
+                    throw new ConnectionChangedError(name);
+                }
+
+                if (isReadable(name, config)) {
+                    return undefined;
+                }
+
+                const { key, wrapped } = keyring().createDataKey(dataKeyContextOf(name));
+                let write: ConnectionConfigWrite;
+
+                try {
+                    // every stored secret goes, so nothing is left to clear
+                    write = toConfigWrite(name, { settings: update.settings, secrets: { set: update.secrets?.set } }, key);
+                } finally {
+                    key.fill(0);
+                }
+
+                // the service keeps the row's id, createdAt and settings; a save since the read above refuses the replace
+                return connections.replace({
+                    name,
+                    type: connection.type,
+                    keyId: wrapped.keyId,
+                    wrappedKey: wrapped.wrapped,
+                    createdAt: connection.createdAt,
+                    updatedAt: new Date(clock.now()),
+                }, fence, {
+                    config: write,
+                    expected: { revision: config.revision, generation: config.generation },
+                });
+            });
         },
     };
 }

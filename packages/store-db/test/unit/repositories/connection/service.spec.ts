@@ -5,16 +5,26 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { randomBytes } from 'node:crypto';
 import type { DataSource } from 'typeorm';
-import { afterEach, expect, it } from 'vitest';
-import type { IClock, ILockService } from '@chamvi/core';
+import {
+    afterEach,
+    describe,
+    expect,
+    it,
+} from 'vitest';
+import type { IClock, IKeyring, ILockService } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import {
     ConnectionChangedError,
+    ConnectionHeldError,
     ConnectionService,
     LeaseLostError,
     LockService,
     RepositoryNotFoundError,
+    createConnectionConfigStore,
+    createConnectionVault,
+    createKeyring,
 } from '@chamvi/core';
 import type { ConnectionInput } from '@chamvi/core-kit';
 import { ControllableClock, testUuid } from '@chamvi/test-kit';
@@ -354,6 +364,120 @@ describePostgres('connection service in postgres', () => {
             generation: before.generation,
         })).rejects.toThrow(new ConnectionChangedError('wa'));
         expect(await connections.findConfig('wa')).toMatchObject({ settings: { a: 1 }, revision: before.revision + 1 });
+    });
+
+    describe('the config store\'s reset', () => {
+        /** A `mail-work` row with a secret and an entry under the key `old`, and the store of an app that only holds `new`. */
+        const createRotated = async () => {
+            const ds = await create();
+            const clock = new ControllableClock(new Date(1_000_000));
+            const { connections, lockService } = servicesOf(ds, clock);
+            const [oldRing, newRing] = ['old', 'new'].map((id) => createKeyring([{ id, key: new Uint8Array(randomBytes(32)) }])) as [IKeyring, IKeyring];
+            const configOf = (keyring: IKeyring) => createConnectionConfigStore({
+                connectionService: connections,
+                lockService,
+                clock,
+                keyring: () => keyring,
+            });
+            const old = configOf(oldRing);
+            const session = await createConnectionVault({
+                connectionService: connections,
+                lockService,
+                keyring: oldRing,
+                clock,
+            }).open('mail-work', { type: 'mail', owner: 'session' });
+
+            await session.write({ set: { creds: new Uint8Array([1]) } });
+            await session.close();
+            await old.update('mail-work', { settings: { host: 'h' }, secrets: { set: { password: 'old-secret', token: 'old-token' } } });
+
+            const stateOf = async () => ({
+                row: await connections.findOneOrFail('mail-work'),
+                config: await connections.findConfig('mail-work'),
+                entries: await connections.findEntries('mail-work', ['creds']),
+            });
+
+            return {
+                current: configOf(newRing),
+                lockService,
+                old,
+                stateOf,
+            };
+        };
+
+        it('reset discards secrets and entries, wraps a fresh data key under the active key and bumps the revision once', async () => {
+            const { current, stateOf } = await createRotated();
+            const before = await stateOf();
+
+            expect(before.entries.size).toBe(1);
+            expect(await current.reset('mail-work', 'api')).toBe(2);
+
+            const after = await stateOf();
+
+            expect(after.row).toMatchObject({
+                id: before.row.id, 
+                keyId: 'new', 
+                createdAt: before.row.createdAt, 
+            });
+            expect(after.config).toMatchObject({
+                settings: { host: 'h' }, 
+                secrets: new Map(), 
+                revision: 2, 
+            });
+            expect(after.entries.size).toBe(0);
+        });
+
+        it('reset with an update seals its secrets under the new key in the same transaction', async () => {
+            const { current } = await createRotated();
+
+            expect(await current.reset('mail-work', 'api', { secrets: { set: { password: 'typed-again' } } })).toBe(2);
+            expect(await current.read('mail-work')).toMatchObject({ values: { host: 'h', password: 'typed-again' }, revision: 2 });
+        });
+
+        it('reset of a row whose data key unwraps and whose secrets open resolves undefined and changes nothing', async () => {
+            const { old, stateOf } = await createRotated();
+            const before = await stateOf();
+
+            expect(await old.reset('mail-work', 'api')).toBeUndefined();
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('reset is refused while the lease is held, and for a stale state, and changes nothing', async () => {
+            const {
+                current, 
+                lockService, 
+                stateOf, 
+            } = await createRotated();
+            const before = await stateOf();
+
+            await lockService.acquire('connection:mail-work', 'session', 60_000);
+            await expect(current.reset('mail-work', 'api')).rejects.toBeInstanceOf(ConnectionHeldError);
+            await lockService.release('connection:mail-work', 'session');
+            await expect(current.reset('mail-work', 'api', undefined, { revision: 0 })).rejects.toBeInstanceOf(ConnectionChangedError);
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('of two concurrent resets one lands, the other is refused or finds the row readable', async () => {
+            const { current, stateOf } = await createRotated();
+            const results = await Promise.allSettled([current.reset('mail-work', 'a'), current.reset('mail-work', 'b')]);
+
+            expect(results.filter((result) => result.status === 'fulfilled' && result.value === 2)).toHaveLength(1);
+            expect((await stateOf()).config!.revision).toBe(2);
+        });
+    });
+
+    it('an inserting replace with a config writes the row and its secrets at once', async () => {
+        const ds = await create();
+        const { connections, lockService } = servicesOf(ds, new ControllableClock());
+
+        await lockService.acquire('connection:wa', 'o1', 60_000);
+
+        expect(await connections.replace(connection('wa'), { lock: 'connection:wa', owner: 'o1' }, { config: { settings: { host: 'h' }, setSecrets: { password: new Uint8Array([7]) } } })).toBe(1);
+        expect(await connections.findConfig('wa')).toMatchObject({
+            settings: { host: 'h' },
+            secrets: new Map([['password', new Uint8Array([7])]]),
+            revision: 1,
+        });
     });
 
     it('refuses an unstorable settings value with ValidationError, naming no value, and writes nothing', async () => {

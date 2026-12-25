@@ -19,7 +19,7 @@ import {
     createConnectionVault,
     createKeyring,
 } from '@chamvi/core';
-import type { IKeyring } from '@chamvi/core';
+import type { IConnectionService, IKeyring } from '@chamvi/core';
 import { DEFAULT_CONNECTION_LEASE_TTL_MS } from '../../../src/connection/constants.ts';
 import { ControllableClock } from '../../utils/clock.ts';
 import { createTestServices } from '../../utils/engine.ts';
@@ -798,6 +798,325 @@ describe('createConnectionConfigStore', () => {
 
             await expect(config.delete('mail-work', 'api')).rejects.toBe(failure);
             await expect(store.lockService.acquire('connection:mail-work', 'next', 1_000)).resolves.toBeTypeOf('number');
+        });
+    });
+
+    describe('reset', () => {
+        const NAME = 'mail-work';
+        const LOCK = `connection:${NAME}`;
+
+        /** Stores over `connection:mail-work` under the keyring `old`, and under a keyring that only holds `new`. */
+        function rotated() {
+            const clock = new ControllableClock(new Date(1_000_000));
+            const store = createTestServices({ clock });
+            const { connectionService: connections, lockService } = store;
+            const oldRing = createKeyring([{ id: 'old', key: new Uint8Array(randomBytes(32)) }]);
+            const newRing = createKeyring([{ id: 'new', key: new Uint8Array(randomBytes(32)) }]);
+            const configOf = (keyring: () => IKeyring, service: IConnectionService = connections) => createConnectionConfigStore({
+                connectionService: service,
+                lockService,
+                clock,
+                keyring,
+            });
+
+            /** Entries as a session under the old key writes them. */
+            const writeEntry = async () => {
+                const session = await createConnectionVault({
+                    connectionService: connections,
+                    lockService,
+                    keyring: oldRing,
+                    clock,
+                }).open(NAME, { type: 'mail', owner: 'session' });
+
+                await session.write({ set: { creds: text('state') } });
+                await session.close();
+            };
+
+            const stateOf = async () => ({
+                row: await connections.findOneOrFail(NAME),
+                config: await connections.findConfig(NAME),
+                entries: await connections.findEntries(NAME, ['creds']),
+            });
+
+            return {
+                clock,
+                configOf,
+                connections,
+                lockService,
+                newRing,
+                old: configOf(() => oldRing),
+                current: configOf(() => newRing),
+                stateOf,
+                writeEntry,
+            };
+        }
+
+        it('reset discards secrets and entries, wraps a fresh data key under the active key and bumps the revision once', async () => {
+            const {
+                clock,
+                connections,
+                current,
+                old,
+                stateOf,
+                writeEntry,
+            } = rotated();
+
+            await old.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: PLAINTEXT } } });
+            await writeEntry();
+
+            const before = await stateOf();
+
+            expect(before.entries.size).toBe(1);
+            await expect(current.read(NAME)).rejects.toBeInstanceOf(DecryptionFailedError);
+            clock.advance(5_000);
+
+            expect(await current.reset(NAME, 'api')).toBe(before.config!.revision + 1);
+
+            const after = await stateOf();
+
+            expect(after.row).toMatchObject({
+                id: before.row.id,
+                type: 'mail',
+                keyId: 'new',
+                createdAt: before.row.createdAt,
+                updatedAt: new Date(clock.now()),
+            });
+            expect(after.row.wrappedKey).not.toEqual(before.row.wrappedKey);
+            expect(after.entries.size).toBe(0);
+            expect(await current.describe(NAME)).toEqual({
+                settings: { host: 'h' },
+                secretsSet: [],
+                revision: before.config!.revision + 1,
+                generation: before.config!.generation,
+            });
+
+            // the fresh key is usable
+            await current.update(NAME, { secrets: { set: { password: 'typed-again' } } });
+            expect((await current.read(NAME))!.values).toEqual({ host: 'h', password: 'typed-again' });
+            expect(await connections.find()).toHaveLength(1);
+        });
+
+        it('reset with an update seals its secrets under the new key in the same transaction', async () => {
+            const { current, old } = rotated();
+
+            await old.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: PLAINTEXT, token: 'old-token' } } });
+
+            expect(await current.reset(NAME, 'api', {
+                settings: { host: 'other' },
+                secrets: { set: { password: 'typed-again' }, clear: ['password', 'token'] },
+            })).toBe(2);
+            expect(await current.read(NAME)).toMatchObject({ values: { host: 'other', password: 'typed-again' }, revision: 2 });
+        });
+
+        it('reset of a row whose data key unwraps and whose secrets open resolves undefined and changes nothing', async () => {
+            const {
+                old, 
+                stateOf, 
+                writeEntry, 
+            } = rotated();
+
+            await old.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: PLAINTEXT } } });
+            await writeEntry();
+
+            const before = await stateOf();
+
+            expect(await old.reset(NAME, 'api', { secrets: { set: { password: 'typed-again' } } })).toBeUndefined();
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('reset of a row with entries and no config secret under an opening key resolves undefined and keeps every entry', async () => {
+            const {
+                old, 
+                stateOf, 
+                writeEntry, 
+            } = rotated();
+
+            await writeEntry();
+
+            const before = await stateOf();
+
+            expect(before.entries.size).toBe(1);
+            expect(await old.reset(NAME, 'api')).toBeUndefined();
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('reset of a row with no secret whose data key does not unwrap discards its entries', async () => {
+            const {
+                current, 
+                stateOf, 
+                writeEntry, 
+            } = rotated();
+
+            await writeEntry();
+
+            expect(await current.reset(NAME, 'api')).toBe(1);
+            expect((await stateOf()).entries.size).toBe(0);
+        });
+
+        it('reset of a row whose key unwraps but one secret does not open resets it', async () => {
+            const { connections, old } = rotated();
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT, token: 'fine' } } });
+
+            const { wrappedKey } = await connections.findOneOrFail(NAME);
+
+            await connections.writeConfig(NAME, { setSecrets: { password: new Uint8Array(40) } }, { wrappedKey });
+
+            expect(await old.reset(NAME, 'api')).toBe(3);
+            expect((await old.describe(NAME))!.secretsSet).toEqual([]);
+        });
+
+        it('reset is refused with ConnectionHeldError while the lease is held and changes nothing', async () => {
+            const {
+                current,
+                lockService,
+                old,
+                stateOf,
+            } = rotated();
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT } } });
+
+            const before = await stateOf();
+
+            await lockService.acquire(LOCK, 'api', 60_000);
+
+            await expect(current.reset(NAME, 'api')).rejects.toBeInstanceOf(ConnectionHeldError);
+            expect(await stateOf()).toEqual(before);
+            // the holder keeps its lease
+            expect(await lockService.renew(LOCK, 'api', 60_000)).toBeTruthy();
+        });
+
+        it('reset is refused while a vault session holds the connection, whose writes go on', async () => {
+            const {
+                clock,
+                connections,
+                current,
+                lockService,
+            } = rotated();
+            const session = await createConnectionVault({
+                connectionService: connections,
+                lockService,
+                keyring: createKeyring([{ id: 'old', key: new Uint8Array(randomBytes(32)) }]),
+                clock,
+            }).open(NAME, { type: 'mail', owner: 'session' });
+
+            // this replica's keyring lacks the key the session's replica still has
+            await expect(current.reset(NAME, 'api')).rejects.toBeInstanceOf(ConnectionHeldError);
+            await session.write({ set: { creds: text('state') } });
+            expect(decode(await session.readOne('creds'))).toBe('state');
+            await session.close();
+        });
+
+        it('reset with a stale revision or generation is refused with ConnectionChangedError', async () => {
+            const {
+                current, 
+                old, 
+                stateOf, 
+            } = rotated();
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT } } });
+
+            const before = await stateOf();
+
+            await expect(current.reset(NAME, 'api', undefined, { revision: 0 })).rejects.toBeInstanceOf(ConnectionChangedError);
+            await expect(current.reset(NAME, 'api', undefined, { revision: 1, generation: 'another-row' })).rejects.toBeInstanceOf(ConnectionChangedError);
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('reset is refused with ConnectionChangedError when a save lands between its read and its write', async () => {
+            const {
+                configOf,
+                connections,
+                newRing,
+                old,
+            } = rotated();
+
+            await old.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: PLAINTEXT } } });
+
+            const racing: IConnectionService = Object.create(connections, {
+                replace: {
+                    value: async (...args: Parameters<IConnectionService['replace']>) => {
+                        await old.update(NAME, { settings: { host: 'saved-meanwhile' } });
+
+                        return connections.replace(...args);
+                    },
+                },
+            });
+
+            await expect(configOf(() => newRing, racing).reset(NAME, 'api')).rejects.toBeInstanceOf(ConnectionChangedError);
+            expect(await old.read(NAME)).toMatchObject({ values: { host: 'saved-meanwhile', password: PLAINTEXT }, revision: 2 });
+        });
+
+        it('reset of a connection that does not exist is a RepositoryNotFoundError and creates nothing', async () => {
+            const { connections, current } = rotated();
+
+            await expect(current.reset(NAME, 'api')).rejects.toBeInstanceOf(RepositoryNotFoundError);
+            await expect(current.reset('Bad Name', 'api')).rejects.toBeInstanceOf(ValidationError);
+            expect(await connections.find()).toEqual([]);
+        });
+
+        it('reset without a keyring rejects with the error naming ENCRYPTION_KEYS and changes nothing', async () => {
+            const {
+                configOf, 
+                old, 
+                stateOf, 
+            } = rotated();
+            const missing = new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT } } });
+
+            const before = await stateOf();
+
+            await expect(configOf(throwingKeyring(missing)).reset(NAME, 'api')).rejects.toBe(missing);
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('refuses a malformed secret before anything is discarded, without echoing it', async () => {
+            const {
+                current, 
+                old, 
+                stateOf, 
+            } = rotated();
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT } } });
+
+            const before = await stateOf();
+            const error = await current.reset(NAME, 'api', { secrets: { set: { password: `${PLAINTEXT}\uD800` } } }).catch((reason: unknown) => reason);
+
+            expect(error).toBeInstanceOf(ValidationError);
+            expect(String(error)).not.toContain(PLAINTEXT);
+            expect(await stateOf()).toEqual(before);
+        });
+
+        it('releases the lease on every path', async () => {
+            const {
+                configOf,
+                connections,
+                current,
+                lockService,
+                newRing,
+                old,
+            } = rotated();
+            const failure = new Error('store down');
+            const failing: IConnectionService = Object.create(connections, { replace: { value: () => Promise.reject(failure) } });
+            const expectReleased = async () => {
+                expect(await lockService.acquire(LOCK, 'probe', 1_000)).toBeTypeOf('number');
+                await lockService.release(LOCK, 'probe');
+            };
+
+            await expect(current.reset(NAME, 'api')).rejects.toBeInstanceOf(RepositoryNotFoundError);
+            await expectReleased();
+
+            await old.create(NAME, 'mail', { secrets: { set: { password: PLAINTEXT } } });
+
+            await expect(current.reset(NAME, 'api', undefined, { revision: 0 })).rejects.toBeInstanceOf(ConnectionChangedError);
+            await expectReleased();
+            await expect(configOf(() => newRing, failing).reset(NAME, 'api')).rejects.toBe(failure);
+            await expectReleased();
+            await expect(old.reset(NAME, 'api')).resolves.toBeUndefined();
+            await expectReleased();
+            await expect(current.reset(NAME, 'api')).resolves.toBe(2);
+            await expectReleased();
         });
     });
 });

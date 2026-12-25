@@ -13,6 +13,7 @@ import type { Connection, ConnectionInput, ConnectionRecord } from '@chamvi/core
 import type { IClock } from '../clock/index.ts';
 import { ConnectionChangedError, LeaseLostError, RepositoryNotFoundError } from '../errors/index.ts';
 import {
+    isExpectedConfig,
     isSameConfig,
     lockKeyOf,
     readConfig,
@@ -23,6 +24,7 @@ import type {
     ConnectionConfigWrite,
     ConnectionEntryWrite,
     ConnectionFence,
+    ConnectionReplaceOptions,
     ConnectionServiceContext,
     ConnectionWriteExpectation,
     IConnectionService,
@@ -126,18 +128,19 @@ export class ConnectionService implements IConnectionService {
         });
     }
 
-    async replace(connection: ConnectionInput, fence: ConnectionFence): Promise<void> {
+    async replace(connection: ConnectionInput, fence: ConnectionFence, options: ConnectionReplaceOptions = {}): Promise<number> {
         assertConnection(connection);
+        assertConnectionConfigWrite(options.config ?? {}, { ...options.expected, wrappedKey: connection.wrappedKey });
 
         try {
-            await this.replaceOnce(connection, fence);
+            return await this.replaceOnce(connection, fence, options);
         } catch (error) {
             if (!(error instanceof EntityConflictError)) {
                 throw error;
             }
 
             // another insert of the name landed between the locked read and the insert: in place, in a new transaction
-            await this.replaceOnce(connection, fence);
+            return this.replaceOnce(connection, fence, options);
         }
     }
 
@@ -259,24 +262,11 @@ export class ConnectionService implements IConnectionService {
             }
 
             // the row lock holds the key, the revision and the id until the commit: a save that read older ones lost the race
-            if (Buffer.compare(record.wrappedKey, expected.wrappedKey) !== 0 ||
-                (expected.revision !== undefined && record.configRevision !== expected.revision) ||
-                (expected.generation !== undefined && record.id !== expected.generation)) {
+            if (Buffer.compare(record.wrappedKey, expected.wrappedKey) !== 0 || !this.isExpected(record, expected)) {
                 throw new ConnectionChangedError(name);
             }
 
-            const { secrets } = repository;
-
-            await secrets.upsertMany(Object.entries(write.setSecrets ?? {}).map(([field, value]) => secrets.create({
-                id: uuidv7(),
-                connectionId: record.id,
-                name: field,
-                value,
-            })));
-
-            if (write.clearSecrets && write.clearSecrets.length > 0) {
-                await secrets.removeManyBy({ connectionId: record.id, name: [...new Set(write.clearSecrets)] });
-            }
+            await this.writeSecrets(repository, record, write);
 
             const revision = record.configRevision + 1;
 
@@ -314,30 +304,70 @@ export class ConnectionService implements IConnectionService {
         return now;
     }
 
-    protected async replaceOnce(connection: ConnectionInput, fence: ConnectionFence): Promise<void> {
-        await this.repository.transaction(async (repository) => {
+    protected async replaceOnce(connection: ConnectionInput, fence: ConnectionFence, options: ConnectionReplaceOptions): Promise<number> {
+        const { config = {}, expected } = options;
+
+        return this.repository.transaction(async (repository) => {
             const stored = await repository.findOneBy({ name: connection.name });
 
             await this.assertFence(repository, connection.name, fence);
 
-            if (!stored) {
-                await repository.save(repository.create(this.recordOf(connection)));
+            if (expected && (!stored || !this.isExpected(stored, expected))) {
+                throw new ConnectionChangedError(connection.name);
+            }
 
-                return;
+            if (!stored) {
+                // with a config it is no bare row: revision 0 would let a create fill it again
+                const inserted = await repository.save(repository.create({
+                    ...this.recordOf(connection),
+                    ...(config.settings && { settings: config.settings }),
+                    configRevision: Object.keys(config).length > 0 ? 1 : 0,
+                }));
+
+                await this.writeSecrets(repository, inserted, config);
+
+                return inserted.configRevision;
             }
 
             // in place, never delete and insert: a config write queued on this row must see the new key, not a deleted row.
             // The id and createdAt stay (the same row); the revision moves, so a save that read before is stale
             await this.removeChildren(repository, stored);
+            await this.writeSecrets(repository, stored, config);
+
+            const revision = stored.configRevision + 1;
+
             repository.merge(stored, {
+                ...(config.settings && { settings: config.settings }),
                 type: connection.type,
                 keyId: connection.keyId,
                 wrappedKey: connection.wrappedKey,
-                configRevision: stored.configRevision + 1,
+                configRevision: revision,
                 updatedAt: connection.updatedAt,
             });
             await repository.save(stored);
+
+            return revision;
         });
+    }
+
+    protected isExpected(record: ConnectionRecord, expected: Pick<ConnectionWriteExpectation, 'revision' | 'generation'>): boolean {
+        return isExpectedConfig({ revision: record.configRevision, generation: record.id }, expected);
+    }
+
+    /** The secret part of a config write: sets, then clears. */
+    protected async writeSecrets(repository: IConnectionRepository, record: ConnectionRecord, write: ConnectionConfigWrite): Promise<void> {
+        const { secrets } = repository;
+
+        await secrets.upsertMany(Object.entries(write.setSecrets ?? {}).map(([field, value]) => secrets.create({
+            id: uuidv7(),
+            connectionId: record.id,
+            name: field,
+            value,
+        })));
+
+        if (write.clearSecrets && write.clearSecrets.length > 0) {
+            await secrets.removeManyBy({ connectionId: record.id, name: [...new Set(write.clearSecrets)] });
+        }
     }
 
     /**
