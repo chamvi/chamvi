@@ -82,6 +82,7 @@ Workflow DevKit, Mastra, Inngest and Trigger.dev also make agent runs durable. H
 | [`@chamvi/github`](./packages/github) | [![npm](https://img.shields.io/npm/v/@chamvi/github)](https://www.npmjs.com/package/@chamvi/github) | GitHub App authentication, the GitHub channel (verified deliveries in, deduplicated issue comments out), and issue, label, comment, search, release and compare tools |
 | [`@chamvi/chat`](./packages/chat) | [![npm](https://img.shields.io/npm/v/@chamvi/chat)](https://www.npmjs.com/package/@chamvi/chat) | Chat channels over Chat SDK adapters: conversation binding, text replies and approval links |
 | [`@chamvi/chat-discord`](./packages/chat-discord) | [![npm](https://img.shields.io/npm/v/@chamvi/chat-discord)](https://www.npmjs.com/package/@chamvi/chat-discord) | Discord through the Gateway as a chat channel |
+| [`@chamvi/chat-telegram`](./packages/chat-telegram) | [![npm](https://img.shields.io/npm/v/@chamvi/chat-telegram)](https://www.npmjs.com/package/@chamvi/chat-telegram) | A Telegram bot through long polling as a chat channel |
 | [`@chamvi/chat-whatsapp`](./packages/chat-whatsapp) | [![npm](https://img.shields.io/npm/v/@chamvi/chat-whatsapp)](https://www.npmjs.com/package/@chamvi/chat-whatsapp) | WhatsApp Web (Baileys) as a chat channel |
 | [`@chamvi/channel-openclaw`](./packages/channel-openclaw) | [![npm](https://img.shields.io/npm/v/@chamvi/channel-openclaw)](https://www.npmjs.com/package/@chamvi/channel-openclaw) | The OpenClaw channel (out only): messages and approval requests into an OpenClaw chat |
 

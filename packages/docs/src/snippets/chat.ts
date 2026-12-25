@@ -26,6 +26,8 @@ import { chatModule } from '@chamvi/chat/module';
 import { createDiscordChat } from '@chamvi/chat-discord';
 import { discordModule } from '@chamvi/chat-discord/module';
 import { chatDiscordUiModule } from '@chamvi/chat-discord-ui/module';
+import { createTelegramChat } from '@chamvi/chat-telegram';
+import { telegramModule } from '@chamvi/chat-telegram/module';
 import { createWhatsAppChat } from '@chamvi/chat-whatsapp';
 import type { IWhatsAppAuthProvider } from '@chamvi/chat-whatsapp';
 import { whatsappModule } from '@chamvi/chat-whatsapp/module';
@@ -58,6 +60,8 @@ declare const client: { connected: boolean; send(threadId: string, text: string,
 declare function showQr(qr: string): void;
 // the bot token from your secret store, read per login and per send
 declare function readDiscordToken(): Promise<string>;
+// the bot token from your secret store, read per request
+declare function readTelegramToken(): Promise<string>;
 
 const approvalUrl = ({ runId, approvalId }: { runId: string; approvalId: string }) => `https://chamvi.example/ui/approvals?run=${encodeURIComponent(runId)}&approval=${encodeURIComponent(approvalId)}`;
 
@@ -335,3 +339,72 @@ export const brieferApp = createApp({
     conversations: { authorize: ({ agent }) => agent === 'briefer' },
 });
 // #endregion discord-cron
+
+// #region telegram
+const telegram = createTelegramChat({
+    // a non-secret alias of the bot (the conversation account)
+    account: 'assistant',
+    token: readTelegramToken,
+    // persistent: it keeps where the bot stopped reading
+    state,
+    // placeholder ids: a user and a group; group messages must address the bot by default
+    policy: {
+        users: ['100000001'],
+        chats: ['-1000000000001'],
+    },
+    // undefined denies the message
+    resolveInvoker: (identity) => ({
+        id: identity.author,
+        kind: 'telegram',
+        bindings: [],
+    }),
+    approvalUrl,
+});
+// #endregion telegram
+
+// #region telegram-module
+export const telegramAssistant = defineModelAgent({
+    name: 'assistant',
+    model,
+    instructions: 'Answer with the reply tool.',
+    // one memory per chat, and per topic
+    conversation: true,
+    channels: [telegram.channel.on()],
+    tools: { reply },
+});
+
+export const telegramApp = createApp({
+    agents: [telegramAssistant],
+    modules: [chatModule({ channel: telegram.channel })],
+    conversations: { authorize: ({ agent }) => agent === 'assistant' },
+});
+// #endregion telegram-module
+
+// #region telegram-app-module
+// no token in code: TELEGRAM_* or the connection store configure the bot
+const telegramBot = telegramModule({
+    state,
+    resolveInvoker: (identity) => ({
+        id: identity.author,
+        kind: 'telegram',
+        bindings: [],
+    }),
+});
+
+export const telegramBotAssistant = defineModelAgent({
+    name: 'assistant',
+    model,
+    instructions: 'Answer with the reply tool.',
+    conversation: true,
+    channels: [telegramBot.on()],
+    // telegramModule's channel is named after the module (default `telegram`)
+    tools: { reply: replyOn('telegram') },
+});
+
+export const telegramBotApp = createApp({
+    agents: [telegramBotAssistant],
+    // no chatModule: telegramModule contributes the channel itself
+    modules: [telegramBot, uiModule()],
+    conversations: { authorize: ({ agent }) => agent === 'assistant' },
+});
+// #endregion telegram-app-module
