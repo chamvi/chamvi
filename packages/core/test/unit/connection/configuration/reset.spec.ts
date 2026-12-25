@@ -27,6 +27,7 @@ import {
     configWorld,
     declareMail,
     issuesOf,
+    mailDefinition,
     rejectionOf,
     restricted,
 } from '../../../utils/connection-config.ts';
@@ -183,6 +184,23 @@ describe('resetting', () => {
 
         await expect(resetAsForm(service)).rejects.toBeInstanceOf(ConnectionHeldError);
         expect(await connections.findConfig(NAME)).toEqual(before);
+    });
+
+    it('reset of a type without a secret field is a ConflictError and keeps the session: that has its own reset', async () => {
+        const definition = mailDefinition({ fields: mailDefinition().fields.filter((field) => field.kind !== 'secret') });
+        const world = configWorld({ definition, declared: () => [declareMail(definition, NAME)] });
+
+        await world.real.create(NAME, 'mail', { settings: { host: 'h' } });
+        world.rotateKeyring();
+
+        const before = await world.connections.findOneOrFail(NAME);
+
+        await expect(resetAsForm(world.service)).rejects.toMatchObject({
+            code: 'conflict',
+            message: `The connection "${NAME}" has no secret in its configuration: there is nothing to reset here.`,
+        });
+        // the wrapped key is the one the session's entries are sealed under
+        expect(await world.connections.findOneOrFail(NAME)).toEqual(before);
     });
 
     it('reset without ENCRYPTION_KEYS is a ConflictError naming the variable', async () => {

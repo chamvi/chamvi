@@ -180,6 +180,13 @@ export class ConnectionConfigService implements IConnectionConfigService {
             throw new ConflictError({ message: `The connection "${target.name}" has nothing stored to reset.` });
         }
 
+        const hasSecretField = target.definition.fields.some((field) => field.kind === 'secret');
+
+        // such a row holds a session's entries (WhatsApp), which only the session's own reset may drop: it also pairs again
+        if (stored.secretsSet.length === 0 && !hasSecretField) {
+            throw new ConflictError({ message: `The connection "${target.name}" has no secret in its configuration: there is nothing to reset here.` });
+        }
+
         const revision = await refuseWithoutKeyring(() => refuseLostLease(target.name, () => configs.reset(target.name, owner, undefined, {
             revision: stored.revision,
             generation: stored.generation,

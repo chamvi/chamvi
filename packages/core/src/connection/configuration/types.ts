@@ -84,11 +84,13 @@ export interface IConnectionConfigService {
      * When the row's data key does not open, that is every secret and the
      * session entries, and it gets a fresh key.
      * `data` is untrusted, a ConnectionResetBody validated after the access
-     * check. A ConflictError for a connection set in code, without a row or
-     * whose secrets can be read (nothing changes), a ConnectionChangedError
-     * for another stored state, a ConnectionHeldError while a session or
-     * another change holds the connection, a ConflictError when its own lease
-     * ran out before the write. `owner` as in `save`.
+     * check. A ConflictError for a connection set in code, without a row, of
+     * a type without secrets (a session has its own reset) or whose secrets
+     * can be read (nothing changes), a ConnectionChangedError for another
+     * stored state, a ConnectionHeldError while a session or another change
+     * holds the connection, a ConflictError when its own lease ran out before
+     * it replaced the data key (a reset that keeps the key is guarded by the
+     * revision, generation and wrapped key only). `owner` as in `save`.
      */
     reset(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView>;
     /**
