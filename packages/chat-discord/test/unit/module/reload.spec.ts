@@ -21,6 +21,7 @@ import {
     ConnectionConfigService,
     ConnectionNotConfiguredError,
     DecryptionFailedError,
+    createConnectionConfigStore,
     createKeyring,
     defineModelAgent,
 } from '@chamvi/core';
@@ -198,7 +199,7 @@ async function start(input: StartInput = {}) {
                     { bindings: [{ permission: { name: Permission.CONNECTION_WRITE } }] },
                     { now: () => new Date(clock.now()) },
                 ),
-            });
+            }, 'test');
         },
         /** One pass of the app's watcher (`watch`), its reload and the transition settled. */
         poll: async () => {
@@ -398,6 +399,30 @@ describe('a stored Discord connection changed while the app runs', () => {
         await app.reload();
         await app.channel.settled();
         expect(app.trace.at(-1)).toBe('login:2:token-b');
+    });
+
+    it('a token sealed under a key the keyring lacks is failed; after a reset and a save it logs in', async () => {
+        const app = await start();
+        const foreign = createConnectionConfigStore({
+            connectionService: app.container.resolve(AppToken.CONNECTION_SERVICE),
+            lockService: app.engine.lockService,
+            clock: app.clock,
+            keyring: () => createKeyring([{ id: 'removed', key: randomBytes(32) }]),
+        });
+
+        await foreign.create('discord', DISCORD_CONNECTION_TYPE, storedOf('token-a'));
+        await app.reload();
+        expect(app.connection().resolved.state).toBe('failed');
+
+        expect(await app.configs.reset('discord', 'test')).toBe(2);
+        await app.reload();
+        expect(app.connection()).toMatchObject({ loadedRevision: 2, resolved: { state: 'incomplete' } });
+        expect(app.trace).toEqual([]);
+
+        await app.update({ secrets: { set: { token: 'token-b' } } });
+        await app.reload();
+        await app.channel.settled();
+        expect(app.trace).toEqual(['login:1:token-b']);
     });
 
     it('an env token stays when the store changes the allowlist, also one from a file rotated meanwhile', async () => {

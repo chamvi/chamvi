@@ -8,5 +8,6 @@
 export * from './constants.ts';
 export * from './form-validator.ts';
 export * from './helpers.ts';
+export * from './reset-validator.ts';
 export type * from './types.ts';
 export * from './validator.ts';

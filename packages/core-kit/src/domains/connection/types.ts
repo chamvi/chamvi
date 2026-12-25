@@ -210,6 +210,12 @@ export type ConnectionSaveBody = {
     };
 };
 
+/**
+ * `POST /connections/{name}/config/reset`: the state the form read, as a save
+ * sends it; another stored state answers 409 `connection_changed`.
+ */
+export type ConnectionResetBody = Pick<ConnectionSaveBody, 'revision' | 'generation'>;
+
 /** `POST /connection-types/{type}/connections`; `secrets` by field name. */
 export type ConnectionCreateBody = {
     account: string;

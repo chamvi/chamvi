@@ -5,9 +5,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest';
 import { ConflictError } from '@chamvi/errors';
-import { ConnectionChangedError, resolveConnection } from '@chamvi/core';
+import {
+    ConnectionChangedError,
+    ConnectionHeldError,
+    DecryptionFailedError,
+    resolveConnection,
+} from '@chamvi/core';
 import type { ConnectionTypeDefinition } from '@chamvi/core';
 import {
     PASSWORD,
@@ -208,5 +218,194 @@ describe('fields that decide where a secret goes', () => {
         expect(shownOf(error)).not.toContain('env-secret-value');
         expect(shownOf(error)).not.toContain('typed-again');
         expect((await real.describe('mail-work'))?.settings).toEqual({ host: 'old.test' });
+    });
+});
+
+describe('a save of a row whose data key does not open', () => {
+    const NAME = 'mail-work';
+    const REFUSED = (labels: string) => `The stored secrets of the connection "${NAME}" cannot be read: set ${labels} too, or reset the connection.`;
+
+    /** Both secrets of `mail-work` are stored under a key the keyring dropped since. */
+    async function unreadable(options: Parameters<typeof configWorld>[0] = {}) {
+        const world = configWorld({ definition: twoSecretsDefinition(), ...options });
+
+        await world.real.create(NAME, 'mail', { settings: {}, secrets: { set: { password: 'old-password', token: 'old-token' } } });
+        world.rotateKeyring();
+
+        return world;
+    }
+
+    it('a save that sets every stored secret of a row whose data key does not open repairs it', async () => {
+        const {
+            connections, 
+            service, 
+            real, 
+        } = await unreadable();
+        const before = await connections.findOneOrFail(NAME);
+        const view = await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD, token: 'new-token' } } });
+
+        expect(view).toMatchObject({
+            state: 'configured', 
+            revision: 2, 
+            generation: before.id, 
+        });
+        expect(view.fields.map((field) => field.set)).toEqual([true, true]);
+        expect((await real.read(NAME))!.values).toEqual({ password: PASSWORD, token: 'new-token' });
+        expect(await connections.findOneOrFail(NAME)).toMatchObject({ keyId: 'k2', createdAt: before.createdAt });
+    });
+
+    it('a save that sets only one of them is a ConflictError naming the other label and writes nothing', async () => {
+        const {
+            connections, 
+            service, 
+            real, 
+        } = await unreadable();
+        const before = await connections.findConfig(NAME);
+        const error = await rejectionOf(saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD } } }));
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error.message).toBe(REFUSED('Token'));
+        expect(shownOf(error)).not.toContain(PASSWORD);
+        expect(await connections.findConfig(NAME)).toEqual(before);
+        await expect(real.read(NAME)).rejects.toBeInstanceOf(DecryptionFailedError);
+    });
+
+    it('a stored optional secret must be set again or cleared', async () => {
+        const definition = mailDefinition({
+            uniqueId: undefined,
+            fields: [
+                {
+                    key: 'password',
+                    label: 'Password',
+                    kind: 'secret',
+                    required: true,
+                },
+                {
+                    key: 'token',
+                    label: 'Token',
+                    kind: 'secret',
+                },
+            ],
+        });
+        const { service, real } = await unreadable({ definition });
+
+        expect((await rejectionOf(saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD } } }))).message).toBe(REFUSED('Token'));
+
+        await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD }, clear: ['token'] } });
+
+        expect((await real.read(NAME))!.values).toEqual({ password: PASSWORD });
+    });
+
+    it('a cleared required secret does not count as set', async () => {
+        const { service } = await unreadable();
+        const error = await rejectionOf(saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD }, clear: ['token'] } }));
+
+        expect(error).toBeInstanceOf(ConflictError);
+        expect(error.message).toBe(REFUSED('Token'));
+    });
+
+    it('a required secret env sets does not have to be set again', async () => {
+        const definition = twoSecretsDefinition();
+        const { service, real } = await unreadable({
+            definition: { ...definition, fields: definition.fields.map((field) => (field.key === 'token' ? { ...field, env: () => 'MAIL_TOKEN' } : field)) },
+            declared: (type) => [declareMail(type, NAME, {}, {
+                resolved: resolveConnection({
+                    definition: type,
+                    name: NAME,
+                    readVariable: (variable) => (variable === 'MAIL_TOKEN' ? 'env-token' : undefined),
+                    stored: { password: 'old-password' },
+                }),
+            })],
+        });
+
+        // the stored token env shadows goes with the unreadable key
+        expect(await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD } } })).toMatchObject({ state: 'configured', revision: 2 });
+        expect((await real.read(NAME))!.values).toEqual({ password: PASSWORD });
+    });
+
+    it('a repairing save saves its settings too, one without settings keeps the stored ones', async () => {
+        const {
+            real,
+            rotateKeyring,
+            service,
+        } = configWorld();
+
+        await real.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: 'old-password' } } });
+        rotateKeyring();
+        await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD } } });
+        expect((await real.read(NAME))!.values).toEqual({ host: 'h', password: PASSWORD });
+
+        rotateKeyring();
+        await saveAsForm(service, NAME, { settings: { host: 'other' }, secrets: { set: { password: PASSWORD } } });
+        expect(await real.read(NAME)).toMatchObject({ values: { host: 'other', password: PASSWORD }, revision: 3 });
+    });
+
+    it('a settings-only save of such a row still saves and writes no secret', async () => {
+        const {
+            connections,
+            real,
+            rotateKeyring,
+            service,
+        } = configWorld();
+
+        await real.create(NAME, 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+        rotateKeyring();
+
+        const before = (await connections.findConfig(NAME))!;
+
+        expect(await saveAsForm(service, NAME, { settings: { host: 'other' } })).toMatchObject({ settings: { host: 'other' }, revision: 2 });
+        expect(await connections.findConfig(NAME)).toEqual({
+            ...before, 
+            settings: { host: 'other' }, 
+            revision: 2, 
+        });
+    });
+
+    it('a repairing save while the lease is held is ConnectionHeldError and writes nothing', async () => {
+        const {
+            connections, 
+            lockService, 
+            service, 
+        } = await unreadable();
+        const before = await connections.findConfig(NAME);
+
+        await lockService.acquire(`connection:${NAME}`, 'session', 60_000);
+
+        await expect(saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD, token: 'new-token' } } })).rejects.toBeInstanceOf(ConnectionHeldError);
+        expect(await connections.findConfig(NAME)).toEqual(before);
+    });
+
+    it('a save that lands before the repair refuses it', async () => {
+        const { service, real } = await unreadable({
+            configs: (store) => ({
+                ...store,
+                reset: async (...args) => {
+                    await store.reset(NAME, 'other', { secrets: { set: { password: 'theirs', token: 'theirs' } } });
+
+                    return store.reset(...args);
+                },
+            }),
+        });
+
+        await expect(saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD, token: 'new-token' } } })).rejects.toBeInstanceOf(ConnectionChangedError);
+        expect((await real.read(NAME))!.values).toEqual({ password: 'theirs', token: 'theirs' });
+    });
+
+    it('hands the owner to the store as the lease owner prefix', async () => {
+        const owners = vi.fn<(owner: string) => void>();
+        const { service } = await unreadable({
+            configs: (store) => ({
+                ...store,
+                reset: async (name, owner, ...rest) => {
+                    owners(owner);
+
+                    return store.reset(name, owner, ...rest);
+                },
+            }),
+        });
+
+        await saveAsForm(service, NAME, { secrets: { set: { password: PASSWORD, token: 'new-token' } } });
+
+        expect(owners.mock.calls).toEqual([['test']]);
     });
 });

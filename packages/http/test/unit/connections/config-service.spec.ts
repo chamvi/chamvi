@@ -40,6 +40,7 @@ function setup() {
         create: vi.fn<IConnectionConfigService['create']>(async () => ({ name: 'mail-work', ...VIEW })),
         getOne: vi.fn<IConnectionConfigService['getOne']>(async () => VIEW),
         save: vi.fn<IConnectionConfigService['save']>(async () => VIEW),
+        reset: vi.fn<IConnectionConfigService['reset']>(async () => VIEW),
         delete: vi.fn<IConnectionConfigService['delete']>(async () => ({ restartRequired: true })),
         test: vi.fn<IConnectionConfigService['test']>(async () => ({ ok: true })),
     };
@@ -85,7 +86,7 @@ describe('ConnectionConfigHttpService', () => {
         const body = { revision: 0, settings: { host: 'h' } };
 
         expect(await service.update('mail-work', body, writer)).toBe(VIEW);
-        expect(core.save).toHaveBeenCalledExactlyOnceWith('mail-work', body, expect.anything());
+        expect(core.save).toHaveBeenCalledExactlyOnceWith('mail-work', body, expect.anything(), `http:${writer.id}`);
         expect(core.save.mock.calls[0]![1]).toBe(body);
         await expectWriter(core.save.mock.calls[0]![2]);
     });

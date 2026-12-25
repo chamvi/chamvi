@@ -5,21 +5,23 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ConnectionValidator, ValidatorGroup } from '@chamvi/core-kit';
+import { ConnectionResetValidator, ConnectionValidator, ValidatorGroup } from '@chamvi/core-kit';
 import type {
     ConnectionCreateBody,
+    ConnectionResetBody,
     ConnectionSaveBody,
     ConnectionSettingsView,
     ConnectionTestView,
 } from '@chamvi/core-kit';
 import { ConflictError, NotFoundError } from '@chamvi/errors';
 import type { ActorContext } from '../../actor/types.ts';
-import { ConnectionChangedError } from '../../errors/index.ts';
+import { ConnectionChangedError, DecryptionFailedError } from '../../errors/index.ts';
 import { assertConnectionCreate } from '../../permission/connection.ts';
 import { validateBody } from '../../service/helpers.ts';
 import { storedConnectionName } from '../resolve.ts';
 import type {
     ConnectionConfigUpdate,
+    ConnectionConfigView,
     ConnectionTestContext,
     ConnectionValues,
     IConnectionConfigStore,
@@ -40,12 +42,14 @@ import {
     isConnectionReloadAwaited,
     listConnectionTargets,
     lockedConnectionValues,
+    missingRepairFields,
     refuseWithoutKeyring,
     requireConnectionConfigs,
     requireConnectionTarget,
     runConnectionTest,
     toConnectionConfigUpdate,
 } from './helpers/index.ts';
+import type { ConnectionTarget } from './helpers/types.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry, IConnectionConfigService } from './types.ts';
 
 /** The configuration rules over the connection types, the config store and the stored rows. */
@@ -54,9 +58,12 @@ export class ConnectionConfigService implements IConnectionConfigService {
 
     protected validator: ConnectionValidator;
 
+    protected resetValidator: ConnectionResetValidator;
+
     constructor(ctx: ConnectionConfigServiceContext) {
         this.ctx = ctx;
         this.validator = new ConnectionValidator();
+        this.resetValidator = new ConnectionResetValidator();
     }
 
     async list(): Promise<ConnectionListEntry[]> {
@@ -122,22 +129,10 @@ export class ConnectionConfigService implements IConnectionConfigService {
         return buildConnectionSettingsView(this.ctx, target);
     }
 
-    async save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView> {
-        const target = await requireConnectionTarget(this.ctx, actor, name, true);
-        const configs = requireConnectionConfigs(this.ctx);
-
-        if (!isConnectionEditable(target, true)) {
-            throw new ConflictError({ message: `The connection "${target.name}" is set in code and cannot be edited here.` });
-        }
-
+    async save(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView> {
+        const { target, configs } = await this.requireEditable(name, actor);
         const body = await validateBody(this.validator, data, { group: ValidatorGroup.UPDATE }) as ConnectionSaveBody;
-        const stored = await configs.describe(target.name);
-
-        // the form was made from another state: another save, a reset or a delete and create landed since
-        if ((stored?.revision ?? 0) !== body.revision || stored?.generation !== body.generation) {
-            throw new ConnectionChangedError(target.name);
-        }
-
+        const stored = await this.describeExpected(configs, target.name, body);
         const update = toConnectionConfigUpdate(target.definition, {
             ...(body.settings && { settings: body.settings }),
             ...(body.secrets?.set && { set: body.secrets.set }),
@@ -165,12 +160,33 @@ export class ConnectionConfigService implements IConnectionConfigService {
             // The checks above read `stored`: a save that landed since then refuses this one (409),
             // so a rebinding check never passes on a snapshot another save replaced
             if (stored) {
-                await configs.update(target.name, update, { revision: stored.revision, generation: stored.generation });
+                await this.updateOrRepair(configs, target, stored, update, owner);
             } else if (!await configs.create(target.name, target.definition.type, update)) {
                 // another save created the row meanwhile: these checks never saw its values
                 throw new ConnectionChangedError(target.name);
             }
         });
+
+        return buildConnectionSettingsView(this.ctx, target);
+    }
+
+    async reset(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView> {
+        const { target, configs } = await this.requireEditable(name, actor);
+        const body = await validateBody(this.resetValidator, data);
+        const stored = await this.describeExpected(configs, target.name, body);
+
+        if (!stored) {
+            throw new ConflictError({ message: `The connection "${target.name}" has nothing stored to reset.` });
+        }
+
+        const revision = await refuseWithoutKeyring(() => configs.reset(target.name, owner, undefined, {
+            revision: stored.revision,
+            generation: stored.generation,
+        }));
+
+        if (revision === undefined) {
+            throw new ConflictError({ message: `The stored secrets of the connection "${target.name}" can be read: there is nothing to reset.` });
+        }
 
         return buildConnectionSettingsView(this.ctx, target);
     }
@@ -230,6 +246,74 @@ export class ConnectionConfigService implements IConnectionConfigService {
                 .filter((value): value is string => typeof value === 'string');
 
             return { ok: false, message: connectionTestFailureMessage(error, secrets) };
+        }
+    }
+
+    /** The connection the actor may write and the store it is written to; a ConflictError for one set in code. */
+    protected async requireEditable(name: string, actor: ActorContext): Promise<{ target: ConnectionTarget; configs: IConnectionConfigStore }> {
+        const target = await requireConnectionTarget(this.ctx, actor, name, true);
+        const configs = requireConnectionConfigs(this.ctx);
+
+        if (!isConnectionEditable(target, true)) {
+            throw new ConflictError({ message: `The connection "${target.name}" is set in code and cannot be edited here.` });
+        }
+
+        return { target, configs };
+    }
+
+    /** The stored configuration, when it is the one the form was made from; undefined without a row. */
+    protected async describeExpected(
+        configs: IConnectionConfigStore,
+        name: string,
+        body: ConnectionResetBody,
+    ): Promise<ConnectionConfigView | undefined> {
+        const stored = await configs.describe(name);
+
+        // the form was made from another state: another save, a reset or a delete and create landed since
+        if ((stored?.revision ?? 0) !== body.revision || stored?.generation !== body.generation) {
+            throw new ConnectionChangedError(name);
+        }
+
+        return stored;
+    }
+
+    /**
+     * Saves `update` over the row the checks read. Only an update that sets a
+     * secret needs the row's data key; when that does not open, everything
+     * sealed under it is lost, so the update must replace all of it (the
+     * fenced reset): no row is left half readable.
+     */
+    protected async updateOrRepair(
+        configs: IConnectionConfigStore,
+        target: ConnectionTarget,
+        stored: ConnectionConfigView,
+        update: ConnectionConfigUpdate,
+        owner: string,
+    ): Promise<void> {
+        const { name } = target;
+        const expected = { revision: stored.revision, generation: stored.generation };
+
+        try {
+            await configs.update(name, update, expected);
+
+            return;
+        } catch (error) {
+            if (!(error instanceof DecryptionFailedError)) {
+                throw error;
+            }
+        }
+
+        const missing = missingRepairFields(target, stored, update);
+
+        if (missing.length > 0) {
+            const labels = missing.map((field) => field.label).join(', ');
+
+            throw new ConflictError({ message: `The stored secrets of the connection "${name}" cannot be read: set ${labels} too, or reset the connection.` });
+        }
+
+        if (await configs.reset(name, owner, update, expected) === undefined) {
+            // the row opens by now, so nothing was written: this save never saw its values
+            throw new ConnectionChangedError(name);
         }
     }
 

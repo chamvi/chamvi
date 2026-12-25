@@ -37,6 +37,7 @@ describe('public api', () => {
             'CONNECTION_FORM_ACCOUNT_KEY',
             'CONNECTION_GENERATION_MAX_LENGTH',
             'CONVERSATION_ITEM_STORED_ORDER',
+            'ConnectionResetValidator',
             'ConnectionValidator',
             'DISPATCH_DEPTH_MAX',
             'MAX_ATTACHMENTS',

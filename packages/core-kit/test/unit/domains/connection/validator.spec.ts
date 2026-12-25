@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { isValidupError } from 'validup';
-import { ConnectionValidator, ValidatorGroup } from '@chamvi/core-kit';
+import { ConnectionResetValidator, ConnectionValidator, ValidatorGroup } from '@chamvi/core-kit';
 import {
     NUL,
     chars,
@@ -135,5 +135,20 @@ describe('ConnectionValidator (without a group)', () => {
         const result = await new ConnectionValidator().safeRun(body);
 
         expect(result.success).toBe(false);
+    });
+});
+
+describe('ConnectionResetValidator', () => {
+    /* eslint-disable @stylistic/object-curly-newline -- one issue per line keeps the pinned issues readable */
+    const rows: Row[] = [
+        { title: 'keeps the state only', input: { revision: 1, generation: 'g', settings: 'x', secrets: { set: { password: 'p' } } }, output: { revision: 1, generation: 'g' } },
+        { title: 'accepts a state without a row', input: { revision: 0 }, output: { revision: 0 } },
+        { title: 'an empty body', input: {}, issues: [{ type: 'item', path: ['revision'], message: 'must be a non-negative integer', code: 'value_invalid' }] },
+        { title: 'generation: 65 characters', input: { revision: 1, generation: chars(65) }, issues: [{ type: 'item', path: ['generation'], message: 'must be a string of 1 to 64 characters', code: 'value_invalid', meta: { optional: true } }] },
+    ];
+    /* eslint-enable @stylistic/object-curly-newline */
+
+    it.each(rows)('$title', async (row) => {
+        await verify(new ConnectionResetValidator(), row);
     });
 });
