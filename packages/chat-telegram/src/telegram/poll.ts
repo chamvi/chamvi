@@ -15,6 +15,8 @@ import {
     TELEGRAM_POLL_DEADLINE_MS,
     TELEGRAM_POLL_INTERVAL_MIN_MS,
     TELEGRAM_POLL_LIMIT,
+    TELEGRAM_POLL_LOCK_PREFIX,
+    TELEGRAM_POLL_LOCK_RETRY_MS,
     TELEGRAM_POLL_TIMEOUT_SECONDS,
     TELEGRAM_RECONNECT,
     TELEGRAM_REQUEST_TIMEOUT_MS,
@@ -22,12 +24,14 @@ import {
     TELEGRAM_TOKEN_REFUSED_STATUSES,
 } from './constants.ts';
 import {
+    jitterTelegramDelay,
     telegramBackoffMs,
     telegramConnectionError,
     untilTelegramAborted,
     waitTelegramDelay,
     withTelegramDeadline,
 } from './helpers.ts';
+import { TelegramPollLease } from './lease.ts';
 import type { TelegramBot, TelegramPollContext } from './types.ts';
 
 /**
@@ -62,9 +66,16 @@ function readTelegramBatch(answer: unknown): TelegramUpdate[] | undefined {
  * gets the batch again (at least once; intake's idempotency key drops what was
  * accepted). A hand-over that failed is reported and passed, so no update
  * blocks the ones behind it.
+ *
+ * With `lock` it polls only while it holds the bot's lock. A lost lease ends
+ * the call in flight and gives the batch up unsaved; the loop then acquires
+ * anew and reads the offset again, which another replica may have moved.
  */
 export class TelegramPoll {
     protected ctx: TelegramPollContext;
+
+    /** The lease of the last acquire; undefined without `lock`. */
+    protected lease?: TelegramPollLease;
 
     /** Calls and hand-overs that did not settle yet, also those the loop gave up on. */
     protected pending = new Set<Promise<unknown>>();
@@ -88,7 +99,7 @@ export class TelegramPoll {
             const bot = await this.identify();
 
             if (bot) {
-                await this.poll(bot, this.ctx.signal);
+                await (this.ctx.lock ? this.pollUnderLock(bot, this.ctx.lock) : this.poll(bot, this.ctx.signal));
             }
         } catch (error) {
             if (!this.ctx.signal.aborted) {
@@ -96,7 +107,14 @@ export class TelegramPoll {
             }
         }
 
+        // the lock covers what is still running: no other replica gets the batch meanwhile
         await this.settled();
+        await this.lease?.release();
+    }
+
+    /** Releases the lock without waiting for what ignores the abort. */
+    abandon(): void {
+        void this.lease?.release();
     }
 
     /** Resolves once no call and no hand-over is running. */
@@ -168,11 +186,87 @@ export class TelegramPoll {
         }
     }
 
+    protected async pollUnderLock(bot: TelegramBot, lock: NonNullable<TelegramPollContext['lock']>): Promise<void> {
+        const { clock, signal } = this.ctx;
+
+        for (;;) {
+            const lease = await this.hold(bot, lock);
+
+            this.ctx.onStatus('connecting');
+
+            try {
+                await this.poll(bot, AbortSignal.any([signal, lease.lost]));
+
+                return;
+            } catch (error) {
+                signal.throwIfAborted();
+
+                if (!lease.lost.aborted) {
+                    throw error;
+                }
+            }
+
+            this.ctx.onStatus('held-elsewhere');
+            this.ctx.report(telegramConnectionError('The Telegram poll lock was lost; the poll ends and waits for the lock again.'));
+
+            try {
+                // after a renewal without an answer the lease may still be this owner's, and block its own acquire
+                await withTelegramDeadline(clock, signal, TELEGRAM_REQUEST_TIMEOUT_MS, () => lease.release());
+            } catch {
+                signal.throwIfAborted();
+            }
+        }
+    }
+
+    /** Acquires the bot's lock, however long that takes; rejects once the signal aborts. */
+    protected async hold(bot: TelegramBot, lock: NonNullable<TelegramPollContext['lock']>): Promise<TelegramPollLease> {
+        const {
+            clock, 
+            signal, 
+            report, 
+        } = this.ctx;
+
+        for (;;) {
+            this.lease = new TelegramPollLease({
+                ...lock,
+                key: `${TELEGRAM_POLL_LOCK_PREFIX}${bot.id}`,
+                clock,
+                report,
+            });
+
+            try {
+                const isHeld = await untilTelegramAborted(this.lease.acquire(), signal);
+
+                this.reported.delete('lock');
+
+                if (isHeld) {
+                    return this.lease;
+                }
+
+                this.ctx.onStatus('held-elsewhere');
+            } catch (error) {
+                signal.throwIfAborted();
+                this.ctx.onStatus('disconnected');
+                this.reportOnce('lock', telegramConnectionError('Acquiring the Telegram poll lock failed; it is tried again.', error));
+            }
+
+            await waitTelegramDelay(clock, signal, jitterTelegramDelay(TELEGRAM_POLL_LOCK_RETRY_MS));
+        }
+    }
+
+    /** Rejects once `signal` aborted, or the lease ran out without anyone noticing. */
+    protected assertPolling(signal: AbortSignal) {
+        this.lease?.check();
+        signal.throwIfAborted();
+    }
+
     /** Polls until `signal` aborts (rejects with its reason) or nothing retries (resolves). */
     protected async poll(bot: TelegramBot, signal: AbortSignal): Promise<void> {
         let offset = await this.readOffset(bot, signal);
 
         for (;;) {
+            this.assertPolling(signal);
+
             const startedAt = this.ctx.clock.now();
             let batch: TelegramUpdate[];
 
@@ -188,7 +282,7 @@ export class TelegramPoll {
                 continue;
             }
 
-            signal.throwIfAborted();
+            this.assertPolling(signal);
             this.succeed();
             this.ctx.onStatus('connected');
 
@@ -237,7 +331,7 @@ export class TelegramPoll {
             this.ctx.report(telegramConnectionError(`Handing over ${batch.length} Telegram update(s) failed (${Error.isError(error) ? error.name : typeof error}); they are passed.`));
         }
 
-        signal.throwIfAborted();
+        this.assertPolling(signal);
     }
 
     /** The saved offset; none when absent, malformed or unreadable (Telegram then starts at the earliest unconfirmed update). */

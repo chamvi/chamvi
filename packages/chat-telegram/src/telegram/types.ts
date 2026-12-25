@@ -6,7 +6,7 @@
  */
 
 import type { TelegramUpdate } from '@chat-adapter/telegram';
-import type { IClock } from '@chamvi/core';
+import type { IClock, ILockService } from '@chamvi/core';
 import type { StateAdapter } from 'chat';
 
 export type TelegramApiOptions = {
@@ -70,6 +70,13 @@ export type TelegramIdentity = {
  */
 export type TelegramConnectionStatus = 'stopped' | 'connecting' | 'connected' | 'disconnected' | 'held-elsewhere' | 'failed';
 
+/** The store lock that lets one replica poll a bot (Telegram answers a second getUpdates with a conflict). */
+export type TelegramPollLock = {
+    service: Pick<ILockService, 'acquire' | 'renew' | 'release'>;
+    /** Default a random uuid per connection object. */
+    owner?: string;
+};
+
 export type TelegramConnectionOptions = {
     api: ITelegramApi;
     /** Keeps the offset of each bot. */
@@ -83,6 +90,8 @@ export type TelegramConnectionOptions = {
     onUpdates: (updates: TelegramUpdate[], bot: TelegramBot, signal: AbortSignal) => Promise<void>;
     onError: (error: unknown) => void;
     onStatusChange?: () => void;
+    /** Without it nothing keeps a second process from polling the same bot. */
+    lock?: TelegramPollLock;
 };
 
 export interface ITelegramConnection {
@@ -98,10 +107,17 @@ export interface ITelegramConnection {
 /** What the loop of one connect needs beyond the connection's options. */
 export type TelegramPollContext = {
     options: Pick<TelegramConnectionOptions, 'api' | 'state' | 'onUpdates'>;
+    lock?: Required<TelegramPollLock>;
     clock: IClock;
     /** Aborts when the connection closes. */
     signal: AbortSignal;
     onStatus: (status: TelegramConnectionStatus) => void;
     onBot: (bot: TelegramBot) => void;
+    report: (error: unknown) => void;
+};
+
+export type TelegramPollLeaseContext = Required<TelegramPollLock> & {
+    key: string;
+    clock: IClock;
     report: (error: unknown) => void;
 };

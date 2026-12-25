@@ -15,6 +15,8 @@ describe('public api', () => {
             'TELEGRAM_API_URL',
             'TELEGRAM_AUTH_ERROR_CODE',
             'TELEGRAM_CONNECTION_ERROR_CODE',
+            'TELEGRAM_POLL_LOCK_PREFIX',
+            'TELEGRAM_POLL_LOCK_TTL_MS',
             'TELEGRAM_RECONNECT',
             'TELEGRAM_SHUTDOWN_TIMEOUT_MS',
         ]);

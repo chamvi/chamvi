@@ -58,3 +58,12 @@ export const TELEGRAM_OFFSET_KEY_PREFIX = 'chamvi:telegram:offset:';
 
 /** The statuses of a refused bot token (see verify.ts for their sources). */
 export const TELEGRAM_TOKEN_REFUSED_STATUSES: readonly (number | undefined)[] = [401, 404];
+
+/** The store lock of a bot's poll: this prefix and the bot id, as Telegram takes one getUpdates consumer per bot. */
+export const TELEGRAM_POLL_LOCK_PREFIX = 'telegram-poll:';
+
+/** A holder that died blocks the next one for at most this long; renewed every third of it. */
+export const TELEGRAM_POLL_LOCK_TTL_MS = 90_000;
+
+/** The wait before a refused or failed acquire is tried again, scaled by the jitter of TELEGRAM_RECONNECT; no end. */
+export const TELEGRAM_POLL_LOCK_RETRY_MS = 10_000;

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { randomUUID } from 'node:crypto';
 import { InvalidRunStateError } from '@chamvi/core';
 import type { IClock } from '@chamvi/core';
 import { TELEGRAM_SHUTDOWN_TIMEOUT_MS } from './constants.ts';
@@ -22,6 +23,7 @@ type Generation = {
     readonly clock: IClock;
     /** Aborts the loop. */
     readonly controller: AbortController;
+    poll?: TelegramPoll;
     running: Promise<void>;
     unlisten?: () => void;
     closing?: Promise<void>;
@@ -32,13 +34,14 @@ type Generation = {
  * (TelegramPoll) and does not wait for Telegram; its failures set the status
  * and go to `onError`. `close` (idempotent per connect, also run by the
  * connect's abort) aborts the call in flight and waits at most
- * TELEGRAM_SHUTDOWN_TIMEOUT_MS for what ignores the abort, so no poll of this
- * connection is left when it resolves in time.
+ * TELEGRAM_SHUTDOWN_TIMEOUT_MS for what ignores the abort, then for the
+ * release of the lock, so the next poller finds no call of this one left.
  */
 export function createTelegramConnection(options: TelegramConnectionOptions): ITelegramConnection {
     let current: Generation | undefined;
     let status: TelegramConnectionStatus = 'stopped';
     let bot: TelegramBot | undefined;
+    const lock = options.lock ? { service: options.lock.service, owner: options.lock.owner ?? randomUUID() } : undefined;
 
     const report = (error: unknown) => {
         try {
@@ -71,6 +74,7 @@ export function createTelegramConnection(options: TelegramConnectionOptions): IT
             await withTelegramDeadline(generation.clock, new AbortController().signal, TELEGRAM_SHUTDOWN_TIMEOUT_MS, () => generation.running);
         } catch {
             // the loop never rejects: this is the bound, and what is left was aborted
+            generation.poll?.abandon();
         }
     };
 
@@ -117,8 +121,9 @@ export function createTelegramConnection(options: TelegramConnectionOptions): IT
                 return;
             }
 
-            generation.running = new TelegramPoll({
+            generation.poll = new TelegramPoll({
                 options,
+                ...(lock ? { lock } : {}),
                 clock,
                 signal: controller.signal,
                 onStatus: (next) => {
@@ -130,7 +135,8 @@ export function createTelegramConnection(options: TelegramConnectionOptions): IT
                     bot = next;
                 },
                 report,
-            }).run();
+            });
+            generation.running = generation.poll.run();
         },
         close: () => (current ? closeOf(current) : Promise.resolve()),
     };
