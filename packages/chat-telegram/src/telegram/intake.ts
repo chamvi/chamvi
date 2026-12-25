@@ -1,0 +1,212 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import type { TelegramUpdate } from '@chat-adapter/telegram';
+import type { Message } from 'chat';
+import {
+    TELEGRAM_ACCEPTED_KEY_PREFIX,
+    TELEGRAM_ACCEPTED_TTL_MS,
+    TELEGRAM_ACCEPT_TIMEOUT_MS,
+    TELEGRAM_REQUEST_TIMEOUT_MS,
+} from './constants.ts';
+import { telegramConnectionError, withTelegramDeadline } from './helpers.ts';
+import { identityOf, isAllowed } from './policy.ts';
+import type {
+    TelegramBot,
+    TelegramHandOver,
+    TelegramIncoming,
+    TelegramIntakeContext,
+} from './types.ts';
+
+function nameTelegramFailure(error: unknown): string {
+    return Error.isError(error) ? error.name : typeof error;
+}
+
+/** A signal that never aborts: what was begun is waited for, also after a stop. */
+function unabortedSignal(): AbortSignal {
+    return new AbortController().signal;
+}
+
+/**
+ * Hands a batch of the poll to the channel, one after another per chat, chats
+ * side by side. The policy decides on the raw message before anything else.
+ *
+ * The offset confirms a whole batch, so a batch that is given up (a stop, a
+ * lost lock, TELEGRAM_HAND_OVER_TIMEOUT_MS) comes again whole. Each update is
+ * therefore marked in the Chat state once its accept ended, and a marked one
+ * is dropped before it is parsed. As one accept is
+ * bounded well below the hand-over, every hand-over marks at least one more
+ * update of each chat it reached: a batch always gets through. What a crash
+ * means:
+ * - before the run is stored: the update comes again and is accepted anew;
+ * - after it, before the mark: accepted anew, intake's idempotency key
+ *   (channel, thread, sender, message id) finds the run;
+ * - after the mark: dropped.
+ *
+ * Marked too, as the offset passes them: a message the channel refused or
+ * failed to accept after its own retries (it reported that), and one whose
+ * accept did not end within TELEGRAM_ACCEPT_TIMEOUT_MS. The latter goes on in
+ * this process and is lost if that ends first. Not marked: one a stop ended.
+ */
+export class TelegramIntake {
+    protected ctx: TelegramIntakeContext;
+
+    /** The state failed since it last worked, and that was reported. */
+    protected isStateReported = false;
+
+    constructor(ctx: TelegramIntakeContext) {
+        this.ctx = ctx;
+    }
+
+    /** Resolves once what it began ended; starts nothing after an abort and never rejects. */
+    async accept(updates: TelegramUpdate[], run: TelegramHandOver): Promise<void> {
+        const chats = new Map<string, TelegramIncoming[]>();
+
+        for (const update of updates) {
+            const incoming = this.admit(update, run.bot);
+
+            if (incoming) {
+                const { chatId } = incoming.identity;
+
+                chats.set(chatId, [...chats.get(chatId) ?? [], incoming]);
+            }
+        }
+
+        await Promise.all(Array.from(chats.values(), (queue) => this.drain(queue, run)));
+    }
+
+    /** What the policy lets in, by ids, flags and entities of the raw message; a refusal leaves no trace. */
+    protected admit(update: TelegramUpdate, bot: TelegramBot): TelegramIncoming | undefined {
+        // other kinds may still arrive that were queued before `allowed_updates` applied
+        const { message, update_id: updateId } = update;
+
+        if (!message) {
+            return undefined;
+        }
+
+        try {
+            const identity = identityOf(message, { account: this.ctx.account, bot });
+
+            if (!identity || typeof message.text !== 'string' || !isAllowed(this.ctx.policy, identity)) {
+                return undefined;
+            }
+
+            return {
+                updateId,
+                message,
+                identity,
+            };
+        } catch (error) {
+            this.reportUnreadable(error);
+
+            return undefined;
+        }
+    }
+
+    protected reportUnreadable(error: unknown) {
+        // its text could repeat the message
+        this.ctx.report(telegramConnectionError(`A Telegram message could not be read (${nameTelegramFailure(error)}); it is passed.`));
+    }
+
+    protected async drain(queue: TelegramIncoming[], run: TelegramHandOver): Promise<void> {
+        for (const incoming of queue) {
+            if (run.signal.aborted) {
+                return;
+            }
+
+            await this.acceptOne(incoming, run);
+        }
+    }
+
+    protected async acceptOne(incoming: TelegramIncoming, run: TelegramHandOver): Promise<void> {
+        const key = `${TELEGRAM_ACCEPTED_KEY_PREFIX}${run.bot.id}:${incoming.updateId}`;
+
+        // the abort may come while the mark is read
+        if (await this.isAccepted(key, run) || run.signal.aborted) {
+            return;
+        }
+
+        if (await this.process(incoming, run)) {
+            await this.markAccepted(key, run);
+        }
+    }
+
+    /** False when a stop of the channel ended it, so it has to come again. */
+    protected async process(incoming: TelegramIncoming, run: TelegramHandOver): Promise<boolean> {
+        let message: Message;
+
+        try {
+            message = this.ctx.parse(incoming, run);
+        } catch (error) {
+            this.reportUnreadable(error);
+
+            return true;
+        }
+
+        let isSettled = false;
+
+        try {
+            await withTelegramDeadline(run.clock, unabortedSignal(), TELEGRAM_ACCEPT_TIMEOUT_MS, () => this.ctx
+                .process(message, incoming.identity)
+                .finally(() => {
+                    isSettled = true;
+                }));
+        } catch {
+            if (run.stopped.aborted) {
+                return false;
+            }
+
+            // a rejection is the channel's to report
+            if (!isSettled) {
+                this.ctx.report(telegramConnectionError(`Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is passed and goes on in this process only.`));
+            }
+        }
+
+        return true;
+    }
+
+    /** False also when the state does not tell: accepted twice is found out later, dropped is not. */
+    protected async isAccepted(key: string, run: TelegramHandOver): Promise<boolean> {
+        try {
+            const mark = await withTelegramDeadline(
+                run.clock,
+                run.signal,
+                TELEGRAM_REQUEST_TIMEOUT_MS,
+                async () => this.ctx.state.get<unknown>(key),
+            );
+
+            return mark !== null && mark !== undefined;
+        } catch (error) {
+            this.reportState(error, run);
+
+            return false;
+        }
+    }
+
+    protected async markAccepted(key: string, run: TelegramHandOver): Promise<void> {
+        try {
+            await withTelegramDeadline(
+                run.clock,
+                unabortedSignal(),
+                TELEGRAM_REQUEST_TIMEOUT_MS,
+                async () => this.ctx.state.set(key, true, TELEGRAM_ACCEPTED_TTL_MS),
+            );
+            this.isStateReported = false;
+        } catch (error) {
+            this.reportState(error, run);
+        }
+    }
+
+    protected reportState(error: unknown, run: TelegramHandOver) {
+        if (this.isStateReported || run.signal.aborted) {
+            return;
+        }
+
+        this.isStateReported = true;
+        this.ctx.report(telegramConnectionError('The Telegram updates accepted so far cannot be kept; one that comes again is accepted again.', error));
+    }
+}

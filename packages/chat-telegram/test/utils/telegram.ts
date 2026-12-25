@@ -7,13 +7,22 @@
 
 // A fake Bot API behind `fetch`: it routes by path, records every call, holds
 // updates until an offset confirms them and never touches the network or a timer.
+// createTelegramFixture() puts a whole chat on it.
 
 import type { TelegramMessage, TelegramUpdate } from '@chat-adapter/telegram';
+import { ConsoleLogger } from 'chat';
 import type {
     Lock,
     QueueEntry,
     StateAdapter,
 } from 'chat';
+import { defineModelAgent } from '@chamvi/core';
+import type { Agent, ConversationAccess, Engine } from '@chamvi/core';
+import type { Run } from '@chamvi/core-kit';
+import type { ChatApprovalRef, ChatChannel } from '@chamvi/chat';
+import { createTelegramChat } from '@chamvi/chat-telegram';
+import type { TelegramChatOptions, TelegramChatSetup } from '@chamvi/chat-telegram';
+import { ControllableClock, createTestEngine, textModel } from '@chamvi/test-kit';
 
 /** A bot token the tests look for in every error, run and log. */
 export const SENTINEL_TOKEN = '123456:SENTINEL-never-in-any-output';
@@ -129,6 +138,15 @@ export function telegramMessage(input: Partial<TelegramMessage> = {}): TelegramM
         text: 'hello',
         ...input,
     };
+}
+
+/** A message of USER without a text: what `input` holds instead. */
+export function mediaMessage(input: object): TelegramMessage {
+    const message = { ...telegramMessage(), ...input };
+
+    delete message.text;
+
+    return message;
 }
 
 export function telegramUpdate(updateId: number, message: TelegramMessage): TelegramUpdate {
@@ -468,3 +486,161 @@ export function createMemoryState(calls: string[] = []): StateAdapter {
     });
 }
 
+
+export const ACCOUNT = 'support';
+
+export const APPROVAL_URL = (ref: ChatApprovalRef) => `https://chamvi.example/ui/approvals?run=${ref.runId}&approval=${ref.approvalId}`;
+
+/** What Telegram marks in `text` as a mention of the bot, at its start. */
+export function mentionEntity(): NonNullable<TelegramMessage['entities']> {
+    return [{
+        type: 'mention',
+        offset: 0,
+        length: BOT.username.length + 1,
+    }];
+}
+
+/** A message of USER in GROUP, text `hello`. */
+export function groupMessage(input: Partial<TelegramMessage> = {}): TelegramMessage {
+    return telegramMessage({
+        chat: {
+            id: GROUP,
+            type: 'supergroup',
+            title: 'Team',
+        },
+        ...input,
+    });
+}
+
+export type TelegramFixtureInput = {
+    patch?: Partial<TelegramChatOptions>;
+    agents?: (channel: ChatChannel, setup: TelegramChatSetup) => Agent[];
+    /** The Bot API of another fixture, whose unconfirmed updates come again. */
+    fake?: FakeBotApi;
+    /** The Chat state of another fixture; default a new one of a bot that started before. */
+    state?: StateAdapter;
+    /** Runs on the store and the clock of this engine, as a restarted process or a second replica. */
+    replicaOf?: Engine;
+};
+
+export type TelegramFixture = {
+    setup: TelegramChatSetup;
+    channel: ChatChannel;
+    fake: FakeBotApi;
+    state: StateAdapter;
+    clock: ControllableClock;
+    engine: Engine;
+    errors: unknown[];
+    access: ConversationAccess[];
+    /** Starts the engine and waits until the first poll was answered. */
+    start(): Promise<void>;
+    /** Delivers messages as updates with increasing ids, then waits for their runs. */
+    deliver(...messages: TelegramMessage[]): Promise<void>;
+    /** Waits for queued promise work and the runs it started. */
+    flush(): Promise<void>;
+    /** Moves the clock in steps, so what a timer starts runs before the next one. */
+    advance(ms: number, step?: number): Promise<void>;
+    runs(): Promise<Run[]>;
+};
+
+/** The Chat state key of the fake bot's offset. */
+export const OFFSET_KEY = `chamvi:telegram:offset:${BOT.id}`;
+
+/** createTelegramChat() over the fake Bot API, on an Engine with a memory store and a controlled clock. */
+export function createTelegramFixture(input: TelegramFixtureInput = {}): TelegramFixture {
+    const clock = (input.replicaOf?.clock as ControllableClock | undefined) ?? new ControllableClock(new Date('2026-12-24T10:00:00Z'));
+    const fake = input.fake ?? createFakeBotApi();
+    const errors: unknown[] = [];
+    const access: ConversationAccess[] = [];
+    const onError = (error: unknown) => {
+        errors.push(error);
+    };
+    let { state } = input;
+
+    if (!state) {
+        state = createMemoryState();
+        void state.set(OFFSET_KEY, 0);
+    }
+
+    // the engine needs the channel first
+    const locks = () => engine.lockService;
+    const setup = createTelegramChat({
+        account: ACCOUNT,
+        token: async () => SENTINEL_TOKEN,
+        policy: { users: [String(USER)], chats: [String(GROUP)] },
+        resolveInvoker: (identity) => ({
+            id: identity.author,
+            kind: 'telegram',
+            bindings: [],
+        }),
+        state,
+        approvalUrl: APPROVAL_URL,
+        lock: {
+            service: {
+                acquire: (...args) => locks().acquire(...args),
+                renew: (...args) => locks().renew(...args),
+                release: (...args) => locks().release(...args),
+            },
+        },
+        onError,
+        logger: new ConsoleLogger('error'),
+        fetch: fake.fetch,
+        ...input.patch,
+    });
+    const { channel } = setup;
+    const engine: Engine = createTestEngine({
+        agents: input.agents ? input.agents(channel, setup) : [defineModelAgent({
+            name: 'assistant',
+            model: textModel(),
+            instructions: 'Answer.',
+            channels: [channel.on({ events: ['direct', 'mention', 'message'] })],
+        })],
+        channels: [channel],
+        ...(input.replicaOf ? { replicaOf: input.replicaOf } : { clock }),
+        conversations: {
+            authorize: (item) => {
+                access.push(item);
+
+                return true;
+            },
+        },
+        onError,
+    });
+    const flush = async () => {
+        await settle();
+        await engine.idle();
+        await settle();
+    };
+    let updateId = 500;
+
+    return {
+        setup,
+        channel,
+        fake,
+        state,
+        clock,
+        engine,
+        errors,
+        access,
+        start: async () => {
+            await engine.start();
+            await settle();
+        },
+        deliver: async (...messages) => {
+            fake.deliver(...messages.map((message) => {
+                updateId += 1;
+
+                return telegramUpdate(updateId, message);
+            }));
+            await flush();
+        },
+        flush,
+        advance: async (ms, step = 1000) => {
+            for (let left = ms; left > 0; left -= step) {
+                clock.advance(Math.min(step, left));
+                await settle(3);
+            }
+        },
+        runs: async () => (await engine.runService.find({})).data,
+    };
+}

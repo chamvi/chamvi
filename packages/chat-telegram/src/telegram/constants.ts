@@ -64,6 +64,19 @@ export const TELEGRAM_RECONNECT = Object.freeze({
 export const TELEGRAM_HAND_OVER_TIMEOUT_MS = 600_000;
 
 /**
+ * How long one message may take to be accepted before it is passed. With the
+ * read and the write of its mark (TELEGRAM_REQUEST_TIMEOUT_MS each) it stays
+ * below TELEGRAM_HAND_OVER_TIMEOUT_MS, so each hand-over gets further.
+ */
+export const TELEGRAM_ACCEPT_TIMEOUT_MS = 300_000;
+
+/** The Chat state key of an accepted update: this prefix, the bot id, a colon and the update id. */
+export const TELEGRAM_ACCEPTED_KEY_PREFIX = 'chamvi:telegram:accepted:';
+
+/** Telegram keeps an unconfirmed update for at most 24 hours. */
+export const TELEGRAM_ACCEPTED_TTL_MS = 48 * 3_600_000;
+
+/**
  * The bound on what ignores its abort: when the channel stops, and before a
  * batch is handed over again. With TELEGRAM_RELEASE_TIMEOUT_MS it stays below
  * CHAT_STOP_TIMEOUT_MS of @chamvi/chat (30 s), the bound around a stop.

@@ -15,7 +15,10 @@ export {
     TELEGRAM_RECONNECT,
     TELEGRAM_SHUTDOWN_TIMEOUT_MS,
 } from './constants.ts';
+export { createTelegramChat } from './module.ts';
 export type {
+    TelegramChatOptions,
+    TelegramChatSetup,
     TelegramConnectionStatus,
     TelegramIdentity,
     TelegramPolicy,

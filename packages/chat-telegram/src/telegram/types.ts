@@ -5,9 +5,16 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { TelegramUpdate } from '@chat-adapter/telegram';
+import type { TelegramMessage, TelegramUpdate } from '@chat-adapter/telegram';
+import type { ChatApprovalRef, ChatChannel, ChatIngress } from '@chamvi/chat';
 import type { IClock, ILockService } from '@chamvi/core';
-import type { StateAdapter } from 'chat';
+import type { Invoker } from '@chamvi/core-kit';
+import type {
+    Chat,
+    Logger,
+    Message,
+    StateAdapter,
+} from 'chat';
 
 export type TelegramApiOptions = {
     /** The base of every request, e.g. TELEGRAM_API_URL. */
@@ -138,4 +145,76 @@ export type TelegramPollLeaseContext = Required<TelegramPollLock> & {
     key: string;
     clock: IClock;
     report: (error: unknown) => void;
+};
+
+/** A message the policy let in, unparsed. */
+export type TelegramIncoming = {
+    updateId: number;
+    message: TelegramMessage;
+    identity: TelegramIdentity;
+};
+
+/** One hand-over of a batch. */
+export type TelegramHandOver = {
+    bot: TelegramBot;
+    clock: IClock;
+    /** Aborts when the batch is given up: nothing more of it is begun. */
+    signal: AbortSignal;
+    /** Aborts when the channel stops, which ends what is being accepted. */
+    stopped: AbortSignal;
+};
+
+export type TelegramIntakeContext = {
+    account: string;
+    policy: Required<TelegramPolicy>;
+    /** Marks each accepted update. */
+    state: Pick<StateAdapter, 'get' | 'set'>;
+    parse: (incoming: TelegramIncoming, run: TelegramHandOver) => Message;
+    /** Resolves once the channel accepted or refused the message; the channel reports what it rejects with. */
+    process: (message: Message, identity: TelegramIdentity) => Promise<void>;
+    report: (error: unknown) => void;
+};
+
+export type TelegramChatOptions = {
+    /** The channel's name; default `chat`. */
+    name?: string;
+    /** The operator's non-secret alias of the bot (the conversation account): not the token, not an id. */
+    account: string;
+    /** The bot token, or a provider read per request (never in a store, run, log or error). */
+    token: string | (() => string | Promise<string>);
+    /** Who may start runs: ids only, everyone else is denied. */
+    policy: TelegramPolicy;
+    /** The invoker of an allowed message's runs; undefined denies the message. */
+    resolveInvoker: (identity: TelegramIdentity) => Invoker | undefined | Promise<Invoker | undefined>;
+    /** The Chat SDK state adapter of the Chat; it also keeps the poll's offset, so a persistent one. */
+    state: StateAdapter;
+    /** The approval link (ids only). */
+    approvalUrl: (ref: ChatApprovalRef) => string;
+    /** One poller per bot across processes; without it run one process per token. */
+    lock?: TelegramPollLock;
+    /** The Bot API base; default TELEGRAM_API_URL. An absolute http(s) URL without credentials, query or fragment. */
+    apiUrl?: string;
+    /** Default the global fetch. */
+    fetch?: typeof fetch;
+    /** The clock of the poll and the intake; default the engine's. */
+    clock?: IClock;
+    /** The logger of the Chat and the adapter; default a console logger at level `warn`. */
+    logger?: Logger;
+    /** The Chat's bot user name; default `chamvi`. A mention is matched by the name Telegram gives the bot. */
+    userName?: string;
+    /** Default true (runs are tainted). */
+    untrusted?: boolean;
+    /** Bound of one send; default `CHAT_TIMEOUT_MS`. */
+    timeoutMs?: number;
+    /** Failures nobody awaits; default console.error. Never gets the token. */
+    onError?: (error: unknown) => void;
+    /** Called after every change of `status()`. */
+    onStatusChange?: () => void;
+};
+
+export type TelegramChatSetup = {
+    chat: Chat;
+    ingress: ChatIngress;
+    channel: ChatChannel;
+    status(): TelegramConnectionStatus;
 };
