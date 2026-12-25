@@ -6,7 +6,10 @@
  */
 
 import type { TelegramAdapter, TelegramMessage } from '@chat-adapter/telegram';
+import type { ChatAudioAttachment } from '@chamvi/chat';
 import { Message, parseMarkdown } from 'chat';
+import type { Attachment } from 'chat';
+import { TELEGRAM_VOICE_MEDIA_TYPE } from './constants.ts';
 import type { TelegramIdentity } from './types.ts';
 
 /**
@@ -45,17 +48,44 @@ function quotedTelegramMessageOf(parsed: Message<unknown>, message: TelegramMess
     });
 }
 
+function withoutDownload(attachment: Attachment): Attachment {
+    const copy = { ...attachment };
+
+    delete copy.fetchData;
+
+    return copy;
+}
+
+function voiceAttachmentOf(voice: NonNullable<TelegramMessage['voice']>, download: (fileId: string) => Promise<Buffer>): ChatAudioAttachment {
+    const {
+        duration,
+        file_id: fileId,
+        file_size: size,
+        mime_type: mimeType,
+    } = voice;
+
+    return {
+        type: 'audio',
+        mimeType: mimeType ?? TELEGRAM_VOICE_MEDIA_TYPE,
+        ...(size === undefined ? {} : { size }),
+        ...(duration === undefined ? {} : { durationSeconds: duration }),
+        fetchData: () => download(fileId),
+    };
+}
+
 /**
  * The Chat SDK message of an allowed raw message: the adapter's public
  * parseMessage() (its `text` is Markdown), rebuilt with the identity's thread
  * id and mention verdict (the adapter takes its own userName in plain text
  * for a mention) and without the adapter's downloads, which take no signal
- * and go through the global fetch.
+ * and go through the global fetch. With `download` a voice note gets that one,
+ * its duration and size from the raw message.
  */
 export function toChatMessage(
     adapter: Pick<TelegramAdapter, 'parseMessage'>,
     message: TelegramMessage,
     identity: TelegramIdentity,
+    download?: (fileId: string) => Promise<Buffer>,
 ): Message<unknown> {
     const parsed: Message<unknown> = adapter.parseMessage(message);
     const replyTo = quotedTelegramMessageOf(parsed, message, identity.chat);
@@ -68,13 +98,9 @@ export function toChatMessage(
         raw: parsed.raw,
         author: parsed.author,
         metadata: parsed.metadata,
-        attachments: parsed.attachments.map((attachment) => {
-            const copy = { ...attachment };
-
-            delete copy.fetchData;
-
-            return copy;
-        }),
+        attachments: download && message.voice ?
+            [voiceAttachmentOf(message.voice, download)] :
+            parsed.attachments.map((attachment) => withoutDownload(attachment)),
         ...(replyTo ? { replyTo } : {}),
         isMention: identity.mentioned,
         links: parsed.links,

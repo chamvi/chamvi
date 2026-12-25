@@ -70,6 +70,28 @@ export const TELEGRAM_HAND_OVER_TIMEOUT_MS = 600_000;
  */
 export const TELEGRAM_ACCEPT_TIMEOUT_MS = 300_000;
 
+/**
+ * The longest `voice.timeoutMs`: a transcription that outlasted the accept
+ * would be passed unfinished. The rest of the accept is for the notice or the
+ * reading of an answer, and the retries of the intake.
+ */
+export const TELEGRAM_VOICE_TIMEOUT_MAX_MS = 180_000;
+
+/**
+ * Voice notes accepted at once, the channel's own limit in @chamvi/chat: a
+ * further one waits here, where its accept is not timed yet.
+ */
+export const TELEGRAM_VOICE_CONCURRENCY = 2;
+
+/** The largest file the Bot API lets a bot download: "up to 20MB" (getFile in its documentation). */
+export const TELEGRAM_FILE_MAX_BYTES = 20 * 1024 * 1024;
+
+/** The bound on getFile and the download together. */
+export const TELEGRAM_FILE_TIMEOUT_MS = 30_000;
+
+/** The MIME type of a voice note that names none: Telegram records them as OGG with Opus. */
+export const TELEGRAM_VOICE_MEDIA_TYPE = 'audio/ogg';
+
 /** The Chat state key of an accepted update: this prefix, the bot id, a colon and the update id. */
 export const TELEGRAM_ACCEPTED_KEY_PREFIX = 'chamvi:telegram:accepted:';
 

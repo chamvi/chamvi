@@ -12,6 +12,7 @@ import {
     TELEGRAM_ACCEPTED_TTL_MS,
     TELEGRAM_ACCEPT_TIMEOUT_MS,
     TELEGRAM_REQUEST_TIMEOUT_MS,
+    TELEGRAM_VOICE_CONCURRENCY,
 } from './constants.ts';
 import { telegramConnectionError, withTelegramDeadline } from './helpers.ts';
 import { identityOf, isAllowed } from './policy.ts';
@@ -38,7 +39,8 @@ function unabortedSignal(): AbortSignal {
  * The offset confirms a whole batch, so a batch that is given up (a stop, a
  * lost lock, TELEGRAM_HAND_OVER_TIMEOUT_MS) comes again whole. Each update is
  * therefore marked in the Chat state once its accept ended, and a marked one
- * is dropped before it is parsed. As one accept is
+ * is dropped before it is parsed, so a voice note is not downloaded and
+ * transcribed again (that runs before intake's deduplication). As one accept is
  * bounded well below the hand-over, every hand-over marks at least one more
  * update of each chat it reached: a batch always gets through. What a crash
  * means:
@@ -54,6 +56,9 @@ function unabortedSignal(): AbortSignal {
  */
 export class TelegramIntake {
     protected ctx: TelegramIntakeContext;
+
+    /** The voice notes being accepted, over all hand-overs. */
+    protected voices = new Set<Promise<void>>();
 
     /** The state failed since it last worked, and that was reported. */
     protected isStateReported = false;
@@ -91,7 +96,10 @@ export class TelegramIntake {
         try {
             const identity = identityOf(message, { account: this.ctx.account, bot });
 
-            if (!identity || typeof message.text !== 'string' || !isAllowed(this.ctx.policy, identity)) {
+            // identityOf() lets in texts and voice notes only
+            const isTaken = this.ctx.hasVoice || typeof message.text === 'string';
+
+            if (!identity || !isTaken || !isAllowed(this.ctx.policy, identity)) {
                 return undefined;
             }
 
@@ -114,11 +122,24 @@ export class TelegramIntake {
 
     protected async drain(queue: TelegramIncoming[], run: TelegramHandOver): Promise<void> {
         for (const incoming of queue) {
+            const isVoice = typeof incoming.message.text !== 'string';
+
+            while (isVoice && this.voices.size >= TELEGRAM_VOICE_CONCURRENCY) {
+                await Promise.race(this.voices);
+            }
+
             if (run.signal.aborted) {
                 return;
             }
 
-            await this.acceptOne(incoming, run);
+            const accepting = this.acceptOne(incoming, run);
+
+            if (isVoice) {
+                this.voices.add(accepting);
+            }
+
+            await accepting;
+            this.voices.delete(accepting);
         }
     }
 

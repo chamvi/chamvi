@@ -8,7 +8,12 @@
 import { randomUUID } from 'node:crypto';
 import { createTelegramAdapter } from '@chat-adapter/telegram';
 import type { TelegramAdapter } from '@chat-adapter/telegram';
-import { CHAT_REQUEST_ERROR_CODE, chatChannel, createChatIngressAdapter } from '@chamvi/chat';
+import {
+    CHAT_REQUEST_ERROR_CODE,
+    CHAT_VOICE_MAX_BYTES,
+    chatChannel,
+    createChatIngressAdapter,
+} from '@chamvi/chat';
 import type { ChatIncoming } from '@chamvi/chat';
 import { InvalidAgentDefinitionError, InvalidRunStateError } from '@chamvi/core';
 import type { IClock } from '@chamvi/core';
@@ -19,8 +24,15 @@ import type { ChatInstance, Message } from 'chat';
 import { isObject } from 'smob';
 import { createTelegramApi } from './api.ts';
 import { createTelegramConnection } from './connection.ts';
-import { TELEGRAM_ADAPTER_NAME, TELEGRAM_API_URL, TELEGRAM_TEXT_MAX_CHARS } from './constants.ts';
+import {
+    TELEGRAM_ADAPTER_NAME,
+    TELEGRAM_API_URL,
+    TELEGRAM_FILE_MAX_BYTES,
+    TELEGRAM_TEXT_MAX_CHARS,
+    TELEGRAM_VOICE_TIMEOUT_MAX_MS,
+} from './constants.ts';
 import { TelegramIntake } from './intake.ts';
+import { downloadTelegramFile } from './media.ts';
 import { toChatMessage } from './message.ts';
 import { isAllowed, resolvePolicy } from './policy.ts';
 import { createTelegramSender } from './send.ts';
@@ -99,6 +111,11 @@ function assertTelegramOptions(options: TelegramChatOptions): void {
 
     if (options.userName !== undefined && !isText(options.userName)) {
         throw invalid('userName must be a non-empty string.');
+    }
+
+    // chatChannel() checks the rest of it
+    if (isObject(options.voice) && typeof options.voice.timeoutMs === 'number' && options.voice.timeoutMs > TELEGRAM_VOICE_TIMEOUT_MAX_MS) {
+        throw invalid(`voice.timeoutMs must be at most ${TELEGRAM_VOICE_TIMEOUT_MAX_MS}: a message is given up when it takes much longer.`);
     }
 }
 
@@ -200,13 +217,21 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
     // the clock and the stop signal of the channel's current start
     let running: { clock: IClock; stopped: AbortSignal } | undefined;
 
+    const { voice } = options;
+    const maxBytes = Math.min(voice?.maxBytes ?? CHAT_VOICE_MAX_BYTES, TELEGRAM_FILE_MAX_BYTES);
+
     const intake = new TelegramIntake({
         account: options.account,
         policy,
+        hasVoice: voice !== undefined,
         state: options.state,
         report: onError,
-        parse: ({ message, identity }) => {
-            const parsed = toChatMessage(adapter, message, identity);
+        parse: ({ message, identity }, { clock, stopped }) => {
+            const parsed = toChatMessage(adapter, message, identity, voice && ((fileId) => downloadTelegramFile(api, fileId, {
+                maxBytes,
+                clock,
+                signal: stopped,
+            })));
 
             identities.set(parsed, identity);
 
@@ -263,6 +288,7 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         ...(options.name !== undefined ? { name: options.name } : {}),
         ...(options.untrusted !== undefined ? { untrusted: options.untrusted } : {}),
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        ...(voice !== undefined ? { voice } : {}),
         account: options.account,
         maxTextChars: TELEGRAM_TEXT_MAX_CHARS,
         connect: async (ctx) => {

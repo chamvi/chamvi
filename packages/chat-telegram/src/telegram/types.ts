@@ -6,7 +6,12 @@
  */
 
 import type { TelegramMessage, TelegramUpdate } from '@chat-adapter/telegram';
-import type { ChatApprovalRef, ChatChannel, ChatIngress } from '@chamvi/chat';
+import type {
+    ChatApprovalRef,
+    ChatChannel,
+    ChatIngress,
+    ChatVoiceOptions,
+} from '@chamvi/chat';
 import type { IClock, ILockService } from '@chamvi/core';
 import type { Invoker } from '@chamvi/core-kit';
 import type {
@@ -167,6 +172,8 @@ export type TelegramHandOver = {
 export type TelegramIntakeContext = {
     account: string;
     policy: Required<TelegramPolicy>;
+    /** Whether voice notes are taken; else they are dropped as any other kind. */
+    hasVoice: boolean;
     /** Marks each accepted update. */
     state: Pick<StateAdapter, 'get' | 'set'>;
     parse: (incoming: TelegramIncoming, run: TelegramHandOver) => Message;
@@ -206,6 +213,13 @@ export type TelegramChatOptions = {
     untrusted?: boolean;
     /** Bound of one send; default `CHAT_TIMEOUT_MS`. */
     timeoutMs?: number;
+    /**
+     * Voice notes (see chatChannel's `voice`); off by default. A download is
+     * capped at TELEGRAM_FILE_MAX_BYTES too, and `timeoutMs` is at most 180 s.
+     * In a group with `requireMention` a voice note passes only as a reply to
+     * the bot.
+     */
+    voice?: ChatVoiceOptions;
     /** Failures nobody awaits; default console.error. Never gets the token. */
     onError?: (error: unknown) => void;
     /** Called after every change of `status()`. */
@@ -231,3 +245,9 @@ export type TelegramSenderOptions = { api: ITelegramApi };
 
 /** Where a send goes: a chat and, if any, one of its topics. */
 export type TelegramTarget = { chatId: number; topicId?: number };
+
+export type TelegramDownloadOptions = {
+    maxBytes: number; 
+    clock: IClock; 
+    signal: AbortSignal 
+};
