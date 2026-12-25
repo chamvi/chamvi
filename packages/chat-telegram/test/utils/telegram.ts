@@ -60,6 +60,8 @@ export type FakeBotApi = {
     callsOf(method: string): FakeBotApiCall[];
     /** Answers the pending, else the next, getUpdates; an update stays until a later offset confirms it. */
     deliver(...updates: TelegramUpdate[]): void;
+    /** The pending getUpdates ends without an update, as a long poll whose timeout passed. */
+    idle(): void;
     /** The pending, else the next, call of the method is answered with this status. */
     fail(method: string, status: number, body?: FakeBotApiFailure): void;
     /** The pending, else the next, call rejects as a network failure whose text holds the URL. */
@@ -319,6 +321,9 @@ export function createFakeBotApi(input: { token?: string; me?: typeof BOT } = {}
             if (updates.length > 0) {
                 settlePoll((pending) => pending.resolve(answerOk(takeBatch(UPDATES_LIMIT))));
             }
+        },
+        idle() {
+            settlePoll((pending) => pending.resolve(answerOk([])));
         },
         fail(method, status, body = {}) {
             if (method !== 'getUpdates' || !settlePoll((pending) => pending.resolve(answerRefusal(status, body)))) {

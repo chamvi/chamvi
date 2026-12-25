@@ -5,6 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { TelegramUpdate } from '@chat-adapter/telegram';
+import type { IClock } from '@chamvi/core';
+import type { StateAdapter } from 'chat';
+
 export type TelegramApiOptions = {
     /** The base of every request, e.g. TELEGRAM_API_URL. */
     apiUrl: string;
@@ -57,4 +61,47 @@ export type TelegramIdentity = {
     direct: boolean;
     /** The bot is mentioned or the message replies to one of its messages. */
     mentioned: boolean;
+};
+
+/**
+ * `connecting`: until the first answered poll. `disconnected`: a call failed
+ * and is retried. `held-elsewhere`: another replica polls this bot.
+ * `failed`: the token was refused or the retries are exhausted; nothing reconnects.
+ */
+export type TelegramConnectionStatus = 'stopped' | 'connecting' | 'connected' | 'disconnected' | 'held-elsewhere' | 'failed';
+
+export type TelegramConnectionOptions = {
+    api: ITelegramApi;
+    /** Keeps the offset of each bot. */
+    state: Pick<StateAdapter, 'get' | 'set'>;
+    /**
+     * One batch in update_id order; resolves when every update was handed over
+     * or dropped, never rejects (a rejection is reported and the whole batch
+     * passed). The next poll waits for it. `signal` aborts when the batch is
+     * given up (a stop, a lost lock): Telegram then delivers it again.
+     */
+    onUpdates: (updates: TelegramUpdate[], bot: TelegramBot, signal: AbortSignal) => Promise<void>;
+    onError: (error: unknown) => void;
+    onStatusChange?: () => void;
+};
+
+export interface ITelegramConnection {
+    /** Starts the loop and resolves; nothing Telegram answers rejects it. InvalidRunStateError while connected. */
+    connect(ctx: { signal: AbortSignal; clock: IClock }): Promise<void>;
+    /** Ends the loop within TELEGRAM_SHUTDOWN_TIMEOUT_MS; never rejects. */
+    close(): Promise<void>;
+    status(): TelegramConnectionStatus;
+    /** The identity of the last getMe; undefined before it. */
+    bot(): TelegramBot | undefined;
+}
+
+/** What the loop of one connect needs beyond the connection's options. */
+export type TelegramPollContext = {
+    options: Pick<TelegramConnectionOptions, 'api' | 'state' | 'onUpdates'>;
+    clock: IClock;
+    /** Aborts when the connection closes. */
+    signal: AbortSignal;
+    onStatus: (status: TelegramConnectionStatus) => void;
+    onBot: (bot: TelegramBot) => void;
+    report: (error: unknown) => void;
 };

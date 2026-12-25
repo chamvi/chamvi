@@ -5,5 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-export { TELEGRAM_ADAPTER_NAME, TELEGRAM_API_URL, TELEGRAM_AUTH_ERROR_CODE } from './constants.ts';
-export type { TelegramIdentity, TelegramPolicy } from './types.ts';
+export {
+    TELEGRAM_ADAPTER_NAME,
+    TELEGRAM_API_URL,
+    TELEGRAM_AUTH_ERROR_CODE,
+    TELEGRAM_CONNECTION_ERROR_CODE,
+    TELEGRAM_RECONNECT,
+    TELEGRAM_SHUTDOWN_TIMEOUT_MS,
+} from './constants.ts';
+export type { TelegramConnectionStatus, TelegramIdentity, TelegramPolicy } from './types.ts';

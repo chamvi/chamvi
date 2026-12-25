@@ -13,3 +13,48 @@ export const TELEGRAM_API_URL = 'https://api.telegram.org';
 
 /** The bot token was refused, empty, or its provider failed: nothing retries. */
 export const TELEGRAM_AUTH_ERROR_CODE = 'telegram_auth';
+
+/** The connection failed or waits: a conflict, a rate limit, retries exhausted, the offset or the lock unavailable. */
+export const TELEGRAM_CONNECTION_ERROR_CODE = 'telegram_connection';
+
+/** The `timeout` of a long poll. */
+export const TELEGRAM_POLL_TIMEOUT_SECONDS = 30;
+
+/** The most updates one poll takes, Telegram's maximum. */
+export const TELEGRAM_POLL_LIMIT = 100;
+
+/** The bound on a getUpdates call: the long poll plus 10 s. */
+export const TELEGRAM_POLL_DEADLINE_MS = 40_000;
+
+/** An empty answer that came sooner is followed by the next poll only this long after the last one began. */
+export const TELEGRAM_POLL_INTERVAL_MIN_MS = 1000;
+
+/** The bound on every other call, and on a read or write of the offset. */
+export const TELEGRAM_REQUEST_TIMEOUT_MS = 30_000;
+
+/** The longest wait a `retry_after` gets: an unbounded one could exceed what a timer holds, which fires at once. */
+export const TELEGRAM_RETRY_AFTER_MAX_MS = 3_600_000;
+
+/**
+ * Retry after a failed call: attempt n (0-based) waits
+ * `min(maxMs, initialMs * factor^n)`, scaled by a random factor in
+ * `1 ± jitter` and capped at `maxMs`; after `maxAttempts` failures in a row
+ * the connection stays failed. A conflict (409) and a rate limit (429) are
+ * retried without that end.
+ */
+export const TELEGRAM_RECONNECT = Object.freeze({
+    initialMs: 2000,
+    factor: 1.8,
+    maxMs: 30_000,
+    jitter: 0.25,
+    maxAttempts: 12,
+});
+
+/** The bound on ending the poll when the channel stops. */
+export const TELEGRAM_SHUTDOWN_TIMEOUT_MS = 30_000;
+
+/** The Chat state key of a bot's offset: this prefix and the bot id. */
+export const TELEGRAM_OFFSET_KEY_PREFIX = 'chamvi:telegram:offset:';
+
+/** The statuses of a refused bot token (see verify.ts for their sources). */
+export const TELEGRAM_TOKEN_REFUSED_STATUSES: readonly (number | undefined)[] = [401, 404];

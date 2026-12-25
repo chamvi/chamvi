@@ -14,6 +14,9 @@ describe('public api', () => {
             'TELEGRAM_ADAPTER_NAME',
             'TELEGRAM_API_URL',
             'TELEGRAM_AUTH_ERROR_CODE',
+            'TELEGRAM_CONNECTION_ERROR_CODE',
+            'TELEGRAM_RECONNECT',
+            'TELEGRAM_SHUTDOWN_TIMEOUT_MS',
         ]);
         expect(pkg.TELEGRAM_API_URL).toBe('https://api.telegram.org');
     });
@@ -21,6 +24,7 @@ describe('public api', () => {
     it.each([
         'TelegramRequestError',
         'createTelegramApi',
+        'createTelegramConnection',
         'identityOf',
         'isAllowed',
         'resolvePolicy',
