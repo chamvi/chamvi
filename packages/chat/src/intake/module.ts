@@ -272,12 +272,14 @@ function intakeError(options: ResolvedChatChannelOptions, adapter: string, failu
  * An agent whose run was created (or deduplicated) or that failed terminally
  * is not dispatched again; every retry re-reads the live agents. Resolves once
  * every run is stored (accepted, not executed); rejects with one error
- * otherwise, or with the abort reason when the channel stops meanwhile.
+ * otherwise, or with the abort reason when the channel stops or the platform
+ * gives the message up meanwhile.
  */
 async function deliver(
     {
         context,
         signal,
+        acceptSignal,
         options,
     }: ChatIntakeContext,
     incoming: ChatIncoming,
@@ -302,6 +304,9 @@ async function deliver(
 
         // one agent's failure never keeps the others from their run
         for (const dispatch of dispatches) {
+            // the message was given up; a stop alone does not keep it from its run
+            acceptSignal?.throwIfAborted();
+
             try {
                 await runDispatch(context, dispatch);
                 done.add(dispatch.agent);
@@ -366,13 +371,21 @@ async function deliver(
 export function createChatIntake(): ChatIntake {
     const inFlight = new Map<string, Promise<void>>();
 
-    const accept = async (incoming: ChatIncoming, ctx: ChatIntakeContext): Promise<void> => {
+    const accept = async (incoming: ChatIncoming, channelCtx: ChatIntakeContext): Promise<void> => {
         // the bot's own messages (an echo of what it sent) start nothing
         if (incoming.message?.author?.isMe === true) {
             return;
         }
 
-        const { options } = ctx;
+        const { options } = channelCtx;
+        const acceptSignal = options.platform?.acceptSignal?.(incoming);
+        const ctx: ChatIntakeContext = acceptSignal ?
+            {
+                ...channelCtx,
+                acceptSignal,
+                signal: AbortSignal.any([channelCtx.signal, acceptSignal]),
+            } :
+            channelCtx;
 
         let payload = readPayload(incoming, options);
 

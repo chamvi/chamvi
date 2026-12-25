@@ -361,6 +361,74 @@ describe('chat intake delivery', () => {
         expect(fixture.errors).toHaveLength(1);
     });
 
+    describe('platform.acceptSignal', () => {
+        it('an accept aborted while the store or a hook holds it dispatches nothing afterwards, and is reported once', async () => {
+            const gate = Promise.withResolvers<boolean>();
+            const given = new AbortController();
+            const reason = new Error('given up');
+            const fixture = await started({
+                patch: {
+                    allowMessage: () => gate.promise,
+                    platform: { acceptSignal: ({ message }) => (message.id === 'm-slow' ? given.signal : undefined) },
+                },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-slow' })).catch((caught: unknown) => caught);
+
+            await flush();
+            given.abort(reason);
+            gate.resolve(true);
+            expect(await delivery).toBe(reason);
+            expect(await fixture.runs()).toEqual([]);
+            expect(fixture.errors).toEqual([reason]);
+
+            // a message of its own, without a signal
+            await fixture.adapter.deliver(createTextMessage({ id: 'm-next' }));
+            expect(await fixture.runs()).toHaveLength(1);
+        });
+
+        it('ends the wait before a retry', async () => {
+            let inserts = 0;
+            const given = new AbortController();
+            const reason = new Error('given up');
+            const fixture = await started({
+                create: () => async () => {
+                    inserts += 1;
+
+                    throw new Error('store down');
+                },
+                patch: { platform: { acceptSignal: () => given.signal } },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-retry' })).catch((caught: unknown) => caught);
+
+            await vi.waitFor(() => expect(inserts).toBe(1));
+            given.abort(reason);
+            expect(await delivery).toBe(reason);
+            fixture.clock.advance(10_000);
+            await flush();
+            expect(inserts).toBe(1);
+        });
+
+        it('a stop alone still lets an accepted message be stored: a platform without redelivery would lose it', async () => {
+            const gate = Promise.withResolvers<boolean>();
+            const fixture = await started({
+                patch: {
+                    allowMessage: () => gate.promise,
+                    platform: { acceptSignal: () => new AbortController().signal },
+                },
+            });
+            const delivery = fixture.adapter.deliver(createTextMessage({ id: 'm-stop' }));
+
+            await flush();
+
+            const stopping = fixture.engine.stop();
+
+            await flush();
+            gate.resolve(true);
+            await Promise.all([delivery, stopping]);
+            expect(await fixture.runs()).toHaveLength(1);
+        });
+    });
+
     it('treats a throwing filter as a terminal failure of its agent only', async () => {
         const fixture = await started({
             agents: (channel) => [
