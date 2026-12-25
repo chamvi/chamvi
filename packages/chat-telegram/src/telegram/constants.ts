@@ -105,3 +105,11 @@ export const TELEGRAM_POLL_LOCK_TTL_MS = 90_000;
 
 /** The wait before a refused or failed acquire is tried again, scaled by the jitter of TELEGRAM_RECONNECT; no end. */
 export const TELEGRAM_POLL_LOCK_RETRY_MS = 10_000;
+
+/**
+ * The longest text of one message: "1-4096 characters after entities parsing"
+ * (sendMessage in the Bot API documentation). chamvi counts UTF-16 units.
+ * (verify) The documentation does not say what a character is; as UTF-16 units
+ * are never fewer than code points, the count is only stricter in that case.
+ */
+export const TELEGRAM_TEXT_MAX_CHARS = 4096;

@@ -144,7 +144,9 @@ export function telegramMessage(input: Partial<TelegramMessage> = {}): TelegramM
 export function mediaMessage(input: object): TelegramMessage {
     const message = { ...telegramMessage(), ...input };
 
-    delete message.text;
+    if (!('text' in input)) {
+        delete message.text;
+    }
 
     return message;
 }

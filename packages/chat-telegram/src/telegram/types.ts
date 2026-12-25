@@ -218,3 +218,16 @@ export type TelegramChatSetup = {
     channel: ChatChannel;
     status(): TelegramConnectionStatus;
 };
+
+/** One send the channel prepares. */
+export type TelegramSend = {
+    /** The adapter thread id the address names. */
+    threadId: string;
+    /** The rendered text, at most TELEGRAM_TEXT_MAX_CHARS. */
+    text: string;
+};
+
+export type TelegramSenderOptions = { api: ITelegramApi };
+
+/** Where a send goes: a chat and, if any, one of its topics. */
+export type TelegramTarget = { chatId: number; topicId?: number };

@@ -19,6 +19,7 @@ describe('public api', () => {
             'TELEGRAM_POLL_LOCK_TTL_MS',
             'TELEGRAM_RECONNECT',
             'TELEGRAM_SHUTDOWN_TIMEOUT_MS',
+            'TELEGRAM_TEXT_MAX_CHARS',
             'createTelegramChat',
         ]);
         expect(pkg.TELEGRAM_API_URL).toBe('https://api.telegram.org');

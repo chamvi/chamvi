@@ -19,10 +19,11 @@ import type { ChatInstance, Message } from 'chat';
 import { isObject } from 'smob';
 import { createTelegramApi } from './api.ts';
 import { createTelegramConnection } from './connection.ts';
-import { TELEGRAM_ADAPTER_NAME, TELEGRAM_API_URL } from './constants.ts';
+import { TELEGRAM_ADAPTER_NAME, TELEGRAM_API_URL, TELEGRAM_TEXT_MAX_CHARS } from './constants.ts';
 import { TelegramIntake } from './intake.ts';
 import { toChatMessage } from './message.ts';
 import { isAllowed, resolvePolicy } from './policy.ts';
+import { createTelegramSender } from './send.ts';
 import type { TelegramChatOptions, TelegramChatSetup, TelegramIdentity } from './types.ts';
 
 function invalid(message: string): InvalidAgentDefinitionError {
@@ -146,6 +147,9 @@ function captureInitialize(adapter: TelegramAdapter, onInitialize: (chat: ChatIn
  * `resolveInvoker` names the invoker (undefined denies). An agent with
  * `conversation` gets `{ account, thread id, direct:<user> | group:<chat> }`,
  * one per topic.
+ *
+ * Outbound (createTelegramSender()): one sendMessage per message, independent
+ * of the poll. Delivery is at least once.
  */
 export function createTelegramChat(options: TelegramChatOptions): TelegramChatSetup {
     assertTelegramOptions(options);
@@ -233,6 +237,8 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         ...(options.lock ? { lock: options.lock } : {}),
     });
 
+    const sender = createTelegramSender({ api });
+
     const allowMessage = async (incoming: ChatIncoming): Promise<boolean> => {
         const identity = identities.get(incoming.message);
 
@@ -258,6 +264,7 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         ...(options.untrusted !== undefined ? { untrusted: options.untrusted } : {}),
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         account: options.account,
+        maxTextChars: TELEGRAM_TEXT_MAX_CHARS,
         connect: async (ctx) => {
             const clock = options.clock ?? ctx.clock;
 
@@ -272,6 +279,7 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         platform: {
             // sending does not depend on the poll, which another replica may hold
             online: () => true,
+            prepare: ({ threadId, text }) => sender({ threadId, text }),
             // from the raw message's ids, never from the thread id
             conversationTarget: (incoming, payload) => {
                 const identity = identities.get(incoming.message);

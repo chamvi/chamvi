@@ -14,6 +14,7 @@ export {
     TELEGRAM_POLL_LOCK_TTL_MS,
     TELEGRAM_RECONNECT,
     TELEGRAM_SHUTDOWN_TIMEOUT_MS,
+    TELEGRAM_TEXT_MAX_CHARS,
 } from './constants.ts';
 export { createTelegramChat } from './module.ts';
 export type {
