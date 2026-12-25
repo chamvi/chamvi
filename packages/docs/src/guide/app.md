@@ -156,6 +156,7 @@ What the hook promises:
 - **A refused value does not reject.** List the connection as `incomplete` or `failed` with a `reason` that holds no value, and stop using the old values.
 - **A rejection means the store could not be read or `signal` aborted.** The hook is called again on the next poll, also after five failures in a row, from when on the connection says `restartRequired` until one succeeds. The signal aborts after 60 seconds and when the app stops; hand it to `readStoredConnections()`, so a database that never answers does not keep the hook from ending.
 - Values from env and code keep what they were at the start.
+- **An unexpected error is named by its class only.** Its message, and its `name`, which anyone can set, may quote a value. `connectionErrorClass(error)` of `@chamvi/app` returns the class name for a `reason`, at most 64 characters (`unknown` for something that is no error). `connectionErrorFields(error)` returns the fields for a log line: code and message of a `ChamviError`, else the class.
 
 A save that changes nothing writes nothing, so the hook is not called. A provider that gave up for a cause outside the values (a login the platform refused) offers `wantsRetry(): boolean` on the declared connection: while it answers true, an unchanged save counts as a change and the hook runs again on every replica.
 

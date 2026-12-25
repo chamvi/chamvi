@@ -95,7 +95,7 @@ The client has one API per domain. Every method takes a last `options` argument 
 | `state` | `getKv(agent, query?)`, `getDocs(agent, collection, query?)` | `/agents/:name/state/kv`, `/agents/:name/state/collections/:collection` |
 | `schedule` | `getMany()` | `GET /schedules`: the cron subscriptions |
 | `component` | `getMany()` | `GET /components`: the background jobs |
-| `connection` | `getMany()`, `getOne(name)`, `getConfig(name)`, `create(type, body)`, `save(name, body)`, `test(name)`, `reset(name)`, `delete(name)`, `stream(name, options?)` | `/connections`, `/connections/:name` with `/config`, `/test`, `/reset`, `/events`; `create` posts to `/connection-types/:type/connections` |
+| `connection` | `getMany()`, `getOne(name)`, `getConfig(name)`, `create(type, body)`, `save(name, body)`, `resetConfig(name, { revision, generation? })`, `test(name)`, `reset(name)`, `delete(name)`, `stream(name, options?)` | `/connections`, `/connections/:name` with `/config`, `/config/reset`, `/test`, `/reset`, `/events`; `create` posts to `/connection-types/:type/connections`. `resetConfig()` discards stored secrets that cannot be read, `reset()` restarts a live session (WhatsApp) for a new pairing |
 | `connectionType` | `getMany()` | `GET /connection-types`: the connection types the app knows |
 | `uiPage` | `getMany()` | `GET /ui-pages`: the dashboard pages (`*-ui` packages) the app serves |
 

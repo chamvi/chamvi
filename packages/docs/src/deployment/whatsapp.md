@@ -39,11 +39,26 @@ ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
 | Topic | What to know |
 |---|---|
 | The key | One `ENCRYPTION_KEYS` per app, shared by every replica and pod of it; keep it in a secret (the chart's `secrets`). Ids follow the agent-name rule. A malformed value fails the start and `chamvi start --check`, naming the variable, never echoing the value. `chamvi run-job` pods do not need it (a job resolves no keyring). |
-| Rotation | Put the new key first and keep the old one: `k2:<new>,k1:<old>`. New connections use `k2`; rows wrapped under `k1` stay readable. There is no re-encrypt command, so keep `k1` while any row uses it. |
-| Losing the key | The session cannot be opened (`decryption_failed`, naming the missing key id, never key material), and the connection shows `failed`: **Reset session** recreates the connection under the lease with a fresh data key under the first key of `ENCRYPTION_KEYS` (the old session is deleted), then pair again. No database access is needed. |
+| Rotation | Put the new key first and keep the old one: `k2:<new>,k1:<old>`. New connections use `k2`; rows wrapped under `k1` stay readable. There is no re-encrypt command, so keep `k1` while any row uses it (the column `key_id` of `chamvi_connections` names the key of each row). With several replicas see [Encryption keys](/deployment/replicas#encryption-keys). |
+| Losing the key | The session cannot be opened and the connection shows `failed`: put the key back, or use **Reset session** and pair again. See [Losing the key](#losing-the-key). |
 | Exclusive | A process holds the session through the store lock `connection:<name>` (TTL `leaseTtlMs`, default 60 s, renewed every third of it), each session under its own owner token; every write is fenced by that lease in the same transaction, so a session that lost it writes nothing. |
 | kill -9 | The next start comes up, shows the connection `held_elsewhere` and retries on its own; once the old lease expires (at most `leaseTtlMs`, plus one backoff step of at most 30 s) it connects with the stored session. Every stored batch of signal keys is all or nothing. |
 | Reset | A logged-out session, one that cannot be opened (a lost key), or one you want to drop: **Reset session** on the Connections page (`POST /connections/<name>/reset`, `chamvi_connection_write`, `202` once started) deletes the stored session under the lease, recreates it with a fresh data key and reconnects, so a new QR appears; no restart. While the connection is `held_elsewhere` the reset is refused (`409`) and nothing is cleared or queued: reset it on the replica that holds it, or once the stale lease expired. |
+
+### Losing the key
+
+A session sealed under a key that is not in `ENCRYPTION_KEYS` cannot be opened. The app starts, the WhatsApp page shows the status `failed`, and neither the page nor the log names the missing key. Look for:
+
+- the status `failed` right after a start, with no QR code,
+- the log entry `whatsapp error` with the error message `Acquiring the WhatsApp session failed; the connection retries.`, later `Acquiring the WhatsApp session failed <n> times in a row; reset or restart the channel to try again.` Another failure to open the session, such as a database error, logs the same lines,
+- the key id: when the `key_id` of the connection's row in `chamvi_connections` is no id in `ENCRYPTION_KEYS`, the key is the cause.
+
+Two ways out:
+
+- **The key still exists:** add it back as a later entry of `ENCRYPTION_KEYS` and restart. The session stays paired.
+- **The key is gone:** use **Reset session** on the WhatsApp page. It deletes the old session, creates a new data key under the first key of `ENCRYPTION_KEYS`, keeps the saved senders, groups and mention rule, and shows a new QR code to pair again.
+
+The [Reset connection](/guide/ui#when-stored-secrets-cannot-be-read) of other connections is not offered here: it repairs stored secrets, and WhatsApp has none, only its session.
 
 ## Connection and recovery
 
