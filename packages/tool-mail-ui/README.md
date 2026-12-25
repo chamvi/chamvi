@@ -38,7 +38,7 @@ export const app = createApp({
 });
 ```
 
-Mail appears in the dashboard's sidebar and is served at `<uiBase>/ext/tool-mail`. Viewing needs `chamvi_connection_read`, saving `chamvi_connection_write` for the connection `mail-<account>`; adding an account needs `chamvi_connection_create` for its type. A grant can be restricted to one connection or type by an `attributes` policy over `name` and `type`. Saved values take effect at the next start.
+Mail appears in the dashboard's sidebar and is served at `<uiBase>/ext/tool-mail`. Viewing needs `chamvi_connection_read`, saving `chamvi_connection_write` for the connection `mail-<account>`; adding an account needs `chamvi_connection_create` for its type. A grant can be restricted to one connection or type by an `attributes` policy over `name` and `type`. A saved change applies [without a restart](https://chamvi.dev/guide/ui#when-a-saved-change-applies); a value set in the environment or in code is locked here and needs a restart.
 
 ## Options
 

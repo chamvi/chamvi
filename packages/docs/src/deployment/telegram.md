@@ -70,9 +70,39 @@ Each switch disconnects the `state` adapter and connects it again, so the adapte
 
 ### Editing it in the dashboard
 
-There is no dashboard page for Telegram yet. The connection is listed under **Connections** with its type `telegram`, its status and what its configuration lacks; opening it shows the same. There is no form, no **Test** and no way to save there.
+[`@chamvi/chat-telegram-ui`](/guide/ui#connection-pages) is the bot's page. Install it and add its module next to `telegramModule()`:
 
-A stored configuration can be saved over the [HTTP API](/guide/http) only, with `chamvi_connection_write`: read `GET /connections/telegram/config`, then send `PUT /connections/telegram/config` with its `revision` (and its `generation`, if there is one). `settings` replaces all stored settings:
+```bash
+npm install @chamvi/chat-telegram-ui @chamvi/ui --save
+```
+
+```ts
+import { chatTelegramUiModule } from '@chamvi/chat-telegram-ui/module';
+import { uiModule } from '@chamvi/ui/module';
+
+const modules = [telegramModule({ state, resolveInvoker }), uiModule(), chatTelegramUiModule()];
+```
+
+**Telegram** then appears in the sidebar, served at `<uiBase>/ext/chat-telegram`, with one entry per `telegramModule()`. Without the page the connection is still listed under **Connections** with its status, but cannot be edited there.
+
+- **The status of the bot** is on top and live, for a principal with `chamvi_connection_write`; anybody else sees it refreshed every 15 seconds.
+
+  | Status | |
+  |---|---|
+  | `connecting` | The poll is starting |
+  | `connected` | The bot is polled here |
+  | `disconnected` | Not configured, or Telegram, the lock or a hand-over failed: it is tried again |
+  | `held elsewhere` | Another replica or instance [polls this bot](#replicas); this one takes over when it stops, and sends as usual |
+  | `failed` | The token was refused; nothing is tried again until you save |
+
+- **The form** below takes the token, the users and chats, and the mention rule. The token is write-only: once saved the page shows "Set", with **Replace** and **Clear**. A field from env or code is locked and names its variable; it changes with a restart only.
+- **Users and chats are numeric ids.** To find them before the app polls the bot, write to it (in a group `/start@name`) and call the Bot API's `getUpdates`: `message.from.id` is the user, `message.chat.id` the group.
+- **A bot with a token and no users polls and answers nobody.** Messages it gets meanwhile are confirmed at Telegram and lost, so save the users together with the token.
+- **After a save** the page [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed. For a failed one it says that saving again retries it.
+- **Test** checks the saved token with `getMe`.
+- **Reset connection** shows when the stored token [can no longer be read](/guide/ui#when-stored-secrets-cannot-be-read), for example after its key was removed from `ENCRYPTION_KEYS`: reset, then enter the token again.
+
+The same can be done over the [HTTP API](/guide/http), with `chamvi_connection_write`: read `GET /connections/telegram/config`, then send `PUT /connections/telegram/config` with its `revision` (and its `generation`, if there is one). `settings` replaces all stored settings:
 
 ```json
 {
@@ -221,7 +251,7 @@ With `createTelegramChat()`, contribute the channel yourself:
 - **Exactly-once delivery**, in either direction ([above](#delivery)).
 - **Messages older than 24 hours** after a long downtime: Telegram no longer has them.
 - **Text only.** No files, buttons, reactions, edits, inline mode or business chats.
-- **Not in this version**: webhooks, a login as a user account, a dashboard page.
+- **Not in this version**: webhooks, a login as a user account.
 
 ### Not verified
 

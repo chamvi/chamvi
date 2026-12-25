@@ -1,6 +1,6 @@
 # Chat Channels
 
-Read before changing `@chamvi/chat`, `@chamvi/chat-whatsapp`, `@chamvi/chat-discord` or `@chamvi/chat-telegram` (the pages `chat-whatsapp-ui` and `chat-discord-ui`: [ui.md](ui.md)).
+Read before changing `@chamvi/chat`, `@chamvi/chat-whatsapp`, `@chamvi/chat-discord` or `@chamvi/chat-telegram` (their `*-ui` pages: [ui.md](ui.md)).
 
 `@chamvi/chat` (#106, #109) adapts Chat SDK (`chat` ^4.49.0) adapters to `IChannel`; peer on core, http (`readRequestBody`) and `chat`, optional peer `@chamvi/app`, runtime dependency `smob` only, no platform SDK (owner decision 2026-11-02: platforms ship as their own packages on the public seam below, WhatsApp as `@chamvi/chat-whatsapp`). Entries: main (generic), `/module` (the only importer of `@chamvi/app`).
 

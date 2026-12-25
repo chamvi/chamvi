@@ -38,7 +38,7 @@ export const app = createApp({
 });
 ```
 
-Discord appears in the dashboard's sidebar and is served at `<uiBase>/ext/chat-discord`. Viewing needs `chamvi_connection_read`, saving `chamvi_connection_write` for the connection `discord` (the module's `name`). Saved values take effect at the next start.
+Discord appears in the dashboard's sidebar and is served at `<uiBase>/ext/chat-discord`. Viewing needs `chamvi_connection_read`, saving `chamvi_connection_write` for the connection `discord` (the module's `name`). A saved change applies [without a restart](https://chamvi.dev/guide/ui#when-a-saved-change-applies), and the page follows the bot until it is connected or has failed; saving again retries a failed one. A value set in the environment or in code is locked here and needs a restart.
 
 ## Options
 
