@@ -192,7 +192,11 @@ export type TelegramChatOptions = {
     token: string | (() => string | Promise<string>);
     /** Who may start runs: ids only, everyone else is denied. */
     policy: TelegramPolicy;
-    /** The invoker of an allowed message's runs; undefined denies the message. */
+    /**
+     * The invoker of an allowed message's runs; undefined denies the message.
+     * It has to answer fast and must not throw for an outage: a message it
+     * throws for is passed without a retry, one it hangs on is passed after 300 s.
+     */
     resolveInvoker: (identity: TelegramIdentity) => Invoker | undefined | Promise<Invoker | undefined>;
     /** The Chat SDK state adapter of the Chat; it also keeps the poll's offset, so a persistent one. */
     state: StateAdapter;

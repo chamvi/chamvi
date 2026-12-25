@@ -371,6 +371,53 @@ export function createFakeBotApi(input: { token?: string; me?: typeof BOT } = {}
     };
 }
 
+export type FakeBots = {
+    /** Routes each request to the fake of the token in its path. */
+    fetch: typeof fetch;
+    /** The Bot API as `token` sees it, made at its first use. */
+    of(token: string): FakeBotApi;
+    /** In order: `getMe:<token>`, and `end:<token>` for a getUpdates its caller aborted. */
+    trace: string[];
+    /** Set: an aborted getUpdates settles only after it. */
+    hold?: Promise<void>;
+};
+
+/** A Bot API that takes any token, as a bot whose token changes meets it: every token is BOT's. */
+export function createFakeBots(): FakeBots {
+    const apis = new Map<string, FakeBotApi>();
+    const trace: string[] = [];
+    const bots: FakeBots = {
+        trace,
+        of(token) {
+            const api = apis.get(token) ?? createFakeBotApi({ token });
+
+            apis.set(token, api);
+
+            return api;
+        },
+        fetch: (async (target: string | URL | Request, init?: RequestInit) => {
+            const [, token, method] = /\/bot([^/]+)\/(.+)$/.exec(new URL(String(target)).pathname)!;
+
+            if (method === 'getMe') {
+                trace.push(`getMe:${token}`);
+            }
+
+            try {
+                return await bots.of(token!).fetch(target, init);
+            } catch (error) {
+                if (method === 'getUpdates' && init?.signal?.aborted) {
+                    trace.push(`end:${token}`);
+                    await bots.hold;
+                }
+
+                throw error;
+            }
+        }) as typeof fetch,
+    };
+
+    return bots;
+}
+
 /** lets queued promise work run (no timers) */
 export async function settle(rounds = 10): Promise<void> {
     for (let i = 0; i < rounds; i++) {
