@@ -552,7 +552,8 @@ describe('a stored GitHub connection changed while the app runs', () => {
                 values: Object.defineProperty({ ...row.values }, 'slug', {
                     enumerable: true,
                     get: () => {
-                        throw new TypeError('quotes a value');
+                        // the name is settable, so it may quote a value too
+                        throw Object.assign(new TypeError('quotes a value'), { name: 'quotes a value' });
                     },
                 }),
             };

@@ -30,6 +30,16 @@ With a shared, durable store such as the [database store](/repositories/database
 
 Give each replica a distinct `owner` (the default `<hostname>-<pid>` already is in Kubernetes). See [Concurrency, Leases & Multi-Replica](/guide/concurrency).
 
+## Encryption keys
+
+**Every replica must run the same `ENCRYPTION_KEYS`.** Each replica judges with its own keys whether a stored connection can be read. One that lacks a key the others still hold lists the connection as `failed`, and a [reset](/guide/ui#when-stored-secrets-cannot-be-read) or repairing save it answers deletes secrets the others can still read. The app has no safeguard against this: only a running session (WhatsApp), which holds the connection's lease, is protected.
+
+To rotate a key while replicas restart one after another:
+
+1. Add the new key as a **later** entry on every replica: `k1:<old>,k2:<new>`. All can now read both.
+2. Once every replica runs with it, put the new key first: `k2:<new>,k1:<old>`. New connections use `k2`.
+3. Remove `k1` last, on every replica, and only when no row uses it any more. A save keeps the key of its row and there is no re-encrypt command: the column `key_id` of `chamvi_connections` names the key each row uses.
+
 ## Webhooks and deployment
 
 The HTTP app can accept deliveries on any replica. GitHub uses the delivery id as its default idempotency key, so a redelivery to another replica deduplicates through the shared store. A `202` means durable acceptance, not execution completion. Excess work remains queued, without a storage bound; use [channel HTTP policies](/reference/http#channel-http-request-limits) separately from execution ceilings.

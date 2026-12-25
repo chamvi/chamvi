@@ -104,6 +104,7 @@ describe('an account created again after the start (#197)', () => {
             type: 'mail',
             account: 'work',
             state: 'configured',
+            pending: true,
             editable: true,
             deletable: true,
         }]);

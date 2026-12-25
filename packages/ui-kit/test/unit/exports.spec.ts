@@ -16,6 +16,7 @@ describe('public api', () => {
             'AUTHUP_STORAGE_PREFIX',
             'AccountsColumn',
             'AppShell',
+            'BOT_START_FOLLOW_MS',
             'BrandLogo',
             'CONFIG_ELEMENT_ID',
             'CONNECTIONS_POLL_MS',

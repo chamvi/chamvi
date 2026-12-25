@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
     ApprovalValidator,
     AuthorizationValidator,
+    ConnectionResetValidator,
     ConnectionValidator,
     PeerStartValidator,
     RunValidator,
@@ -39,6 +40,7 @@ describe('Container.describe() of the body validators', () => {
         expect(findOpen(new StateValidator().describe())).toEqual(['/value']);
         expect(findOpen(new ConnectionValidator().describe({ group: ValidatorGroup.CREATE }))).toEqual([]);
         expect(findOpen(new ConnectionValidator().describe({ group: ValidatorGroup.UPDATE }))).toEqual([]);
+        expect(findOpen(new ConnectionResetValidator().describe())).toEqual([]);
     });
 
     it('carries the limits of the checks', () => {

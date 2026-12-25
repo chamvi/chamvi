@@ -9,6 +9,7 @@ import type { IConnectionHandle } from '@chamvi/core';
 import type {
     ConnectionCreateBody,
     ConnectionDetailView,
+    ConnectionResetBody,
     ConnectionSaveBody,
     ConnectionSettingsView,
     ConnectionTestView,
@@ -60,6 +61,12 @@ export interface IConnectionConfigHttpService {
     read(name: string, principal: Principal): Promise<ConnectionSettingsView>;
     /** `data` is untrusted, validated by core after the access check. */
     update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView>;
+    /**
+     * Discards stored secrets that no longer open; the handle's session reset
+     * is `IConnectionHttpService.reset`. `data` is untrusted, validated by
+     * core after the access check.
+     */
+    reset(name: string, data: ConnectionResetBody, principal: Principal): Promise<ConnectionSettingsView>;
     delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }>;
     /** Saved values only, bounded by `signal` and a deadline on the clock. */
     test(name: string, signal: AbortSignal, principal: Principal): Promise<ConnectionTestView>;

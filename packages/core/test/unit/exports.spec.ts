@@ -772,7 +772,11 @@ describe('public api', () => {
         expectTypeOf<core.ConnectionService['findOneOrFail']>().toEqualTypeOf<(name: string) => Promise<kit.Connection>>();
         expectTypeOf<core.ConnectionService['find']>().toEqualTypeOf<() => Promise<kit.Connection[]>>();
         expectTypeOf<core.ConnectionService['delete']>().toEqualTypeOf<(name: string, fence?: core.ConnectionFence) => Promise<void>>();
-        expectTypeOf<core.ConnectionService['replace']>().toEqualTypeOf<(connection: kit.ConnectionInput, fence: core.ConnectionFence) => Promise<void>>();
+        expectTypeOf<core.ConnectionService['replace']>().toEqualTypeOf<(
+            connection: kit.ConnectionInput,
+            fence: core.ConnectionFence,
+            options?: core.ConnectionReplaceOptions,
+        ) => Promise<number>>();
         expectTypeOf<core.ConnectionService['findEntry']>().toEqualTypeOf<(name: string, key: string) => Promise<Uint8Array | undefined>>();
         expectTypeOf<core.ConnectionService['findEntries']>()
             .toEqualTypeOf<(name: string, keys: readonly string[]) => Promise<Map<string, Uint8Array>>>();
@@ -854,13 +858,17 @@ describe('public api', () => {
         expectTypeOf<Parameters<typeof core.createConnectionConfigStore>[0]>().toEqualTypeOf<core.ConnectionConfigStoreOptions>();
         expectTypeOf<core.ConnectionConfigStoreOptions['lockService']>().toEqualTypeOf<Pick<core.LockService, 'acquire' | 'release'>>();
         expectTypeOf<core.ConnectionConfigStoreOptions['connectionService']>().toEqualTypeOf<
-            Pick<core.ConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'findConfig' | 'writeConfig' | 'delete'>
+            Pick<core.ConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'findConfig' | 'writeConfig' | 'delete' | 'replace'>
         >();
         expectTypeOf<core.ConnectionConfigView>().toEqualTypeOf<{
             settings: Record<string, unknown>;
             secretsSet: string[];
             revision: number;
             generation: string;
+        }>();
+        expectTypeOf<core.ConnectionReplaceOptions>().toEqualTypeOf<{
+            config?: core.ConnectionConfigWrite;
+            expected?: Pick<core.ConnectionWriteExpectation, 'revision' | 'generation'>;
         }>();
         expectTypeOf<core.ConnectionConfigUpdate>().toEqualTypeOf<{
             settings?: Record<string, unknown>;
@@ -877,10 +885,10 @@ describe('public api', () => {
             .toEqualTypeOf<(name: string, actor: core.ActorContext) => Promise<kit.ConnectionSettingsView>>();
         // plain data only: a target holds env and code secrets, so no method hands one out
         expectTypeOf<keyof core.IConnectionConfigService>()
-            .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'delete' | 'test'>();
+            .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'reset' | 'delete' | 'test'>();
         expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<() => Promise<core.ConnectionListEntry[]>>();
         expectTypeOf<keyof core.ConnectionListEntry>()
-            .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>();
+            .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'pending' | 'editable' | 'deletable'>();
         // @ts-expect-error internal to the service
         expectTypeOf<core.ConnectionTarget>().toBeAny();
 

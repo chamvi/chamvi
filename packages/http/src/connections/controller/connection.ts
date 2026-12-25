@@ -29,6 +29,7 @@ import { streamConnection } from '../stream/module.ts';
 import type { ConnectionControllerContext, IConnectionConfigHttpService, IConnectionHttpService } from '../types.ts';
 import type {
     ConnectionDetailView,
+    ConnectionResetBody,
     ConnectionSaveBody,
     ConnectionSettingsView,
     ConnectionTestView,
@@ -118,6 +119,20 @@ export class ConnectionController {
         noStore(event);
 
         return this.config.update(name, data, await usePrincipal(event));
+    }
+
+    /** Discards stored secrets that can no longer be read; the settings stay. */
+    @DPost('/:name/config/reset', [ForceLoggedInMiddleware, RequiredJsonBodyMiddleware])
+    @DConsumes('application/json', 'application/*+json')
+    async resetConfig(
+        @DPath('name') name: string,
+        @DBody() data: ConnectionResetBody,
+        @DContext() event: IAppEvent,
+    ): Promise<ConnectionSettingsView> {
+        // set first on purpose, so error responses carry it too
+        noStore(event);
+
+        return this.config.reset(name, data, await usePrincipal(event));
     }
 
     /** Deletes a stored account. */

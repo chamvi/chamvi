@@ -8,6 +8,7 @@
 import type {
     ConnectionCreateBody,
     ConnectionDetailView,
+    ConnectionResetBody,
     ConnectionSaveBody,
     ConnectionSettingsView,
     ConnectionStatus,
@@ -42,6 +43,11 @@ export interface IConnectionAPI {
     create(type: string, body: ConnectionCreateBody, options?: APIRequestOptions): Promise<ConnectionSettingsWire & { name: string }>;
     /** `PUT /connections/:name/config`. */
     save(name: string, body: ConnectionSaveBody, options?: APIRequestOptions): Promise<ConnectionSettingsWire>;
+    /**
+     * `POST /connections/:name/config/reset`: discards stored secrets that no
+     * longer open. `reset()` is the live connection's session reset.
+     */
+    resetConfig(name: string, body: ConnectionResetBody, options?: APIRequestOptions): Promise<ConnectionSettingsWire>;
     delete(name: string, options?: APIRequestOptions): Promise<{ restartRequired: boolean }>;
     test(name: string, options?: APIRequestOptions): Promise<ConnectionTestWire>;
 }

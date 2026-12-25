@@ -9,6 +9,7 @@ import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamv
 import { connectionFieldSource, isConnectionReloadAwaited } from './declared.ts';
 import { storedConnectionAccount } from '../../resolve.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
+import { isConnectionResettable } from './repair.ts';
 import { isConnectionDeletable, isConnectionEditable } from './target.ts';
 import type { ConnectionTarget } from './types.ts';
 
@@ -53,7 +54,8 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
     // so does a module that declared itself idle (a policy in code without its credentials)
     const idle = !pending && declared?.resolved.state === 'not_configured';
     // and a stored row the last load could not read (its secrets did not open)
-    const failed = !pending && declared?.resolved.state === 'failed';
+    const unread = declared?.resolved.state === 'failed';
+    const failed = !pending && unread;
     let state: ConnectionSettingsView['state'] = 'not_configured';
 
     if (failed) {
@@ -62,18 +64,23 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
         state = missing.length === 0 && !refused ? 'configured' : 'incomplete';
     }
 
+    const editable = isConnectionEditable(target, ctx.configs !== undefined);
+    // also with a save pending: one of settings only leaves the secrets as unreadable as before
+    const resettable = unread && editable && await isConnectionResettable(ctx, name);
+
     return {
         type: definition.type,
         state,
         ...(state === 'incomplete' && missing.length > 0 && { missing }),
         ...((refused || failed) && declared?.resolved.reason !== undefined && { reason: declared.resolved.reason }),
+        ...(resettable && { resettable }),
         settings: Object.fromEntries(settings),
         fields,
         revision: stored?.revision ?? 0,
         ...(stored && { generation: stored.generation }),
         restartRequired: pending && !applying,
         ...(applying && { applying }),
-        editable: isConnectionEditable(target, ctx.configs !== undefined),
+        editable,
         deletable: isConnectionDeletable(target, ctx.configs !== undefined),
     };
 }
@@ -86,6 +93,8 @@ export async function buildConnectionListEntry(ctx: ConnectionConfigServiceConte
         state,
         missing,
         reason,
+        restartRequired,
+        applying,
         editable,
         deletable,
     } = await buildConnectionSettingsView(ctx, target);
@@ -98,6 +107,7 @@ export async function buildConnectionListEntry(ctx: ConnectionConfigServiceConte
         state,
         ...(missing && { missing }),
         ...(reason !== undefined && { reason }),
+        ...((restartRequired || applying) && { pending: true }),
         editable,
         deletable,
     };

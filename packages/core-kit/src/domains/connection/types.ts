@@ -116,6 +116,12 @@ export type ConnectionView = {
     reason?: string;
     /** `false`: no handle runs in this process, so `status` says nothing about the connection. */
     live?: boolean;
+    /**
+     * The stored configuration is not the one this process loaded (its
+     * settings view says `applying` or `restartRequired`): `status` is still
+     * that of the previous one.
+     */
+    pending?: boolean;
     editable?: boolean;
     deletable?: boolean;
 };
@@ -170,6 +176,13 @@ export type ConnectionSettingsView = {
     missing?: string[];
     /** Why the last load could not use it, when known and no save is waiting to be applied. */
     reason?: string;
+    /**
+     * Only when the last load `failed`, also while a later save waits to be
+     * applied: stored secrets do not open and `POST
+     * /connections/{name}/config/reset` can discard them now. Absent when it
+     * would be refused, as without `ENCRYPTION_KEYS`.
+     */
+    resettable?: boolean;
     settings: Record<string, unknown>;
     fields: ConnectionSettingsFieldView[];
     /** The stored config revision, 0 without a row: a save sends it back. */
@@ -209,6 +222,12 @@ export type ConnectionSaveBody = {
         clear?: string[];
     };
 };
+
+/**
+ * `POST /connections/{name}/config/reset`: the state the form read, as a save
+ * sends it; another stored state answers 409 `connection_changed`.
+ */
+export type ConnectionResetBody = Pick<ConnectionSaveBody, 'revision' | 'generation'>;
 
 /** `POST /connection-types/{type}/connections`; `secrets` by field name. */
 export type ConnectionCreateBody = {

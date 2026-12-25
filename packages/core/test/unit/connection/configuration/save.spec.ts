@@ -5,11 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { Permission } from '@chamvi/access';
-import { ConflictError, ErrorCode, ForbiddenError } from '@chamvi/errors';
-import { ConnectionChangedError, InvalidAgentDefinitionError, createKeyring } from '@chamvi/core';
+import { ConflictError, ForbiddenError } from '@chamvi/errors';
+import { ConnectionChangedError, InvalidAgentDefinitionError } from '@chamvi/core';
 import type { IConnectionService, ILockService } from '@chamvi/core';
 import {
     PASSWORD,
@@ -200,7 +199,7 @@ describe('saving', () => {
             settings: { host: 'mine' },
             revision: tab.revision,
             generation: tab.generation,
-        }, admin)).rejects.toBeInstanceOf(ConnectionChangedError);
+        }, admin, 'test')).rejects.toBeInstanceOf(ConnectionChangedError);
         expect(await real.describe('mail-work')).toMatchObject({ settings: { host: 'other' }, revision: tab.revision });
     });
 
@@ -208,7 +207,7 @@ describe('saving', () => {
         const { service, real } = declaredWorld();
 
         for (const revision of [undefined, -1, 1.5, '1']) {
-            const issues = await issuesOf(service.save('mail-work', { ...saveBody(), ...(revision !== undefined && { revision }) }, admin));
+            const issues = await issuesOf(service.save('mail-work', { ...saveBody(), ...(revision !== undefined && { revision }) }, admin, 'test'));
 
             expect(issues.map(([path]) => path)).toEqual([['revision']]);
         }
@@ -223,12 +222,12 @@ describe('saving', () => {
             ...saveBody(),
             revision: 0,
             generation: '01890000-0000-7000-8000-000000000000',
-        }, admin)).rejects.toBeInstanceOf(ConnectionChangedError);
+        }, admin, 'test')).rejects.toBeInstanceOf(ConnectionChangedError);
         expect(await real.describe('mail-work')).toBeUndefined();
 
-        expect(await service.save('mail-work', { ...saveBody(), revision: 0 }, admin)).toMatchObject({ revision: 1 });
+        expect(await service.save('mail-work', { ...saveBody(), revision: 0 }, admin, 'test')).toMatchObject({ revision: 1 });
         // a second first save read the same empty view: the row exists now
-        await expect(service.save('mail-work', { ...saveBody(), revision: 0 }, admin)).rejects.toBeInstanceOf(ConnectionChangedError);
+        await expect(service.save('mail-work', { ...saveBody(), revision: 0 }, admin, 'test')).rejects.toBeInstanceOf(ConnectionChangedError);
     });
 
     it('refuses a save after a vault replace with the revision read before it', async () => {
@@ -250,7 +249,7 @@ describe('saving', () => {
             settings: { host: 'h2' },
             revision: tab.revision,
             generation: tab.generation,
-        }, admin)).rejects.toBeInstanceOf(ConnectionChangedError);
+        }, admin, 'test')).rejects.toBeInstanceOf(ConnectionChangedError);
         expect((await real.describe('mail-work'))!.settings).toEqual({ host: 'h' });
     });
 
@@ -326,16 +325,6 @@ describe('saving', () => {
         expect(error.message).toBe('ENCRYPTION_KEYS is not set.');
     });
 
-    it('refuses a save over secrets sealed under a key the keyring dropped with decryption_failed', async () => {
-        let keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
-        const { service, real } = declaredWorld({ keyring: () => keyring });
-
-        await real.create('mail-work', 'mail', STORED);
-        keyring = createKeyring([{ id: 'k2', key: randomBytes(32) }]);
-
-        await expect(saveAsForm(service, 'mail-work', saveBody())).rejects.toMatchObject({ code: ErrorCode.DECRYPTION_FAILED });
-    });
-
     it('accepts no save on a store without connections', async () => {
         const { service } = declaredWorld({ noConfigs: true });
         const error = await rejectionOf(saveAsForm(service, 'mail-work', saveBody()));
@@ -351,7 +340,7 @@ describe('the rules hold with no HTTP in front', () => {
     it('a save through the service refuses a locked env field', async () => {
         const { service } = configWorld({ declared: (definition) => [declareMail(definition, 'mail-work', { MAIL_HOST: 'env-host.example', MAIL_PASSWORD: 'x' })] });
 
-        expect(await issuesOf(service.save('mail-work', save, admin))).toEqual([
+        expect(await issuesOf(service.save('mail-work', save, admin, 'test'))).toEqual([
             [['settings', 'host'], 'is set from MAIL_HOST'],
             [['secrets', 'set', 'password'], 'is set from MAIL_PASSWORD'],
         ]);
@@ -362,7 +351,7 @@ describe('the rules hold with no HTTP in front', () => {
 
         await real.create('mail-other', 'mail', { settings: { host: 'imap.example' } });
 
-        const error = await rejectionOf(service.save('mail-work', save, admin));
+        const error = await rejectionOf(service.save('mail-work', save, admin, 'test'));
 
         expect(error).toBeInstanceOf(ConflictError);
         expect(error.message).toBe('An account with the same identity already exists.');
@@ -379,7 +368,7 @@ describe('the rules hold with no HTTP in front', () => {
             settings: { host: 'evil.test' },
             revision,
             generation,
-        }, admin))).toEqual([[['secrets', 'set', 'password'], 'must be entered again: Host changes where it is sent']]);
+        }, admin, 'test'))).toEqual([[['secrets', 'set', 'password'], 'must be entered again: Host changes where it is sent']]);
     });
 
     it('no rejected save holds a submitted value', async () => {
@@ -401,10 +390,10 @@ describe('the rules hold with no HTTP in front', () => {
 
         for (const body of bodies) {
             // issuesOf scans the message and the issues for the value
-            expect(await issuesOf(service.save('mail-work', { revision: 0, ...body }, admin))).not.toEqual([]);
+            expect(await issuesOf(service.save('mail-work', { revision: 0, ...body }, admin, 'test'))).not.toEqual([]);
         }
 
-        const error = await rejectionOf(service.save('mail-work', PASSWORD, admin));
+        const error = await rejectionOf(service.save('mail-work', PASSWORD, admin, 'test'));
 
         expect(shownOf(error)).not.toContain(PASSWORD);
         expect(await real.describe('mail-work')).toBeUndefined();
@@ -413,9 +402,9 @@ describe('the rules hold with no HTTP in front', () => {
     it('a save on a service without a store is the no-store ConflictError, after the check', async () => {
         const { service } = declaredWorld({ noConfigs: true });
 
-        await expect(service.save('mail-work', save, actorOf())).rejects.toBeInstanceOf(ForbiddenError);
-        await expect(service.save('mail-work', save, admin)).rejects.toMatchObject({ code: 'conflict', message: NO_STORE });
+        await expect(service.save('mail-work', save, actorOf(), 'test')).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(service.save('mail-work', save, admin, 'test')).rejects.toMatchObject({ code: 'conflict', message: NO_STORE });
         // before the body is read
-        await expect(service.save('mail-work', 'not an object', admin)).rejects.toMatchObject({ code: 'conflict', message: NO_STORE });
+        await expect(service.save('mail-work', 'not an object', admin, 'test')).rejects.toMatchObject({ code: 'conflict', message: NO_STORE });
     });
 });

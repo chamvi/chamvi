@@ -34,6 +34,19 @@ await mountPage(App);
 
 `mountPage` reads the config block the server injects, installs authup when configured and vuecs, restores the session and provides the app context (`useAppContext()`). A page without a principal goes to the dashboard's login. The dashboard passes a router factory for its own routed navigation: `mountPage(App, { router: ({ config, session }) => createRouter(...) })`.
 
+## Connection pages
+
+`ConnectionsPage` is the whole page of a provider: the accounts, the form and its actions.
+
+```vue
+<ConnectionsPage slug="chat-discord" type="discord" bot />
+```
+
+- `slug` is the page's own slug, `type` the connection type it configures.
+- `bot` is for connections that run a bot that logs in. After a save the form follows the bot until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes), and tells the reader of a failed bot to save again. Set it only when the provider offers `wantsRetry()` on its declared connection: without it, saving again without a change does nothing.
+- `ConnectionForm`, for a page of your own, takes the same `bot`.
+- A connection whose stored secrets cannot be read shows a reset with a confirmation in the page. The form does this by itself (`ConnectionRepair`, not exported) when the API says `resettable`; an `embedded` form leaves it out, since the `ConnectionPanel` above has the reset of the session.
+
 ## Permissions
 
 The browser never evaluates a permission. The session asks the server which `chamvi_*` names the principal may attempt (`POST /authorization/check`) on sign-in, on restore and every `VERDICT_REFRESH_MS` (60 s), and keeps the answer:

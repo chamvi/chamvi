@@ -59,7 +59,7 @@ A page shows one state per field:
 | Set from env or a `_FILE` variable | Locked, naming the variable; env wins over a stored value |
 | A stored secret | "Set", with Replace and Clear; a value is never shown or returned by the API |
 
-A saved change applies on every replica [without a restart](#when-a-saved-change-applies). Saving a secret, or anything that creates a stored connection, needs `ENCRYPTION_KEYS` and is refused with a message naming it otherwise. Clearing a required secret is allowed and leaves the connection `incomplete` (a `chamvi start --check` issue, not a failed start, unless an env field is set too). A stored connection whose secrets cannot be read at the start (a key removed from `ENCRYPTION_KEYS` that sealed it, or `ENCRYPTION_KEYS` unset) does not stop the app: unless the environment sets each of those secrets, it is listed `failed` with the reason (`decryption_failed` or the variable), its tools and channel act as not configured, and `chamvi start --check` reports it. Put the key back as a later entry of `ENCRYPTION_KEYS` and restart, or delete a mail or calendar account and add it again.
+A saved change applies on every replica [without a restart](#when-a-saved-change-applies). Saving a secret, or anything that creates a stored connection, needs `ENCRYPTION_KEYS` and is refused with a message naming it otherwise. Clearing a required secret is allowed and leaves the connection `incomplete` (a `chamvi start --check` issue, not a failed start, unless an env field is set too). A stored connection whose secrets cannot be read at the start (a key removed from `ENCRYPTION_KEYS` that sealed it, a damaged value, or `ENCRYPTION_KEYS` unset) does not stop the app: unless the environment sets each of those secrets, it is listed `failed` with the reason (`decryption_failed` or the variable), its tools and channel act as not configured, and `chamvi start --check` reports it. [Three ways repair it](#when-stored-secrets-cannot-be-read).
 
 The accounts column and the Connections overview show `not configured`, `incomplete` (with what is missing or why the app refused it, such as a missing `PUBLIC_URL`), `failed` or `configured`; a connection with nothing running in this process, as mail and calendar always are, reads `configured` and not `disconnected`. **Test** checks the saved values only, never what is typed in the form: mail logs in over IMAP (and SMTP, when the account sends) and out again; calendar logs in over CalDAV; GitHub calls `GET /app` with the App JWT, then checks that the App has a webhook secret set (GitHub does not reveal it, so its value is not compared) and that the installation ID, when one is configured, is an installation of the App; Discord calls `GET /users/@me` and compares the application ID with the one of the token. Each runs within 30 seconds and answers a generic reason on failure. Changing a field that decides where a secret is sent (the mail host, port or security, the calendar URL, the GitHub API URL) needs every stored secret entered again, and is refused while one of them comes from the environment.
 
@@ -82,6 +82,7 @@ Every replica compares the stored connections with the ones it loaded, every `CO
 | A type of another package without a [reload hook](/guide/app#connections-that-reload) | Applies at the next start |
 
 - **While a change is on its way** the connection's settings in the API (`GET /connections/:name/config`) say `applying: true` and `restartRequired: false`. The dashboard shows "Saved. The change is being applied." and reads the connection again every 15 seconds while the page is visible, until it shows "Saved. The change is applied.", or the reason the app refused the change; after a fallback to the restart notice it reads on, so a retry that succeeds shows. It follows the replica that answers; the others apply the change on their own poll.
+- **A Discord bot is followed until it is connected.** Once the change is applied, the page says "Saved. The change is applied, the bot is still starting." until the bot is connected or has failed, for about two minutes at most. After that, or when its status cannot be read, it says that the bot has not been seen connected yet and stops following; the connections list goes on showing the status. A failed bot shows that saving again retries it, also without a change. A connection the app refused, or whose channel could not start, shows its reason without that hint. A replica that does not run the bot cannot tell its status, so its answer counts as applied. One that has not applied the change yet still runs the previous bot (`pending: true` in `GET /connections/:name`), so its answer counts as still starting.
 - **A reload that does not get there** falls back to `restartRequired: true`: one that did not finish within 60 seconds (tried again once it ended), or one that ended without loading the change (tried again after the next save). A reload that fails is tried again on every poll; after five failures in a row, timeouts included, the connection says `restartRequired: true` until one succeeds. When the database is away the poll cannot read the saved changes and starts no reload: that is logged and tried again on every poll, and does not count as a failed reload.
 - **Values from env or code never change while the app runs**, a `_FILE` variable included: a rotated secret file needs a restart.
 - **A refused value never mixes with the old ones.** The connection is listed `incomplete` with the reason (`failed` when its secrets cannot be read), and its tools answer `connection_not_configured`; the other accounts keep working. When the mail or calendar client refuses the accounts as a set, every account of that type stays unused, listed `incomplete`, until the set is corrected. What can run without the refused value does: a mail account with refused SMTP settings still reads, a GitHub connection with a refused slug or installation ID still serves, and an account declared in env runs on its env values where they suffice.
@@ -92,6 +93,33 @@ Every replica compares the stored connections with the ones it loaded, every `CO
 - **A connection's page works behind several replicas.** The live view needs the replica that runs the connection. When a request reaches another one, the page falls back to reading the state every 15 seconds and opens the live view again once a replica that runs the connection answers. A QR code stays while the live view reconnects, at most 15 seconds, and goes as soon as the answer says there is none. A deleted connection shows "not found".
 
 Known limits: an approval asked by an agent's own `beforeToolExecution` hook, or by the trust gate (`guardWhenTainted` turned on for a write tool), comes before the tool notes the account, so an account replaced while that approval waits is not noticed. A database read that never answers holds up the polling of that replica for 60 seconds, then the poll counts as failed and the next one runs. The GitHub channel's own work outside a tool call takes the App once per comment it sends and once per delivery it receives, so a change in between shows from the next one on.
+
+### When stored secrets cannot be read
+
+::: danger Every replica needs the same `ENCRYPTION_KEYS`
+Whether a secret can be read is judged by the replica that answers the request, with its own keys. A replica that lacks a key the others still hold lists the connection as `failed` after its start and accepts a reset, which deletes secrets the other replicas can still read. The app cannot tell this from a lost key; only a running session, which holds the connection's lease, is protected. Before you reset, check that the key is missing everywhere. [Rotate keys](/deployment/replicas#encryption-keys) by adding the new one on every replica first and removing the old one last.
+:::
+
+A stored connection is `failed` when the key that sealed its secrets is not in `ENCRYPTION_KEYS`, or when a stored secret is damaged. There are three ways out:
+
+1. **Put the old key back** into `ENCRYPTION_KEYS` as a later entry and restart. Nothing is lost. This does not help with a damaged secret.
+2. **Reset connection** on the connection's page, with a confirmation in the page. Then enter the deleted secrets again and save.
+3. **Enter every secret that cannot be read again and save.** The save repairs the connection without a further question. One that sets some secret but leaves out another that cannot be read is refused (409), naming the missing fields.
+
+What a reset, or such a save, does:
+
+| | The key is gone | The key is there, a secret is damaged |
+|---|---|---|
+| Stored secrets | All deleted | Only the damaged ones deleted |
+| A stored session | Deleted, must be paired again | Kept |
+| Encryption | A new data key under the first key of `ENCRYPTION_KEYS` | Unchanged |
+| Settings (host, user, allowlists) | Kept | Kept |
+
+The change applies like any save, [without a restart](#when-a-saved-change-applies). It is done completely or not at all. A reset is refused without `chamvi_connection_write` (403), and with a 409 when all stored secrets can be read, while a running session or another change holds the connection, when the connection changed since the page read it, when the reset took too long and changed nothing (try again), and while `ENCRYPTION_KEYS` is unset (naming the variable). The page offers the button only for a connection whose last load `failed` (also while a later save waits to be applied), with secrets to discard and a usable `ENCRYPTION_KEYS`: the API says so with `resettable: true` in `GET /connections/:name/config`.
+
+A connection without a page, such as a Telegram bot, is reset or saved over the [API](/guide/http#routes).
+
+A WhatsApp session has no stored secrets of this kind and is repaired by **Reset session** instead: see [Losing the key](/deployment/whatsapp#losing-the-key).
 
 ### Where a saved connection may go
 

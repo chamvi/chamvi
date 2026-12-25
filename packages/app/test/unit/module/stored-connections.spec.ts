@@ -23,6 +23,8 @@ import type { ConnectionTypeDefinition, IKeyring } from '@chamvi/core';
 import {
     AppToken,
     configModule,
+    connectionErrorClass,
+    connectionErrorFields,
     createLogger,
     engineModule,
     readStoredConnections,
@@ -94,6 +96,47 @@ async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
 
     throw new Error('expected a rejection');
 }
+
+describe('connectionErrorFields', () => {
+    it('shows the code and message of a ChamviError', () => {
+        expect(connectionErrorFields(new DecryptionFailedError())).toEqual({
+            code: 'decryption_failed',
+            reason: new DecryptionFailedError().message,
+        });
+    });
+
+    it('names any other error by its class, never by its message or its name, which anyone can set', () => {
+        const error = Object.assign(new TypeError(`refused ${SECRET}`), { name: SECRET });
+
+        expect(connectionErrorFields(error)).toEqual({ reason: 'TypeError' });
+    });
+
+    it('cuts a class name to 64 characters', () => {
+        const name = `${'X'.repeat(500)}Error`;
+        const { [name]: LongError } = { [name]: class extends Error {} };
+
+        expect(connectionErrorFields(new LongError!())).toEqual({ reason: 'X'.repeat(64) });
+    });
+
+    it('names a ChamviError by its class too when only the class is asked for', () => {
+        expect(connectionErrorClass(new DecryptionFailedError())).toBe('DecryptionFailedError');
+    });
+
+    it('says unknown for what is no error or has no class name', () => {
+        expect(connectionErrorFields(SECRET)).toEqual({ reason: 'unknown' });
+        expect(connectionErrorFields(Object.assign(new Error('x'), { constructor: undefined }))).toEqual({ reason: 'unknown' });
+    });
+
+    it.each(['constructor', 'name'])('says unknown for an error whose class throws on reading its %s', (property) => {
+        const refuse = () => {
+            throw new Error(SECRET);
+        };
+        const holder = property === 'name' ? Object.defineProperty(() => undefined, 'name', { get: refuse }) : undefined;
+        const error = Object.defineProperty(new Error('x'), 'constructor', holder ? { value: holder } : { get: refuse });
+
+        expect(connectionErrorFields(error)).toEqual({ reason: 'unknown' });
+    });
+});
 
 describe('readStoredConnections()', () => {
     it('returns the rows of the type with their values, revision and id', async () => {

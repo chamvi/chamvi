@@ -81,6 +81,19 @@ A change saved in the dashboard to a mail, calendar, GitHub, Discord or WhatsApp
 - **`openConnectionStream()` (`@chamvi/http-kit`)** reports a 404 to the new `onUnavailable`, not to `onError`: another replica may hold the connection. The new `onDisconnect` is called for each drop it reconnects after.
 - **`@chamvi/ui-kit`**: `ConnectionForm` takes `embedded`, `title` and `unconfiguredText` and emits `changed`, for a form below a `ConnectionPanel`; the panel takes `sessionOnly`, which leaves configuration problems to that form.
 
+### Connections whose secrets cannot be read
+
+A stored connection that is `failed` because its secrets cannot be read can be repaired in the dashboard: with **Reset connection**, or by entering those secrets again and saving. See [When stored secrets cannot be read](/guide/ui#when-stored-secrets-cannot-be-read).
+
+- **Check that every replica runs the same `ENCRYPTION_KEYS`.** A replica that lacks a key can now reset a connection the others still read. [Encryption keys](/deployment/replicas#encryption-keys) has the order for a rotation.
+- **New route** `POST /connections/:name/config/reset`, with `chamvi_connection_write`; `client.connection.resetConfig(name, { revision, generation })` in `@chamvi/http-kit`. `reset(name)` is still the reset of a live session.
+- **`ConnectionSettingsView` has an optional `resettable`**: `true` when the last load of the connection `failed` (also while a later save waits to be applied), it has secrets to discard and `ENCRYPTION_KEYS` is usable.
+- **`PUT /connections/:name/config` on such a connection behaves differently.** A save that sets every secret that cannot be read repairs the connection; with a removed key it answered 409 `decryption_failed`. A save that sets another secret but leaves one that cannot be read is a 409 `conflict` naming the field; beside a single damaged secret it was accepted.
+- **Adding an account whose earlier creation was interrupted** under a key that is gone still answers 409 `decryption_failed`. The reset route, or a save of that connection with its secrets, repairs it.
+- **`@chamvi/core`, for own implementations and callers**: `IConnectionConfigStore` has `reset()` and `findUnreadableSecrets()`; `IConnectionService.replace()` takes `{ config, expected }` and returns the revision; `IConnectionConfigService` has `reset()`, and its `save()` takes the lease owner as a fourth argument.
+- **`@chamvi/ui-kit`**: `ConnectionsPage` and `ConnectionForm` take `bot`, for connections that run a bot: after a save the form [follows it](/guide/ui#when-a-saved-change-applies) until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes).
+- **`connectionErrorClass()` of `@chamvi/app`** names an unexpected error by its class, at most 64 characters. `connectionErrorFields()` uses it too and shows the class, not the error's `name`; for something that is no error it says `unknown` (was `unknown error`).
+
 ### Telegram
 
 A new package, [`@chamvi/chat-telegram`](/deployment/telegram): a Telegram bot as a chat channel. An app that does not add it changes nothing.

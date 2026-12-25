@@ -44,13 +44,15 @@ export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'con
  * declaration) and the accounts created after the start, unfiltered.
  */
 export async function listConnections(ctx: ConnectionHttpServiceContext): Promise<ConnectionView[]> {
+    // before the statuses: a reload meanwhile must not leave the replaced one's status beside the new configuration
+    const configurations = await ctx.connectionConfigService.list();
     const views = new Map<string, ConnectionView>(ctx.connections().map((handle) => [handle.name, serializeConnection(handle)]));
 
     for (const {
         name,
         type,
         ...configuration
-    } of await ctx.connectionConfigService.list()) {
+    } of configurations) {
         views.set(name, {
             ...(views.get(name) ?? {
                 name,

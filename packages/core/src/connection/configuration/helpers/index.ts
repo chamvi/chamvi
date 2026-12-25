@@ -11,6 +11,7 @@ export * from './fields.ts';
 export * from './identity.ts';
 export * from './keyring.ts';
 export * from './rebind.ts';
+export * from './repair.ts';
 export * from './target.ts';
 export * from './test.ts';
 export * from './update.ts';

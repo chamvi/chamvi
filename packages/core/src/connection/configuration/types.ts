@@ -38,6 +38,8 @@ export type ConnectionListEntry = {
     name: string;
     /** The account id tools and variables use, for a multi-instance type. */
     account?: string;
+    /** The stored state is not the one this process loaded: whatever runs here still uses the previous one. */
+    pending?: boolean;
 } & Pick<ConnectionSettingsView, 'type' | 'state' | 'missing' | 'reason' | 'editable' | 'deletable'>;
 
 /**
@@ -70,9 +72,27 @@ export interface IConnectionConfigService {
     /**
      * `data` is untrusted, a ConnectionSaveBody validated after the access
      * check. A ConnectionChangedError when its revision or generation is not
-     * the stored one.
+     * the stored one. A save that sets a secret must also replace every
+     * stored secret that does not open (set it, or clear an optional one),
+     * else it is a ConflictError naming those fields; when the row's data key
+     * does not open it repairs the row as `reset` does. `owner` is then the
+     * prefix of the lease owner handed to `IConnectionConfigStore.reset`.
      */
-    save(name: string, data: unknown, actor: ActorContext): Promise<ConnectionSettingsView>;
+    save(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView>;
+    /**
+     * Discards the stored secrets that cannot be read; the settings stay.
+     * When the row's data key does not open, that is every secret and the
+     * session entries, and it gets a fresh key.
+     * `data` is untrusted, a ConnectionResetBody validated after the access
+     * check. A ConflictError for a connection set in code, without a row, of
+     * a type without secrets (a session has its own reset) or whose secrets
+     * can be read (nothing changes), a ConnectionChangedError for another
+     * stored state, a ConnectionHeldError while a session or another change
+     * holds the connection, a ConflictError when its own lease ran out before
+     * it replaced the data key (a reset that keeps the key is guarded by the
+     * revision, generation and wrapped key only). `owner` as in `save`.
+     */
+    reset(name: string, data: unknown, actor: ActorContext, owner: string): Promise<ConnectionSettingsView>;
     /**
      * Removes a stored account; `owner` is the prefix of the lease owner handed to
      * `IConnectionConfigStore.delete`. `restartRequired` when the process

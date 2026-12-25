@@ -23,6 +23,27 @@ import { isSchemaBehindError } from './schema.ts';
 /** The unreadable rows (name and generation) already warned about per app: a reload of the type reads them again. */
 const WARNED_UNREADABLE = new WeakMap<IContainer, Set<string>>();
 
+/** The longest class name `connectionErrorClass()` returns. */
+const ERROR_CLASS_MAX_LENGTH = 64;
+
+/**
+ * The class name of an error met around a connection, at most 64 characters:
+ * what a reason or a log line may show of one whose message may quote a value
+ * (so may its `name`, which anyone can set). `unknown` for no error. Never
+ * throws: it runs while a failed load is being handled.
+ */
+export function connectionErrorClass(error: unknown): string {
+    let name: unknown;
+
+    try {
+        name = Error.isError(error) ? error.constructor?.name : undefined;
+    } catch {
+        // a getter that throws names no class
+    }
+
+    return typeof name === 'string' && name.length > 0 ? name.slice(0, ERROR_CLASS_MAX_LENGTH) : 'unknown';
+}
+
 /**
  * The fields a log line may show of an error met around a connection: the
  * code and message of a ChamviError, whose messages hold no value, else the
@@ -33,7 +54,7 @@ export function connectionErrorFields(error: unknown): Record<string, string> {
         return { code: String(error.code), reason: error.message };
     }
 
-    return { reason: Error.isError(error) ? error.name : 'unknown error' };
+    return { reason: connectionErrorClass(error) };
 }
 
 /** The `start --check` issues of the connections a module lists as incomplete or failed; field names and reasons only, never a value. */

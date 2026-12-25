@@ -13,5 +13,6 @@ import { ConnectionsPage } from '@chamvi/ui-kit';
     <ConnectionsPage
         slug="chat-discord"
         type="discord"
+        bot
     />
 </template>

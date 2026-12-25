@@ -66,6 +66,13 @@ export type ConnectionConfigWrite = {
     clearSecrets?: readonly string[];
 };
 
+export type ConnectionReplaceOptions = {
+    /** Applied in the same transaction, after the old secrets and entries are gone: one revision bump for both. */
+    config?: ConnectionConfigWrite;
+    /** What the caller read: another stored revision or id, or no row, is a ConnectionChangedError and nothing changes. */
+    expected?: Pick<ConnectionWriteExpectation, 'revision' | 'generation'>;
+};
+
 /** The lease (`LockService`) a write must hold at write time. */
 export type ConnectionFence = {
     lock: string;
@@ -178,8 +185,8 @@ export interface IConnectionSession {
 }
 
 export type ConnectionConfigStoreOptions = {
-    /** The stored connections; the leases of `lockService` guard `delete`. */
-    connectionService: Pick<IConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'findConfig' | 'writeConfig' | 'delete'>;
+    /** The stored connections; the leases of `lockService` guard `delete` and `reset`. */
+    connectionService: Pick<IConnectionService, 'create' | 'findOne' | 'findOneOrFail' | 'findConfig' | 'writeConfig' | 'delete' | 'replace'>;
     /**
      * The connection leases (`connection:<name>`), in the lock storage the
      * connection repository's fence reads (the same database, or the same
@@ -243,6 +250,12 @@ export interface IConnectionConfigStore {
         generation: string
     } | undefined>;
     /**
+     * The names of the stored secrets that do not open, sorted: all of them
+     * when the data key does not unwrap. Resolves the keyring only when
+     * secrets exist, and rejects as it does.
+     */
+    findUnreadableSecrets(name: string): Promise<string[]>;
+    /**
      * Saves `update` and returns the new revision; resolves the keyring only
      * to set a secret. RepositoryNotFoundError when absent,
      * ConnectionChangedError when a recreate replaced the data key meanwhile,
@@ -252,6 +265,20 @@ export interface IConnectionConfigStore {
     update(name: string, update: ConnectionConfigUpdate, options?: ConnectionConfigUpdateOptions): Promise<number>;
     /** Removes the connection under a one-shot lease; ConnectionHeldError while the lease is held. */
     delete(name: string, owner: string): Promise<void>;
+    /**
+     * Discards what no longer opens and saves `update`, under a one-shot
+     * lease and with one revision bump. When the data key unwraps, only the
+     * secrets that do not open go: the key, the entries and the other secrets
+     * stay. When it does not, every secret and entry goes (`secrets.clear` is
+     * then ignored) and a fresh data key is wrapped under the active key, in
+     * one transaction. The row keeps its id, `createdAt` and, without
+     * `update.settings`, its settings. Resolves the new revision, or
+     * undefined (nothing changed) when the data key unwraps and every stored
+     * secret opens. ConnectionHeldError while the lease is held,
+     * RepositoryNotFoundError without a row, ConnectionChangedError when
+     * `options` names another stored state or a save lands meanwhile.
+     */
+    reset(name: string, owner: string, update?: ConnectionConfigUpdate, options?: ConnectionConfigUpdateOptions): Promise<number | undefined>;
 }
 
 
@@ -470,9 +497,10 @@ export interface IConnectionService {
      * `createdAt` and settings and bumping its config revision, so a config
      * write that read before the replace is stale. The replacement is validated as by `create`
      * (ValidationError) before anything else; the fence holds at write time or
-     * LeaseLostError and nothing changes.
+     * LeaseLostError and nothing changes. Resolves the stored revision (0:
+     * inserted without a config).
      */
-    replace(connection: ConnectionInput, fence: ConnectionFence): Promise<void>;
+    replace(connection: ConnectionInput, fence: ConnectionFence, options?: ConnectionReplaceOptions): Promise<number>;
 
     findEntry(name: string, key: string): Promise<Uint8Array | undefined>;
 

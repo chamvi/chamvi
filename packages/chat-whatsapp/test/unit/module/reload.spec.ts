@@ -87,7 +87,7 @@ async function start(input: { stored?: ConnectionConfigUpdate; watch?: boolean }
                 settings,
                 revision: stored?.revision ?? 0,
                 ...(stored && { generation: stored.generation }),
-            }, actor);
+            }, actor, 'test');
         },
         reload: (signal = new AbortController().signal) => world.connection().reload!(signal),
         /** One pass of the app's watcher (`watch`) and its reload. */

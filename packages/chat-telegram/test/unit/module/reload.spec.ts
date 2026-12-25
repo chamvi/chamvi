@@ -185,7 +185,7 @@ async function start(input: StartInput = {}) {
                     { bindings: [{ permission: { name: Permission.CONNECTION_WRITE } }] },
                     { now: () => new Date(clock.now()) },
                 ),
-            });
+            }, 'test');
         },
         /** One pass of the app's watcher (`watch`), its reload and the transition settled. */
         poll: async () => {

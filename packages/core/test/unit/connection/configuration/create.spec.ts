@@ -206,6 +206,7 @@ describe('two creates of one account at once', () => {
         const { service, real } = configWorld({
             definition: tokenDefinition(),
             configs: (store) => ({
+                ...store,
                 create: async (...args) => {
                     const created = await store.create(...args);
 
@@ -213,9 +214,6 @@ describe('two creates of one account at once', () => {
 
                     return created;
                 },
-                read: (...args) => store.read(...args),
-                update: (...args) => store.update(...args),
-                delete: (...args) => store.delete(...args),
                 describe: async (name) => {
                     const view = await store.describe(name);
 

@@ -8,6 +8,7 @@
 import type { ActorContext } from '@chamvi/core';
 import type {
     ConnectionCreateBody,
+    ConnectionResetBody,
     ConnectionSaveBody,
     ConnectionSettingsView,
     ConnectionTestView,
@@ -60,11 +61,15 @@ export class ConnectionConfigHttpService implements IConnectionConfigHttpService
     }
 
     async update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView> {
-        return this.ctx.connectionConfigService.save(name, data, this.actor(principal));
+        return this.ctx.connectionConfigService.save(name, data, this.actor(principal), this.owner(principal));
+    }
+
+    async reset(name: string, data: ConnectionResetBody, principal: Principal): Promise<ConnectionSettingsView> {
+        return this.ctx.connectionConfigService.reset(name, data, this.actor(principal), this.owner(principal));
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {
-        return this.ctx.connectionConfigService.delete(name, this.actor(principal), `http:${principal.id}`);
+        return this.ctx.connectionConfigService.delete(name, this.actor(principal), this.owner(principal));
     }
 
     async test(name: string, signal: AbortSignal, principal: Principal): Promise<ConnectionTestView> {
@@ -74,5 +79,10 @@ export class ConnectionConfigHttpService implements IConnectionConfigHttpService
     /** The actor core's connection rule checks the principal with. */
     protected actor(principal: Principal): ActorContext {
         return buildActorContext(principal, this.ctx.clock);
+    }
+
+    /** The prefix of the lease owner a write holds the connection under. */
+    protected owner(principal: Principal): string {
+        return `http:${principal.id}`;
     }
 }

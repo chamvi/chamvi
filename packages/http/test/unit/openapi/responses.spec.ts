@@ -323,7 +323,7 @@ describe.skipIf(!document)('live responses against the openapi document', () => 
         const engine = createTestEngine({ agents: [], clock });
         const connectionService = engine.connectionService!;
         const { lockService } = engine;
-        const key = randomBytes(32);
+        let keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
         const { app } = createTestApp({
             engine,
             connections: () => [handle],
@@ -332,7 +332,7 @@ describe.skipIf(!document)('live responses against the openapi document', () => 
                 connectionService,
                 lockService,
                 clock,
-                keyring: () => createKeyring([{ id: 'k1', key }]),
+                keyring: () => keyring,
             }),
             uiPages: () => [{
                 slug: 'mail',
@@ -389,6 +389,23 @@ describe.skipIf(!document)('live responses against the openapi document', () => 
                 revision: read.revision,
                 generation: read.generation,
             }]);
+
+            // the stored secret no longer opens: the reset has something to discard
+            keyring = createKeyring([{ id: 'k2', key: randomBytes(32) }]);
+
+            const state = { revision: read.revision as number + 1, generation: read.generation };
+
+            for (const status of [200, 409]) {
+                await expectDocumented(app, [
+                    'POST',
+                    '/connections/{name}/config/reset',
+                    `/connections/${name}/config/reset`,
+                    status,
+                    ADMIN_TOKEN,
+                    state,
+                ]);
+            }
+
             await expectDocumented(app, ['POST', '/connections/{name}/reset', '/connections/alpha/reset', 202, ADMIN_TOKEN]);
             await expectDocumented(app, ['DELETE', '/connections/{name}', `/connections/${name}`, 200, ADMIN_TOKEN]);
         });

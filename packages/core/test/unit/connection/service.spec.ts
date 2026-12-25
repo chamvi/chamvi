@@ -950,6 +950,85 @@ describe('ConnectionService', () => {
         });
     });
 
+    it('replace with config stores its settings and secrets in the same transaction and bumps the revision once', async () => {
+        const { connections, hold } = setup();
+
+        await connections.create(makeConnection('wa'));
+        await connections.writeConfig('wa', {
+            settings: { host: 'old' },
+            setSecrets: { password: bytes(1), token: bytes(2) },
+        }, { wrappedKey: makeConnection('wa').wrappedKey });
+
+        const fence = await hold('wa');
+        const before = (await connections.findConfig('wa'))!;
+
+        await connections.replace(makeConnection('wa', { keyId: 'k2', wrappedKey: bytes(9) }), fence, { config: { settings: { host: 'new' }, setSecrets: { password: bytes(7) } } });
+
+        expect(await connections.findConfig('wa')).toStrictEqual({
+            keyId: 'k2',
+            wrappedKey: bytes(9),
+            settings: { host: 'new' },
+            secrets: new Map([['password', bytes(7)]]),
+            revision: before.revision + 1,
+            generation: before.generation,
+        });
+
+        // a malformed config is refused before anything is discarded
+        await expect(connections.replace(makeConnection('wa', { wrappedKey: bytes(8) }), fence, { config: { setSecrets: { password: 'plain' as never } } })).rejects.toBeInstanceOf(ValidationError);
+        expect((await connections.findConfig('wa'))!.wrappedKey).toEqual(bytes(9));
+    });
+
+    it('replace with config inserts an absent connection with it, at revision 1 as a create and a save', async () => {
+        const { connections, hold } = setup();
+
+        expect(await connections.replace(makeConnection('wa'), await hold('wa'), { config: { settings: { host: 'h' }, setSecrets: { password: bytes(7) } } })).toBe(1);
+        expect(await connections.findConfig('wa')).toMatchObject({
+            settings: { host: 'h' },
+            secrets: new Map([['password', bytes(7)]]),
+            revision: 1,
+        });
+    });
+
+    it('replace with expected refuses another revision, another id and a missing row with ConnectionChangedError and changes nothing', async () => {
+        const { connections, hold } = setup();
+        const replacement = makeConnection('wa', { keyId: 'k2', wrappedKey: bytes(9) });
+
+        await connections.create(makeConnection('wa'));
+
+        const fence = await hold('wa');
+
+        await connections.writeEntries('wa', { set: { creds: bytes(1) } }, fence);
+        await connections.writeConfig('wa', { setSecrets: { password: bytes(2) } }, { wrappedKey: makeConnection('wa').wrappedKey });
+
+        const before = (await connections.findConfig('wa'))!;
+
+        for (const expected of [
+            { revision: before.revision - 1 },
+            { revision: before.revision, generation: 'another-row' },
+        ]) {
+            await expect(connections.replace(replacement, fence, { expected })).rejects.toBeInstanceOf(ConnectionChangedError);
+        }
+
+        expect(await connections.findConfig('wa')).toStrictEqual(before);
+        expect(plain(await connections.findEntries('wa', ['creds']))).toEqual({ creds: [1] });
+
+        await expect(connections.replace(makeConnection('gone'), await hold('gone'), { expected: { revision: 0 } }))
+            .rejects.toBeInstanceOf(ConnectionChangedError);
+        expect(await connections.findOne('gone')).toBeUndefined();
+
+        await connections.replace(replacement, fence, { expected: { revision: before.revision, generation: before.generation } });
+        expect((await connections.findConfig('wa'))!.keyId).toBe('k2');
+    });
+
+    it('replace resolves the stored revision', async () => {
+        const { connections, hold } = setup();
+        const fence = await hold('wa');
+
+        expect(await connections.replace(makeConnection('wa'), fence)).toBe(0);
+        expect(await connections.replace(makeConnection('wa'), fence)).toBe(1);
+        expect((await connections.findConfig('wa'))!.revision).toBe(1);
+    });
+
     it('a delete removes the config with the connection', async () => {
         const { connections } = setup();
         const key = makeConnection('wa').wrappedKey;

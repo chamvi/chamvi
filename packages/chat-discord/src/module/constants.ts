@@ -13,9 +13,6 @@ export const DISCORD_MODULE_NAME = 'chamvi:discord';
 /** The connection type of Discord bots (single instance: a second bot is a second module). */
 export const DISCORD_CONNECTION_TYPE = 'discord';
 
-/** The longest class name of an error a connection's reason shows. */
-export const ERROR_CLASS_MAX_LENGTH = 64;
-
 /** The connection field each option a `createDiscordChat` refusal starts with stands for. */
 export const DISCORD_OPTION_FIELDS: Readonly<Record<string, DiscordField>> = {
     token: 'token',

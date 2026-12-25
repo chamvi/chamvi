@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ConnectionSettingsView } from '@chamvi/core-kit';
-import { resolveConnection } from '@chamvi/core';
+import { InvalidAgentDefinitionError, createKeyring, resolveConnection } from '@chamvi/core';
 import type { ConnectionTypeDefinition } from '@chamvi/core';
 import {
     PASSWORD,
@@ -54,6 +54,7 @@ describe('list', () => {
                 type: 'mail',
                 state: 'incomplete',
                 missing: ['Password'],
+                pending: true,
                 editable: true,
                 deletable: true,
             },
@@ -63,6 +64,7 @@ describe('list', () => {
                 account: 'a',
                 state: 'incomplete',
                 missing: ['Password'],
+                pending: true,
                 editable: true,
                 deletable: true,
             },
@@ -215,6 +217,7 @@ describe('the settings view', () => {
                 type: 'mail',
                 account: 'late',
                 state: 'configured',
+                pending: true,
                 editable: true,
                 deletable: true,
             }]);
@@ -243,6 +246,76 @@ describe('the settings view', () => {
 
             expect(after.state).toBe('configured');
             expect(after.reason).toBeUndefined();
+        });
+
+        it('is resettable only after a failed load, editable and with secrets a keyring at hand does not open', async () => {
+            const definition = mailDefinition();
+            const entry = declareMail(definition, 'mail-work', {}, { loadedRevision: 1 });
+            let keyring: ReturnType<typeof createKeyring> | undefined = createKeyring([{ id: 'k1', key: new Uint8Array(32) }]);
+            const { service, real } = configWorld({
+                definition,
+                declared: () => [entry],
+                keyring: () => {
+                    if (!keyring) {
+                        throw new InvalidAgentDefinitionError('ENCRYPTION_KEYS is not set.');
+                    }
+
+                    return keyring;
+                },
+            });
+
+            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+            entry.resolved = {
+                ...entry.resolved, 
+                state: 'failed', 
+                reason: 'cannot be read', 
+            };
+
+            // the secrets open by now, as after a restored key: the reset would be refused
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+
+            keyring = undefined;
+            expect(await describeOnly(service)).toMatchObject({ state: 'failed', reason: 'cannot be read' });
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+
+            keyring = createKeyring([{ id: 'k2', key: new Uint8Array(32) }]);
+            expect(await describeOnly(service)).toMatchObject({ state: 'failed', resettable: true });
+
+            entry.editable = false;
+            expect(await describeOnly(service)).not.toHaveProperty('resettable');
+            entry.editable = true;
+
+            // a settings-only save waits for a restart: the secrets still do not open, and the reset would be taken
+            await real.update('mail-work', { settings: { host: 'h2' } });
+            expect(await describeOnly(service)).toMatchObject({
+                state: 'configured', 
+                restartRequired: true, 
+                resettable: true, 
+            });
+
+            // the reset leaves nothing to discard, though it waits for the restart too
+            await real.reset('mail-work', 'test');
+
+            const after = await describeOnly(service);
+
+            expect(after).toMatchObject({ state: 'incomplete', restartRequired: true });
+            expect(after).not.toHaveProperty('resettable');
+        });
+
+        it('stays resettable while a settings-only save of a failed connection is being applied', async () => {
+            const {
+                declared,
+                real,
+                rotateKeyring,
+                service,
+            } = configWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1, reload: () => Promise.resolve() })] });
+
+            await real.create('mail-work', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+            rotateKeyring();
+            declared[0]!.resolved = { ...declared[0]!.resolved, state: 'failed' };
+            await real.update('mail-work', { settings: { host: 'h2' } });
+
+            expect(await describeOnly(service)).toMatchObject({ applying: true, resettable: true });
         });
 
         it('reports a connection whose stored secrets the last start could not read as failed, until a save waits for a restart', async () => {
@@ -340,6 +413,29 @@ describe('the settings view', () => {
                 applying: true,
                 restartRequired: false,
             });
+        });
+
+        it.each([
+            { waits: 'for the reload', reload },
+            { waits: 'for a restart', reload: undefined },
+        ])('lists a connection as pending while its stored state waits $waits', async (options) => {
+            const {
+                service,
+                real,
+                declared,
+            } = configWorld({
+                ...(options.reload && { reload: options.reload }),
+                declared: (definition) => [declareMail(definition, 'mail-work', {}, { loadedRevision: 1 })],
+            });
+
+            await real.create('mail-work', 'mail', STORED);
+            expect((await service.list())[0]).not.toHaveProperty('pending');
+
+            await real.update('mail-work', { settings: { host: 'h2' } });
+            expect((await service.list())[0]).toMatchObject({ pending: true });
+
+            declared[0]!.loadedRevision = 2;
+            expect((await service.list())[0]).not.toHaveProperty('pending');
         });
 
         it('a connection without a hook keeps restartRequired and has no applying', async () => {

@@ -5,13 +5,19 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { randomBytes } from 'node:crypto';
 import {
     afterEach,
     describe,
     expect,
     it,
 } from 'vitest';
-import { InvalidAgentDefinitionError } from '@chamvi/core';
+import {
+    InvalidAgentDefinitionError,
+    createConnectionConfigStore,
+    createConnectionVault,
+    createKeyring,
+} from '@chamvi/core';
 import { AppToken } from '@chamvi/app';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { whatsappModule } from '@chamvi/chat-whatsapp/module';
@@ -125,6 +131,60 @@ describe('whatsappModule', () => {
 
         w.sockets.last().emit('connection.update', { qr: QR });
         expect(w.handle().widgets()).toEqual([{ kind: 'qr', value: QR }]);
+    });
+
+    it('a session stored under a removed key is failed, not a failed configuration; the handle\'s reset gives it a new key and pairs again', async () => {
+        const w = world({
+            patch: { policy: undefined },
+            modules: [{
+                name: 'test:removed-key',
+                dependencies: ['chamvi:store'],
+                setup: async (container) => {
+                    const options = {
+                        connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
+                        lockService: container.resolve(AppToken.LOCK_SERVICE),
+                        clock: container.resolve(AppToken.CLOCK),
+                    };
+                    const keyring = createKeyring([{ id: 'removed', key: randomBytes(32) }]);
+                    const session = await createConnectionVault({ ...options, keyring }).open('bot', { type: 'whatsapp', owner: 'before' });
+
+                    await session.write({ set: { 'key:session:alice.0': new Uint8Array([1]) } });
+                    await session.close();
+                    await createConnectionConfigStore({ ...options, keyring: () => keyring }).update('bot', { settings: { senders: [ALICE] } });
+                },
+            }],
+        });
+
+        await w.harness.setup();
+
+        // the app runs: the status says so and the log why. The row holds no secret, so its configuration is fine
+        expect(w.sockets.sockets).toHaveLength(0);
+        expect(w.handle().status()).toBe('failed');
+        expect(w.handle().widgets()).toEqual([]);
+        expect(w.connection().resolved).toMatchObject({ state: 'configured', values: { senders: [ALICE] } });
+        expect(w.lines.join('\n')).toContain('Acquiring the WhatsApp session failed; the connection retries.');
+
+        const before = await w.connections().findOneOrFail('bot');
+
+        await w.handle().actions.reset!();
+
+        expect(w.sockets.sockets).toHaveLength(1);
+        expect(await w.connections().findOneOrFail('bot')).toMatchObject({ id: before.id, keyId: 'k1' });
+        expect(await w.connections().findEntry('bot', 'key:session:alice.0')).toBeUndefined();
+        // the stored policy is no part of the session
+        expect((await w.connections().findConfig('bot'))!.settings).toEqual({ senders: [ALICE] });
+
+        const socket = w.sockets.last();
+
+        socket.emit('connection.update', { qr: QR });
+        expect(w.handle().status()).toBe('pairing');
+        expect(w.handle().widgets()).toEqual([{ kind: 'qr', value: QR }]);
+
+        // the new session is sealed under the new key
+        await socket.config.auth.keys.set({ session: { 'bob.0': new Uint8Array([2]) } });
+        socket.open();
+        expect(w.handle().status()).toBe('connected');
+        expect(await w.connections().findEntry('bot', 'key:session:bob.0')).toBeInstanceOf(Uint8Array);
     });
 
     it('acquires nothing and writes nothing in a check', async () => {

@@ -39,7 +39,12 @@ const OPERATIONS: Operation[] = [
     {
         name: 'save',
         grant: Permission.CONNECTION_WRITE,
-        run: (service, name, actor) => service.save(name, SAVE, actor),
+        run: (service, name, actor) => service.save(name, SAVE, actor, 'test'),
+    },
+    {
+        name: 'reset',
+        grant: Permission.CONNECTION_WRITE,
+        run: (service, name, actor) => service.reset(name, { revision: 0 }, actor, 'test'),
     },
     {
         name: 'delete',
@@ -110,13 +115,13 @@ describe('the access to save', () => {
     it('validates the body only after the check', async () => {
         const { service } = world();
 
-        await expectForbidden(service.save('mail-work', 'not an object', nobody), Permission.CONNECTION_WRITE);
-        await expectForbidden(service.save('mail-work', { revision: 'none' }, nobody), Permission.CONNECTION_WRITE);
-        await expect(service.save('mail-work', 'not an object', actorOf(Permission.CONNECTION_WRITE))).rejects.toMatchObject({ code: ErrorCode.BAD_REQUEST });
+        await expectForbidden(service.save('mail-work', 'not an object', nobody, 'test'), Permission.CONNECTION_WRITE);
+        await expectForbidden(service.save('mail-work', { revision: 'none' }, nobody, 'test'), Permission.CONNECTION_WRITE);
+        await expect(service.save('mail-work', 'not an object', actorOf(Permission.CONNECTION_WRITE), 'test')).rejects.toMatchObject({ code: ErrorCode.BAD_REQUEST });
     });
 
     it('needs write: a reader is forbidden', async () => {
-        await expectForbidden(world().service.save('mail-work', SAVE, reader), Permission.CONNECTION_WRITE);
+        await expectForbidden(world().service.save('mail-work', SAVE, reader, 'test'), Permission.CONNECTION_WRITE);
     });
 });
 

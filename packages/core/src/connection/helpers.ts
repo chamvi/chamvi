@@ -8,7 +8,12 @@
 import type { Connection, ConnectionRecord, ConnectionSecretRecord } from '@chamvi/core-kit';
 import { InvalidAgentDefinitionError } from '../errors/index.ts';
 import { CONNECTION_TYPE_MAX_LENGTH, DEFAULT_CONNECTION_LEASE_TTL_MS } from './constants.ts';
-import type { ConnectionConfig, ConnectionOpenOptions, ConnectionOpenOptionsInput } from './types.ts';
+import type {
+    ConnectionConfig,
+    ConnectionOpenOptions,
+    ConnectionOpenOptionsInput,
+    ConnectionWriteExpectation,
+} from './types.ts';
 
 /** The longest delay a timer keeps; Node clamps a longer one to 1 ms. The lease deadline waits a whole ttl. */
 const TIMER_MAX_DELAY_MS = 2_147_483_647;
@@ -66,6 +71,15 @@ export function readConnection(record: ConnectionRecord): Connection {
 /** Whether two reads of a connection row hold the same config: the same row, data key and revision. */
 export function isSameConfig(a: ConnectionRecord, b: ConnectionRecord): boolean {
     return a.id === b.id && a.configRevision === b.configRevision && Buffer.compare(a.wrappedKey, b.wrappedKey) === 0;
+}
+
+/** Whether a config still is the one a caller read: the revision and the generation, where given. */
+export function isExpectedConfig(
+    config: Pick<ConnectionConfig, 'revision' | 'generation'>,
+    expected: Pick<ConnectionWriteExpectation, 'revision' | 'generation'>,
+): boolean {
+    return (expected.revision === undefined || config.revision === expected.revision) &&
+        (expected.generation === undefined || config.generation === expected.generation);
 }
 
 /** The config of a connection row and its secrets: fresh copies. */

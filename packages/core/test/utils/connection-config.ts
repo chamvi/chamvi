@@ -131,6 +131,8 @@ export type ConfigWorld = {
     real: IConnectionConfigStore;
     clock: ControllableClock;
     declared: DeclaredConnection[];
+    /** Drops the default keyring's key for a new one: the rows written so far no longer open. */
+    rotateKeyring: () => void;
 };
 
 /** A configuration service over one connection type, on memory repositories. */
@@ -147,12 +149,12 @@ export function configWorld(options: ConfigWorldOptions = {}): ConfigWorld {
         connections: () => declared,
         ...(options.reload && { reload: options.reload }),
     };
-    const key = randomBytes(32);
+    let keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
     const real = createConnectionConfigStore({
         connectionService: connections,
         lockService,
         clock,
-        keyring: options.keyring ?? (() => createKeyring([{ id: 'k1', key }])),
+        keyring: options.keyring ?? (() => keyring),
     });
     const service = new ConnectionConfigService({
         types: () => [provider],
@@ -169,6 +171,9 @@ export function configWorld(options: ConfigWorldOptions = {}): ConfigWorld {
         real,
         clock,
         declared,
+        rotateKeyring: () => {
+            keyring = createKeyring([{ id: 'k2', key: randomBytes(32) }]);
+        },
     };
 }
 
@@ -205,7 +210,7 @@ export async function saveAsForm(
     actor: ActorContext = admin,
 ): Promise<ConnectionSettingsView> {
     if (Object.hasOwn(body, 'revision')) {
-        return service.save(name, body, actor);
+        return service.save(name, body, actor, 'test');
     }
 
     const view = await service.getOne(name, admin).catch((error: unknown) => {
@@ -220,7 +225,7 @@ export async function saveAsForm(
         revision: view?.revision ?? 0,
         ...(view?.generation !== undefined && { generation: view.generation }),
         ...body,
-    }, actor);
+    }, actor, 'test');
 }
 
 /** What `promise` rejects with; fails when it resolves. */
