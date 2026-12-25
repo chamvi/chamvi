@@ -38,7 +38,7 @@ export const app = createApp({
 });
 ```
 
-WhatsApp appears in the dashboard's sidebar and is served at `<uiBase>/ext/chat-whatsapp`. Viewing needs `chamvi_connection_read`, saving `chamvi_connection_write` for the connection named by `connection`. Pairing and re-pairing need this page: `@chamvi/ui` shows no QR. A saved access policy applies to the next message, [without a restart](https://chamvi.dev/guide/ui#when-a-saved-change-applies) or a new pairing; a `policy` given in code cannot be edited here.
+WhatsApp appears in the dashboard's sidebar and is served at `<uiBase>/ext/chat-whatsapp`. Viewing needs `chamvi_connection_read`, saving `chamvi_connection_write` for the connection named by `connection`. Pairing and re-pairing need this page: `@chamvi/ui` shows no QR. A saved access policy applies [without a restart](https://chamvi.dev/guide/ui#when-a-saved-change-applies) or a new pairing, to the messages received after the app's next poll of the connection store (every 5 seconds by default): until then the old one stays in force; a `policy` given in code cannot be edited here.
 
 ## Options
 
