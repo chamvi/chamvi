@@ -27,6 +27,8 @@ const props = defineProps<{
     slug: string;
     /** The connection type it configures. */
     type: string;
+    /** Its connections run a bot that logs in (see `ConnectionForm`). */
+    bot?: boolean;
 }>();
 
 const { session } = useAppContext();
@@ -207,6 +209,7 @@ function onDeleted(result: ConnectionDeleted): void {
             :key="current"
             :name="current"
             :type="type"
+            :bot="bot"
             @deleted="onDeleted"
         />
         <div

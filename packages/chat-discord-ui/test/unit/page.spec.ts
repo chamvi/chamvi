@@ -56,7 +56,7 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-async function mount(): Promise<HTMLElement> {
+async function mount(status = 'disconnected'): Promise<HTMLElement> {
     const send = async (url: string) => {
         const body: Record<string, unknown> = {
             '/ui-pages': { data: [] },
@@ -65,8 +65,13 @@ async function mount(): Promise<HTMLElement> {
                 data: [{
                     name: 'discord', 
                     type: 'discord', 
-                    status: 'disconnected', 
+                    status, 
                 }], 
+            },
+            '/connections/discord': {
+                name: 'discord',
+                type: 'discord',
+                status,
             },
         };
 
@@ -117,5 +122,16 @@ describe('the Discord page', () => {
         }
 
         expect(root.querySelector<HTMLInputElement>('[data-field="guilds"] input')?.value).toMatch(/^1,\s*2$/);
+    });
+
+    it('says that a failed bot has failed, a healthy one nothing', async () => {
+        const failed = await mount('failed');
+
+        expect(failed.querySelector('[data-testid="connection-bot-failed"]')?.textContent).toContain('The bot has failed');
+        mounted?.unmount();
+
+        const healthy = await mount('connected');
+
+        expect(healthy.querySelector('[data-testid="connection-bot-failed"]')).toBeNull();
     });
 });

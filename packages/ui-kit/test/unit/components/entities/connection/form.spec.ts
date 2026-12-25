@@ -125,6 +125,7 @@ async function mount(options: {
     allowed?: readonly string[];
     type?: ConnectionTypeWire;
     embedded?: { title: string; unconfiguredText: string };
+    bot?: boolean;
 }) {
     const name = 'name' in options ? options.name : 'mail-work';
     const calls: Call[] = [];
@@ -171,6 +172,7 @@ async function mount(options: {
         type: 'mail',
         ...(name === undefined ? {} : { name }),
         ...(options.embedded && { embedded: true, ...options.embedded }),
+        ...(options.bot && { bot: true }),
         onChanged: () => {
             emitted.changed++;
         },
@@ -603,6 +605,199 @@ describe('ConnectionForm', () => {
 
             await poll();
             expect(reads()).toBe(before);
+        });
+    });
+
+    describe('a connection that runs a bot', () => {
+        const CONFIG = 'GET /connections/mail-work/config';
+        const DETAIL = 'GET /connections/mail-work';
+        const STARTING = 'Saved. The change is applied, the bot is still starting.';
+        const APPLIED = 'Saved. The change is applied.';
+        const RETRY = 'save again to retry';
+
+        async function mountBot(options: {
+            status?: string; 
+            live?: boolean; 
+            allowed?: readonly string[]; 
+            current?: ConnectionSettingsWire 
+        } = {}) {
+            vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+
+            const { live = true } = options;
+            const server: {
+                config: ConnectionSettingsWire; 
+                status: string; 
+                fail?: boolean 
+            } = {
+                config: options.current ?? view(),
+                status: options.status ?? 'connected',
+            };
+            const form = await mount({
+                bot: true,
+                ...(options.allowed && { allowed: options.allowed }),
+                routes: {
+                    [CONFIG]: () => server.config,
+                    [DETAIL]: () => {
+                        if (server.fail) {
+                            throw new ApiError(502, 'bad_gateway', 'down');
+                        }
+
+                        return {
+                            name: 'mail-work',
+                            type: 'mail',
+                            status: server.status,
+                            ...(!live && { live: false }),
+                        };
+                    },
+                    'PUT /connections/mail-work/config': () => {
+                        server.config = view({ revision: server.config.revision + 1, applying: true });
+
+                        return server.config;
+                    },
+                },
+            });
+            const text = (id: string) => form.root.querySelector(`[data-testid="${CSS.escape(id)}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
+
+            await flush();
+
+            return {
+                form,
+                server,
+                notice: () => text('connection-notice'),
+                state: () => text('connection-state'),
+                failure: () => text('connection-bot-failed'),
+                retry: () => text('connection-bot-retry'),
+                reads: () => form.calls.filter((call) => `${call.method} ${call.url}` === DETAIL).length,
+                /** The app applied the save; the bot is `status`. */
+                apply: (status: string) => {
+                    server.config = { ...server.config, applying: undefined };
+                    server.status = status;
+                },
+                poll: async () => {
+                    await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+                    await flush();
+                },
+            };
+        }
+
+        it.each(['connecting', 'disconnected'])('says it is still starting while it is %s, until it is connected', async (status) => {
+            const page = await mountBot();
+
+            await page.form.submit();
+            page.apply(status);
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+
+            page.form.type(page.form.input('host')!, 'imap.typed');
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+
+            page.server.status = 'connected';
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+            expect(page.form.input('host')!.value).toBe('imap.typed');
+
+            const settled = page.reads();
+
+            await page.poll();
+            expect(page.reads()).toBe(settled);
+        });
+
+        it('shows the reason of a start that failed after the change was applied, and that saving retries it', async () => {
+            const page = await mountBot();
+
+            await page.form.submit();
+            page.apply('disconnected');
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+
+            page.server.config = {
+                ...page.server.config,
+                state: 'incomplete',
+                reason: 'The channel could not be started: an unexpected error (Error).',
+            };
+            await page.poll();
+            expect(page.notice()).toBeUndefined();
+            expect(page.state()).toContain('The channel could not be started');
+            expect(page.retry()).toContain(RETRY);
+        });
+
+        it('shows a bot that failed while it started, never the change as applied', async () => {
+            const page = await mountBot();
+
+            await page.form.submit();
+            page.apply('connecting');
+            await page.poll();
+            page.server.status = 'failed';
+            await page.poll();
+
+            expect(page.notice()).toBeUndefined();
+            expect(page.failure()).toContain('The bot has failed');
+            expect(page.retry()).toContain(RETRY);
+
+            const settled = page.reads();
+
+            await page.poll();
+            expect(page.reads()).toBe(settled);
+
+            // the save that retries it takes the failure off the page
+            await page.form.submit();
+            expect(page.failure()).toBeUndefined();
+            expect(page.notice()).toBe('Saved. The change is being applied.');
+        });
+
+        it('does not call a change applied while the status cannot be read', async () => {
+            const page = await mountBot();
+
+            await page.form.submit();
+            page.apply('connected');
+            page.server.fail = true;
+            await page.poll();
+            expect(page.notice()).toBe('Saved. The change is being applied.');
+
+            page.server.fail = false;
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+        });
+
+        it('says applied for a replica without the handle, whose status says nothing', async () => {
+            const page = await mountBot({ live: false, status: 'disconnected' });
+
+            await page.form.submit();
+            page.apply('disconnected');
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+        });
+
+        it('shows a failed bot when the page opens, with the retry only to a writer', async () => {
+            const writer = await mountBot({ status: 'failed' });
+
+            expect(writer.failure()).toContain('The bot has failed');
+            expect(writer.retry()).toContain(RETRY);
+            mounted?.unmount();
+
+            const reader = await mountBot({ status: 'failed', allowed: [Permission.CONNECTION_READ] });
+
+            expect(reader.failure()).toContain('The bot has failed');
+            expect(reader.retry()).toBeUndefined();
+        });
+
+        it('offers no retry for a missing field or a healthy bot', async () => {
+            const missing = await mountBot({ current: view({ state: 'incomplete', missing: ['Password'] }), status: 'disconnected' });
+
+            expect(missing.retry()).toBeUndefined();
+            mounted?.unmount();
+
+            const healthy = await mountBot();
+
+            expect(healthy.retry()).toBeUndefined();
+            expect(healthy.failure()).toBeUndefined();
+        });
+
+        it('a form of any other connection never reads the live status', async () => {
+            const form = await mount({});
+
+            expect(form.calls.some((call) => call.url === '/connections/mail-work')).toBe(false);
         });
     });
 
