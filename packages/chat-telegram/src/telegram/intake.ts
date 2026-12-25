@@ -52,8 +52,10 @@ function unabortedSignal(): AbortSignal {
  *
  * Marked too, as the offset passes them: a message the channel refused or
  * failed to accept after its own retries (it reported that), and one whose
- * accept did not end within TELEGRAM_ACCEPT_TIMEOUT_MS. The latter goes on in
- * this process and is lost if that ends first. Not marked: one a stop ended.
+ * accept did not end within TELEGRAM_ACCEPT_TIMEOUT_MS. The latter is aborted,
+ * starts no run any more and is reported here, so one message that hangs
+ * cannot block the bot. Not marked, so it comes again: one whose accept was
+ * running when the channel stopped, however that ended.
  */
 export class TelegramIntake {
     protected ctx: TelegramIntakeContext;
@@ -165,7 +167,7 @@ export class TelegramIntake {
         }
     }
 
-    /** False when a stop of the channel ended it, so it has to come again. */
+    /** False when the channel stopped meanwhile, so it has to come again: also a refusal may be the stop's doing. */
     protected async process(incoming: TelegramIncoming, run: TelegramHandOver): Promise<boolean> {
         let message: Message;
 
@@ -174,29 +176,25 @@ export class TelegramIntake {
         } catch (error) {
             this.reportUnreadable(error);
 
-            return true;
+            return !run.stopped.aborted;
         }
 
-        let isSettled = false;
+        let accepting = unabortedSignal();
 
         try {
-            await withTelegramDeadline(run.clock, unabortedSignal(), TELEGRAM_ACCEPT_TIMEOUT_MS, () => this.ctx
-                .process(message, incoming.identity)
-                .finally(() => {
-                    isSettled = true;
-                }));
-        } catch {
-            if (run.stopped.aborted) {
-                return false;
-            }
+            await withTelegramDeadline(run.clock, unabortedSignal(), TELEGRAM_ACCEPT_TIMEOUT_MS, (signal) => {
+                accepting = signal;
 
-            // a rejection is the channel's to report
-            if (!isSettled) {
-                this.report(telegramConnectionError(`Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is passed and goes on in this process only.`));
+                return this.ctx.process(message, incoming.identity, signal);
+            });
+        } catch {
+            // any other rejection is the channel's to report
+            if (accepting.aborted && !run.stopped.aborted) {
+                this.report(telegramConnectionError(`Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is given up and not delivered again.`));
             }
         }
 
-        return true;
+        return !run.stopped.aborted;
     }
 
     /** False also when the state does not tell: accepted twice is found out later, dropped is not. */

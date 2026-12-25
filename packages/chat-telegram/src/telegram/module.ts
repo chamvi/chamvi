@@ -31,6 +31,7 @@ import {
     TELEGRAM_TEXT_MAX_CHARS,
     TELEGRAM_VOICE_TIMEOUT_MAX_MS,
 } from './constants.ts';
+import { untilTelegramAborted } from './helpers.ts';
 import { TelegramIntake } from './intake.ts';
 import { downloadTelegramFile } from './media.ts';
 import { toChatMessage } from './message.ts';
@@ -214,6 +215,10 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
     // the identity the policy allowed and the invoker resolveInvoker named, per handed-over message
     const identities = new WeakMap<Message, TelegramIdentity>();
     const invokers = new WeakMap<Message, Invoker>();
+    // the bound of the intake on each accept, and what it aborted with: the intake reports that itself
+    const bounds = new WeakMap<Message, AbortSignal>();
+    const givenUp = new WeakSet<object>();
+    const boundOf = (message: Message) => bounds.get(message) ?? new AbortController().signal;
     // the clock and the stop signal of the channel's current start
     let running: { clock: IClock; stopped: AbortSignal } | undefined;
 
@@ -230,18 +235,20 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
             const parsed = toChatMessage(adapter, message, identity, voice && ((fileId) => downloadTelegramFile(api, fileId, {
                 maxBytes,
                 clock,
-                signal: stopped,
+                signal: AbortSignal.any([stopped, boundOf(parsed)]),
             })));
 
             identities.set(parsed, identity);
 
             return parsed;
         },
-        process: async (message, identity) => {
+        process: async (message, identity, signal) => {
             if (!facade) {
                 throw new InvalidRunStateError('The Telegram chat is not initialized.');
             }
 
+            bounds.set(message, signal);
+            signal.addEventListener('abort', () => givenUp.add(signal.reason), { once: true });
             await facade.processMessage(ingress, identity.chat, message);
         },
     });
@@ -249,13 +256,16 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         api,
         state: options.state,
         onUpdates: async (updates, bot, signal) => {
-            if (running) {
-                await intake.accept(updates, {
-                    ...running,
-                    bot,
-                    signal,
-                });
+            if (!running) {
+                // reported by the poll: a silent return would confirm the batch
+                throw new InvalidRunStateError('The Telegram channel is not started.');
             }
+
+            await intake.accept(updates, {
+                ...running,
+                bot,
+                signal,
+            });
         },
         onError,
         ...(options.onStatusChange ? { onStatusChange: options.onStatusChange } : {}),
@@ -271,7 +281,8 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
             return false;
         }
 
-        const invoker = await options.resolveInvoker(identity);
+        // it takes no signal: a late answer of it is not waited for
+        const invoker = await untilTelegramAborted((async () => options.resolveInvoker(identity))(), boundOf(incoming.message));
 
         if (!invoker) {
             return false;
@@ -303,8 +314,13 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         allowMessage,
         resolveInvoker: (incoming) => invokers.get(incoming.message),
         approvalUrl: options.approvalUrl,
-        onError,
+        onError: (error) => {
+            if (!(isObject(error) && givenUp.has(error))) {
+                onError(error);
+            }
+        },
         platform: {
+            acceptSignal: (incoming) => bounds.get(incoming.message),
             // sending does not depend on the poll, which another replica may hold
             online: () => true,
             prepare: ({ threadId, text }) => sender({ threadId, text }),

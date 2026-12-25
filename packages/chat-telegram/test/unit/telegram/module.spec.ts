@@ -96,9 +96,9 @@ describe('createTelegramChat', () => {
         const calls: string[] = [];
         const token = vi.fn(async () => SENTINEL_TOKEN);
         const setup = createTelegramChat(optionsOf({
-            token, 
-            fetch: fake.fetch, 
-            state: createMemoryState(calls), 
+            token,
+            fetch: fake.fetch,
+            state: createMemoryState(calls),
         }));
 
         await settle();

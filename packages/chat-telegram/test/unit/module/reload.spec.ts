@@ -644,9 +644,9 @@ describe('a stored Telegram connection changed while the app runs', () => {
                     return calls === 1 ?
                         Promise.withResolvers<undefined>().promise :
                         {
-                            id: identity.author, 
-                            kind: 'telegram', 
-                            bindings: [], 
+                            id: identity.author,
+                            kind: 'telegram',
+                            bindings: [],
                         };
                 },
             },

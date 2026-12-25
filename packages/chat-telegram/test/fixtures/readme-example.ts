@@ -12,9 +12,9 @@ export function createTelegramApp(
     options: Pick<TelegramChatOptions, 'state' | 'fetch'>,
 ): IApp {
     const {
-        TELEGRAM_TOKEN, 
-        TELEGRAM_USERS, 
-        APP_URL, 
+        TELEGRAM_TOKEN,
+        TELEGRAM_USERS,
+        APP_URL,
     } = process.env;
 
     if (!TELEGRAM_TOKEN || !TELEGRAM_USERS || !APP_URL) {

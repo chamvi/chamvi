@@ -178,8 +178,12 @@ export type TelegramIntakeContext = {
     /** Marks each accepted update. */
     state: Pick<StateAdapter, 'get' | 'set'>;
     parse: (incoming: TelegramIncoming, run: TelegramHandOver) => Message;
-    /** Resolves once the channel accepted or refused the message; the channel reports what it rejects with. */
-    process: (message: Message, identity: TelegramIdentity) => Promise<void>;
+    /**
+     * Resolves once the channel accepted or refused the message; the channel
+     * reports what it rejects with, but not the reason of `signal`, whose abort
+     * gives the message up.
+     */
+    process: (message: Message, identity: TelegramIdentity, signal: AbortSignal) => Promise<void>;
     report: (error: unknown) => void;
 };
 
@@ -195,7 +199,7 @@ export type TelegramChatOptions = {
     /**
      * The invoker of an allowed message's runs; undefined denies the message.
      * It has to answer fast and must not throw for an outage: a message it
-     * throws for is passed without a retry, one it hangs on is passed after 300 s.
+     * throws for is passed without a retry, one it hangs on is given up after 300 s.
      */
     resolveInvoker: (identity: TelegramIdentity) => Invoker | undefined | Promise<Invoker | undefined>;
     /** The Chat SDK state adapter of the Chat; it also keeps the poll's offset, so a persistent one. */
@@ -259,7 +263,7 @@ export type TelegramSenderOptions = { api: ITelegramApi };
 export type TelegramTarget = { chatId: number; topicId?: number };
 
 export type TelegramDownloadOptions = {
-    maxBytes: number; 
-    clock: IClock; 
-    signal: AbortSignal 
+    maxBytes: number;
+    clock: IClock;
+    signal: AbortSignal
 };

@@ -145,12 +145,12 @@ describe('Telegram intake', () => {
             {
                 message: mediaMessage({
                     photo: [{
-                        ...file, 
-                        width: 1, 
-                        height: 1, 
+                        ...file,
+                        width: 1,
+                        height: 1,
                     }],
-                    caption: 'look', 
-                }), 
+                    caption: 'look',
+                }),
             },
             { message: mediaMessage({ sticker: { ...file, emoji: '👍' } }) },
             { message: mediaMessage({ document: file }) },
@@ -218,9 +218,9 @@ describe('Telegram intake', () => {
                     }
 
                     return {
-                        id: identity.author, 
-                        kind: 'telegram', 
-                        bindings: [], 
+                        id: identity.author,
+                        kind: 'telegram',
+                        bindings: [],
                     };
                 },
             },
@@ -340,9 +340,9 @@ describe('Telegram intake', () => {
                 resolveInvoker: (identity) => (hangs.shift() ?
                     stuck.promise :
                     {
-                        id: identity.author, 
-                        kind: 'telegram', 
-                        bindings: [], 
+                        id: identity.author,
+                        kind: 'telegram',
+                        bindings: [],
                     }),
             },
         });
@@ -358,13 +358,70 @@ describe('Telegram intake', () => {
         expect(textsOf(await value.runs())).toEqual(['next']);
         expect(value.errors).toMatchObject([{
             code: 'telegram_connection',
-            message: `Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is passed and goes on in this process only.`,
+            message: `Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is given up and not delivered again.`,
         }]);
         expect(await value.state.get(OFFSET_KEY)).toBe(802);
         // a stop waits for it
         stuck.resolve(undefined);
         // one update always ends within one hand-over: with the reads and writes of its mark
         expect(TELEGRAM_ACCEPT_TIMEOUT_MS + 2 * TELEGRAM_REQUEST_TIMEOUT_MS).toBeLessThan(TELEGRAM_HAND_OVER_TIMEOUT_MS);
+    });
+
+    it('an accept given up at its bound starts no run when it ends later, and does not come again', async () => {
+        const slow = Promise.withResolvers<{
+            id: string;
+            kind: string;
+            bindings: []
+        }>();
+        const first = await started({ patch: { resolveInvoker: () => slow.promise } });
+
+        first.fake.deliver(telegramUpdate(800, telegramMessage({ text: 'stuck' })));
+        await settle();
+        await first.advance(TELEGRAM_ACCEPT_TIMEOUT_MS);
+        slow.resolve({
+            id: String(USER),
+            kind: 'telegram',
+            bindings: [],
+        });
+        await first.flush();
+        expect(await first.runs()).toEqual([]);
+        // one report, by the intake: not a second one by the channel
+        expect(first.errors).toMatchObject([{ code: 'telegram_connection' }]);
+
+        await first.engine.stop();
+        await first.state.set(OFFSET_KEY, 0);
+
+        const second = await started({ state: first.state, replicaOf: first.engine });
+
+        second.fake.deliver(telegramUpdate(800, telegramMessage({ text: 'stuck' })));
+        await second.flush();
+        expect(await second.runs()).toEqual([]);
+        expect(await second.state.get(OFFSET_KEY)).toBe(801);
+    });
+
+    it('an accept that resolves during a stop is not marked and is processed after the restart', async () => {
+        const gate = Promise.withResolvers<undefined>();
+        const first = await started({ patch: { resolveInvoker: () => gate.promise } });
+
+        first.fake.deliver(telegramUpdate(800, telegramMessage()));
+        await settle();
+
+        const stopping = first.engine.stop();
+
+        await settle();
+        // denied: it resolves, without a run
+        gate.resolve(undefined);
+        await stopping;
+        expect(await first.runs()).toEqual([]);
+
+        const second = await started({
+            fake: first.fake,
+            state: first.state,
+            replicaOf: first.engine,
+        });
+
+        await second.flush();
+        expect(textsOf(await second.runs())).toEqual(['hello']);
     });
 
     it('a stop ends the hand-over between two updates; the one it interrupted and the rest come again', async () => {
@@ -384,9 +441,9 @@ describe('Telegram intake', () => {
         expect(await first.state.get(OFFSET_KEY)).toBe(0);
 
         const second = await started({
-            fake: first.fake, 
-            state: first.state, 
-            replicaOf: first.engine, 
+            fake: first.fake,
+            state: first.state,
+            replicaOf: first.engine,
         });
 
         await second.flush();
@@ -438,19 +495,19 @@ describe('Telegram intake', () => {
         expect(value.errors).toEqual([]);
         expect(value.access.map(({ identity }) => identity)).toEqual(expect.arrayContaining([
             expect.objectContaining({
-                account: ACCOUNT, 
-                chat: `telegram:${USER}`, 
-                audience: `direct:${USER}`, 
+                account: ACCOUNT,
+                chat: `telegram:${USER}`,
+                audience: `direct:${USER}`,
             }),
             expect.objectContaining({
-                account: ACCOUNT, 
-                chat: `telegram:${USER}:7`, 
-                audience: `direct:${USER}`, 
+                account: ACCOUNT,
+                chat: `telegram:${USER}:7`,
+                audience: `direct:${USER}`,
             }),
             expect.objectContaining({
-                account: ACCOUNT, 
-                chat: `telegram:${GROUP}`, 
-                audience: `group:${GROUP}`, 
+                account: ACCOUNT,
+                chat: `telegram:${GROUP}`,
+                audience: `group:${GROUP}`,
             }),
         ]));
         expect(await value.runs()).toHaveLength(3);

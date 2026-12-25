@@ -182,9 +182,9 @@ function world(input: WorldInput = {}) {
 async function storedWorld(
     update: ConnectionConfigUpdate,
     options: {
-        name?: string; 
-        type?: string; 
-        sealedWith?: IKeyring 
+        name?: string;
+        type?: string;
+        sealedWith?: IKeyring
     } = {},
 ): Promise<TestStore> {
     const store = storeOf();
@@ -409,9 +409,9 @@ describe('telegramModule', () => {
         expect(w.connection().editable).toBe(false);
         expect(w.connection().loadedRevision).toBeUndefined();
         expect(w.connection().resolved.values).toMatchObject({
-            users: [String(USER)], 
-            chats: [], 
-            requireMention: true, 
+            users: [String(USER)],
+            chats: [],
+            requireMention: true,
         });
         expect(w.connection().resolved.sources.chats).toEqual({ kind: 'code' });
     });
@@ -521,14 +521,14 @@ describe('telegramModule', () => {
         const clock = new ControllableClock(new Date('2026-12-24T09:00:00Z'));
         const bots = createFakeBots();
         const first = world({
-            store, 
-            clock, 
-            bots, 
+            store,
+            clock,
+            bots,
         });
         const second = world({
-            store, 
-            clock, 
-            bots, 
+            store,
+            clock,
+            bots,
         });
 
         await first.setup();
@@ -694,9 +694,9 @@ describe('telegramModule', () => {
 
     it('a stored connection without PUBLIC_URL stays idle and incomplete, an env deployment fails setup', async () => {
         const stored = world({
-            moduleEnv: {}, 
-            store: await storedWorld(STORED), 
-            patch: { approvalUrl: undefined }, 
+            moduleEnv: {},
+            store: await storedWorld(STORED),
+            patch: { approvalUrl: undefined },
         });
 
         await stored.setup();

@@ -9,7 +9,7 @@ import type { TelegramMessage } from '@chat-adapter/telegram';
 import { defineModelAgent, defineTool } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
 import type { ApprovalWaitPoint, Invoker } from '@chamvi/core-kit';
-import { CHAT_ANSWER_HINT_PLAIN, CHAT_ANSWER_NOTICE_SEVERAL_PLAIN } from '@chamvi/chat';
+import { CHAT_ANSWER_HINT, CHAT_ANSWER_HINT_PLAIN, CHAT_ANSWER_NOTICE_SEVERAL_PLAIN } from '@chamvi/chat';
 import { approvalModel, mockModel, textModel } from '@chamvi/test-kit';
 import { jsonSchema } from 'ai';
 import {
@@ -20,8 +20,11 @@ import {
 } from 'vitest';
 import {
     BOT,
+    GROUP,
+    OTHER_USER,
     USER,
     createTelegramFixture,
+    groupMessage,
     telegramMessage,
 } from '../../utils/telegram.ts';
 import type { TelegramFixture } from '../../utils/telegram.ts';
@@ -43,6 +46,11 @@ afterEach(async () => {
 async function asked(count = 1, threadId = `telegram:${USER}`): Promise<{ value: TelegramFixture; runIds: string[] }> {
     const value = createTelegramFixture({
         patch: {
+            policy: {
+                users: [String(USER), String(OTHER_USER)],
+                chats: [String(GROUP)],
+                requireMention: false,
+            },
             answers: { model: mockModel([{ parts: [{ type: 'text', text: JSON.stringify({ decision: 'approve' }) }] }]) },
             resolveInvoker: (identity) => approver(identity.author),
         },
@@ -69,7 +77,7 @@ async function asked(count = 1, threadId = `telegram:${USER}`): Promise<{ value:
                 name: 'assistant',
                 instructions: 'Answer.',
                 model: textModel(),
-                channels: [channel.on()],
+                channels: [channel.on({ events: ['direct', 'mention', 'message'] })],
             }),
         ],
     });
@@ -145,6 +153,51 @@ describe('Telegram approval answers', () => {
         const { value, runIds } = await asked();
 
         await value.deliver(answer(value, reply));
+        expect(await statusOf(value, runIds[0]!)).toBe('waiting');
+        expect(await assistantRuns(value)).toHaveLength(1);
+    });
+
+    it('the platform names no sent message: a reply quoting what Telegram answered is none either', async () => {
+        const { value, runIds } = await asked();
+        // the message id the fake gave the approval
+        const sentId = 1001;
+
+        await value.deliver(answer(value, {
+            text: 'yes',
+            reply_to_message: telegramMessage({
+                message_id: sentId,
+                from: BOT,
+                text: 'Deploy?',
+            }),
+        }));
+        expect(await statusOf(value, runIds[0]!)).toBe('waiting');
+        // with sentMessageId the hint would ask for a reply
+        expect(value.fake.sent[0]?.text).toContain(CHAT_ANSWER_HINT_PLAIN);
+        expect(value.fake.sent[0]?.text).not.toContain(CHAT_ANSWER_HINT);
+    });
+
+    it('a group message answers no approval, not even one sent to that group', async () => {
+        for (const threadId of [`telegram:${USER}`, `telegram:${GROUP}`]) {
+            const { value, runIds } = await asked(1, threadId);
+            const { chat } = groupMessage();
+
+            await value.deliver(answer(value, { chat }));
+            expect(await statusOf(value, runIds[0]!)).toBe('waiting');
+            expect(await assistantRuns(value)).toHaveLength(1);
+        }
+    });
+
+    it('another listed user cannot answer from their own private chat', async () => {
+        const { value, runIds } = await asked();
+
+        await value.deliver(answer(value, {
+            chat: { id: OTHER_USER, type: 'private' },
+            from: {
+                id: OTHER_USER,
+                is_bot: false,
+                first_name: 'Eve',
+            },
+        }));
         expect(await statusOf(value, runIds[0]!)).toBe('waiting');
         expect(await assistantRuns(value)).toHaveLength(1);
     });

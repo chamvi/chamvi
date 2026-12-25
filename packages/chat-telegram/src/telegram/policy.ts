@@ -128,9 +128,14 @@ function isReplyToBot(message: TelegramMessage, bot: TelegramBot): boolean {
     return !(message.is_topic_message === true && reply.message_id === message.message_thread_id);
 }
 
+/** A voice note whose length is known: without it the bound on its seconds could not refuse it before the download. */
+function isTelegramVoiceNote(voice: unknown): boolean {
+    return isObject(voice) && Number.isSafeInteger(voice.duration) && voice.duration >= 0;
+}
+
 /** Only what a person wrote or said: a text, or a voice note without a caption. */
 function isTelegramUserContent(message: TelegramMessage): boolean {
-    return typeof message.text === 'string' || (isObject(message.voice) && message.caption === undefined);
+    return typeof message.text === 'string' || (isTelegramVoiceNote(message.voice) && message.caption === undefined);
 }
 
 /**

@@ -37,9 +37,9 @@ import {
 
 const EU_TOKEN = '654321:eu-token';
 const ENV = {
-    TELEGRAM_TOKEN: SENTINEL_TOKEN, 
-    TELEGRAM_USERS: String(USER), 
-    TELEGRAM_EU_TOKEN: EU_TOKEN, 
+    TELEGRAM_TOKEN: SENTINEL_TOKEN,
+    TELEGRAM_USERS: String(USER),
+    TELEGRAM_EU_TOKEN: EU_TOKEN,
 };
 const keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
 const harnesses: ModuleHarness[] = [];
@@ -125,9 +125,9 @@ describe('the Telegram connection test', () => {
             modules: [
                 { fetch: first.fetch, apiUrl: 'https://telegram.test' },
                 {
-                    name: 'eu', 
-                    fetch: other.fetch, 
-                    apiUrl: 'https://telegram.eu.test', 
+                    name: 'eu',
+                    fetch: other.fetch,
+                    apiUrl: 'https://telegram.eu.test',
                 },
             ],
         });

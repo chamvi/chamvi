@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { CHAT_REQUEST_ERROR_CODE } from '@chamvi/chat';
 import type { ChatPlatformPost } from '@chamvi/chat';
 import { ChamviError, ValidationError } from '@chamvi/errors';
-import { CHAT_REQUEST_ERROR_CODE } from '@chamvi/chat';
 import { TelegramRequestError } from '../errors/index.ts';
 import type { TelegramSend, TelegramSenderOptions, TelegramTarget } from './types.ts';
 

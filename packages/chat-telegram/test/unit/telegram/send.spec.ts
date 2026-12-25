@@ -64,10 +64,10 @@ async function started(input: TelegramFixtureInput = {}): Promise<TelegramFixtur
 }
 
 function sendThrough(value: TelegramFixture, input: {
-    body?: string; 
-    key?: string; 
-    threadId?: string; 
-    signal?: AbortSignal 
+    body?: string;
+    key?: string;
+    threadId?: string;
+    signal?: AbortSignal
 } = {}): Promise<void> {
     const message: ChannelMessage = {
         kind: 'message',
@@ -98,10 +98,10 @@ function replyAgents(): NonNullable<TelegramFixtureInput['agents']> {
         model: mockModel([
             {
                 parts: [{
-                    type: 'tool-call', 
-                    toolName: 'reply', 
-                    input: {}, 
-                }], 
+                    type: 'tool-call',
+                    toolName: 'reply',
+                    input: {},
+                }],
             },
             { parts: [{ type: 'text', text: 'done' }] },
         ]),
@@ -187,9 +187,9 @@ describe('Telegram outbound', () => {
         await value.deliver(telegramMessage({ is_topic_message: true, message_thread_id: 7 }));
         expect(value.errors).toEqual([]);
         expect(value.fake.sent).toMatchObject([{
-            chat_id: USER, 
-            message_thread_id: 7, 
-            text: 'Hello *Ada*', 
+            chat_id: USER,
+            message_thread_id: 7,
+            text: 'Hello *Ada*',
         }]);
     });
 
@@ -310,9 +310,9 @@ describe('Telegram outbound', () => {
     it('an approval is the prose, the expiry and the whole link, also when the prose is cut', async () => {
         const value = await started();
         const ref = {
-            runId: 'run-1', 
-            approvalId: '0:call:0', 
-            agent: 'assistant', 
+            runId: 'run-1',
+            approvalId: '0:call:0',
+            agent: 'assistant',
         };
 
         await value.channel.out!({

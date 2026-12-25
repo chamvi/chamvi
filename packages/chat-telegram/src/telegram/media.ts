@@ -54,10 +54,13 @@ export async function downloadTelegramFile(api: ITelegramApi, fileId: string, op
         signal,
     } = options;
     const isTooLarge = (size: unknown) => typeof size === 'number' && size > maxBytes;
+    let deadline: AbortSignal | undefined;
     const tooLarge = () => telegramFileError(`The Telegram file is larger than ${maxBytes} bytes.`);
 
     try {
         return await withTelegramDeadline(clock, signal, TELEGRAM_FILE_TIMEOUT_MS, async (bounded) => {
+            deadline = bounded;
+
             const { path, size } = await readTelegramFileInfo(api, fileId, bounded);
 
             if (isTooLarge(size)) {
@@ -83,6 +86,8 @@ export async function downloadTelegramFile(api: ITelegramApi, fileId: string, op
             throw error;
         }
 
-        throw telegramFileError(`The Telegram file did not arrive within ${TELEGRAM_FILE_TIMEOUT_MS}ms.`);
+        throw telegramFileError((deadline as AbortSignal | undefined)?.aborted ?
+            `The Telegram file did not arrive within ${TELEGRAM_FILE_TIMEOUT_MS}ms.` :
+            'The Telegram file could not be downloaded: an unexpected error.');
     }
 }

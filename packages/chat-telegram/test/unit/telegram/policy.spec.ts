@@ -151,6 +151,11 @@ describe('identityOf', () => {
         }
     });
 
+    it.each([undefined, null, '3', NaN, -1, 1.5, Infinity])('a voice note with the duration %s has no identity: its length cannot be checked', (duration) => {
+        expect(identify({ text: undefined, voice: { file_id: 'voice-1', duration } as never })).toBeUndefined();
+        expect(identify({ text: undefined, voice: { file_id: 'voice-1', duration: 0 } })).toBeDefined();
+    });
+
     it('answers undefined for a bot sender, the bot itself, a sender_chat, a channel, a business message, a photo, a sticker, a voice with a caption, and a message without from', () => {
         const voice = { file_id: 'voice-1', duration: 3 };
 

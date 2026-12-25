@@ -56,9 +56,9 @@ export function createTelegramApp(
     options: Pick<TelegramChatOptions, 'state' | 'fetch'>,
 ): IApp {
     const {
-        TELEGRAM_TOKEN, 
-        TELEGRAM_USERS, 
-        APP_URL, 
+        TELEGRAM_TOKEN,
+        TELEGRAM_USERS,
+        APP_URL,
     } = process.env;
 
     if (!TELEGRAM_TOKEN || !TELEGRAM_USERS || !APP_URL) {
@@ -152,7 +152,7 @@ An approval is a link into the chamvi UI (`approvalUrl`); a long text is cut, th
 
 - A bot's first start skips what was sent before it. Later, messages sent while the app was down are processed; Telegram keeps them for 24 hours.
 - A message that could not be accepted (a store that failed three times) is reported to `onError` and passed.
-- One whose accept takes longer than 5 minutes is reported and passed too; it goes on in the process and is lost if that ends first.
+- One whose accept takes longer than 5 minutes is given up: reported, dropped, and it starts no run any more. An accept that a stop or a changed configuration interrupts is not: that message comes again.
 
 **Outbound** is at least once. The Bot API takes no nonce or idempotency key, so Telegram drops no duplicate.
 
@@ -164,7 +164,7 @@ A text is at most 4096 characters (`TELEGRAM_TEXT_MAX_CHARS`, counted in UTF-16 
 ## Operations
 
 - **One poller per bot.** Telegram ends all but one `getUpdates` call of a bot. Run one process per token, or pass `lock: { service: engine.lockService }`: then one replica polls and the others are `held-elsewhere` until it stops or dies (at most 90 s). Sending works on every replica.
-- **`state` must be persistent** (and shared between replicas): it holds the poll's offset. Without it every start is a first start.
+- **`state` must be persistent** (and shared between replicas): it holds the poll's offset, and for 48 hours a mark per accepted update. Without it every start is a first start.
 - **A conflict (409)** means another process polls the bot, or a webhook is set. chamvi removes no webhook: call `deleteWebhook` yourself. The poll keeps retrying.
 - **Outages** are retried without an end, at most 30 s apart. Only a refused token (`telegram_auth`) is `failed`.
 - **Groups.** A bot starts in Telegram's privacy mode: in a group it is documented to receive the commands meant for it (`/start@name`) and the replies to it. Turn the mode off with @BotFather, or make the bot an admin, so that plain `@name` mentions reach it, and for `requireMention: false`.

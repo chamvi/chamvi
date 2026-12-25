@@ -19,9 +19,9 @@ const PATH = 'voice/file_7.oga';
 const BYTES = new Uint8Array([1, 2, 3, 4]);
 
 function createDownload(input: {
-    fake?: FakeBotApi; 
-    fetch?: typeof fetch; 
-    maxBytes?: number 
+    fake?: FakeBotApi;
+    fetch?: typeof fetch;
+    maxBytes?: number
 } = {}) {
     const fake = input.fake ?? createFakeBotApi();
     const clock = new ControllableClock();
@@ -59,9 +59,9 @@ describe('downloadTelegramFile', () => {
         const { fake, run } = createDownload();
 
         fake.files.set('v1', {
-            path: PATH, 
-            size: 4, 
-            bytes: BYTES, 
+            path: PATH,
+            size: 4,
+            bytes: BYTES,
         });
 
         const bytes = await run();
@@ -78,9 +78,9 @@ describe('downloadTelegramFile', () => {
         const { fake, run } = createDownload();
 
         fake.files.set('v1', {
-            path: PATH, 
-            size: 1025, 
-            bytes: BYTES, 
+            path: PATH,
+            size: 1025,
+            bytes: BYTES,
         });
         expect(await refusalOf(run())).toMatchObject({ code: 'chat_request', message: 'The Telegram file is larger than 1024 bytes.' });
         expect(fake.calls.map((call) => call.method)).toEqual(['getFile']);
@@ -150,6 +150,17 @@ describe('downloadTelegramFile', () => {
         await expect(download).rejects.toBe(reason);
     });
 
+    it('names the deadline only when it passed', async () => {
+        const failing = { call: () => Promise.reject(new TypeError(`${SENTINEL_TOKEN} file_7`)), file: () => Promise.reject(new Error('unused')) };
+        const error = await refusalOf(downloadTelegramFile(failing, 'v1', {
+            maxBytes: 1024,
+            clock: new ControllableClock(),
+            signal: new AbortController().signal,
+        }));
+
+        expect(error).toMatchObject({ code: 'chat_request', message: 'The Telegram file could not be downloaded: an unexpected error.' });
+    });
+
     it('reports every refusal with a fixed sentence', async () => {
         const missing = createDownload();
 
@@ -159,14 +170,14 @@ describe('downloadTelegramFile', () => {
         const cases = [
             [{ bytes: BYTES }, 'Telegram answered getFile without a file path.'],
             [{
-                path: PATH, 
-                bytes: BYTES, 
-                status: 404, 
+                path: PATH,
+                bytes: BYTES,
+                status: 404,
             }, 'Telegram answered file with status 404'],
             [{
-                path: PATH, 
-                bytes: BYTES, 
-                redirect: 'https://elsewhere.example/file_7', 
+                path: PATH,
+                bytes: BYTES,
+                redirect: 'https://elsewhere.example/file_7',
             }, 'The Telegram request file failed before an answer.'],
             // a local Bot API server
             [{ path: '/var/lib/file_7', bytes: BYTES }, 'The Telegram file path is not a relative path; nothing was sent.'],

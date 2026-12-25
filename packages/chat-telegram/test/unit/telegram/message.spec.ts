@@ -41,9 +41,9 @@ function parse(message: TelegramMessage) {
 
 /** What the bot wrote first in topic 7. */
 const topicRoot = telegramMessage({
-    message_id: 7, 
-    from: BOT, 
-    text: 'private topic text', 
+    message_id: 7,
+    from: BOT,
+    text: 'private topic text',
 });
 
 describe('toChatMessage', () => {

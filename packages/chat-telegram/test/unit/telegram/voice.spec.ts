@@ -48,18 +48,30 @@ afterEach(async () => {
 
 /** A transcription model that counts its calls; with `clock` each takes `ms` on it. */
 function createTranscriber(delay?: { clock: () => IClock; ms: number }) {
+    const aborts: unknown[] = [];
     const heard: Uint8Array[] = [];
     let active = 0;
-    const seen = { heard, most: 0 };
+    const seen = {
+        heard,
+        aborts,
+        most: 0,
+    };
     const model = new MockTranscriptionModelV4({
-        doGenerate: async ({ audio }) => {
+        doGenerate: async ({ audio, abortSignal }) => {
             heard.push(audio as Uint8Array);
             active += 1;
             seen.most = Math.max(seen.most, active);
 
             if (delay) {
-                await new Promise<void>((resolve) => {
-                    delay.clock().setTimeout(resolve, delay.ms);
+                await new Promise<void>((resolve, reject) => {
+                    const timer = delay.clock().setTimeout(resolve, delay.ms);
+
+                    abortSignal?.addEventListener('abort', () => {
+                        timer.clear();
+                        active -= 1;
+                        aborts.push(abortSignal.reason);
+                        reject(abortSignal.reason);
+                    }, { once: true });
                 });
             }
 
@@ -98,9 +110,9 @@ async function started(voice: ChatVoiceOptions | undefined, input: TelegramFixtu
 
     engines.push(value.engine);
     value.fake.files.set('v1', {
-        path: 'voice/file_1.oga', 
-        size: 4, 
-        bytes: AUDIO, 
+        path: 'voice/file_1.oga',
+        size: 4,
+        bytes: AUDIO,
     });
     await value.start();
 
@@ -218,9 +230,9 @@ describe('Telegram voice notes', () => {
 
         // the message does not name the size, getFile does
         value.fake.files.set('v1', {
-            path: 'voice/file_1.oga', 
-            size: cap + 1, 
-            bytes: AUDIO, 
+            path: 'voice/file_1.oga',
+            size: cap + 1,
+            bytes: AUDIO,
         });
         await value.deliver(voiceNote({}, { file_size: undefined }));
         expect(value.fake.callsOf('file')).toEqual([]);
@@ -284,6 +296,25 @@ describe('Telegram voice notes', () => {
         expect(second.errors).toEqual([]);
     });
 
+    it('a failed transcription whose notice the stop interrupts is not marked: the note comes again', async () => {
+        const first = await started({ model: new MockTranscriptionModelV4({ doGenerate: () => Promise.reject(new Error('model down')) }) });
+
+        first.fake.hang('sendMessage');
+        first.fake.deliver(telegramUpdate(700, voiceNote()));
+        await settle();
+        expect(first.fake.callsOf('sendMessage')).toHaveLength(1);
+        await first.engine.stop();
+
+        const second = await started({ model: createTranscriber().model }, {
+            fake: first.fake,
+            state: first.state,
+            replicaOf: first.engine,
+        });
+
+        await second.flush();
+        expect(await second.runs()).toHaveLength(1);
+    });
+
     it('slow notes that outlast a hand-over get through, each transcribed once', async () => {
         const transcriber = createTranscriber({ clock: () => value.clock, ms: 55_000 });
         const value = await started({ model: transcriber.model });
@@ -337,6 +368,62 @@ describe('Telegram voice notes', () => {
         expect(transcriber.most).toBe(2);
         expect(await value.runs()).toHaveLength(7);
         expect(value.errors).toEqual([]);
+    });
+
+    it('an accept past its bound aborts the transcription or the download, sends no notice and frees its slot', async () => {
+        const users = [1, 2, 3, 4];
+        const transcriber = createTranscriber({ clock: () => value.clock, ms: 170_000 });
+        let calls = 0;
+        const value = await started({ model: transcriber.model, timeoutMs: TELEGRAM_VOICE_TIMEOUT_MAX_MS }, {
+            patch: {
+                policy: { users: users.map(String) },
+                resolveInvoker: async (identity) => {
+                    calls += 1;
+
+                    // the first note reaches the model late, the second the download
+                    const wait = [200_000, 290_000][calls - 1];
+
+                    if (wait) {
+                        await new Promise<void>((resolve) => {
+                            value.clock.setTimeout(resolve, wait);
+                        });
+                    }
+
+                    return {
+                        id: identity.author,
+                        kind: 'telegram',
+                        bindings: [],
+                    };
+                },
+            },
+        });
+
+        value.fake.deliver(...users.map((id) => telegramUpdate(700 + id, voiceNote({
+            chat: { id, type: 'private' },
+            from: {
+                id,
+                is_bot: false,
+                first_name: 'Ada',
+            },
+        }))));
+        await settle();
+        await value.advance(250_000);
+        value.fake.hang('file');
+        await value.advance(TELEGRAM_ACCEPT_TIMEOUT_MS - 251_000);
+        expect(calls).toBe(2);
+        expect(value.fake.callsOf('file')[1]?.signal?.aborted).toBe(false);
+        await value.advance(1000);
+        await value.flush();
+        expect(calls).toBe(4);
+        expect(transcriber.aborts).toHaveLength(1);
+        expect(value.fake.callsOf('file')[1]?.signal?.aborted).toBe(true);
+        expect(value.fake.sent).toEqual([]);
+        await value.advance(180_000);
+        await value.flush();
+
+        expect(transcriber.most).toBe(2);
+        expect((await value.runs()).map((run) => run.trigger.invoker?.id).sort()).toEqual(['3', '4']);
+        expect(value.errors).toMatchObject([{ code: 'telegram_connection' }, { code: 'telegram_connection' }]);
     });
 
     it('a stop during a transcription leaves the note to be delivered again', async () => {
