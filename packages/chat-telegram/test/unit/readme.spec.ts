@@ -23,7 +23,6 @@ import {
     USER,
     createFakeBotApi,
     createMemoryState,
-    settle,
     telegramMessage,
     telegramUpdate,
 } from '../utils/telegram.ts';
@@ -111,6 +110,7 @@ describe('README example', () => {
         stubEnv();
 
         const fake = createFakeBotApi();
+        const skipped = Promise.withResolvers<void>();
         const sent = Promise.withResolvers<void>();
         const app = createTelegramApp(mockModel([
             {
@@ -125,6 +125,12 @@ describe('README example', () => {
             state: createMemoryState(),
             fetch: (async (input: string, init?: RequestInit) => {
                 const response = await fake.fetch(input, init);
+
+                const isSkipped = fake.calls.some((call) => call.payload.offset === -1);
+
+                if (isSkipped) {
+                    skipped.resolve();
+                }
 
                 if (fake.sent.length > 0) {
                     sent.resolve();
@@ -147,7 +153,7 @@ describe('README example', () => {
             },
         });
         // past the first start, which skips what was sent before it
-        await settle();
+        await skipped.promise;
         fake.deliver(
             telegramUpdate(1, telegramMessage({
                 chat: { id: OTHER_USER, type: 'private' },

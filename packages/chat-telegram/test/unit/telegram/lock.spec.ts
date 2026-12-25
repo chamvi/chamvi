@@ -525,6 +525,31 @@ describe('the poll lock', () => {
         expect(a.errors).toHaveLength(1);
     });
 
+    it('a close while an acquire hangs ends within the stop bound', async () => {
+        const { createReplica, clock } = createDeployment();
+        const a = createReplica({ fake: createFakeBotApi(), lock: { acquire: () => Promise.withResolvers<number>().promise } });
+
+        await a.connect();
+        expect(a.lockCalls.map((call) => call.method)).toEqual(['acquire']);
+
+        let isClosed = false;
+
+        void a.connection.close().then(() => {
+            isClosed = true;
+        });
+        await settle();
+        // a grant may still arrive and would have to be given back
+        expect(isClosed).toBe(false);
+
+        clock.advance(TELEGRAM_SHUTDOWN_TIMEOUT_MS);
+        await settle();
+        clock.advance(TELEGRAM_RELEASE_TIMEOUT_MS);
+        await settle();
+        expect(isClosed).toBe(true);
+        expect(a.connection.status()).toBe('stopped');
+        expect(a.polls()).toBe(0);
+    });
+
     it('a close does not wait for an acquire that was given up', async () => {
         const { createReplica, advance } = createDeployment();
         const a = createReplica({ fake: createFakeBotApi(), lock: { acquire: () => Promise.withResolvers<number>().promise } });
