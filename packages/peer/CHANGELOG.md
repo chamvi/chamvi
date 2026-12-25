@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* deepen agent permissions, run settlement and the run wire types ([#394](https://github.com/chamvi/chamvi/issues/394))
+
+### Code Refactoring
+
+* deepen agent permissions, run settlement and the run wire types ([#394](https://github.com/chamvi/chamvi/issues/394)) ([fd63e89](https://github.com/chamvi/chamvi/commit/fd63e893ca8743ab50a3ffefc3bea5a5661e3826))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @chamvi/http-kit bumped from ^0.14.1 to ^0.15.0
+  * devDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/test-kit bumped from ^0.14.1 to ^0.14.2
+  * peerDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.14.2
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 

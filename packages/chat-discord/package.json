@@ -1,6 +1,6 @@
 {
     "name": "@chamvi/chat-discord",
-    "version": "0.14.1",
+    "version": "0.15.0",
     "type": "module",
     "description": "Discord through the Gateway as a chat channel for chamvi agents.",
     "author": {
@@ -55,14 +55,14 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@chamvi/app": "^0.14.1",
-        "@chamvi/channel-cron": "^0.14.1",
-        "@chamvi/chat": "^0.14.1",
-        "@chamvi/core": "^0.14.1",
-        "@chamvi/core-kit": "^0.14.1",
-        "@chamvi/errors": "^0.14.1",
-        "@chamvi/store-memory": "^0.14.1",
-        "@chamvi/test-kit": "^0.14.1",
+        "@chamvi/app": "^0.15.0",
+        "@chamvi/channel-cron": "^0.14.2",
+        "@chamvi/chat": "^0.15.0",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/errors": "^0.14.2",
+        "@chamvi/store-memory": "^0.14.2",
+        "@chamvi/test-kit": "^0.14.2",
         "@chat-adapter/discord": "4.49.0",
         "ai": "^7.1.5",
         "chat": "^4.49.0",
@@ -70,11 +70,11 @@
         "zod": "^4.6.7"
     },
     "peerDependencies": {
-        "@chamvi/app": "^0.14.1",
-        "@chamvi/chat": "^0.14.1",
-        "@chamvi/core": "^0.14.1",
-        "@chamvi/core-kit": "^0.14.1",
-        "@chamvi/errors": "^0.14.1",
+        "@chamvi/app": "^0.15.0",
+        "@chamvi/chat": "^0.15.0",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/errors": "^0.14.2",
         "@chat-adapter/discord": "4.49.0",
         "chat": "^4.49.0",
         "discord.js": "^14.28.1"

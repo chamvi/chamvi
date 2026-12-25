@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* deepen agent permissions, run settlement and the run wire types ([#394](https://github.com/chamvi/chamvi/issues/394))
+
+### Features
+
+* **chat-telegram:** add a Telegram bot as a chat channel ([#405](https://github.com/chamvi/chamvi/issues/405)) ([9121f18](https://github.com/chamvi/chamvi/commit/9121f184e2e1740926b1be92b8aae112a59df3f4))
+* compact long run histories and add prompt cache breakpoints ([#84](https://github.com/chamvi/chamvi/issues/84)) ([#396](https://github.com/chamvi/chamvi/issues/396)) ([ec8a0c9](https://github.com/chamvi/chamvi/commit/ec8a0c9832b5d36e5aa4bdca24513f5728cbc0d2))
+
+
+### Bug Fixes
+
+* **deps:** bump the minorandpatch group with 4 updates ([#385](https://github.com/chamvi/chamvi/issues/385)) ([0db6c92](https://github.com/chamvi/chamvi/commit/0db6c92ff586268fdc5882ad58a370638a546a87))
+
+
+### Code Refactoring
+
+* deepen agent permissions, run settlement and the run wire types ([#394](https://github.com/chamvi/chamvi/issues/394)) ([fd63e89](https://github.com/chamvi/chamvi/commit/fd63e893ca8743ab50a3ffefc3bea5a5661e3826))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/access bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/channel-cron bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/i18n bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/store-memory bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/test-kit bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/ui-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/ui-kit-theme bumped from ^0.14.1 to ^0.14.2
+  * peerDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http bumped from ^0.14.1 to ^0.15.0
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 

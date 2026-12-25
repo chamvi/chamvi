@@ -1,6 +1,6 @@
 {
     "name": "@chamvi/tool-utils",
-    "version": "0.14.1",
+    "version": "0.14.2",
     "type": "module",
     "description": "Utility tools for chamvi agents: the current time, date arithmetic, exact calculation and run info a model cannot do reliably itself.",
     "author": {
@@ -54,17 +54,17 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@chamvi/core": "^0.14.1",
-        "@chamvi/core-kit": "^0.14.1",
-        "@chamvi/errors": "^0.14.1",
-        "@chamvi/store-memory": "^0.14.1",
-        "@chamvi/test-kit": "^0.14.1",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/errors": "^0.14.2",
+        "@chamvi/store-memory": "^0.14.2",
+        "@chamvi/test-kit": "^0.14.2",
         "ai": "^7.1.4"
     },
     "peerDependencies": {
-        "@chamvi/core": "^0.14.1",
-        "@chamvi/core-kit": "^0.14.1",
-        "@chamvi/errors": "^0.14.1",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/errors": "^0.14.2",
         "ai": "^7"
     }
 }

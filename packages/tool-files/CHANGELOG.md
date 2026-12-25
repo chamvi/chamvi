@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.14.2](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.14.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** bump the minorandpatch group with 4 updates ([#385](https://github.com/chamvi/chamvi/issues/385)) ([0db6c92](https://github.com/chamvi/chamvi/commit/0db6c92ff586268fdc5882ad58a370638a546a87))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/test-kit bumped from ^0.14.1 to ^0.14.2
+  * peerDependencies
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.14.2
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 

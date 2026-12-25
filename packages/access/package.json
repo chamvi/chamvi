@@ -1,6 +1,6 @@
 {
     "name": "@chamvi/access",
-    "version": "0.14.1",
+    "version": "0.14.2",
     "type": "module",
     "description": "Permission checks for chamvi: static permission names evaluated over authup policy bindings, in Node.js and the browser.",
     "author": {

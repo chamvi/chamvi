@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* reset unreadable connections and follow chat bots in the dashboard ([#406](https://github.com/chamvi/chamvi/issues/406))
+
+### Features
+
+* apply stored chat connection changes without a restart ([#399](https://github.com/chamvi/chamvi/issues/399)) ([bb70213](https://github.com/chamvi/chamvi/commit/bb702132c650f97ec7f8b070e26fb0f74f0fbbec))
+* apply stored connection changes to mail, calendar and GitHub without a restart ([#398](https://github.com/chamvi/chamvi/issues/398)) ([d19d88e](https://github.com/chamvi/chamvi/commit/d19d88e8603a84db0bc2bcb70035aac74a918b4d))
+* **chat-telegram-ui:** add the Telegram dashboard page ([#407](https://github.com/chamvi/chamvi/issues/407)) ([c760125](https://github.com/chamvi/chamvi/commit/c760125bfa07949d276addf4c3fda9c02dbf0b87))
+* **chat-telegram:** add a Telegram bot as a chat channel ([#405](https://github.com/chamvi/chamvi/issues/405)) ([9121f18](https://github.com/chamvi/chamvi/commit/9121f184e2e1740926b1be92b8aae112a59df3f4))
+* reset unreadable connections and follow chat bots in the dashboard ([#406](https://github.com/chamvi/chamvi/issues/406)) ([2dc9913](https://github.com/chamvi/chamvi/commit/2dc99136a5bc6b2cb5c3a22835a00653adbdee19))
+
+
+### Bug Fixes
+
+* **deps:** bump the minorandpatch group with 3 updates ([#391](https://github.com/chamvi/chamvi/issues/391)) ([b37cc3e](https://github.com/chamvi/chamvi/commit/b37cc3e42bb902352ba4671898c3175fbd4ab539))
+* **deps:** bump the minorandpatch group with 4 updates ([#385](https://github.com/chamvi/chamvi/issues/385)) ([0db6c92](https://github.com/chamvi/chamvi/commit/0db6c92ff586268fdc5882ad58a370638a546a87))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/access bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/i18n bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/ui-kit-theme bumped from ^0.14.1 to ^0.14.2
+  * peerDependencies
+    * @chamvi/access bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/i18n bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/ui-kit-theme bumped from ^0.14.1 to ^0.14.2
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 
