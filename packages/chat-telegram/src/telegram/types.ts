@@ -31,3 +31,30 @@ export type TelegramTokenVerifyOptions = {
     apiUrl?: string;
     fetch?: typeof fetch;
 };
+
+export type TelegramPolicy = {
+    /** User ids that may start runs, in a private chat and in the chats; empty: nobody. */
+    users: readonly string[];
+    /** Group and supergroup chat ids (negative) whose messages may start runs; default none. */
+    chats?: readonly string[];
+    /** A group message must mention the bot or reply to it; default true. */
+    requireMention?: boolean;
+};
+
+/** The bot as `getMe` names it. */
+export type TelegramBot = { id: string; username: string };
+
+export type TelegramIdentity = {
+    account: string;
+    /** The adapter thread id: `telegram:<chat id>[:<topic>]`. */
+    chat: string;
+    chatId: string;
+    /** The topic, in a forum supergroup or a private chat. */
+    topic?: number;
+    /** The sender's user id. */
+    author: string;
+    /** A private chat with the bot, also in one of its topics. */
+    direct: boolean;
+    /** The bot is mentioned or the message replies to one of its messages. */
+    mentioned: boolean;
+};

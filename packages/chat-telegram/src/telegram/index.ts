@@ -6,3 +6,4 @@
  */
 
 export { TELEGRAM_ADAPTER_NAME, TELEGRAM_API_URL, TELEGRAM_AUTH_ERROR_CODE } from './constants.ts';
+export type { TelegramIdentity, TelegramPolicy } from './types.ts';

@@ -21,6 +21,9 @@ describe('public api', () => {
     it.each([
         'TelegramRequestError',
         'createTelegramApi',
+        'identityOf',
+        'isAllowed',
+        'resolvePolicy',
         'verifyTelegramToken',
     ])('has no %s', (name) => {
         expect(pkg).not.toHaveProperty(name);
