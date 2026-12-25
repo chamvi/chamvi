@@ -544,6 +544,14 @@ describe('createTelegramApi file()', () => {
         expect(cancelled).toBe(true);
     });
 
+    it('an empty body is no bytes, and an aborted read of it rejects', async () => {
+        const reason = new Error('stopped');
+        const { api, signal } = createFixture({ fetch: async () => new Response(null, { status: 204 }) });
+
+        await expect((await api.file('voice/file_1.oga', signal)).read({ maxBytes: 10, signal })).resolves.toEqual(new Uint8Array());
+        await expect((await api.file('voice/file_1.oga', signal)).read({ maxBytes: 10, signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+    });
+
     it('cancel() lets an unread body go', async () => {
         const large = createLargeBody(16);
         const { api, signal } = createFixture({ fetch: async () => new Response(large.body) });

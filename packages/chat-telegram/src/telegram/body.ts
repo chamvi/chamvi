@@ -19,6 +19,8 @@ export async function readTelegramBody(
     signal: AbortSignal,
 ): Promise<Uint8Array | undefined> {
     if (!body) {
+        signal.throwIfAborted();
+
         return new Uint8Array();
     }
 

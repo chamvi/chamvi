@@ -40,7 +40,8 @@ function describeTelegramSendFailure(error: TelegramRequestError): string {
         return error.message;
     }
 
-    if (error.status === undefined) {
+    // only a 3xx or 4xx tells that Telegram did not take it: a 2xx here is an unreadable answer, a 5xx may be a proxy's
+    if (error.status === undefined || error.status < 300 || error.status > 499) {
         return `${error.message.replace(/\.$/, '')}; the message may still be delivered.`;
     }
 

@@ -178,6 +178,16 @@ describe('createTelegramSender', () => {
         fake.drop('sendMessage');
         expect((await refusalOf()).message).toBe('The Telegram request sendMessage failed before an answer; the message may still be delivered.');
     });
+
+    it('an answer that is no refusal of Telegram says that the message may still be delivered', async () => {
+        const failureOf = (fake: FakeBotApi) => createSender(fake).send({ threadId: THREAD, text: 'Hi' })(new AbortController().signal);
+        const unreadable = { ...createFakeBotApi(), fetch: async () => new Response('<html>') };
+        const gateway = createFakeBotApi();
+
+        gateway.fail('sendMessage', 502, { description: 'Bad Gateway' });
+        await expect(failureOf(unreadable)).rejects.toThrow(/^Telegram answered sendMessage with status 200; the message may still be delivered\.$/);
+        await expect(failureOf(gateway)).rejects.toThrow(/: Bad Gateway; the message may still be delivered\.$/);
+    });
 });
 
 describe('Telegram outbound', () => {
