@@ -637,6 +637,8 @@ describe('ConnectionForm', () => {
             const server: {
                 config: ConnectionSettingsWire; 
                 status: string; 
+                /** The replica that answers the status has not loaded the save yet. */
+                pending?: boolean;
                 fail?: boolean;
                 /** The configuration cannot be read either. */
                 down?: boolean;
@@ -667,6 +669,7 @@ describe('ConnectionForm', () => {
                             type: 'mail',
                             status: server.status,
                             ...(!live && { live: false }),
+                            ...(server.pending && { pending: true }),
                         };
                     },
                     'PUT /connections/mail-work/config': () => {
@@ -722,6 +725,98 @@ describe('ConnectionForm', () => {
 
             await page.poll();
             expect(page.reads()).toBe(settled);
+        });
+
+        it.each(['connecting', 'disconnected'])('follows a bot that is %s when the save already answers the change as applied', async (status) => {
+            const page = await mountBot();
+
+            page.server.answer = view({ revision: 4 });
+            page.server.status = status;
+            await page.save();
+            expect(page.notice()).toBe(STARTING);
+
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+
+            page.server.status = 'connected';
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+
+            const settled = page.reads();
+
+            await page.poll();
+            expect(page.reads()).toBe(settled);
+        });
+
+        it('shows a bot that fails after a save that answered the change as applied', async () => {
+            const page = await mountBot();
+
+            page.server.answer = view({ revision: 4 });
+            page.server.status = 'connecting';
+            await page.save();
+            page.server.status = 'failed';
+            await page.poll();
+
+            expect(page.notice()).toBeUndefined();
+            expect(page.failure()).toContain('The bot has failed');
+            expect(page.retry()).toContain(RETRY);
+        });
+
+        it('says the bot was not seen when its status cannot be read after a save that answered the change as applied', async () => {
+            const page = await mountBot();
+
+            page.server.answer = view({ revision: 4 });
+            page.server.fail = true;
+            await page.save();
+            expect(page.notice()).toBe(UNSEEN);
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+        });
+
+        it('follows no bot when the page only opens on one that is not connected', async () => {
+            const page = await mountBot({ status: 'connecting' });
+
+            expect(page.notice()).toBeUndefined();
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+        });
+
+        it.each(['connected', 'failed'])('takes a %s bot of a replica still on the previous configuration for no outcome', async (status) => {
+            const page = await mountBot();
+
+            await page.save();
+            page.server.pending = true;
+            page.apply(status);
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+            expect(page.failure()).toBeUndefined();
+
+            page.server.pending = false;
+            page.server.status = 'connected';
+            await page.poll();
+            expect(page.notice()).toBe(APPLIED);
+        });
+
+        it('stops following after 2 minutes when only a replica on the previous configuration answers', async () => {
+            const page = await mountBot();
+
+            await page.save();
+            page.server.pending = true;
+            page.apply('connected');
+            await page.poll();
+
+            for (let waited = 0; waited < BOT_START_FOLLOW_MS; waited += CONNECTIONS_POLL_MS) {
+                expect(page.notice()).toBe(STARTING);
+                await page.poll();
+            }
+
+            expect(page.notice()).toBe(UNSEEN);
         });
 
         it('shows the reason of a start that failed after the change was applied', async () => {

@@ -6,7 +6,7 @@
  */
 
 import type { ConnectionSettingsFieldView } from '@chamvi/core-kit';
-import type { ConnectionStreamOptions, ConnectionTypeWire } from '@chamvi/http-kit';
+import type { ConnectionSettingsWire, ConnectionStreamOptions, ConnectionTypeWire } from '@chamvi/http-kit';
 import type { TranslateInput } from '../../../core/translator/types.ts';
 
 /** The chip a status renders as: its words and one of the dashboard's status tones. */
@@ -45,6 +45,8 @@ export type UseConnectionFormOptions = {
     type: string;
     onCreated: (result: ConnectionCreated) => void;
     onDeleted: (result: ConnectionDeleted) => void;
+    /** The view a save of the connection answered, called before the form shows it. */
+    onSaved?: (view: ConnectionSettingsWire) => void;
 };
 
 export type ConnectionCreated = { name: string; restartRequired: boolean };

@@ -116,11 +116,16 @@ const common = useTranslationsForNamespace(TranslatorTranslationNamespace.COMMON
     { key: TranslatorTranslationCommonKey.YES },
     { key: TranslatorTranslationCommonKey.NO },
 ]);
+/** What the last save answered: only its view starts the following of a bot, never one that was just read. */
+let savedView: ConnectionSettingsWire | undefined;
 const form = useConnectionForm(client, {
     ...(props.name === undefined ? {} : { name: props.name }),
     type: props.type,
     onCreated: (result) => emit('created', result),
     onDeleted: (result) => emit('deleted', result),
+    onSaved: (answer) => {
+        savedView = answer;
+    },
 });
 const {
     definition,
@@ -174,12 +179,25 @@ function countBotStart(): void {
     botStart.value = startPolls * CONNECTIONS_POLL_MS < BOT_START_FOLLOW_MS ? 'starting' : 'unseen';
 }
 
-/** The bot's status in the process that answered; undefined where none runs (another replica), which says nothing. */
+/**
+ * The bot's status in the process that answered; undefined where none runs (another replica), which says nothing.
+ * A replica that has not loaded the stored change yet still has the previous bot: the new one is yet to start there.
+ */
 async function readBotStatus(name: string): Promise<ConnectionWire['status'] | undefined> {
-    const { live, status } = await client.connection.getOne(name);
+    const {
+        live,
+        pending,
+        status,
+    } = await client.connection.getOne(name);
 
-    return live === false ? undefined : status;
+    if (live === false) {
+        return undefined;
+    }
+
+    return pending ? 'connecting' : status;
 }
+
+const isStarting = (status: ConnectionWire['status'] | undefined) => status === 'connecting' || status === 'disconnected';
 
 const notice = computed(() => {
     if (wasReset.value) {
@@ -231,7 +249,7 @@ const applyingPoller = createPoller(async () => {
         return retryDelayOf(asApiError(e));
     }
 
-    // read after the config that says applied: the status is the new bot's, never the replaced one's
+    // read after the config that says applied, so the replica that applied it answers with the new bot's status
     if (props.bot && next.state === 'configured' && !next.applying && !next.restartRequired) {
         try {
             status = await readBotStatus(props.name);
@@ -256,7 +274,7 @@ const applyingPoller = createPoller(async () => {
 
     botStatus.value = same ? status : undefined;
 
-    if (same && (status === 'connecting' || status === 'disconnected')) {
+    if (same && isStarting(status)) {
         countBotStart();
     } else {
         botStart.value = same && isStatusUnread ? 'unseen' : undefined;
@@ -279,7 +297,8 @@ const applyingPoller = createPoller(async () => {
     return undefined;
 }, CONNECTIONS_POLL_MS);
 
-// a bot that gave up shows when the form opens; the poller reads the status of a change it follows itself
+// a bot that gave up shows when the form opens, and one still starting is followed after a save that answers the
+// change as applied already; the poller reads the status of a change it follows itself
 watch(view, async (next) => {
     if (!props.bot || props.name === undefined || !next || next === applied.value) {
         return;
@@ -292,14 +311,31 @@ watch(view, async (next) => {
         return;
     }
 
-    try {
-        const status = await readBotStatus(props.name);
+    let status: ConnectionWire['status'] | undefined;
+    let isStatusUnread = false;
 
-        if (view.value === next) {
-            botStatus.value = status;
-        }
+    try {
+        status = await readBotStatus(props.name);
     } catch {
-        // only a hint: the page shows without it
+        // only a hint when the form opens: the page shows without it
+        isStatusUnread = true;
+    }
+
+    if (view.value !== next) {
+        return;
+    }
+
+    botStatus.value = status;
+
+    if (next !== savedView) {
+        return;
+    }
+
+    if (isStarting(status)) {
+        applied.value = next;
+        countBotStart();
+    } else if (isStatusUnread) {
+        botStart.value = 'unseen';
     }
 });
 

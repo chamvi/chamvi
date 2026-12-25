@@ -305,6 +305,12 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         }
     }
 
+    function showSaved(answer: ConnectionSettingsWire): void {
+        options.onSaved?.(answer);
+        view.value = answer;
+        wasReset.value = false;
+    }
+
     async function save(): Promise<void> {
         if (stale.value) {
             return;
@@ -342,12 +348,11 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
                     return;
                 }
 
-                view.value = await client.connection.save(name, {
+                showSaved(await client.connection.save(name, {
                     settings: buildSettings(),
                     ...(Object.keys(set).length > 0 && { secrets: { set } }),
                     ...versionOf(),
-                });
-                wasReset.value = false;
+                }));
                 replacing.value = {};
                 seedValues();
                 v.$reset();
@@ -424,9 +429,8 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
                 // row), another save landed too, and the kept edits must not take on a version they never saw
                 const ownWrite = answer.generation === view.value?.generation && answer.revision === sent.revision + 1;
 
-                view.value = answer;
+                showSaved(answer);
                 stale.value = !ownWrite;
-                wasReset.value = false;
                 // the result was of the values before
                 testResult.value = undefined;
                 dropSecret(open.key);
