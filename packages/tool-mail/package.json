@@ -57,8 +57,8 @@
     "dependencies": {
         "fflate": "0.8.4",
         "imapflow": "2.15.1",
-        "nodemailer": "10.6.8",
-        "postal-mime": "4.2.1",
+        "nodemailer": "10.6.10",
+        "postal-mime": "4.2.2",
         "smob": "^1.6.2",
         "unpdf": "3.1.0"
     },
