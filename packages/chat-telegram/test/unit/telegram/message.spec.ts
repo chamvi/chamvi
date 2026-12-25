@@ -36,7 +36,7 @@ const adapter = createTelegramAdapter({
 function parse(message: TelegramMessage) {
     const identity = identityOf(message, { account: ACCOUNT, bot: { id: String(BOT.id), username: BOT.username } })!;
 
-    return toChatMessage(adapter, message, identity);
+    return toChatMessage(adapter, message, identity, String(BOT.id));
 }
 
 /** What the bot wrote first in topic 7. */
@@ -47,7 +47,7 @@ const topicRoot = telegramMessage({
 });
 
 describe('toChatMessage', () => {
-    it('keeps the adapter\'s id, text, author and sent date and takes the thread id and the mention verdict from the identity', () => {
+    it('keeps the adapter\'s text, author and sent date and takes the thread id and the mention verdict from the identity', () => {
         const message = parse(groupMessage({
             message_id: 42,
             text: `@${BOT.username} hello world`,
@@ -68,6 +68,19 @@ describe('toChatMessage', () => {
         expect(message.isMention).toBe(true);
         // the adapter would take its userName in plain text for a mention
         expect(parse(groupMessage({ text: '@chamvi hello' })).isMention).toBe(false);
+    });
+
+    it('carries the bot in the id, except in a supergroup, whose message ids every bot shares', () => {
+        expect(parse(telegramMessage({ message_id: 42 })).id).toBe(`${BOT.id}:${USER}:42`);
+        expect(parse(groupMessage({
+            message_id: 42,
+            chat: {
+                id: -77,
+                type: 'group',
+                title: 'Team',
+            },
+        })).id).toBe(`${BOT.id}:-77:42`);
+        expect(parse(groupMessage({ message_id: 42 })).id).toBe('-1001234567890:42');
     });
 
     it('drops fetchData from every attachment', () => {

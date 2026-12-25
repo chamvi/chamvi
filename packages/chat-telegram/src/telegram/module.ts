@@ -231,8 +231,12 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         hasVoice: voice !== undefined,
         state: options.state,
         report: onError,
-        parse: ({ message, identity }, { clock, stopped }) => {
-            const parsed = toChatMessage(adapter, message, identity, voice && ((fileId) => downloadTelegramFile(api, fileId, {
+        parse: ({ message, identity }, {
+            bot,
+            clock,
+            stopped,
+        }) => {
+            const parsed = toChatMessage(adapter, message, identity, bot.id, voice && ((fileId) => downloadTelegramFile(api, fileId, {
                 maxBytes,
                 clock,
                 signal: AbortSignal.any([stopped, boundOf(parsed)]),
@@ -281,8 +285,8 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
             return false;
         }
 
-        // it takes no signal: a late answer of it is not waited for
-        const invoker = await untilTelegramAborted((async () => options.resolveInvoker(identity))(), boundOf(incoming.message));
+        // it takes no signal: a stop does not wait for it, as the message comes again (the intake keeps the accept's bound)
+        const invoker = await untilTelegramAborted((async () => options.resolveInvoker(identity))(), running!.stopped);
 
         if (!invoker) {
             return false;

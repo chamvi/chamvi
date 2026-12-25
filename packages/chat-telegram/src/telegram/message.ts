@@ -74,8 +74,20 @@ function voiceAttachmentOf(voice: NonNullable<TelegramMessage['voice']>, downloa
 }
 
 /**
+ * The adapter's `<chat id>:<message id>`, with the bot in front unless the
+ * chat is a supergroup. Telegram counts the messages of a private chat and a
+ * basic group per bot, so after the connection got another bot a new message
+ * would pass for an old one's redelivery. A supergroup has one count for all:
+ * there two bots name the same message, which must start one run.
+ */
+function telegramMessageIdOf(id: string, message: TelegramMessage, bot: string): string {
+    return message.chat.type === 'supergroup' ? id : `${bot}:${id}`;
+}
+
+/**
  * The Chat SDK message of an allowed raw message: the adapter's public
- * parseMessage() (its `text` is Markdown), rebuilt with the identity's thread
+ * parseMessage() (its `text` is Markdown), rebuilt with an id of its own
+ * (telegramMessageIdOf()), the identity's thread
  * id and mention verdict (the adapter takes its own userName in plain text
  * for a mention) and without the adapter's downloads, which take no signal
  * and go through the global fetch. With `download` a voice note gets that one,
@@ -85,13 +97,14 @@ export function toChatMessage(
     adapter: Pick<TelegramAdapter, 'parseMessage'>,
     message: TelegramMessage,
     identity: TelegramIdentity,
+    bot: string,
     download?: (fileId: string) => Promise<Buffer>,
 ): Message<unknown> {
     const parsed: Message<unknown> = adapter.parseMessage(message);
     const replyTo = quotedTelegramMessageOf(parsed, message, identity.chat);
 
     return new Message<unknown>({
-        id: parsed.id,
+        id: telegramMessageIdOf(parsed.id, message, bot),
         threadId: identity.chat,
         text: parsed.text,
         formatted: parsed.formatted,

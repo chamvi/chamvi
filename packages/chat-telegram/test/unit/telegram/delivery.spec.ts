@@ -32,6 +32,8 @@ import {
     OTHER_USER,
     SENTINEL_TOKEN,
     USER,
+    createFakeBotApi,
+    createMemoryState,
     createTelegramFixture,
     groupMessage,
     mediaMessage,
@@ -283,6 +285,35 @@ describe('Telegram intake', () => {
         expect(second.errors).toEqual([]);
     });
 
+    it('a message of another bot with the same ids starts its own run; the same supergroup message does not', async () => {
+        const first = await started();
+        const group = groupMessage({
+            message_id: 5,
+            text: `@${BOT.username} hi`,
+            entities: mentionEntity(),
+        });
+
+        await first.deliver(telegramMessage(), group);
+        expect(await first.runs()).toHaveLength(2);
+        await first.engine.stop();
+
+        const token = '654321:other-bot';
+        const state = createMemoryState();
+
+        await state.set('chamvi:telegram:offset:654321', 0);
+
+        const second = await started({
+            fake: createFakeBotApi({ token, me: { ...BOT, id: 654321 } }),
+            state,
+            replicaOf: first.engine,
+            patch: { token },
+        });
+
+        await second.deliver(telegramMessage({ text: 'to the new bot' }), group);
+        expect(textsOf(await second.runs())).toEqual([`@${BOT.username} hi`, 'hello', 'to the new bot']);
+        expect(second.errors).toEqual([]);
+    });
+
     it('a hand-over that fails is reported once, the offset passes it and its neighbours start runs', async () => {
         const value = await started();
         const create = vi.spyOn(value.engine.runService, 'create');
@@ -422,6 +453,28 @@ describe('Telegram intake', () => {
 
         await second.flush();
         expect(textsOf(await second.runs())).toEqual(['hello']);
+    });
+
+    it('a stop ends an invoker lookup that hangs, and a restart of the same channel accepts its message', async () => {
+        const invoker = {
+            id: String(USER),
+            kind: 'telegram',
+            bindings: [],
+        };
+        const resolveInvoker = vi.fn()
+            .mockReturnValueOnce(new Promise(() => {}))
+            .mockReturnValue(invoker);
+        const value = await started({ patch: { resolveInvoker } });
+
+        value.fake.deliver(telegramUpdate(800, telegramMessage()));
+        await settle();
+        // no clock moves: it waits for no bound
+        await value.engine.stop();
+        expect(await value.runs()).toEqual([]);
+
+        await value.start();
+        await value.flush();
+        expect(textsOf(await value.runs())).toEqual(['hello']);
     });
 
     it('a stop ends the hand-over between two updates; the one it interrupted and the rest come again', async () => {
