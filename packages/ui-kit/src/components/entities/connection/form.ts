@@ -106,6 +106,10 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
     const confirmError = shallowRef<string>();
     /** A save was refused as made from an older state: the edits stay, Save waits for a reload. */
     const stale = shallowRef(false);
+    /** The stored secrets were reset and nothing was saved since. */
+    const wasReset = shallowRef(false);
+    /** After a reset: a field nobody touched keeps its issue to itself until a save is tried. */
+    const quiet = shallowRef(false);
 
     const fields = computed<ConnectionFormField[]>(() => (definition.value?.fields ?? []).map((field) => toField(field, view.value)));
     const plainFields = () => fields.value.filter((field) => field.kind !== 'secret' && !field.lock);
@@ -308,6 +312,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
 
         await exclusive(async () => {
             formError.value = undefined;
+            quiet.value = false;
             v.setExternalIssues([]);
             testResult.value = undefined;
 
@@ -342,6 +347,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
                     ...(Object.keys(set).length > 0 && { secrets: { set } }),
                     ...versionOf(),
                 });
+                wasReset.value = false;
                 replacing.value = {};
                 seedValues();
                 v.$reset();
@@ -420,6 +426,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
 
                 view.value = answer;
                 stale.value = !ownWrite;
+                wasReset.value = false;
                 // the result was of the values before
                 testResult.value = undefined;
                 dropSecret(open.key);
@@ -436,66 +443,60 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         });
     }
 
-    /** Loads the stored config again and drops every edit: the way out of a stale form. */
-    async function reload(): Promise<void> {
+    /** What was typed: every edited control's text, by field key. */
+    function typedDrafts(): [string, string][] {
+        return fields.value
+            .filter((field) => (values[field.key] ?? '') !== (field.kind === 'secret' ? '' : toDraft(view.value?.settings[field.key])))
+            .map((field) => [field.key, values[field.key] ?? '']);
+    }
+
+    /** Shows the stored config as it is now; `keepTyped` puts every edit back over it. */
+    async function readAgain(keepTyped: boolean, onRead?: () => void): Promise<void> {
         if (name === undefined) {
             return;
         }
 
         await exclusive(async () => {
             try {
-                view.value = await client.connection.getConfig(name);
-                replacing.value = {};
+                const next = await client.connection.getConfig(name);
+                const typed = keepTyped ? typedDrafts() : [];
+
+                view.value = next;
+                replacing.value = keepTyped ? replacing.value : {};
                 testResult.value = undefined;
                 formError.value = undefined;
                 v.setExternalIssues([]);
                 seedValues();
-                v.$reset();
-                stale.value = false;
-            } catch (e) {
-                formError.value = statusOf(asApiError(e));
-            }
-        });
-    }
 
-    /**
-     * Loads the stored config again and keeps what was typed: every edited
-     * control, and a secret whose input is still open. `message` says why.
-     */
-    async function refresh(message?: string): Promise<void> {
-        if (name === undefined) {
-            return;
-        }
-
-        await exclusive(async () => {
-            const before = view.value;
-
-            try {
-                const next = await client.connection.getConfig(name);
-                const typed = fields.value
-                    .filter((field) => (values[field.key] ?? '') !== (field.kind === 'secret' ? '' : toDraft(before?.settings[field.key])))
-                    .map((field) => [field.key, values[field.key] ?? ''] as const);
-
-                view.value = next;
-                testResult.value = undefined;
-                v.setExternalIssues([]);
-                seedValues();
-
-                for (const [key, draft] of typed) {
-                    // a field env or code sets by now has no control
-                    if (Object.hasOwn(values, key)) {
-                        values[key] = draft;
-                    }
+                // a field env or code sets by now has no control
+                for (const [key, draft] of typed.filter(([entry]) => Object.hasOwn(values, entry))) {
+                    values[key] = draft;
                 }
 
                 v.$reset();
                 stale.value = false;
-                formError.value = message;
+                wasReset.value = false;
+                quiet.value = false;
+                onRead?.();
             } catch (e) {
                 formError.value = statusOf(asApiError(e));
             }
         });
     }
+
+    /** Drops every edit: the way out of a stale form. */
+    const reload = () => readAgain(false);
+
+    /** After a refused reset, which `message` explains: the view was out of date. */
+    const refresh = (message: string) => readAgain(true, () => {
+        formError.value = message;
+    });
+
+    /** After the stored secrets were reset. */
+    const showReset = () => readAgain(true, () => {
+        wasReset.value = true;
+        quiet.value = true;
+    });
 
     void load();
 
@@ -514,6 +515,8 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         confirmation,
         confirmError,
         stale,
+        wasReset,
+        quiet,
         rebindNotice,
         showsSecretInput,
         save,
@@ -525,5 +528,6 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         confirm,
         refresh,
         reload,
+        showReset,
     };
 }

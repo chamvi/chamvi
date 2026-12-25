@@ -25,6 +25,8 @@ import { useAppContext } from '../../../core/context/module.ts';
 /** The reset of a connection whose stored secrets cannot be read, asked for in the page. */
 const props = defineProps<{
     name: string;
+    /** What the question calls it, as the form's heading does. */
+    label: string;
     /** The view that lists it as failed: only this stored state is reset. */
     view: ConnectionSettingsWire;
 }>();
@@ -129,8 +131,8 @@ watch(confirming, async (open) => {
                     tag=""
                     :path="`${connectionNamespace}.${TranslatorTranslationConnectionKey.REPAIR_CONFIRM}`"
                 >
-                    <template #name>
-                        <b class="ch-mono">{{ name }}</b>
+                    <template #account>
+                        <b class="ch-mono">{{ label }}</b>
                     </template>
                 </ITranslateT>
             </p>

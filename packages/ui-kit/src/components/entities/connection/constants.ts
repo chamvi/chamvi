@@ -14,6 +14,9 @@ const label = (key: TranslatorTranslationConnectionKey) => ({ namespace: Transla
 /** How often the list (and a reader's detail, which has no stream) refreshes. */
 export const CONNECTIONS_POLL_MS = 15_000;
 
+/** How long a form follows a bot that neither connects nor gives up after a change was applied. */
+export const BOT_START_FOLLOW_MS = 120_000;
+
 /** Every `ConnectionStatus` as a chip; an unknown one renders as is, muted. */
 export const STATUS_BADGES: Record<ConnectionStatus, ConnectionBadgeDefinition> = {
     disconnected: { label: label(TranslatorTranslationConnectionKey.STATUS_DISCONNECTED), tone: 'cancelled' },

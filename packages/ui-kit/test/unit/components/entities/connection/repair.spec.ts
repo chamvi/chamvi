@@ -57,6 +57,7 @@ async function mount(resetConfig: () => Promise<ConnectionSettingsWire> = async 
 
     const app = createApp(defineComponent(() => () => h(ConnectionRepair, {
         name: 'mail-work',
+        label: 'work',
         view: VIEW,
         onReset: () => {
             emitted.push(['reset']);
@@ -106,8 +107,9 @@ describe('ConnectionRepair', () => {
 
         const dialog = repair.root.querySelector('[role="alertdialog"]');
 
-        expect(dialog?.querySelector('b')?.textContent).toBe('mail-work');
+        expect(dialog?.querySelector('b')?.textContent).toBe('work');
         expect(document.activeElement).toBe(repair.find('connection-repair-keep'));
+        expect(repair.find('connection-repair-keep')?.textContent?.trim()).toBe('Keep connection');
         expect(repair.request).not.toHaveBeenCalled();
 
         await repair.click('connection-repair-keep');

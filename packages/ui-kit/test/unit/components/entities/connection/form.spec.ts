@@ -26,7 +26,7 @@ import { isObject } from 'smob';
 import { ApiError } from '@chamvi/http-kit';
 import type { ConnectionSettingsWire, ConnectionTypeWire } from '@chamvi/http-kit';
 import ConnectionForm from '../../../../../src/components/entities/connection/ConnectionForm.vue';
-import { CONNECTIONS_POLL_MS } from '../../../../../src/components/entities/connection/constants.ts';
+import { BOT_START_FOLLOW_MS, CONNECTIONS_POLL_MS } from '../../../../../src/components/entities/connection/constants.ts';
 import { APP_CONTEXT } from '../../../../../src/core/context/constants.ts';
 import type { AppContext } from '../../../../../src/core/context/types.ts';
 import { ME, routedClient } from '../../../../utils/client.ts';
@@ -614,6 +614,16 @@ describe('ConnectionForm', () => {
         const STARTING = 'Saved. The change is applied, the bot is still starting.';
         const APPLIED = 'Saved. The change is applied.';
         const RETRY = 'save again to retry';
+        const UNSEEN = 'Saved. The change is applied, but the bot has not been seen connected yet. The connections list shows its status.';
+
+        /** Runs what is due now, `work`'s own zero timers included, without real time. */
+        async function drive<T>(work?: Promise<T>): Promise<T | undefined> {
+            for (let round = 0; round < 5; round++) {
+                await vi.advanceTimersByTimeAsync(0);
+            }
+
+            return work;
+        }
 
         async function mountBot(options: {
             status?: string; 
@@ -621,22 +631,32 @@ describe('ConnectionForm', () => {
             allowed?: readonly string[]; 
             current?: ConnectionSettingsWire 
         } = {}) {
-            vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
             const { live = true } = options;
             const server: {
                 config: ConnectionSettingsWire; 
                 status: string; 
-                fail?: boolean 
+                fail?: boolean;
+                /** The configuration cannot be read either. */
+                down?: boolean;
+                /** What the next save answers. */
+                answer?: ConnectionSettingsWire 
             } = {
                 config: options.current ?? view(),
                 status: options.status ?? 'connected',
             };
-            const form = await mount({
+            const form = (await drive(mount({
                 bot: true,
                 ...(options.allowed && { allowed: options.allowed }),
                 routes: {
-                    [CONFIG]: () => server.config,
+                    [CONFIG]: () => {
+                        if (server.down) {
+                            throw new ApiError(502, 'bad_gateway', 'down');
+                        }
+
+                        return server.config;
+                    },
                     [DETAIL]: () => {
                         if (server.fail) {
                             throw new ApiError(502, 'bad_gateway', 'down');
@@ -650,18 +670,19 @@ describe('ConnectionForm', () => {
                         };
                     },
                     'PUT /connections/mail-work/config': () => {
-                        server.config = view({ revision: server.config.revision + 1, applying: true });
+                        server.config = server.answer ?? view({ revision: server.config.revision + 1, applying: true });
 
                         return server.config;
                     },
                 },
-            });
+            })))!;
             const text = (id: string) => form.root.querySelector(`[data-testid="${CSS.escape(id)}"]`)?.textContent?.replace(/\s+/g, ' ').trim();
 
-            await flush();
+            await drive();
 
             return {
                 form,
+                save: () => drive(form.submit()),
                 server,
                 notice: () => text('connection-notice'),
                 state: () => text('connection-state'),
@@ -675,7 +696,7 @@ describe('ConnectionForm', () => {
                 },
                 poll: async () => {
                     await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
-                    await flush();
+                    await drive();
                 },
             };
         }
@@ -683,7 +704,7 @@ describe('ConnectionForm', () => {
         it.each(['connecting', 'disconnected'])('says it is still starting while it is %s, until it is connected', async (status) => {
             const page = await mountBot();
 
-            await page.form.submit();
+            await page.save();
             page.apply(status);
             await page.poll();
             expect(page.notice()).toBe(STARTING);
@@ -703,10 +724,10 @@ describe('ConnectionForm', () => {
             expect(page.reads()).toBe(settled);
         });
 
-        it('shows the reason of a start that failed after the change was applied, and that saving retries it', async () => {
+        it('shows the reason of a start that failed after the change was applied', async () => {
             const page = await mountBot();
 
-            await page.form.submit();
+            await page.save();
             page.apply('disconnected');
             await page.poll();
             expect(page.notice()).toBe(STARTING);
@@ -719,13 +740,14 @@ describe('ConnectionForm', () => {
             await page.poll();
             expect(page.notice()).toBeUndefined();
             expect(page.state()).toContain('The channel could not be started');
-            expect(page.retry()).toContain(RETRY);
+            // the view does not tell it apart from a refusal, which an unchanged save does not try again
+            expect(page.retry()).toBeUndefined();
         });
 
         it('shows a bot that failed while it started, never the change as applied', async () => {
             const page = await mountBot();
 
-            await page.form.submit();
+            await page.save();
             page.apply('connecting');
             await page.poll();
             page.server.status = 'failed';
@@ -741,29 +763,103 @@ describe('ConnectionForm', () => {
             expect(page.reads()).toBe(settled);
 
             // the save that retries it takes the failure off the page
-            await page.form.submit();
+            await page.save();
             expect(page.failure()).toBeUndefined();
             expect(page.notice()).toBe('Saved. The change is being applied.');
         });
 
-        it('does not call a change applied while the status cannot be read', async () => {
+        it.each(['connecting', 'disconnected'])('stops following a bot that stays %s after 2 minutes', async (status) => {
             const page = await mountBot();
 
-            await page.form.submit();
+            await page.save();
+            page.apply(status);
+            await page.poll();
+
+            for (let waited = 0; waited < BOT_START_FOLLOW_MS; waited += CONNECTIONS_POLL_MS) {
+                expect(page.notice()).toBe(STARTING);
+                await page.poll();
+            }
+
+            expect(page.notice()).toBe(UNSEEN);
+
+            const { length } = page.form.calls;
+
+            await page.poll();
+            await page.poll();
+            expect(page.form.calls).toHaveLength(length);
+            expect(page.notice()).toBe(UNSEEN);
+
+            // the next save is followed from the start
+            await page.save();
+            expect(page.notice()).toBe('Saved. The change is being applied.');
+            page.apply(status);
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+        });
+
+        it('stops following a starting bot after 2 minutes also when nothing can be read', async () => {
+            const page = await mountBot();
+
+            await page.save();
+            page.apply('connecting');
+            await page.poll();
+            page.server.down = true;
+
+            for (let waited = 0; waited < BOT_START_FOLLOW_MS; waited += CONNECTIONS_POLL_MS) {
+                expect(page.notice()).toBe(STARTING);
+                await page.poll();
+            }
+
+            expect(page.notice()).toBe(UNSEEN);
+        });
+
+        it('applies the configuration when only the status cannot be read, and stops following', async () => {
+            const page = await mountBot();
+
+            await page.save();
             page.apply('connected');
             page.server.fail = true;
             await page.poll();
-            expect(page.notice()).toBe('Saved. The change is being applied.');
+            expect(page.notice()).toBe(UNSEEN);
 
-            page.server.fail = false;
+            const { length } = page.form.calls;
+
             await page.poll();
-            expect(page.notice()).toBe(APPLIED);
+            expect(page.form.calls).toHaveLength(length);
+        });
+
+        it('a save that lands as incomplete while the bot starts takes the starting notice off at once', async () => {
+            const page = await mountBot();
+
+            await page.save();
+            page.apply('connecting');
+            await page.poll();
+            expect(page.notice()).toBe(STARTING);
+
+            page.server.answer = view({
+                revision: 5, 
+                state: 'incomplete', 
+                missing: ['Password'], 
+            });
+            await page.save();
+            expect(page.notice()).toBeUndefined();
+            expect(page.state()).toContain('Password missing');
+        });
+
+        it.each([
+            'discordModule: approvalUrl is required, or PUBLIC_URL for the dashboard\'s approvals page.',
+            'The connection could not be loaded: an unexpected error (TypeError).',
+        ])('offers no retry for a refusal an unchanged save does not lift: %s', async (reason) => {
+            const page = await mountBot({ current: view({ state: 'incomplete', reason }), status: 'disconnected' });
+
+            expect(page.state()).toContain(reason);
+            expect(page.retry()).toBeUndefined();
         });
 
         it('says applied for a replica without the handle, whose status says nothing', async () => {
             const page = await mountBot({ live: false, status: 'disconnected' });
 
-            await page.form.submit();
+            await page.save();
             page.apply('disconnected');
             await page.poll();
             expect(page.notice()).toBe(APPLIED);
@@ -804,6 +900,7 @@ describe('ConnectionForm', () => {
     describe('a connection whose stored secrets cannot be read', () => {
         const CONFIG = 'GET /connections/mail-work/config';
         const RESET = 'POST /connections/mail-work/config/reset';
+        const RESET_DONE = 'The connection was reset. Enter its secrets again and save.';
         const REASON = 'The stored secrets cannot be read (decryption_failed): Decryption failed: the keyring holds no key "old".';
         const failed = view({
             state: 'failed', 
@@ -858,7 +955,7 @@ describe('ConnectionForm', () => {
             expect(page.form.calls.find((call) => `${call.method} ${call.url}` === RESET)?.body).toEqual({ revision: 3, generation: 'gen-1' });
             expect(byId(root, 'connection-repair')).toBeNull();
             expect(byId(root, 'connection-state')?.textContent).toContain('Password missing');
-            expect(byId(root, 'connection-notice')?.textContent).toContain('The change is being applied.');
+            expect(byId(root, 'connection-notice')?.textContent?.trim()).toBe(RESET_DONE);
             expect(root.querySelector('[data-testid="secret-set"]')).toBeNull();
             expect(page.form.input('password')?.value).toBe('typed');
             expect(page.form.input('host')?.value).toBe('imap.example.com');
@@ -872,7 +969,6 @@ describe('ConnectionForm', () => {
                 { current: view({ state: 'incomplete', reason: 'The host is refused.' }) },
                 { current: view({ state: 'not_configured' }) },
                 { current: view() },
-                { current: failed, embedded: { title: 'Access policy', unconfiguredText: 'Nobody.' } },
             ];
 
             for (const options of cases) {
@@ -881,6 +977,52 @@ describe('ConnectionForm', () => {
                 expect(byId(form.root, 'connection-repair')).toBeNull();
                 mounted?.unmount();
             }
+        });
+
+        it('renders no repair action in an embedded form, whose panel has the reset of the session', async () => {
+            const form = await mount({ current: failed, embedded: { title: 'Access policy', unconfiguredText: 'Nobody.' } });
+
+            expect(byId(form.root, 'connection-state')?.textContent).toContain('no key "old"');
+            expect(byId(form.root, 'connection-repair')).toBeNull();
+        });
+
+        it('names the account in the question as the heading does', async () => {
+            const page = await mountFailed();
+
+            byId(page.form.root, 'connection-repair-reset')!.click();
+            await flush();
+
+            expect(page.form.root.querySelector('h1')?.textContent?.trim()).toBe('Mail account: work');
+            expect(page.form.root.querySelector('[role="alertdialog"] b')?.textContent).toBe('work');
+        });
+
+        it('after a reset asks for the secrets, and calls an untouched one required only after an attempt to save', async () => {
+            const page = await mountFailed({
+                [RESET]: () => {
+                    page.server.current = afterReset;
+
+                    return afterReset;
+                },
+                'PUT /connections/mail-work/config': () => view({ revision: 5, applying: true }),
+            });
+
+            await page.reset();
+            expect(page.form.message('password')).toBeUndefined();
+
+            // a touched field shows its issue
+            page.form.type(page.form.input('host')!, '');
+            await flush();
+            expect(page.form.message('host')).toBe('The value is required');
+            expect(page.form.message('password')).toBeUndefined();
+            page.form.type(page.form.input('host')!, 'imap.example.com');
+
+            await page.form.submit();
+            expect(page.form.message('password')).toBe('The value is required');
+            expect(byId(page.form.root, 'connection-notice')?.textContent?.trim()).toBe(RESET_DONE);
+
+            page.form.type(page.form.input('password')!, 'again');
+            await page.form.submit();
+            expect(byId(page.form.root, 'connection-notice')?.textContent?.trim()).toBe('Saved. The change is being applied.');
         });
 
         it.each([

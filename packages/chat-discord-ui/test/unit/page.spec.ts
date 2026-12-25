@@ -56,9 +56,9 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-async function mount(status = 'disconnected', requests: string[] = []): Promise<HTMLElement> {
+async function mount(status = 'disconnected', onRequest: (url: string) => void = () => undefined): Promise<HTMLElement> {
     const send = async (url: string) => {
-        requests.push(url);
+        onRequest(url);
 
         const body: Record<string, unknown> = {
             '/ui-pages': { data: [] },
@@ -138,15 +138,18 @@ describe('the Discord page', () => {
     });
 
     it('lists the connections again once a save replaced the shown configuration', async () => {
-        const requests: string[] = [];
-        const root = await mount('connected', requests);
-        const before = requests.filter((url) => url === '/connections').length;
-
-        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await new Promise((resolve) => {
-            setTimeout(resolve, 10);
+        const listed = Promise.withResolvers<void>();
+        let saved = false;
+        const root = await mount('connected', (url) => {
+            if (saved && url === '/connections') {
+                listed.resolve();
+            }
         });
 
-        expect(requests.filter((url) => url === '/connections').length).toBeGreaterThan(before);
+        saved = true;
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+
+        // the next poll is 15 s away: only the save asks for the list now
+        await listed.promise;
     });
 });

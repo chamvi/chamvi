@@ -21,7 +21,7 @@ export const TranslatorTranslationActionEnglish : NamespaceTranslations<`${Trans
     [TranslatorTranslationActionKey.DELETE_ACCOUNT]: 'Delete account',
     [TranslatorTranslationActionKey.DENY]: 'Deny',
     [TranslatorTranslationActionKey.KEEP_ACCOUNT]: 'Keep account',
-    [TranslatorTranslationActionKey.KEEP_CONNECTION]: 'Keep it',
+    [TranslatorTranslationActionKey.KEEP_CONNECTION]: 'Keep connection',
     [TranslatorTranslationActionKey.KEEP_CURRENT]: 'Keep current',
     [TranslatorTranslationActionKey.KEEP_RUNNING]: 'Keep running',
     [TranslatorTranslationActionKey.KEEP_SECRET]: 'Keep secret',

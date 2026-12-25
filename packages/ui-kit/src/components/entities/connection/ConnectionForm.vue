@@ -37,7 +37,7 @@ import {
 import { useAppContext } from '../../../core/context/module.ts';
 import { createPoller } from '../../../core/polling/module.ts';
 import ConnectionRepair from './ConnectionRepair.vue';
-import { CONNECTIONS_POLL_MS } from './constants.ts';
+import { BOT_START_FOLLOW_MS, CONNECTIONS_POLL_MS } from './constants.ts';
 import { useConnectionForm } from './form.ts';
 import { connectionProblem } from './helpers.ts';
 import type { ConnectionCreated, ConnectionDeleted, ConnectionFormField } from './types.ts';
@@ -79,6 +79,8 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.CONNECTION,
     { key: TranslatorTranslationConnectionKey.BOT_FAILED },
     { key: TranslatorTranslationConnectionKey.BOT_RETRY },
     { key: TranslatorTranslationConnectionKey.BOT_STARTING },
+    { key: TranslatorTranslationConnectionKey.BOT_UNSEEN },
+    { key: TranslatorTranslationConnectionKey.REPAIR_DONE },
     { key: TranslatorTranslationConnectionKey.ACCOUNT_ID_HINT },
     { key: TranslatorTranslationConnectionKey.VALUE_LOCKED },
     { key: TranslatorTranslationConnectionKey.VALUE_SET_IN_CODE },
@@ -134,6 +136,8 @@ const {
     confirmation,
     confirmError,
     stale,
+    wasReset,
+    quiet,
     rebindNotice,
 } = form;
 
@@ -156,8 +160,19 @@ watch(view, (_next, previous) => {
 const applied = shallowRef<ConnectionSettingsWire>();
 /** With `bot`: its live status as last read; undefined while a change is on its way. */
 const botStatus = shallowRef<ConnectionWire['status']>();
-/** With `bot`: a change was applied and the bot has neither connected nor given up yet. */
-const starting = shallowRef(false);
+/**
+ * With `bot`, after a change was applied: `starting` until it connects or gives up, `unseen` once that took
+ * longer than BOT_START_FOLLOW_MS or its status could not be read, which ends the following.
+ */
+const botStart = shallowRef<'starting' | 'unseen'>();
+/** The polls since `starting` began. */
+let startPolls = 0;
+
+/** One more poll without an end of the start, counted in polls: a hidden page reads nothing. */
+function countBotStart(): void {
+    startPolls = botStart.value === 'starting' ? startPolls + 1 : 0;
+    botStart.value = startPolls * CONNECTIONS_POLL_MS < BOT_START_FOLLOW_MS ? 'starting' : 'unseen';
+}
 
 /** The bot's status in the process that answered; undefined where none runs (another replica), which says nothing. */
 async function readBotStatus(name: string): Promise<ConnectionWire['status'] | undefined> {
@@ -167,6 +182,10 @@ async function readBotStatus(name: string): Promise<ConnectionWire['status'] | u
 }
 
 const notice = computed(() => {
+    if (wasReset.value) {
+        return t.repairDone;
+    }
+
     if (view.value?.restartRequired) {
         return t.saved;
     }
@@ -175,8 +194,8 @@ const notice = computed(() => {
         return t.applying;
     }
 
-    if (starting.value) {
-        return t.botStarting;
+    if (botStart.value) {
+        return botStart.value === 'starting' ? t.botStarting : t.botUnseen;
     }
 
     if (botStatus.value === 'failed') {
@@ -188,7 +207,7 @@ const notice = computed(() => {
 });
 
 /**
- * Reads the connection again until its change is applied (and its bot connected or gave up), also after a fallback
+ * Reads the connection again until its change is applied (and its bot connected, gave up or took too long), also after a fallback
  * to the restart notice, since the app goes on trying; the edits in the form stay.
  */
 const applyingPoller = createPoller(async () => {
@@ -200,16 +219,25 @@ const applyingPoller = createPoller(async () => {
 
     let next: ConnectionSettingsWire;
     let status: ConnectionWire['status'] | undefined;
+    let isStatusUnread = false;
 
     try {
         next = await client.connection.getConfig(props.name);
-
-        // read after the config that says applied: the status is the new bot's, never the replaced one's
-        if (props.bot && next.state === 'configured' && !next.applying && !next.restartRequired) {
-            status = await readBotStatus(props.name);
-        }
     } catch (e) {
+        if (botStart.value === 'starting' && view.value === before) {
+            countBotStart();
+        }
+
         return retryDelayOf(asApiError(e));
+    }
+
+    // read after the config that says applied: the status is the new bot's, never the replaced one's
+    if (props.bot && next.state === 'configured' && !next.applying && !next.restartRequired) {
+        try {
+            status = await readBotStatus(props.name);
+        } catch {
+            isStatusUnread = true;
+        }
     }
 
     // a save or reload since the request has the newer view
@@ -227,7 +255,12 @@ const applyingPoller = createPoller(async () => {
     const applying = next.applying === true;
 
     botStatus.value = same ? status : undefined;
-    starting.value = same && (status === 'connecting' || status === 'disconnected');
+
+    if (same && (status === 'connecting' || status === 'disconnected')) {
+        countBotStart();
+    } else {
+        botStart.value = same && isStatusUnread ? 'unseen' : undefined;
+    }
 
     if (
         applying !== (before.applying === true) ||
@@ -248,10 +281,11 @@ const applyingPoller = createPoller(async () => {
 
 // a bot that gave up shows when the form opens; the poller reads the status of a change it follows itself
 watch(view, async (next) => {
-    if (!props.bot || props.name === undefined || !next || next === applied.value || starting.value) {
+    if (!props.bot || props.name === undefined || !next || next === applied.value) {
         return;
     }
 
+    botStart.value = undefined;
     botStatus.value = undefined;
 
     if (next.applying || next.restartRequired || next.state !== 'configured') {
@@ -269,11 +303,10 @@ watch(view, async (next) => {
     }
 });
 
-/** What the page can say of a bot that gave up: that saving again retries it, unless a field is missing. */
-const retryable = computed(() => props.bot && canEdit.value && (botStatus.value === 'failed' ||
-    (view.value?.state === 'incomplete' && view.value.reason !== undefined && !view.value.missing?.length)));
+/** Only a bot that gave up: an `incomplete` connection may be a refusal, which an unchanged save does not try again. */
+const retryable = computed(() => canEdit.value && botStatus.value === 'failed');
 
-watch(() => [view.value?.applying === true || starting.value, view.value?.restartRequired === true], ([following, restartRequired]) => {
+watch(() => [view.value?.applying === true || botStart.value === 'starting', view.value?.restartRequired === true], ([following, restartRequired]) => {
     if (following) {
         applyingPoller.start();
     } else if (!restartRequired) {
@@ -448,14 +481,11 @@ watch(confirmation, async (open, previous) => {
         </div>
 
         <div
-            v-if="botStatus === 'failed' || retryable"
+            v-if="botStatus === 'failed'"
             class="ch-card ch-notice"
             role="status"
         >
-            <p
-                v-if="botStatus === 'failed'"
-                data-testid="connection-bot-failed"
-            >
+            <p data-testid="connection-bot-failed">
                 {{ t.botFailed }}
             </p>
             <p
@@ -469,8 +499,9 @@ watch(confirmation, async (open, previous) => {
         <ConnectionRepair
             v-if="canReset && name !== undefined && view"
             :name="name"
+            :label="accountId ?? name"
             :view="view"
-            @reset="form.refresh()"
+            @reset="form.showReset()"
             @outdated="form.refresh($event)"
         />
 
@@ -527,7 +558,7 @@ watch(confirmation, async (open, previous) => {
                 <VCFormGroup
                     :data-field="field.key"
                     :label-tag="hasControl(field) ? 'label' : 'span'"
-                    :validation="validation"
+                    :validation="quiet && !fieldOf(field.key).$dirty.value ? undefined : validation"
                 >
                     <template #label>
                         {{ field.label }}<span
