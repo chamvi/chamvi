@@ -313,6 +313,26 @@ describe('Telegram intake', () => {
         expect(textsOf(await value.runs())).toEqual(['next']);
     });
 
+    it('a throwing onError does not take the messages behind a failed one along', async () => {
+        const reported: string[] = [];
+        const value = await started({
+            patch: {
+                onError: (error) => {
+                    reported.push((error as Error).message);
+
+                    throw new Error('logger down');
+                },
+            },
+        });
+
+        parse.mockImplementationOnce(() => {
+            throw new TypeError('broken');
+        });
+        await value.deliver(telegramMessage(), telegramMessage({ message_id: 2, text: 'next' }));
+        expect(reported).toHaveLength(1);
+        expect(textsOf(await value.runs())).toEqual(['next']);
+    });
+
     it('an accept that does not settle is passed at its bound, so the messages behind it get through', async () => {
         const stuck = Promise.withResolvers<undefined>();
         const value = await started({

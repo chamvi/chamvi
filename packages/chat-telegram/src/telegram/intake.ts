@@ -6,6 +6,7 @@
  */
 
 import type { TelegramUpdate } from '@chat-adapter/telegram';
+import type { ChamviError } from '@chamvi/errors';
 import type { Message } from 'chat';
 import {
     TELEGRAM_ACCEPTED_KEY_PREFIX,
@@ -115,9 +116,17 @@ export class TelegramIntake {
         }
     }
 
+    protected report(error: ChamviError) {
+        try {
+            this.ctx.report(error);
+        } catch {
+            // a throwing onError must not hold back the other messages
+        }
+    }
+
     protected reportUnreadable(error: unknown) {
         // its text could repeat the message
-        this.ctx.report(telegramConnectionError(`A Telegram message could not be read (${nameTelegramFailure(error)}); it is passed.`));
+        this.report(telegramConnectionError(`A Telegram message could not be read (${nameTelegramFailure(error)}); it is passed.`));
     }
 
     protected async drain(queue: TelegramIncoming[], run: TelegramHandOver): Promise<void> {
@@ -183,7 +192,7 @@ export class TelegramIntake {
 
             // a rejection is the channel's to report
             if (!isSettled) {
-                this.ctx.report(telegramConnectionError(`Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is passed and goes on in this process only.`));
+                this.report(telegramConnectionError(`Accepting a Telegram message did not end within ${TELEGRAM_ACCEPT_TIMEOUT_MS}ms; it is passed and goes on in this process only.`));
             }
         }
 
@@ -228,6 +237,6 @@ export class TelegramIntake {
         }
 
         this.isStateReported = true;
-        this.ctx.report(telegramConnectionError('The Telegram updates accepted so far cannot be kept; one that comes again is accepted again.', error));
+        this.report(telegramConnectionError('The Telegram updates accepted so far cannot be kept; one that comes again is accepted again.', error));
     }
 }

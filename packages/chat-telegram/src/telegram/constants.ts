@@ -57,9 +57,9 @@ export const TELEGRAM_RECONNECT = Object.freeze({
 
 /**
  * The backstop on handing one batch over; past it the batch is given up and
- * comes again. One accept takes about a minute at most (a voice message:
- * CHAT_VOICE_TIMEOUT_MS of @chamvi/chat, 60 s, plus intake's retries), but the
- * messages of one chat go one after another, so it leaves room for several.
+ * comes again without the messages accepted so far. Those of one chat go one
+ * after another, each bounded by TELEGRAM_ACCEPT_TIMEOUT_MS, so a batch of
+ * slow voice notes may take several hand-overs.
  */
 export const TELEGRAM_HAND_OVER_TIMEOUT_MS = 600_000;
 
