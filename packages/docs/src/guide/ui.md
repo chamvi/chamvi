@@ -79,7 +79,7 @@ Every replica compares the stored connections with the ones it loaded, every `CO
 | Mail, calendar, GitHub | Applies on each replica within about one poll |
 | Discord | The same; the bot logs in again only when a value it uses changed, or when it gave up ([Discord](/deployment/discord#changing-the-connection-while-the-app-runs)) |
 | Telegram | The same; the bot reconnects only when a value it uses changed, or when it gave up ([Telegram](/deployment/telegram#changing-the-connection-while-the-app-runs)) |
-| WhatsApp (senders, groups, require mention) | The same, for the next message; the session stays connected ([WhatsApp](/deployment/whatsapp#the-policy-on-the-dashboard)) |
+| WhatsApp (senders, groups, require mention) | The same; the session stays connected ([WhatsApp](/deployment/whatsapp#the-policy-on-the-dashboard)) |
 | A type of another package without a [reload hook](/guide/app#connections-that-reload) | Applies at the next start |
 
 - **While a change is on its way** the connection's settings in the API (`GET /connections/:name/config`) say `applying: true` and `restartRequired: false`. The dashboard shows "Saved. The change is being applied." and reads the connection again every 15 seconds while the page is visible, until it shows "Saved. The change is applied.", or the reason the app refused the change; after a fallback to the restart notice it reads on, so a retry that succeeds shows. It follows the replica that answers; the others apply the change on their own poll.
