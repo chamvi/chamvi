@@ -126,6 +126,16 @@ describe('connectionErrorFields', () => {
         expect(connectionErrorFields(SECRET)).toEqual({ reason: 'unknown' });
         expect(connectionErrorFields(Object.assign(new Error('x'), { constructor: undefined }))).toEqual({ reason: 'unknown' });
     });
+
+    it.each(['constructor', 'name'])('says unknown for an error whose class throws on reading its %s', (property) => {
+        const refuse = () => {
+            throw new Error(SECRET);
+        };
+        const holder = property === 'name' ? Object.defineProperty(() => undefined, 'name', { get: refuse }) : undefined;
+        const error = Object.defineProperty(new Error('x'), 'constructor', holder ? { value: holder } : { get: refuse });
+
+        expect(connectionErrorFields(error)).toEqual({ reason: 'unknown' });
+    });
 });
 
 describe('readStoredConnections()', () => {
