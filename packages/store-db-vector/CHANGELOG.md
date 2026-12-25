@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.14.2](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.14.2) (2026-12-25)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/knowledge bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/store bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/store-db bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/test-kit bumped from ^0.14.1 to ^0.14.2
+  * peerDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/knowledge bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/store bumped from ^0.14.1 to ^0.14.2
+    * @chamvi/store-db bumped from ^0.14.1 to ^0.15.0
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 

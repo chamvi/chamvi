@@ -1,6 +1,6 @@
 {
     "name": "@chamvi/tool-files",
-    "version": "0.14.1",
+    "version": "0.14.2",
     "type": "module",
     "description": "In-memory JSON, CSV and text processing over run artifacts for chamvi agents.",
     "author": {
@@ -61,16 +61,16 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@chamvi/core": "^0.14.1",
-        "@chamvi/core-kit": "^0.14.1",
-        "@chamvi/errors": "^0.14.1",
-        "@chamvi/test-kit": "^0.14.1",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/errors": "^0.14.2",
+        "@chamvi/test-kit": "^0.14.2",
         "ai": "^7.1.4"
     },
     "peerDependencies": {
-        "@chamvi/core": "^0.14.1",
-        "@chamvi/core-kit": "^0.14.1",
-        "@chamvi/errors": "^0.14.1",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/errors": "^0.14.2",
         "ai": "^7"
     }
 }

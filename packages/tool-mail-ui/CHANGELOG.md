@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.2](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.14.2) (2026-12-25)
+
+
+### Features
+
+* apply stored connection changes to mail, calendar and GitHub without a restart ([#398](https://github.com/chamvi/chamvi/issues/398)) ([d19d88e](https://github.com/chamvi/chamvi/commit/d19d88e8603a84db0bc2bcb70035aac74a918b4d))
+* **chat-telegram-ui:** add the Telegram dashboard page ([#407](https://github.com/chamvi/chamvi/issues/407)) ([c760125](https://github.com/chamvi/chamvi/commit/c760125bfa07949d276addf4c3fda9c02dbf0b87))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/http-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/tool-mail bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/ui bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/ui-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/ui-kit-theme bumped from ^0.14.1 to ^0.14.2
+  * peerDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 
