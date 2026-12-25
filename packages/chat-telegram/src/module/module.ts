@@ -12,15 +12,22 @@ import type { Env, IContainer, IModule } from '@chamvi/app';
 import { chatAddress, createChatSubscription, createReloadableChatChannel } from '@chamvi/chat';
 import type { ChatSubscriptionOptions, ChatTarget } from '@chamvi/chat';
 import { isObject } from 'smob';
+import { isTelegramToken } from '../telegram/api.ts';
 import { TELEGRAM_ADAPTER_NAME } from '../telegram/constants.ts';
 import { resolvePolicy } from '../telegram/policy.ts';
 import type { TelegramConnectionStatus } from '../telegram/types.ts';
-import { TELEGRAM_CONNECTION_TYPE, TELEGRAM_MODULE_NAME } from './constants.ts';
+import {
+    TELEGRAM_ADAPTER_VARIABLES,
+    TELEGRAM_CONNECTION_TYPE,
+    TELEGRAM_MODULE_NAME,
+    TELEGRAM_TOKEN_FORM,
+} from './constants.ts';
 import {
     assertEnvFormat,
     createTelegramHandle,
     presetOf,
     snapshotTelegramEnv,
+    variableOf,
 } from './helpers.ts';
 import {
     applyTelegramConnection,
@@ -85,12 +92,20 @@ export class TelegramModule implements IModule {
             throw invalid(`name: ${(error as Error).message}`);
         }
 
+        const taken = (['token', 'users', 'chats', 'requireMention'] as const)
+            .map((key) => variableOf(name, key))
+            .find((variable) => TELEGRAM_ADAPTER_VARIABLES.includes(variable));
+
+        if (taken !== undefined) {
+            throw invalid(`name must not be \`${name}\`: its variable would be ${taken}, which the Telegram adapter reads as its own.`);
+        }
+
         if (options.env !== undefined && !isObject(options.env)) {
             throw invalid('env must be an object.');
         }
 
-        if (options.token !== undefined && (typeof options.token !== 'string' || options.token.trim().length === 0)) {
-            throw invalid('token must be a non-empty string.');
+        if (options.token !== undefined && (typeof options.token !== 'string' || !isTelegramToken(options.token.trim()))) {
+            throw invalid(`token must be ${TELEGRAM_TOKEN_FORM}.`);
         }
 
         if (typeof options.resolveInvoker !== 'function') {

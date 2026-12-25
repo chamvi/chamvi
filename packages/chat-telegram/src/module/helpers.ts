@@ -15,9 +15,10 @@ import type {
     IConnectionHandle,
 } from '@chamvi/core';
 import type { ConnectionFieldSource, ConnectionStatus } from '@chamvi/core-kit';
+import { isTelegramToken } from '../telegram/api.ts';
 import { isTelegramChatId, isTelegramUserId } from '../telegram/policy.ts';
 import type { TelegramConnectionStatus, TelegramPolicy } from '../telegram/types.ts';
-import { TELEGRAM_CONNECTION_TYPE } from './constants.ts';
+import { TELEGRAM_CONNECTION_TYPE, TELEGRAM_TOKEN_FORM } from './constants.ts';
 import type { TelegramField, TelegramModuleOptions } from './types.ts';
 
 /** The variable suffix of each field. */
@@ -38,8 +39,9 @@ export function variableOf(name: string, key: TelegramField): string {
 /**
  * The instance's variables as they read now, a `_FILE` one as its content:
  * a later load sees the same values, also after the file was rotated. One
- * whose option is given in code is not read. The token is trimmed: the
- * content of a file often ends in a newline.
+ * whose option is given in code is not read. The token is trimmed, as the
+ * content of a file often ends in a newline. One that is none is refused,
+ * naming its variable: a save cannot repair a field env sets.
  */
 export function snapshotTelegramEnv(
     env: Env,
@@ -54,15 +56,18 @@ export function snapshotTelegramEnv(
     const tokenVariable = variableOf(name, 'token');
     const token = snapshot[tokenVariable];
 
-    if (token) {
-        snapshot[tokenVariable] = token.trim();
-
-        if (!snapshot[tokenVariable]) {
-            throw new InvalidAgentDefinitionError(`${tokenVariable} must hold a bot token, not only whitespace.`);
-        }
+    if (token === undefined) {
+        return snapshot;
     }
 
-    return snapshot;
+    const trimmed = token.trim();
+
+    if (!isTelegramToken(trimmed)) {
+        // envSecret() refuses both set, and an empty variable is unset
+        throw new InvalidAgentDefinitionError(`${env[tokenVariable] ? tokenVariable : `${tokenVariable}_FILE`} must hold ${TELEGRAM_TOKEN_FORM}.`);
+    }
+
+    return { ...snapshot, [tokenVariable]: trimmed };
 }
 
 /** What the factory took from code, which wins over everything; a given policy fixes all its fields. */

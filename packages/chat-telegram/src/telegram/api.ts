@@ -25,6 +25,11 @@ const TOKEN = /^\d+:[\w-]+$/;
 /** A `file_path` of getFile: relative, plain segments. An absolute one (a local Bot API server) is refused. */
 const FILE_PATH = /^[\w.-]+(?:\/[\w.-]+)*$/;
 
+/** Whether `value` has the form of a bot token: the client sends nothing with another one. */
+export function isTelegramToken(value: string): boolean {
+    return TOKEN.test(value);
+}
+
 function assertTelegramFilePath(filePath: string): void {
     const isRelative = FILE_PATH.test(filePath) &&
         filePath.split('/').every((segment) => !(segment === '.' || segment === '..'));
@@ -102,7 +107,7 @@ export function createTelegramApi(options: TelegramApiOptions): ITelegramApi {
             throw refuse('The Telegram bot token is empty; nothing was sent.');
         }
 
-        if (!TOKEN.test(token)) {
+        if (!isTelegramToken(token)) {
             throw refuse('The Telegram bot token is malformed; nothing was sent.');
         }
 

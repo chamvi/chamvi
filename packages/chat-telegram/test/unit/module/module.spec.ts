@@ -328,9 +328,35 @@ describe('telegramModule', () => {
         expect(w.module.status()).toBe('connected');
     });
 
-    it('a token variable of whitespace only fails setup naming the variable', async () => {
-        await expect(world({ moduleEnv: telegramEnv({ TELEGRAM_TOKEN: ' \n' }) }).harness.setup())
-            .rejects.toThrow(/TELEGRAM_TOKEN /);
+    it.each([
+        ['whitespace only', ' \n'],
+        ['no colon', 'SENTINEL'],
+        ['whitespace inside', '123456:SENTINEL inner'],
+        ['a path', '123456:SENTINEL/../x'],
+    ])('a token of the environment with %s fails setup naming its variable, never the value', async (_title, text) => {
+        const dir = mkdtempSync(path.join(tmpdir(), 'chamvi-telegram-module-'));
+        const file = path.join(dir, 'token');
+
+        dirs.push(dir);
+        writeFileSync(file, text);
+
+        for (const [variable, value] of [['TELEGRAM_TOKEN', text], ['TELEGRAM_TOKEN_FILE', file]] as const) {
+            const w = world({ moduleEnv: { [variable]: value } });
+            const error: unknown = await w.harness.setup().catch((reason: unknown) => reason);
+
+            expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
+            expect((error as Error).message).toMatch(new RegExp(`^${variable} must`));
+            expect([String(error), ...w.lines].join('\n')).not.toMatch(/SENTINEL|123456/);
+            expect(w.bots.trace).toEqual([]);
+        }
+    });
+
+    it('a code token without the shape of one is refused at the factory, never echoed', () => {
+        const error = thrownBy(() => world({ patch: { token: '123456 SENTINEL' } }));
+
+        expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(error.message).toMatch(/^telegramModule: token must/);
+        expect(error.message).not.toMatch(/SENTINEL|123456/);
     });
 
     it('takes a stored token with surrounding whitespace; one of whitespace only is missing', async () => {
@@ -376,6 +402,21 @@ describe('telegramModule', () => {
 
         expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
         expect(error.message).toMatch(message);
+    });
+
+    it.each([
+        ['bot', 'TELEGRAM_BOT_TOKEN'],
+        ['webhook-secret', 'TELEGRAM_WEBHOOK_SECRET_TOKEN'],
+    ])('refuses the name %s, whose token variable is the adapter\'s %s', (name, variable) => {
+        const error = thrownBy(() => world({ moduleEnv: {}, patch: { name } }));
+
+        expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(error.message).toMatch(/^telegramModule: name must not be/);
+        expect(error.message).toContain(variable);
+    });
+
+    it.each(['bots', 'my-bot', 'webhook'])('accepts the name %s', (name) => {
+        expect(() => world({ moduleEnv: {}, patch: { name } })).not.toThrow();
     });
 
     it('env wins over the store', async () => {
@@ -487,6 +528,12 @@ describe('telegramModule', () => {
 
         expect(job.channels().map((channel) => channel.name)).toContain('telegram');
         expect(job.handles()).toEqual([]);
+        expect(job.connection().resolved.state).toBe('configured');
+        expect(job.bots.trace).toEqual([]);
+        expect(job.bots.of(SENTINEL_TOKEN).calls).toEqual([]);
+        expect(job.stateCalls).toEqual([]);
+        await expect(job.harness.container.resolve(AppToken.LOCK_SERVICE).acquire(`${TELEGRAM_POLL_LOCK_PREFIX}${BOT.id}`, 'spec', 1000))
+            .resolves.toBeDefined();
         expect([migrate.channels(), migrate.handles(), migrate.providers()]).toEqual([[], [], []]);
         expect(migrate.bots.trace).toEqual([]);
     });
@@ -543,6 +590,39 @@ describe('telegramModule', () => {
         await settle();
 
         expect(second.handles()[0]!.status()).toBe('connected');
+    });
+
+    it('two modules on one token in one process: the second waits for the lock and never polls', async () => {
+        const bots = createFakeBots();
+        const stateCalls: string[] = [];
+        const w = world({
+            bots,
+            extraModules: [telegramModule({
+                name: 'second',
+                env: { TELEGRAM_SECOND_TOKEN: SENTINEL_TOKEN },
+                resolveInvoker: () => undefined,
+                state: createMemoryState(stateCalls),
+                approvalUrl: () => 'https://chamvi.example',
+                fetch: bots.fetch,
+            })],
+        });
+        const statuses = () => Object.fromEntries(w.handles().map((handle) => [handle.name, handle.status()]));
+
+        await w.setup();
+
+        const polls = bots.of(SENTINEL_TOKEN).callsOf('getUpdates').length;
+
+        expect(statuses()).toEqual({ telegram: 'connected', second: 'held_elsewhere' });
+
+        // past the second one's next acquire
+        w.clock.advance(TELEGRAM_POLL_LOCK_TTL_MS / 6);
+        await settle();
+
+        expect(statuses()).toEqual({ telegram: 'connected', second: 'held_elsewhere' });
+        expect(bots.of(SENTINEL_TOKEN).callsOf('getUpdates')).toHaveLength(polls);
+        // it read no offset, and Telegram refused nobody
+        expect(stateCalls).not.toContain('get');
+        expect(w.lines.join('\n')).not.toContain('telegram error');
     });
 
     it('the handle reports the poll and tells its subscribers even when onStatusChange throws', async () => {
@@ -736,13 +816,15 @@ describe('telegramModule', () => {
     it.each([
         ['refused', SENTINEL_TOKEN, 'Telegram refused the bot token'],
         ['malformed', `SENTINEL malformed ${SENTINEL_TOKEN}`, 'token is malformed'],
-    ])('a %s token is failed and never in a log line', async (_title, token, text) => {
-        const w = world({ moduleEnv: telegramEnv({ TELEGRAM_TOKEN: token }) });
+    ])('a %s stored token is failed, repairable and never in a log line', async (_title, token, text) => {
+        const w = world({ moduleEnv: {}, store: await storedWorld({ ...STORED, secrets: { set: { token } } }) });
 
         w.bots.of(SENTINEL_TOKEN).fail('getMe', 401, { description: `bad ${SENTINEL_TOKEN}` });
         await w.setup();
 
         expect(w.handles()[0]!.status()).toBe('failed');
+        expect(w.connection().editable).toBe(true);
+        expect(w.connection().wantsRetry?.()).toBe(true);
         expect(w.lines.join('\n')).toContain(text);
         expect(w.lines.join('\n')).not.toContain('SENTINEL');
     });
