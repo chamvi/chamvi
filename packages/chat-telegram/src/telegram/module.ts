@@ -288,6 +288,8 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
         ...(options.name !== undefined ? { name: options.name } : {}),
         ...(options.untrusted !== undefined ? { untrusted: options.untrusted } : {}),
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+        // no sentMessageId: Telegram assigns the ids, so a reply never answers, a plain message only the single open approval
+        ...(options.answers !== undefined ? { answers: options.answers } : {}),
         ...(voice !== undefined ? { voice } : {}),
         account: options.account,
         maxTextChars: TELEGRAM_TEXT_MAX_CHARS,

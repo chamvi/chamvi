@@ -7,6 +7,7 @@
 
 import type { TelegramMessage, TelegramUpdate } from '@chat-adapter/telegram';
 import type {
+    ChatAnswerOptions,
     ChatApprovalRef,
     ChatChannel,
     ChatIngress,
@@ -195,7 +196,7 @@ export type TelegramChatOptions = {
     resolveInvoker: (identity: TelegramIdentity) => Invoker | undefined | Promise<Invoker | undefined>;
     /** The Chat SDK state adapter of the Chat; it also keeps the poll's offset, so a persistent one. */
     state: StateAdapter;
-    /** The approval link (ids only). */
+    /** The approval link (ids only); approvals are answered there, or in a private chat with `answers`. */
     approvalUrl: (ref: ChatApprovalRef) => string;
     /** One poller per bot across processes; without it run one process per token. */
     lock?: TelegramPollLock;
@@ -213,6 +214,13 @@ export type TelegramChatOptions = {
     untrusted?: boolean;
     /** Bound of one send; default `CHAT_TIMEOUT_MS`. */
     timeoutMs?: number;
+    /**
+     * Answers to approvals in a private chat (see chatChannel's `answers`); off
+     * by default. Telegram assigns the message ids, so no quote is matched: a
+     * reply never answers, a plain message only when exactly one approval is
+     * open in that chat. A topic of a private chat counts as a chat of its own.
+     */
+    answers?: ChatAnswerOptions;
     /**
      * Voice notes (see chatChannel's `voice`); off by default. A download is
      * capped at TELEGRAM_FILE_MAX_BYTES too, and `timeoutMs` is at most 180 s.

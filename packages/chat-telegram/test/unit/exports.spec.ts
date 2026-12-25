@@ -5,8 +5,21 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+} from 'vitest';
 import * as pkg from '@chamvi/chat-telegram';
+import type {
+    TelegramChatOptions,
+    TelegramChatSetup,
+    TelegramConnectionStatus,
+    TelegramIdentity,
+    TelegramPolicy,
+    TelegramPollLock,
+} from '@chamvi/chat-telegram';
 
 describe('public api', () => {
     it('exports exactly the Telegram surface', () => {
@@ -26,10 +39,21 @@ describe('public api', () => {
         expect(pkg.TELEGRAM_API_URL).toBe('https://api.telegram.org');
     });
 
+    it('exports the types of its options and its setup', () => {
+        expectTypeOf<TelegramChatOptions['policy']>().toEqualTypeOf<TelegramPolicy>();
+        expectTypeOf<TelegramChatOptions['lock']>().toEqualTypeOf<TelegramPollLock | undefined>();
+        expectTypeOf<Parameters<TelegramChatOptions['resolveInvoker']>[0]>().toEqualTypeOf<TelegramIdentity>();
+        expectTypeOf<ReturnType<TelegramChatSetup['status']>>().toEqualTypeOf<TelegramConnectionStatus>();
+        expectTypeOf<TelegramConnectionStatus>().toEqualTypeOf<'stopped' | 'connecting' | 'connected' | 'disconnected' | 'held-elsewhere' | 'failed'>();
+    });
+
     it.each([
+        'TelegramIntake',
         'TelegramRequestError',
         'createTelegramApi',
         'createTelegramConnection',
+        'createTelegramSender',
+        'downloadTelegramFile',
         'identityOf',
         'isAllowed',
         'resolvePolicy',
