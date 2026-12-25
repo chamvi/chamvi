@@ -56,8 +56,10 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-async function mount(status = 'disconnected'): Promise<HTMLElement> {
+async function mount(status = 'disconnected', requests: string[] = []): Promise<HTMLElement> {
     const send = async (url: string) => {
+        requests.push(url);
+
         const body: Record<string, unknown> = {
             '/ui-pages': { data: [] },
             '/connection-types': { data: [TYPE] },
@@ -133,5 +135,18 @@ describe('the Discord page', () => {
         const healthy = await mount('connected');
 
         expect(healthy.querySelector('[data-testid="connection-bot-failed"]')).toBeNull();
+    });
+
+    it('lists the connections again once a save replaced the shown configuration', async () => {
+        const requests: string[] = [];
+        const root = await mount('connected', requests);
+        const before = requests.filter((url) => url === '/connections').length;
+
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await new Promise((resolve) => {
+            setTimeout(resolve, 10);
+        });
+
+        expect(requests.filter((url) => url === '/connections').length).toBeGreaterThan(before);
     });
 });

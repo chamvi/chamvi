@@ -210,6 +210,7 @@ function onDeleted(result: ConnectionDeleted): void {
             :name="current"
             :type="type"
             :bot="bot"
+            @changed="refresh()"
             @deleted="onDeleted"
         />
         <div
