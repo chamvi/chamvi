@@ -41,6 +41,8 @@ function namesOf(commands: string[]): string[] {
 /** Commands of a connection that listed folders and opened none. */
 const SETUP = new Set(['CAPABILITY', 'ID', 'LOGIN', 'NAMESPACE', 'ENABLE', 'COMPRESS', 'LIST', 'LSUB']);
 
+const PARTLY_MOVED = 'mail_delete: work: stopped partway, some of the mails may be in the trash already: list them again';
+
 async function rejection(promise: Promise<unknown>): Promise<ChamviError> {
     try {
         await promise;
@@ -222,7 +224,7 @@ describe('the write client: moving mails to the trash', () => {
         const error = await rejection(client.trash(ids));
 
         expect(error.code).toBe(MAIL_REQUEST_ERROR_CODE);
-        expect(error.message).toBe('mail_delete: work: request failed');
+        expect(error.message).toBe(PARTLY_MOVED);
         expect(uidsOf(folders, 'INBOX')).toEqual([2]);
         expect(uidsOf(folders, 'Archive')).toEqual([7]);
         expect(uidsOf(folders, 'Trash')).toEqual([4, 5]);
@@ -237,6 +239,53 @@ describe('the write client: moving mails to the trash', () => {
         });
         expect(uidsOf(folders, 'Archive')).toEqual([]);
         expect(uidsOf(folders, 'Trash')).toEqual([4, 5, 6]);
+    });
+});
+
+describe('the write client: a delete under a message limit (RFC 9738)', () => {
+    const both = [idOf('INBOX', 1), idOf('INBOX', 2)];
+
+    it.each([['advertised', ['UIDONLY', 'MESSAGELIMIT=1']], ['not advertised', []]])(
+        'reports a MOVE applied to a part of the mails as partial, limit %s, and a retry moves the rest',
+        async (_, capabilities) => {
+            const {
+                client,
+                folders,
+                imap,
+            } = await setupWrite(false, { fake: { capabilities, messageLimit: { commands: /UID MOVE/, limit: 1 } } });
+            const error = await rejection(client.trash(both));
+
+            expect(error.code).toBe(MAIL_REQUEST_ERROR_CODE);
+            expect(error.message).toBe(PARTLY_MOVED);
+            expect(uidsOf(folders, 'INBOX')).toEqual([1]);
+            expect(namesOf(imap.commands).filter((name) => name === 'UID MOVE')).toHaveLength(1);
+
+            delete imap.options.messageLimit;
+
+            expect(await client.trash(both)).toMatchObject({ moved: [idOf('INBOX', 1)], missing: [idOf('INBOX', 2)] });
+        },
+    );
+
+    it('moves nothing when the lookup of the mails was answered in part, and does not list them as missing', async () => {
+        const {
+            client,
+            folders,
+            imap,
+        } = await setupWrite(false, { fake: { messageLimit: { commands: /UID FETCH/, limit: 1 } } });
+        const message = 'mail_delete: work: the server answered for a part of the mails only';
+
+        expect((await rejection(client.describe(both))).message).toBe(message);
+        expect((await rejection(client.trash(both))).message).toBe(message);
+        expect(namesOf(imap.commands)).not.toContain('UID MOVE');
+        expect(uidsOf(folders, 'INBOX')).toEqual([1, 2]);
+    });
+
+    it('reports a capped lookup after a first folder moved as partial', async () => {
+        const { client, folders } = await setupWrite(false, { fake: { messageLimit: { commands: /UID FETCH 7/, limit: 1 } } });
+
+        expect((await rejection(client.trash([idOf('INBOX', 1), idOf('Archive', 7)]))).message).toBe(PARTLY_MOVED);
+        expect(uidsOf(folders, 'INBOX')).toEqual([2]);
+        expect(uidsOf(folders, 'Archive')).toEqual([7]);
     });
 });
 

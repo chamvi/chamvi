@@ -10,6 +10,7 @@ import { isChamviError } from '@chamvi/errors';
 import type { ImapFlow, ListResponse } from 'imapflow';
 import type { MailAccountNormalized } from '../options/types.ts';
 import { requestError } from './asserts.ts';
+import { MAIL_CAPPED_REASON } from './constants.ts';
 import { createImapConnection } from './login.ts';
 import { createQueue } from './queue.ts';
 
@@ -24,6 +25,9 @@ export class MailConnectionPool {
     private readonly connections = new Map<string, ImapFlow>();
 
     private readonly listed = new Map<string, ListResponse[]>();
+
+    /** Connections whose current operation sent a command the server applied to a part of the messages only. */
+    private readonly capped = new WeakSet<ImapFlow>();
 
     private readonly enqueue = createQueue();
 
@@ -60,7 +64,8 @@ export class MailConnectionPool {
     /**
      * Runs `operation` on the account's connection in the account's queue, racing the timeout on the clock and
      * the signal. A timeout or an abort drops the connection (the next call reconnects); any failure that is not
-     * a ChamviError becomes `request failed`, never the server's text.
+     * a ChamviError becomes `request failed`, never the server's text. The result of an operation the server
+     * capped (`isCapped()`) is refused: it would read as complete.
      */
     async run<T>(
         tool: string,
@@ -98,7 +103,16 @@ export class MailConnectionPool {
 
             used = await this.connection(tool, account, controller.signal);
 
-            return operation(used);
+            // one operation at a time per connection: what is noted from here on is this one's
+            this.capped.delete(used);
+
+            const result = await operation(used);
+
+            if (this.isCapped(used)) {
+                throw requestError(tool, account.id, MAIL_CAPPED_REASON);
+            }
+
+            return result;
         };
 
         try {
@@ -132,6 +146,11 @@ export class MailConnectionPool {
         }
     }
 
+    /** Whether the server capped a command of the connection's current operation at its message limit (a tagged OK). */
+    isCapped(connection: ImapFlow): boolean {
+        return this.capped.has(connection);
+    }
+
     /** The account's folders with their special use, listed once per client (LIST and LSUB, no STATUS). */
     async folders(connection: ImapFlow, account: MailAccountNormalized): Promise<ListResponse[]> {
         let listed = this.listed.get(account.id);
@@ -159,6 +178,7 @@ export class MailConnectionPool {
 
         connection.on('error', () => this.drop(account.id, connection));
         connection.on('close', () => this.drop(account.id, connection));
+        connection.on('messageLimit', () => this.capped.add(connection));
         this.connections.set(account.id, connection);
 
         try {

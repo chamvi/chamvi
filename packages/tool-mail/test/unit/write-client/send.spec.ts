@@ -371,6 +371,14 @@ describe('the write client: finding a sent mail', () => {
         expect(error.message).toBe('mail_send: work: request failed');
     });
 
+    it('throws when the server searched a part of the folder only: it is no proof the mail was not sent', async () => {
+        const { client } = await setupWrite(false, { fake: { messageLimit: { commands: /UID SEARCH/, limit: 1 } } });
+        const error = await rejection(client.findSent('work', { key: KEY, messageId: MESSAGE_ID }));
+
+        expect(error.code).toBe(MAIL_REQUEST_ERROR_CODE);
+        expect(error.message).toBe('mail_send: work: the server answered for a part of the mails only');
+    });
+
     it('throws when the search fails', async () => {
         const { client, imap } = await setupWrite(false);
 
