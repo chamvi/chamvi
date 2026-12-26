@@ -674,6 +674,9 @@ describe('public api', () => {
         expectTypeOf<core.ChannelDispatchEnvelope>().toEqualTypeOf<Omit<core.DispatchEnvelope, 'channel'>>();
         expectTypeOf<core.ChannelContext['dispatch']>().returns.toEqualTypeOf<Promise<core.DispatchResult>>();
         expectTypeOf<core.ChannelSendOptions>().toEqualTypeOf<{ signal: AbortSignal; trigger: kit.TriggerEnvelope }>();
+        expectTypeOf<core.ChannelDelivery>().toEqualTypeOf<{ account?: string }>();
+        expectTypeOf<NonNullable<core.IChannel['out']>>().returns.toEqualTypeOf<Promise<core.ChannelDelivery | void>>();
+        expectTypeOf<kit.ApprovalWaitPoint['account']>().toEqualTypeOf<string | undefined>();
         expectTypeOf<core.ChannelMessage['kind']>().toEqualTypeOf<'message' | 'approval'>();
         expectTypeOf<core.ChannelSubscription>().toHaveProperty('channel').toEqualTypeOf<string>();
         expectTypeOf<core.IChannel>().toHaveProperty('name').toEqualTypeOf<string>();

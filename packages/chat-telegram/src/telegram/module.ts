@@ -36,7 +36,7 @@ import { TelegramIntake } from './intake.ts';
 import { downloadTelegramFile } from './media.ts';
 import { toChatMessage } from './message.ts';
 import { isAllowed, resolvePolicy } from './policy.ts';
-import { createTelegramSender } from './send.ts';
+import { createTelegramSender, telegramSenderIdOf } from './send.ts';
 import type { TelegramChatOptions, TelegramChatSetup, TelegramIdentity } from './types.ts';
 
 function invalid(message: string): InvalidAgentDefinitionError {
@@ -215,6 +215,8 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
     // the identity the policy allowed and the invoker resolveInvoker named, per handed-over message
     const identities = new WeakMap<Message, TelegramIdentity>();
     const invokers = new WeakMap<Message, Invoker>();
+    // the bot each message was polled by
+    const bots = new WeakMap<Message, string>();
     // the bound of the intake on each accept, and what it aborted with: the intake reports that itself
     const bounds = new WeakMap<Message, AbortSignal>();
     const givenUp = new WeakSet<object>();
@@ -243,6 +245,7 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
             })));
 
             identities.set(parsed, identity);
+            bots.set(parsed, bot.id);
 
             return parsed;
         },
@@ -328,6 +331,8 @@ export function createTelegramChat(options: TelegramChatOptions): TelegramChatSe
             // sending does not depend on the poll, which another replica may hold
             online: () => true,
             prepare: ({ threadId, text }) => sender({ threadId, text }),
+            sentAccount: telegramSenderIdOf,
+            receivedAccount: (incoming) => bots.get(incoming.message),
             // from the raw message's ids, never from the thread id
             conversationTarget: (incoming, payload) => {
                 const identity = identities.get(incoming.message);

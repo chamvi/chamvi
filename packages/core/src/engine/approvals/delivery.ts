@@ -16,7 +16,8 @@ import type { ApprovalDeliveryContext } from './types.ts';
 /**
  * Sends the approval message of `waiting` through the channel it names
  * (none: inbox and API only, nothing to send) unless it was delivered
- * already: a successful send records `waiting.notifiedAt`. Its key
+ * already: a successful send records `waiting.notifiedAt`
+ * and, in the same write, the account the channel names. Its key
  * `<runId>:<approvalId>` is fixed once the wait point is stored, so the
  * channel dedupes a send whose record was lost. A store lock `notify:<runId>:<approvalId>` held for one
  * attempt keeps replicas from sending concurrently; the attempt is aborted
@@ -69,7 +70,7 @@ export async function deliverApprovalMessage(ctx: ApprovalDeliveryContext, run: 
                 return current !== undefined && !current.notifiedAt;
             },
             send: (signal) => channel.out!(approvalMessageOf(run, waiting), waiting.address ?? '', { signal, trigger: run.trigger }),
-            record: async (signal) => {
+            record: async (signal, sent) => {
                 // answered meanwhile: nothing left to record
                 if (!currentWait(await ctx.runService.findOne(run.id))) {
                     return;
@@ -77,9 +78,16 @@ export async function deliverApprovalMessage(ctx: ApprovalDeliveryContext, run: 
 
                 signal.throwIfAborted();
 
+                const account = sent?.account;
                 const notified = await ctx.runService.update(
                     run.id,
-                    { waiting: { ...waiting, notifiedAt: new Date(ctx.clock.now()) } },
+                    {
+                        waiting: {
+                            ...waiting,
+                            notifiedAt: new Date(ctx.clock.now()),
+                            ...(typeof account === 'string' && account.length > 0 ? { account } : {}),
+                        },
+                    },
                     // a newer wait point replaced this one meanwhile: InvalidRunStateError, a stale write
                     { expectStatus: [RunStatus.WAITING], expectWaitId: waiting.approvalId },
                 );

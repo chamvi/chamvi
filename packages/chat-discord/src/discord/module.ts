@@ -33,7 +33,7 @@ import {
     toConversationRef,
     toConversationTarget,
 } from './policy.ts';
-import { createDiscordSender } from './send.ts';
+import { createDiscordSender, discordAuthorIdOf } from './send.ts';
 import type {
     DiscordChatOptions,
     DiscordChatSetup,
@@ -216,6 +216,8 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
     // the identity the policy allowed and the invoker resolveInvoker named, per handed-over message
     const identities = new WeakMap<Message, DiscordIdentity>();
     const invokers = new WeakMap<Message, Invoker>();
+    // the bot user each message was received by
+    const bots = new WeakMap<Message, string>();
     // the hand-over chain of each conversation (keyed by the Discord channel or thread id):
     // its tail and how many messages wait in it
     const queues = new Map<string, { tail: Promise<void>; pending: number }>();
@@ -260,6 +262,7 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
         const parsed = toChatMessage(adapter, message, identity);
 
         identities.set(parsed, identity);
+        bots.set(parsed, botId);
         // from here on the channel accepts or reports it
         waiting.delete(message);
         await instance.processMessage(ingress, identity.chat, parsed);
@@ -384,6 +387,8 @@ export function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup
                 text,
                 key,
             }),
+            sentAccount: discordAuthorIdOf,
+            receivedAccount: (incoming) => bots.get(incoming.message),
             conversationTarget: (incoming, payload) => {
                 const identity = identities.get(incoming.message);
 

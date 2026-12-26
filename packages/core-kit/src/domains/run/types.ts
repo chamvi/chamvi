@@ -53,6 +53,12 @@ export type ApprovalWaitPoint = {
     expiresAt: Date;
     /** Set once the approval message went out through `channel`; tick() re-sends while it is missing. */
     notifiedAt?: Date;
+    /**
+     * The platform's identity of the account that delivered the message, set
+     * with `notifiedAt` when the channel names one: an answer in the chat
+     * counts only through it.
+     */
+    account?: string;
 };
 
 /** The dispatched runs a `waiting` run waits on to settle. */

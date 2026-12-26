@@ -348,6 +348,8 @@ export type WhatsAppAdapter = Adapter<string, unknown> & {
     readonly connection: WhatsAppConnection;
     /** the authenticated identity of a message this adapter handed over, undefined when unresolved */
     identityOf(message: Message): WhatsAppIdentity | undefined;
+    /** the bot's own jid (`botUserId`) on the socket a message arrived through */
+    accountOf(message: Message): string | undefined;
     /** one text send, optionally under a caller message id */
     send(threadId: string, text: string, messageId?: string): Promise<RawMessage<unknown>>;
 };

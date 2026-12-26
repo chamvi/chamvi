@@ -23,6 +23,9 @@ export const CHAT_ANSWER_NOTICE_SEVERAL_PLAIN = 'Several approvals are open here
 /** The notice for a reply to an approval that is no longer open. */
 export const CHAT_ANSWER_NOTICE_CLOSED = 'This approval is no longer open.';
 
+/** The notice for a reply to an approval another account of the platform delivered (a replaced bot). */
+export const CHAT_ANSWER_NOTICE_ELSEWHERE = 'This approval cannot be answered here. Answer it in the chamvi dashboard.';
+
 /** The page size of the scan of waiting approval runs for the ones open in a chat (internal). */
 export const CHAT_ANSWER_SCAN_MAX = 100;
 

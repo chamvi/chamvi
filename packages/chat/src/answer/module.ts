@@ -20,18 +20,23 @@ import { classifyChatAnswer } from './classify.ts';
 import {
     CHAT_ANSWER_CLAIM_TTL_MS,
     CHAT_ANSWER_NOTICE_CLOSED,
+    CHAT_ANSWER_NOTICE_ELSEWHERE,
     CHAT_ANSWER_NOTICE_SEVERAL,
     CHAT_ANSWER_NOTICE_SEVERAL_PLAIN,
 } from './constants.ts';
-import { findOpenChatApprovals, pickChatApproval } from './open.ts';
+import { findOpenChatApprovals, isChatApprovalOfAccount, pickChatApproval } from './open.ts';
 import type { ChatAnswerDecision } from './types.ts';
 
-type ChatAnswerNotice = 'several' | 'closed';
+type ChatAnswerNotice = 'several' | 'closed' | 'elsewhere';
 
 /** A notice's text; without quote matching no chat message can pick one of several approvals. */
 function chatAnswerNoticeText(notice: ChatAnswerNotice, quotes: boolean): string {
     if (notice === 'closed') {
         return CHAT_ANSWER_NOTICE_CLOSED;
+    }
+
+    if (notice === 'elsewhere') {
+        return CHAT_ANSWER_NOTICE_ELSEWHERE;
     }
 
     return quotes ? CHAT_ANSWER_NOTICE_SEVERAL : CHAT_ANSWER_NOTICE_SEVERAL_PLAIN;
@@ -185,6 +190,7 @@ type ChatAnswerPlan = boolean | {
  */
 async function planChatAnswer(
     ctx: ChatIntakeContext,
+    incoming: ChatIncoming,
     payload: ChatPayload,
     invoker: Invoker,
     quotedId: string | undefined,
@@ -193,11 +199,24 @@ async function planChatAnswer(
     const { engine } = context;
     const address = encodeChatAddress({ adapter: payload.adapter, threadId: payload.threadId }, options.adapterNames);
     const open = await findOpenChatApprovals(engine, { channel: options.name, address });
-    const pick = pickChatApproval(open.runs, {
+    const account = options.platform?.receivedAccount?.(incoming);
+    const own = open.runs.filter((item) => isChatApprovalOfAccount(item, account));
+    const pickFrom = (runs: Run[]) => pickChatApproval(runs, {
         ...(quotedId !== undefined ? { quotedId } : {}),
         ...(options.platform ? { platform: options.platform } : {}),
         truncated: open.truncated,
     });
+    let pick = pickFrom(own);
+
+    if (!pick) {
+        // an approval another account delivered is only refused, once the reply reads as its answer
+        pick = pickFrom(open.runs.filter((item) => !own.includes(item)));
+
+        // none of several can be meant: a notice per message would swallow every message to the new account
+        if (pick && 'notice' in pick) {
+            return false;
+        }
+    }
 
     if (!pick) {
         return false;
@@ -205,7 +224,7 @@ async function planChatAnswer(
 
     if ('notice' in pick) {
         // asking a sender who could answer none of them which one they mean would only swallow their message
-        if (!await canApproveSomeChatRun(engine, invoker, open.runs)) {
+        if (!await canApproveSomeChatRun(engine, invoker, own)) {
             return false;
         }
 
@@ -246,6 +265,12 @@ async function planChatAnswer(
         return false;
     }
 
+    if (!own.includes(run)) {
+        await sendChatAnswerNotice(ctx, payload, address, 'elsewhere');
+
+        return true;
+    }
+
     // one approval per reply, durably: a redelivery after this answer never answers a later approval
     const { scope, key } = chatAnswerClaimOf(ctx, payload);
     const claim = await engine.idempotencyService.claim(scope, key, run.id, CHAT_ANSWER_CLAIM_TTL_MS);
@@ -274,7 +299,9 @@ async function planChatAnswer(
  * or would be sent cut), a model that does not resolve, a reply read as unclear, and
  * any failure before the answer (reported to `onError`; the dispatch keeps
  * its own retry). Several open approvals and an unquoted reply (when the
- * invoker may answer one of them) get a notice.
+ * invoker may answer one of them) get a notice, as does an answer to an
+ * approval another account of the platform delivered (a replaced bot): it
+ * stays open for the dashboard and the API.
  * Each reply answers at most once: a durable claim (`chat_answer:<channel>`,
  * apart from every dispatch scope; per adapter, thread, author and message)
  * is taken right before the answer, and a reply whose claim is held is
@@ -312,7 +339,7 @@ export async function answerChatApproval(
             return true;
         }
 
-        plan = await planChatAnswer(ctx, payload, invoker, quotedId);
+        plan = await planChatAnswer(ctx, incoming, payload, invoker, quotedId);
     } catch (error) {
         // a store failure before the answer must not lose the message: it is dispatched with its retry
         reportError(options, error);

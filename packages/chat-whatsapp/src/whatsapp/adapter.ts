@@ -173,6 +173,13 @@ function quotedOf(content: WAMessageContent | undefined, threadId: string): Mess
     });
 }
 
+/** The phone number jid the socket is logged in as, without the device. */
+function ownJidOf(socket: WhatsAppSocket | undefined): string | undefined {
+    const id = socket?.user?.id;
+
+    return id ? jidNormalizedUser(id) : undefined;
+}
+
 function textOf(message: AdapterPostableMessage): string {
     if (typeof message === 'string') {
         return message;
@@ -202,6 +209,7 @@ export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsApp
     let chat: ChatInstance | undefined;
     const download = options.downloadMedia ?? downloadWhatsAppMedia;
     const identities = new WeakMap<Message, WhatsAppIdentity | undefined>();
+    const accounts = new WeakMap<Message, string>();
 
     const report = (error: unknown) => {
         try {
@@ -263,7 +271,13 @@ export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsApp
             ...(replyTo ? { replyTo } : {}),
         });
 
+        const account = ownJidOf(socket);
+
         identities.set(message, identity);
+
+        if (account !== undefined) {
+            accounts.set(message, account);
+        }
 
         if (!chat) {
             return;
@@ -315,11 +329,10 @@ export function createWhatsAppAdapter(options: WhatsAppAdapterOptions): WhatsApp
         userName: options.userName,
         connection,
         get botUserId() {
-            const id = connection.socket()?.user?.id;
-
-            return id ? jidNormalizedUser(id) : undefined;
+            return ownJidOf(connection.socket());
         },
         identityOf: (message) => identities.get(message),
+        accountOf: (message) => accounts.get(message),
         send,
         async initialize(instance) {
             chat = instance;

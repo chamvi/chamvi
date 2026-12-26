@@ -49,7 +49,7 @@ function message(key: string, body = 'hello'): ChannelMessage {
     };
 }
 
-function send(value: WhatsAppFixture, item: ChannelMessage, address: string, signal = new AbortController().signal): Promise<void> {
+function send(value: WhatsAppFixture, item: ChannelMessage, address: string, signal = new AbortController().signal): Promise<unknown> {
     return value.channel.out!(item, address, { signal, trigger: {} as never });
 }
 

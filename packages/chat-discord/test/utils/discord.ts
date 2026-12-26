@@ -312,7 +312,7 @@ export function createFakeFetch(): FakeFetch {
 
             count += 1;
 
-            return Response.json({ id: `90000000000000${String(count).padStart(4, '0')}` });
+            return Response.json({ id: `90000000000000${String(count).padStart(4, '0')}`, author: { id: BOT, bot: true } });
         }) as typeof fetch,
     };
 

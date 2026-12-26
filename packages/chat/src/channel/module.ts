@@ -225,6 +225,7 @@ export function createChatChannel(options: ChatChannelOptions, intake: ChatIntak
         ...(platform?.sentMessageId ? { quotes: true } : {}),
         maxTextChars: resolved.maxTextChars,
         ...(platform?.prepare ? { prepare: (input: ChatPlatformSend) => platform.prepare!(input) } : {}),
+        ...(platform?.sentAccount ? { sentAccount: (posted: unknown) => platform.sentAccount!(posted) } : {}),
     };
     const out = createChatSender({
         name,

@@ -19,7 +19,7 @@ export type NotifyContext = {
 };
 
 /** One notification sent once per key (internal): approvals and remote approvals. */
-export type NotifyDelivery = {
+export type NotifyDelivery<T = void> = {
     /** The message key; the store lock is `notify:<key>`. */
     key: string;
     /** The run the notification is about (a failed lock release reaches onError with it). */
@@ -31,9 +31,9 @@ export type NotifyDelivery = {
     /** Under the lock, before sending: whether the notification is still due (another attempt may have sent it). */
     pending: () => Promise<boolean>;
     /** Sends the message; raced against the attempt's signal, so a transport that ignores it does not hold the attempt. */
-    send: (signal: AbortSignal) => Promise<void>;
-    /** Records the sent notification; an InvalidRunStateError (moved on meanwhile) records nothing. */
-    record: (signal: AbortSignal) => Promise<void>;
+    send: (signal: AbortSignal) => Promise<T>;
+    /** Records the sent notification with what `send` resolved; an InvalidRunStateError (moved on meanwhile) records nothing. */
+    record: (signal: AbortSignal, sent: T) => Promise<void>;
     /** Any other failure, with the attempt's signal (aborted by drain or the deadline). */
     fail: (error: unknown, signal: AbortSignal) => void;
 };

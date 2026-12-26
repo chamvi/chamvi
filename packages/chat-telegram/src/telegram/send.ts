@@ -8,6 +8,7 @@
 import { CHAT_REQUEST_ERROR_CODE } from '@chamvi/chat';
 import type { ChatPlatformPost } from '@chamvi/chat';
 import { ChamviError, ValidationError } from '@chamvi/errors';
+import { isObject } from 'smob';
 import { TelegramRequestError } from '../errors/index.ts';
 import type { TelegramSend, TelegramSenderOptions, TelegramTarget } from './types.ts';
 
@@ -49,6 +50,13 @@ function describeTelegramSendFailure(error: TelegramRequestError): string {
     const moved = error.migratedTo === undefined ? '' : ` (the chat id is now ${error.migratedTo})`;
 
     return `${error.message}${wait}${moved}`;
+}
+
+/** The id of the bot that sent `posted`, the Message sendMessage answers: the id getMe names it by. */
+export function telegramSenderIdOf(posted: unknown): string | undefined {
+    const from = isObject(posted) ? posted.from : undefined;
+
+    return isObject(from) && Number.isSafeInteger(from.id) ? String(from.id) : undefined;
 }
 
 /**

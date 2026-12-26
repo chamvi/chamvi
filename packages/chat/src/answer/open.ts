@@ -83,6 +83,16 @@ export async function findOpenChatApprovals(
     return { runs, truncated: true };
 }
 
+/**
+ * Whether a reply arriving through `account` may answer the run's approval:
+ * the one its message was delivered through, or any for an approval without
+ * a recorded account.
+ */
+export function isChatApprovalOfAccount(run: Run, account: string | undefined): boolean {
+    return run.waiting?.kind === 'approval' &&
+        (run.waiting.account === undefined || run.waiting.account === account);
+}
+
 /** The platform id of the approval message of an open run, if the platform can tell. */
 function findChatApprovalMessageId(run: Run, platform: IChatPlatform): string | undefined {
     if (run.waiting?.kind !== 'approval' || !platform.sentMessageId) {

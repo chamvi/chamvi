@@ -9,7 +9,12 @@ import type { TelegramMessage } from '@chat-adapter/telegram';
 import { defineModelAgent, defineTool } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
 import type { ApprovalWaitPoint, Invoker } from '@chamvi/core-kit';
-import { CHAT_ANSWER_HINT, CHAT_ANSWER_HINT_PLAIN, CHAT_ANSWER_NOTICE_SEVERAL_PLAIN } from '@chamvi/chat';
+import {
+    CHAT_ANSWER_HINT,
+    CHAT_ANSWER_HINT_PLAIN,
+    CHAT_ANSWER_NOTICE_ELSEWHERE,
+    CHAT_ANSWER_NOTICE_SEVERAL_PLAIN,
+} from '@chamvi/chat';
 import { approvalModel, mockModel, textModel } from '@chamvi/test-kit';
 import { jsonSchema } from 'ai';
 import {
@@ -23,11 +28,13 @@ import {
     GROUP,
     OTHER_USER,
     USER,
+    createFakeBotApi,
+    createMemoryState,
     createTelegramFixture,
     groupMessage,
     telegramMessage,
 } from '../../utils/telegram.ts';
-import type { TelegramFixture } from '../../utils/telegram.ts';
+import type { TelegramFixture, TelegramFixtureInput } from '../../utils/telegram.ts';
 
 const approver = (id: string): Invoker => ({
     id,
@@ -42,9 +49,10 @@ afterEach(async () => {
     engines.length = 0;
 });
 
-/** A channel with `answers` on and `count` approvals that reached the thread. */
-async function asked(count = 1, threadId = `telegram:${USER}`): Promise<{ value: TelegramFixture; runIds: string[] }> {
+/** A started channel with `answers` on and `count` agents that ask for an approval in the thread. */
+async function started(count = 1, threadId = `telegram:${USER}`, { patch, ...input }: TelegramFixtureInput = {}): Promise<TelegramFixture> {
     const value = createTelegramFixture({
+        ...input,
         patch: {
             policy: {
                 users: [String(USER), String(OTHER_USER)],
@@ -53,6 +61,7 @@ async function asked(count = 1, threadId = `telegram:${USER}`): Promise<{ value:
             },
             answers: { model: mockModel([{ parts: [{ type: 'text', text: JSON.stringify({ decision: 'approve' }) }] }]) },
             resolveInvoker: (identity) => approver(identity.author),
+            ...patch,
         },
         agents: (channel) => [
             ...Array.from({ length: count }, (_, index) => defineModelAgent({
@@ -85,6 +94,12 @@ async function asked(count = 1, threadId = `telegram:${USER}`): Promise<{ value:
     engines.push(value.engine);
     await value.start();
 
+    return value;
+}
+
+/** A started channel and `count` approvals that reached the thread. */
+async function asked(count = 1, threadId = `telegram:${USER}`): Promise<{ value: TelegramFixture; runIds: string[] }> {
+    const value = await started(count, threadId);
     const runIds: string[] = [];
 
     for (let index = 0; index < count; index++) {
@@ -144,6 +159,44 @@ describe('Telegram approval answers', () => {
         expect(await statusOf(value, runIds[0]!)).toBe('completed');
         expect(await assistantRuns(value)).toEqual([]);
         expect(value.errors).toEqual([]);
+    });
+
+    it('another bot in the same private chat does not answer what this one asked (#412)', async () => {
+        const { value, runIds } = await asked();
+        const waiting = async () => (await value.engine.runService.findOne(runIds[0]!))?.waiting as ApprovalWaitPoint;
+
+        // a private chat has the user's id with every bot, so the address stays the same
+        expect((await waiting()).account).toBe(String(BOT.id));
+        await value.engine.stop();
+
+        const id = 654321;
+        const token = `${id}:SENTINEL-of-another-bot`;
+        const fake = createFakeBotApi({
+            token,
+            me: {
+                ...BOT, 
+                id, 
+                username: 'other_bot', 
+            }, 
+        });
+        const state = createMemoryState();
+
+        await state.set(`chamvi:telegram:offset:${id}`, 0);
+
+        const other = await started(1, undefined, {
+            replicaOf: value.engine,
+            fake,
+            state,
+            patch: { token },
+        });
+
+        await other.deliver(answer(other));
+        expect(await statusOf(other, runIds[0]!)).toBe('waiting');
+        expect(fake.sent.map((sent) => sent.text)).toEqual([CHAT_ANSWER_NOTICE_ELSEWHERE]);
+        expect(await assistantRuns(other)).toEqual([]);
+
+        await other.engine.approve(runIds[0]!, { approvalId: (await waiting()).approvalId, approved: true });
+        expect(await statusOf(other, runIds[0]!)).not.toBe('waiting');
     });
 
     it.each<[string, object]>([

@@ -352,6 +352,7 @@ describe('domain records', () => {
             slot?: string;
             expiresAt: Date;
             notifiedAt?: Date;
+            account?: string;
         }>();
         expectTypeOf<kit.DispatchWaitPoint>().toEqualTypeOf<{
             kind: 'dispatch';

@@ -320,7 +320,7 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
                 throw new ConnectionNotConfiguredError(connection);
             }
 
-            await installed.out(message, address, opts);
+            return installed.out(message, address, opts);
         },
         fits: (message, address) => installed?.fits?.(message, address),
         direct: (address) => installed?.direct?.(address) ?? false,

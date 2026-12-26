@@ -36,6 +36,8 @@ export type ChatSenderOptions = {
     online: () => IClock | undefined;
     /** The platform's own send (IChatPlatform.prepare); default the adapter's postMessage. */
     prepare?: (input: ChatPlatformSend) => ChatPlatformPost;
+    /** The account a send went out through (IChatPlatform.sentAccount); default none. */
+    sentAccount?: (posted: unknown) => string | undefined;
     /** Outcomes nobody waits for any more (a send that settled after its deadline or abort). */
     onError: (error: unknown) => void;
 };

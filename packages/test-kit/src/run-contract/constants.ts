@@ -24,6 +24,7 @@ export const APPROVAL: ApprovalWaitPoint = {
     channel: 'console',
     expiresAt: new Date(5_000),
     notifiedAt: new Date(2_000),
+    account: 'bot-1',
 };
 
 export const DISPATCH: DispatchWaitPoint = {

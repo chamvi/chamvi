@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { defineModelAgent, defineTool } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
 import type { ApprovalWaitPoint, Invoker } from '@chamvi/core-kit';
+import { CHAT_ANSWER_NOTICE_ELSEWHERE } from '@chamvi/chat';
 import { approvalModel, mockModel, textModel } from '@chamvi/test-kit';
 import {
     ALICE,
@@ -143,6 +144,38 @@ describe('WhatsApp approval answers', () => {
         expect(steps.find((step) => step.kind === 'wait')).toMatchObject({ output: expect.objectContaining({ approved: true }) });
         expect((await value.runs()).filter((run) => run.agent === 'assistant')).toEqual([]);
         expect(value.errors).toEqual([]);
+    });
+
+    it('a reply through another paired account answers nothing (#412)', async () => {
+        const {
+            value,
+            runId,
+            sentId,
+        } = await asked();
+        const waiting = async () => (await value.engine.runService.findOne(runId))?.waiting as ApprovalWaitPoint;
+
+        // the phone number jid without the device, which changes with every pairing
+        expect((await waiting()).account).toBe('4900000000000@s.whatsapp.net');
+
+        value.sockets.last().user = { id: '4911111111111:1@s.whatsapp.net' };
+        value.sockets.last().deliver(waMessage({
+            chat: ALICE,
+            text: 'go ahead',
+            quoted: { id: sentId },
+            timestamp: later(value),
+        }));
+        await settle();
+        await value.engine.idle();
+
+        await vi.waitFor(() => {
+            expect(value.sockets.last().sent.at(-1)?.text).toBe(CHAT_ANSWER_NOTICE_ELSEWHERE);
+        });
+        expect((await value.engine.runService.findOne(runId))?.status).toBe('waiting');
+        expect((await value.runs()).filter((run) => run.agent === 'assistant')).toEqual([]);
+
+        await value.engine.approve(runId, { approvalId: (await waiting()).approvalId, approved: true });
+        await value.engine.idle();
+        expect((await value.engine.runService.findOne(runId))?.status).toBe('completed');
     });
 
     it('a reply quoting another message is no answer: it starts a run as usual', async () => {

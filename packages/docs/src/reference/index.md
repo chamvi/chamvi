@@ -50,7 +50,7 @@ function normalizeEnvelope(raw: Record<string, unknown>): TriggerEnvelope;    //
 function assertTriggerKey(name: string, value: string | undefined): void;     // 255 characters, no NUL
 ```
 
-`IChannel`, `ChannelRequest`, `ChannelContext`, `ChannelDispatchEnvelope`, `DispatchResult`, `ChannelMessage`, `ChannelSendOptions`, `ChannelSubscription`, `EmitMessage`, `ChannelHandle`, `ToolChannels` (`ToolContext.channels`) and `ConsoleChannelOptions`:
+`IChannel`, `ChannelRequest`, `ChannelContext`, `ChannelDispatchEnvelope`, `DispatchResult`, `ChannelMessage`, `ChannelSendOptions`, `ChannelDelivery`, `ChannelSubscription`, `EmitMessage`, `ChannelHandle`, `ToolChannels` (`ToolContext.channels`) and `ConsoleChannelOptions`:
 
 <<< ../../../core/src/channel/types.ts{ts}
 
