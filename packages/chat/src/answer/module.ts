@@ -281,7 +281,8 @@ async function planChatAnswer(
  * invoker may answer one of them) get a notice, as does an answer to an
  * approval another account of the platform delivered (a replaced bot): it
  * stays open for the dashboard and the API.
- * Each reply answers at most once: a durable claim (ChatAnswerClaim) is taken
+ * Each reply answers at most once, and only the approval it was first read
+ * for: a durable claim (ChatAnswerClaim) is taken
  * right before the answer and completed after it. A redelivery is handled
  * before the scan once the claim completed (it answers no later approval and
  * starts no run); one whose earlier delivery never completed it is read again
@@ -322,8 +323,17 @@ export async function answerChatApproval(
 
         plan = await planChatAnswer(ctx, incoming, payload, invoker, quotedId);
 
-        if (typeof plan !== 'boolean' && !await claim.accept(plan.run.id)) {
-            return true;
+        if (typeof plan !== 'boolean') {
+            if (!await claim.bind(plan.run.id, plan.approvalId)) {
+                // read for another approval before: answered there, or a plain message by now
+                if (await claim.isSettled()) {
+                    return true;
+                }
+
+                plan = false;
+            } else if (!await claim.accept(plan.run.id)) {
+                return true;
+            }
         }
 
         // read as no answer this time, but another delivery may have answered with it meanwhile

@@ -219,6 +219,28 @@ async function setup(input: Setup = {}) {
     };
 }
 
+/** An answer lands, the mark that it did is never stored. */
+function loseCompletions(fixture: IntakeFixture): void {
+    const { idempotencyService } = fixture.engine;
+    const claim = idempotencyService.claim.bind(idempotencyService);
+
+    idempotencyService.claim = async (scope, ...rest) => {
+        if (scope.startsWith('chat_answered:')) {
+            throw new Error('store down');
+        }
+
+        return claim(scope, ...rest);
+    };
+}
+
+/** Longer than a redelivery waits for an earlier delivery, in steps, so what a timer starts runs before the next one. */
+async function elapse(fixture: IntakeFixture): Promise<void> {
+    for (let step = 0; step < 24; step++) {
+        await flush();
+        fixture.clock.advance(500);
+    }
+}
+
 describe('answering approvals in chat intake', () => {
     it('approves the one open approval from a direct reply read as approve', async () => {
         const model = classifier('approve');
@@ -665,6 +687,90 @@ describe('answering approvals in chat intake', () => {
         expect((await ctx.run(ctx.ids[0]!)).status).toBe('waiting');
         expect(await ctx.assistantRuns()).toHaveLength(1);
         expect(ctx.notices()).toEqual([]);
+    });
+
+    it('never answers the next approval with a reply sent by a clock ahead, its completion lost', async () => {
+        const ctx = await setup({ model: mockModel(Array.from({ length: 2 }, () => ({ parts: [{ type: 'text' as const, text: '{"decision":"approve"}' }] }))), askers: [twiceAsker('asker')] });
+        const id = ctx.ids[0]!;
+        const message = ctx.reply({
+            id: 'r-1',
+            text: 'yes',
+            sentAt: new Date(ctx.fixture.clock.now() + 60_000),
+        });
+
+        loseCompletions(ctx.fixture);
+        await ctx.fixture.adapter.deliver(message);
+        await ctx.fixture.engine.idle();
+        await vi.waitFor(async () => {
+            const waiting = (await ctx.run(id)).waiting as ApprovalWaitPoint | undefined;
+
+            expect(waiting?.title).toBe('B');
+            expect(waiting?.notifiedAt).toBeDefined();
+        });
+
+        const again = ctx.fixture.adapter.deliver(message);
+
+        await elapse(ctx.fixture);
+        await again;
+        await ctx.fixture.engine.idle();
+
+        expect((await ctx.run(id)).status).toBe('waiting');
+        expect(((await ctx.run(id)).waiting as ApprovalWaitPoint).title).toBe('B');
+        expect(await ctx.assistantRuns()).toEqual([]);
+    });
+
+    it('never answers the next approval when an earlier delivery answered during its scan, its completion lost', async () => {
+        const ctx = await setup({ model: mockModel(Array.from({ length: 2 }, () => ({ parts: [{ type: 'text' as const, text: '{"decision":"approve"}' }] }))), askers: [twiceAsker('asker')] });
+        const id = ctx.ids[0]!;
+        const { engine } = ctx.fixture;
+        const sentAt = new Date(ctx.fixture.clock.now() + 60_000);
+        const replica = createIntakeFixture({
+            agents: (channel) => [twiceAsker('asker'), assistant(channel)],
+            replicaOf: engine,
+            patch: { answers: { model: classifier('approve') }, resolveInvoker: () => owner },
+        });
+
+        engines.push(replica.engine);
+        await replica.engine.start();
+
+        const find = replica.engine.runService.find.bind(replica.engine.runService);
+        const scan = Promise.withResolvers<void>();
+        const scanning = Promise.withResolvers<void>();
+
+        replica.engine.runService.find = async (query) => {
+            // both engines share the service: hold this delivery's scan only
+            replica.engine.runService.find = find;
+            scanning.resolve();
+            await scan.promise;
+
+            return find(query);
+        };
+
+        const message = ctx.reply({
+            id: 'r-1', 
+            text: 'yes', 
+            sentAt, 
+        });
+        const second = replica.adapter.deliver(message);
+
+        loseCompletions(ctx.fixture);
+
+        await scanning.promise;
+        await ctx.fixture.adapter.deliver(message);
+        await engine.idle();
+        await vi.waitFor(async () => {
+            const waiting = (await ctx.run(id)).waiting as ApprovalWaitPoint | undefined;
+
+            expect(waiting?.title).toBe('B');
+            expect(waiting?.notifiedAt).toBeDefined();
+        });
+        scan.resolve();
+        await elapse(ctx.fixture);
+        await second;
+        await replica.engine.idle();
+
+        expect(((await ctx.run(id)).waiting as ApprovalWaitPoint).title).toBe('B');
+        expect(await ctx.assistantRuns()).toEqual([]);
     });
 
     it('answers one approval per reply: a later redelivery leaves the next approval waiting', async () => {

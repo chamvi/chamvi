@@ -7,11 +7,11 @@
 
 import { ChamviError } from '@chamvi/errors';
 import type { Run } from '@chamvi/core-kit';
+import { isObject } from 'smob';
 import { CHAT_INTAKE_FAILED_ERROR_CODE } from '../channel/constants.ts';
 import { hashKey, reportError, waitOnClock } from '../channel/helpers.ts';
 import type { ChatIntakeContext, ChatPayload } from '../channel/types.ts';
 import { CHAT_ANSWER_ACCEPT_POLL_MS, CHAT_ANSWER_ACCEPT_TIMEOUT_MS, CHAT_ANSWER_CLAIM_TTL_MS } from './constants.ts';
-import { isChatReplyBeforeApproval } from './open.ts';
 
 const SETTLED: ReadonlySet<Run['status']> = new Set(['completed', 'failed', 'cancelled']);
 
@@ -19,7 +19,9 @@ const SETTLED: ReadonlySet<Run['status']> = new Set(['completed', 'failed', 'can
  * The durable claim of one reply's answer, per channel, adapter, thread,
  * author and message, in two idempotency keys (both scopes apart from every
  * dispatch scope): accepted (`chat_answer:<channel>`, right before the
- * answer) and completed (`chat_answered:<channel>`, after it).
+ * answer) and completed (`chat_answered:<channel>`, after it). Before both,
+ * bind() records which approval the reply was read for, for good: it never
+ * answers another one, whatever the clocks of the platform and the engine say.
  *
  * An accepted claim without a completion is a delivery still answering, one
  * whose process ended or one whose store call hangs. The run tells what
@@ -74,7 +76,7 @@ export class ChatAnswerClaim {
 
         const run = await this.ctx.context.engine.runService.findOne(this.givenUpRunId);
 
-        if (!run || !this.isUnanswered(run)) {
+        if (!run || !await this.isUnanswered(run)) {
             return true;
         }
 
@@ -110,6 +112,14 @@ export class ChatAnswerClaim {
         }
 
         throw this.halfStored(runId);
+    }
+
+    /** Binds the reply to the approval; false when it is bound to another one, which it was read for first. */
+    async bind(runId: string, approvalId: string): Promise<boolean> {
+        const { effectService } = this.ctx.context.engine;
+        const { result } = await effectService.save(this.bindingKey, { runId, approvalId }, { keep: true });
+
+        return this.isBoundTo(result, runId, approvalId);
     }
 
     async isCompleted(): Promise<boolean> {
@@ -157,6 +167,10 @@ export class ChatAnswerClaim {
         return `chat_answer:${this.ctx.options.name}`;
     }
 
+    protected get bindingKey(): string {
+        return `chat_answer:${this.ctx.options.name}:${this.key}`;
+    }
+
     protected get completedScope(): string {
         return `chat_answered:${this.ctx.options.name}`;
     }
@@ -184,7 +198,7 @@ export class ChatAnswerClaim {
 
             const run = await engine.runService.findOne(runId);
 
-            if (!run || !this.isUnanswered(run)) {
+            if (!run || !await this.isUnanswered(run)) {
                 return true;
             }
 
@@ -215,13 +229,20 @@ export class ChatAnswerClaim {
     }
 
     /**
-     * Whether the run still holds the approval the reply was accepted for: a
-     * later approval of the run was delivered after the reply was sent. The
+     * Whether the run still holds the approval the reply is bound to. The
      * wait point is cleared only once the answer is stored whole.
      */
-    protected isUnanswered(run: Run): boolean {
-        return !SETTLED.has(run.status) &&
-            run.waiting?.kind === 'approval' &&
-            !isChatReplyBeforeApproval(this.payload, run.waiting.notifiedAt);
+    protected async isUnanswered(run: Run): Promise<boolean> {
+        if (SETTLED.has(run.status) || run.waiting?.kind !== 'approval') {
+            return false;
+        }
+
+        const bound = await this.ctx.context.engine.effectService.findOne(this.bindingKey);
+
+        return bound !== undefined && this.isBoundTo(bound.result, run.id, run.waiting.approvalId);
+    }
+
+    protected isBoundTo(binding: unknown, runId: string, approvalId: string): boolean {
+        return isObject(binding) && binding.runId === runId && binding.approvalId === approvalId;
     }
 }
