@@ -59,6 +59,30 @@ if ((await answeredApproval(ctx))?.body !== request.body) {
 
 It reads the last `approve()` of this tool call that returned. It answers `undefined` outside a tool call, before an answer and when the run's steps do not hold the request (the app crashed while it recorded the answer): refuse then too. It never returns an approval the outbound gate or a tool limit asked for. `mail_send` compares the sender address this way, and `calendar_create` the organizer address.
 
+## Recording before anyone is asked
+
+An approval asked by a `beforeToolExecution` hook or by the [outbound gate](#automatic-outbound-gates) comes before the tool's own code runs. A tool that must know what the call was about at that moment declares `prepare(input, ctx)` in `defineTool()` or `defineEffectTool()`. It runs once per tool call, before the hook and the gate; its JSON value is stored with the call, and `toolPrepared(ctx)` of `@chamvi/core` returns it, also when the call runs again after the answer:
+
+```ts
+defineEffectTool({
+    inputSchema,
+    prepare: async (input) => ({ account: input.account, server: serverOf(input.account) }),
+    execute: async (input, { context }) => {
+        const prepared = toolPrepared<{ account: string; server: string }>(context);
+
+        if (prepared?.account !== input.account || prepared.server !== serverOf(input.account)) {
+            throw new ValidationError('The account changed after the approval was asked; nothing was sent.');
+        }
+
+        return send(input);
+    },
+});
+```
+
+- `prepare` gets the input the model wrote. A hook may rewrite the input afterwards, so check that the value still fits the input `execute` gets.
+- A `prepare` that throws fails the call as a tool error: nothing is stored and nobody is asked.
+- `approve()` and `waitForDispatch()` are refused in it (`InvalidRunStateError`), and it should have no side effects: a crash before its value is stored runs it again.
+
 ## Offering options
 
 An approval can offer choices instead of a plain yes or no:

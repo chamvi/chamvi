@@ -32,6 +32,7 @@ import {
 import { calendarCreateKey } from './keys.ts';
 import { 
     assertCalendarAccountIdentified, 
+    calendarAccountRecordOf, 
     calendarCreateLimitOf, 
     createLimitShown, 
     isCalendarAccountReplaced, 
@@ -50,6 +51,11 @@ async function decisionOf(ctx: ToolContext, request: ApprovalRequestInput): Prom
 
         throw error;
     }
+}
+
+/** The calendar a create input names; undefined for a malformed one (the tool refuses it). */
+function calendarOf(input: unknown): string | undefined {
+    return isObject(input) && typeof input.calendar === 'string' ? input.calendar : undefined;
 }
 
 /** The calendar and the organizer an approval request shows: the first two lines of its body (`createBodyOf()`). */
@@ -143,11 +149,13 @@ export function calendarCreateTool(
                 description: `1 to ${CALENDAR_CREATE_MAX_ATTENDEES} bare addresses to invite; leave it out to invite nobody.`,
             },
         }, ['calendar', 'title', 'start', 'end']),
+        // before a hook or the outbound gate asks: an approval holds for this account only
+        prepare: (input, ctx) => calendarAccountRecordOf(source, ctx, calendarAccountOf(calendarOf(input) ?? '')),
         effectKey: (input, ctx) => calendarCreateKey(input, ctx),
         ...(options.limit !== false && { limit: calendarCreateLimitOf(source, options.writable, options.limit) }),
         // a create whose record never landed: its resource, named after the key (fail closed: a failed lookup throws)
         alreadyApplied: async (key, input, ctx) => {
-            const calendar = isObject(input) && typeof input.calendar === 'string' ? input.calendar : undefined;
+            const calendar = calendarOf(input);
             const client = source(ctx);
 
             // execute refuses these (no request for a calendar the tools may not write to); the unconfigured

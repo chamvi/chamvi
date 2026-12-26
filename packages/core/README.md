@@ -500,6 +500,7 @@ See the [instructions guide](https://chamvi.dev/guide/agents#instructions) for t
 | `AgentRevisionService` | class | The revision marker of each folder agent (upsert by agent, delete, list in code-point order), over the agent revision port of `@chamvi/store` |
 | `defineTool` | function | An AI SDK `tool()` whose `execute` gets the run's `ToolContext` as `context` |
 | `toolCallKey` | function | Opaque run/step/call identity, stable on replay; requires the run's active tool-call frame |
+| `toolPrepared` | function | What the tool's `prepare` recorded before a hook or the outbound gate asked, the same on every replay of the call |
 | `defineContextKey`, `inject`, `tryInject` | function | Typed context keys, and reading a value provided on the engine from a `ToolContext` |
 | `toolContextSchema` | object | The `contextSchema` that marks a chamvi tool |
 | `defineEffectTool`, `effectMarker` | function | Recorded side-effecting tools and their hidden marker |

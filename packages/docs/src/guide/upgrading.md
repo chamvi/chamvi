@@ -25,6 +25,10 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 The protected method is removed. A subclass of `Engine` that called `this.dispatchContext()` reads the protected field `this.dispatchEngineContext`; an override has no replacement, the engine builds the context once.
 
+### Mail and calendar approvals of a hook or the trust gate
+
+An approval asked by an agent's `beforeToolExecution` hook or by the trust gate now holds only for the account it was given for, like the approvals the write tools ask themselves. New in `@chamvi/core` for your own tools: `prepare` on `defineTool()` and `defineEffectTool()`, read with `toolPrepared(ctx)` ([Recording before anyone is asked](/guide/approvals#recording-before-anyone-is-asked)).
+
 ### `ICheckpointRepository.findRun()`
 
 The checkpoint port has a new finder, `findRun(runId): Promise<Run | null>`: the run row, locked inside `transaction()`. A custom checkpoint repository must implement it (`describeCheckpointRepositoryContract` checks it); a custom `ICheckpointService` must honour the second argument of `save(checkpoint, fence?)`, since the engine relies on it to refuse the write of a worker that lost the run.

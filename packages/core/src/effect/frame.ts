@@ -85,6 +85,48 @@ export function assertFrameActive(frame: ToolCallFrame, name: string): void {
     assertExecutionActive(frame.abandoned === true || frame.ended?.() === true, frame.runId, name);
 }
 
+/**
+ * The value recorded under the effect key `key`, else what `fn` resolves,
+ * recorded for the call's next run (a throw records nothing). `what` names the
+ * caller in the refusal of a frame that ended meanwhile.
+ */
+export async function recordInCall<T>(frame: ToolCallFrame, key: string, what: string, fn: () => T | Promise<T>): Promise<T> {
+    // overlapping calls of one key in this call share one computation; a settled one leaves nothing shared
+    const onces = frame.onces ?? new Map<string, Promise<unknown>>();
+
+    frame.onces = onces;
+
+    const shared = onces.get(key);
+
+    if (shared) {
+        return shared as Promise<T>;
+    }
+
+    const work = (async () => {
+        const recorded = await frame.effects.findOne(key);
+
+        if (recorded) {
+            return (recorded.result as { value: T }).value;
+        }
+
+        const value = await fn();
+
+        // a call whose frame ended meanwhile records nothing
+        assertFrameActive(frame, what);
+        await frame.effects.save(key, { value });
+
+        return value;
+    })();
+
+    onces.set(key, work);
+
+    try {
+        return await work;
+    } finally {
+        onces.delete(key);
+    }
+}
+
 function bindIterable(frame: ToolCallFrame, iterable: AsyncIterable<unknown>): AsyncIterable<unknown> {
     return {
         [Symbol.asyncIterator]() {

@@ -10,7 +10,7 @@ import { InvalidRunStateError } from '../errors/index.ts';
 import type { StateSchema } from '../state/types.ts';
 import type { ToolContext } from '../tool/types.ts';
 import { ONCE_NAME_MAX_LENGTH } from './constants.ts';
-import { assertFrameActive, currentToolCall } from './frame.ts';
+import { assertFrameActive, currentToolCall, recordInCall } from './frame.ts';
 import { stableHash } from './helpers.ts';
 
 /**
@@ -44,39 +44,5 @@ export async function once<T, S extends StateSchema = StateSchema>(
     }
 
     // the call id hashed: a provider's id cannot run into the name, and the key stays bounded
-    const key = `once:${frame.runId}:${frame.stepIndex}:${stableHash(frame.toolCallId)}:${name}`;
-    // overlapping calls of one key in this call share one computation; a settled one leaves nothing shared
-    const onces = frame.onces ?? new Map<string, Promise<unknown>>();
-
-    frame.onces = onces;
-
-    const shared = onces.get(key);
-
-    if (shared) {
-        return shared as Promise<T>;
-    }
-
-    const work = (async () => {
-        const recorded = await frame.effects.findOne(key);
-
-        if (recorded) {
-            return (recorded.result as { value: T }).value;
-        }
-
-        const value = await fn();
-
-        // a call whose frame ended meanwhile records nothing
-        assertFrameActive(frame, 'once()');
-        await frame.effects.save(key, { value });
-
-        return value;
-    })();
-
-    onces.set(key, work);
-
-    try {
-        return await work;
-    } finally {
-        onces.delete(key);
-    }
+    return recordInCall(frame, `once:${frame.runId}:${frame.stepIndex}:${stableHash(frame.toolCallId)}:${name}`, 'once()', fn);
 }

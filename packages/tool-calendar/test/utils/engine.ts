@@ -10,7 +10,9 @@ import { afterEach } from 'vitest';
 import { ValidationError } from '@chamvi/errors';
 import { defineModelAgent } from '@chamvi/core';
 import type {
+    AgentHooks,
     AgentLimits,
+    AgentTrust,
     ChannelMessage,
     IChannel,
     IEngine,
@@ -72,6 +74,8 @@ export function createWriteEngine(options: {
     model: LanguageModel;
     classifierModel?: LanguageModel;
     limits?: AgentLimits;
+    hooks?: AgentHooks;
+    trust?: AgentTrust;
     createLimit?: CalendarWriteToolsOptions['createLimit'];
     deleteLimit?: CalendarWriteToolsOptions['deleteLimit'];
     /** `calendarWriteTools({ calendars })`: the writable calendars. */
@@ -120,6 +124,8 @@ export function createWriteEngine(options: {
                 }),
             },
             ...(options.limits && { limits: options.limits }),
+            ...(options.hooks && { hooks: options.hooks }),
+            ...(options.trust && { trust: options.trust }),
         })],
         channels: [chat],
         clock,

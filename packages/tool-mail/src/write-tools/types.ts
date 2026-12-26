@@ -80,3 +80,6 @@ export type MailDeleteToolOptions = {
     classifier?: { model?: ModelRef };
     limit?: MailDeleteLimitSettings | false;
 };
+
+/** The account a write call was first made for (internal): its id and identity then, null for an unknown one. */
+export type MailAccountRecord = { account: string; identity: string | null };

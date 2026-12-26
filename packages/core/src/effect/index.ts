@@ -8,6 +8,7 @@
 export { EFFECT, ONCE_NAME_MAX_LENGTH } from './constants.ts';
 export * from './define.ts';
 export { once } from './once.ts';
+export { toolPrepared } from './prepare.ts';
 export * from './service.ts';
 export type {
     EffectResult,

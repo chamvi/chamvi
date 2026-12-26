@@ -10,7 +10,9 @@ import { afterEach } from 'vitest';
 import { ValidationError } from '@chamvi/errors';
 import { defineModelAgent } from '@chamvi/core';
 import type {
+    AgentHooks,
     AgentLimits,
+    AgentTrust,
     ChannelMessage,
     IChannel,
     IEngine,
@@ -59,6 +61,8 @@ export function createWriteEngine(options: {
     model: LanguageModel;
     classifierModel?: LanguageModel;
     limits?: AgentLimits;
+    hooks?: AgentHooks;
+    trust?: AgentTrust;
     maxChars?: number;
     tools?: ToolSet;
     /** The delete classifier's timeout on the engine's clock. */
@@ -96,6 +100,8 @@ export function createWriteEngine(options: {
                 }),
             },
             ...(options.limits && { limits: options.limits }),
+            ...(options.hooks && { hooks: options.hooks }),
+            ...(options.trust && { trust: options.trust }),
         })],
         channels: [chat],
         clock,

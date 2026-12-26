@@ -27,6 +27,7 @@ import {
     deleteAccountOf,
     isMailAccountReplaced,
     limitListingCovers,
+    mailAccountRecordOf,
     mailDeleteLimitOf,
 } from './limit.ts';
 import type {
@@ -84,9 +85,11 @@ export function mailDeleteTool(source: MailWriteClientSource, options: MailDelet
             'limited; over the limit the owner is asked instead. The result lists the moved ids and in missing the ' +
             'ids whose mail was already gone. When the approval is too long for the chat, delete fewer mails per call.',
         inputSchema: INPUT_SCHEMA,
+        // before a hook or the outbound gate asks: an approval holds for this account only
+        prepare: (input, ctx) => mailAccountRecordOf(source, ctx, deleteAccountOf(input), 'delete'),
         effectKey: (input, ctx) => mailDeleteKey(parseMailDeleteInput(input), ctx),
         ...(options.limit !== false && { limit: mailDeleteLimitOf(source, options.limit) }),
-        // runs before every limit, so the account is recorded before any approval; it finds nothing itself
+        // runs before every limit, so an account a hook rewrote the input to is recorded before it asks; it finds nothing itself
         alreadyApplied: async (_key, input, ctx) => {
             await isMailAccountReplaced(source, ctx, deleteAccountOf(input), 'delete');
 

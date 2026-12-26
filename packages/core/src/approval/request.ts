@@ -105,6 +105,10 @@ function checkFrame(request: unknown) {
 
     assertFrameActive(frame, 'approve()');
 
+    if (frame.preparing) {
+        throw new InvalidRunStateError(`approve() cannot run in the prepare of the tool "${frame.toolName}".`);
+    }
+
     if (frame.streaming) {
         throw new InvalidRunStateError(
             `approve() cannot run in the body of the streaming tool "${frame.toolName}"; gate it in beforeToolExecution.`,

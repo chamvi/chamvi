@@ -9,7 +9,7 @@ import type { Tool, ToolExecuteFunction, ToolExecutionOptions } from 'ai';
 import type { ToolLimit } from '../limit/types.ts';
 import type { StateSchema } from '../state/types.ts';
 import { defineTool } from '../tool/define.ts';
-import type { ToolContext, ToolTrust } from '../tool/types.ts';
+import type { ToolContext, ToolPrepare, ToolTrust } from '../tool/types.ts';
 import { EFFECT, EFFECT_HOOKS } from './constants.ts';
 import type { EffectHooks, EffectTool } from './types.ts';
 
@@ -30,6 +30,8 @@ export function defineEffectTool<I, O, S extends StateSchema = StateSchema>(def:
     limit?: ToolLimit<I, S>;
     /** Keeps the tool's results out of a compaction of the run's history; default false. */
     retain?: boolean;
+    /** Records a value before any hook or gate asks; `toolPrepared(ctx)` reads it, also in both hooks below. */
+    prepare?: ToolPrepare<I, S>;
     /**
      * Default: `${ctx.run.runId}:${toolName}:${stableHash(input)}`.
      * `options` are the AI SDK call options (`toolCallId`, `messages`), e.g. to key by model step.

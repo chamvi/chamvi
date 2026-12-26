@@ -39,6 +39,14 @@ export type ToolCallFrame = {
     stepIndex: number;
     /** How many approve() calls this tool call made so far. */
     approvals: number;
+    /**
+     * True while the tool's `prepare` runs: approve() and waitForDispatch()
+     * are refused there. It does not run again on a replay, so an ordinal it
+     * took would shift onto the hook's or the tool's own approval.
+     */
+    preparing?: boolean;
+    /** The recorded value of the tool's `prepare`: `toolPrepared()` reads it. */
+    prepared?: unknown;
     /** How many waitForDispatch() calls this tool call made so far (absent: none). */
     waits?: number;
     /** Automatic bound approvals never consume ordinary approve() ordinals. */

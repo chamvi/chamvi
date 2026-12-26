@@ -234,6 +234,7 @@ describe('public api', () => {
         'outboundApproved',
         'once',
         'toolLimitApproved',
+        'toolPrepared',
         'runSource',
         'BudgetExceededError',
         'ArtifactNotFoundError',
