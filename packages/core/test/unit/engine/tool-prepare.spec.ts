@@ -312,6 +312,79 @@ describe('prepare', () => {
         await a.idle();
     });
 
+    it('keeps the value an approval was asked with when a worker that lost the run prepares late', async () => {
+        const clock = new ControllableClock(new Date(1_000_000));
+        const services = createTestServices({ clock });
+        const preparing = Promise.withResolvers<void>();
+        const late = Promise.withResolvers<string>();
+        const settled = Promise.withResolvers<void>();
+        const worker = (owner: string) => {
+            const engine = createTestEngine({
+                services,
+                clock,
+                owner,
+                claimTtlMs: 3000,
+                onError: () => {},
+                agents: [defineModelAgent({
+                    name: 'worker',
+                    instructions: 'Work.',
+                    model: mockModel([call('send', { to: 'a' }), done]),
+                    hooks: {
+                        beforeToolExecution: async (input, ctx) => {
+                            // reached once the late value was stored or dropped
+                            if (owner === 'A') {
+                                settled.resolve();
+                            }
+
+                            return gateTool('send').beforeToolExecution!(input, ctx);
+                        },
+                    },
+                    tools: {
+                        send: defineTool({
+                            inputSchema,
+                            prepare: () => {
+                                preparing.resolve();
+
+                                return owner === 'A' ? late.promise : owner;
+                            },
+                            execute: async (_input, { context }) => toolPrepared(context) ?? 'nothing',
+                        }),
+                    },
+                })],
+            });
+
+            engines.push(engine);
+
+            return engine;
+        };
+        const a = worker('A');
+
+        await a.start();
+        vi.spyOn(services.runService, 'renewClaim').mockImplementation(() => new Promise(() => {}));
+
+        const { runId } = await a.dispatch({
+            agent: 'worker',
+            channel: 'test',
+            trigger: 'test',
+            payload: {},
+        });
+
+        await preparing.promise;
+        clock.advance(3001);
+
+        const b = worker('B');
+
+        await b.start();
+        await vi.waitFor(async () => expect((await services.runService.findOne(runId))?.status).toBe('waiting'));
+        late.resolve('A');
+        await settled.promise;
+
+        await b.approve(runId, { approvalId: approvalWait(await services.runService.findOne(runId))!.approvalId, approved: true });
+        await vi.waitFor(async () => expect((await services.runService.findOne(runId))?.status).toBe('completed'));
+
+        expect((await services.stepService.find(runId)).find((step) => step.kind === 'tool')?.output).toBe('B');
+    });
+
     it('runs per call: the same input in two calls is prepared twice', async () => {
         const { log, tool } = sendTool('effect');
 

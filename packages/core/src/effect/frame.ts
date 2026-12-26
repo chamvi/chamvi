@@ -87,7 +87,8 @@ export function assertFrameActive(frame: ToolCallFrame, name: string): void {
 
 /**
  * The value recorded under the effect key `key`, else what `fn` resolves,
- * recorded for the call's next run (a throw records nothing). `what` names the
+ * recorded for the call's next run (a throw records nothing); the first
+ * recorded value stands. `what` names the
  * caller in the refusal of a frame that ended meanwhile.
  */
 export async function recordInCall<T>(frame: ToolCallFrame, key: string, what: string, fn: () => T | Promise<T>): Promise<T> {
@@ -113,9 +114,11 @@ export async function recordInCall<T>(frame: ToolCallFrame, key: string, what: s
 
         // a call whose frame ended meanwhile records nothing
         assertFrameActive(frame, what);
-        await frame.effects.save(key, { value });
 
-        return value;
+        // another worker's run of this call may have recorded first: what was decided on its value must stand
+        const stored = await frame.effects.save(key, { value }, { keep: true });
+
+        return (stored.result as { value: T }).value;
     })();
 
     onces.set(key, work);

@@ -138,12 +138,17 @@ export type EffectResult = {
  * The operations of `EffectService`. Anything that satisfies it can stand in
  * for the service: the engine, the channels and the HTTP API take this type.
  */
+export type EffectSaveOptions = {
+    /** Leave a result the key already holds as it is: the first one stands. Default false. */
+    keep?: boolean;
+};
+
 export interface IEffectService {
     findOne(key: string): Promise<EffectResult | undefined>;
 
     /** As `findOne`; RepositoryNotFoundError when the key holds no result. */
     findOneOrFail(key: string): Promise<EffectResult>;
 
-    /** Records `result` under `key`, replacing a stored one; `undefined` is stored as `null`. */
-    save(key: string, result: unknown): Promise<EffectResult>;
+    /** Records `result` under `key`, replacing a stored one unless `keep`; `undefined` is stored as `null`. Resolves what the key holds. */
+    save(key: string, result: unknown, options?: EffectSaveOptions): Promise<EffectResult>;
 }
