@@ -72,6 +72,7 @@ describe('public api', () => {
         expectTypeOf<core.IEngine['stateService']>().toEqualTypeOf<core.IStateService>();
         expectTypeOf<core.CheckpointServiceContext['repository']>().toEqualTypeOf<ICheckpointRepository>();
         expectTypeOf<Parameters<core.ICheckpointService['save']>[1]>().toEqualTypeOf<core.CheckpointFence | undefined>();
+        expectTypeOf<Parameters<core.IEffectService['save']>[2]>().toEqualTypeOf<core.EffectSaveOptions | undefined>();
         expectTypeOf<core.CheckpointFence['expected']>().toEqualTypeOf<core.CheckpointRevision | undefined>();
         expectTypeOf<core.EffectServiceContext['repository']>().toEqualTypeOf<IEffectRepository>();
         expectTypeOf<core.ArtifactServiceContext['repository']>().toEqualTypeOf<IArtifactRepository>();

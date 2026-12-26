@@ -12,6 +12,7 @@ export { toolPrepared } from './prepare.ts';
 export * from './service.ts';
 export type {
     EffectResult,
+    EffectSaveOptions,
     EffectServiceContext,
     EffectTool,
     IEffectService,

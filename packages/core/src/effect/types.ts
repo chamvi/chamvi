@@ -134,15 +134,15 @@ export type EffectResult = {
     result: unknown;
 };
 
-/**
- * The operations of `EffectService`. Anything that satisfies it can stand in
- * for the service: the engine, the channels and the HTTP API take this type.
- */
 export type EffectSaveOptions = {
     /** Leave a result the key already holds as it is: the first one stands. Default false. */
     keep?: boolean;
 };
 
+/**
+ * The operations of `EffectService`. Anything that satisfies it can stand in
+ * for the service: the engine, the channels and the HTTP API take this type.
+ */
 export interface IEffectService {
     findOne(key: string): Promise<EffectResult | undefined>;
 
