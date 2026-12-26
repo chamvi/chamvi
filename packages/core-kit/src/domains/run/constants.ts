@@ -16,10 +16,9 @@ export enum RunStatus {
 }
 
 /**
- * The fields `GET /runs` filters by (`filter[<field>]`). http's rule and
- * OpenAPI parameter per field fail to compile until they name a new one;
- * edit by hand: `types` of http's `RUN_LIST_SCHEMA` (a text field left out
- * is read as a number or boolean where it parses as one), http's
+ * The fields `GET /runs` filters by (`filter[<field>]`). http's value type
+ * (`RUN_LIST_SCHEMA`), rule and OpenAPI parameter per field fail to compile
+ * until they name a new one; edit by hand: `RunListFields`, http's
  * `RunListQuery`, `RunFindFilter` and `toRunListInput()` (MCP `list_runs`),
  * the dashboard's `RunListFilter` and `toRunQuery()`.
  */

@@ -16,7 +16,7 @@ import {
     engineModule,
     storeModule,
 } from '@chamvi/app';
-import { buildModuleHarness } from '@chamvi/app/testing';
+import { buildModuleHarness, createTestConnectionConfigStore } from '@chamvi/app/testing';
 import type { ModuleHarnessOptions } from '@chamvi/app/testing';
 import { WHATSAPP_CONNECTION_TYPE } from '@chamvi/chat-whatsapp';
 import { whatsappModule } from '@chamvi/chat-whatsapp/module';
@@ -85,7 +85,7 @@ export function createModuleWorld(input: ModuleWorldInput = {}) {
                 dependencies: ['chamvi:store'],
                 setup: async (container) => {
                     if (input.stored) {
-                        await container.resolve(AppToken.CONNECTION_CONFIGS).create('bot', WHATSAPP_CONNECTION_TYPE, input.stored);
+                        await createTestConnectionConfigStore(container).create('bot', WHATSAPP_CONNECTION_TYPE, input.stored);
                     }
                 },
             },

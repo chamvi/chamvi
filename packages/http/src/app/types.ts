@@ -7,12 +7,9 @@
 
 import type {
     Agent,
-    ConnectionConfigServiceContext,
     IAgentRegistry,
     IChannel,
     IClock,
-    IConnectionConfigService,
-    IConnectionConfigStore,
     IConnectionHandle,
     IConnectionTypeProvider,
     IEngine,
@@ -62,13 +59,20 @@ export type McpOptions = {
 };
 
 export type HttpAppOptions = {
-    /** Its services (`runService`, `stepService`, `artifactService`, `stateService`, `connectionService`), agents and `clock` serve every route. */
+    /**
+     * Its services (`runService`, `stepService`, `artifactService`, `stateService`, `connectionConfigService`),
+     * agents and `clock` serve every route.
+     */
     engine: IEngine;
     /**
-     * Names of the engine's agents to serve (routes, MCP tools, extra
-     * routes), checked at construction; the others, also agents registered
-     * later, are unknown to this app. A named agent removed from the engine
-     * answers 404. Default: every agent the engine holds, at request time.
+     * Names of the engine's agents the REST routes, the MCP endpoint and the
+     * extra routes serve, checked at construction; the others, also agents
+     * registered later, are unknown to them. A named agent removed from the
+     * engine answers 404. The `channels` follow their subscriptions, not this
+     * list: an agent outside it that subscribes to a mounted channel is still
+     * started through `/channels/<name>`, behind the channel's own checks
+     * (the webhook channel's authenticators and `chamvi_agent_run`).
+     * Default: every agent the engine holds, at request time.
      */
     agents?: string[];
     /**
@@ -157,23 +161,12 @@ export type HttpAppOptions = {
      */
     connections?: () => readonly IConnectionHandle[];
     /**
-     * The configurable connection types (`/connection-types`, the declared
-     * connections listed at `/connections`), read per request. Default: none.
+     * The configurable connection types `/connection-types` lists, read per
+     * request: the ones `engine.connectionConfigService` was built over. It
+     * holds the declared connections and saves them; an engine without it is
+     * an InvalidAgentDefinitionError. Default: none.
      */
     connectionTypes?: () => readonly IConnectionTypeProvider[];
-    /**
-     * Where connection settings and secrets are saved; it needs an engine
-     * with a connection service (`engine.connectionService`, the stored
-     * rows), else InvalidAgentDefinitionError. Absent (a store without
-     * connections): connections are read-only, no save or create is
-     * accepted.
-     */
-    connectionConfigs?: IConnectionConfigStore;
-    /**
-     * Whether the caller of the connections' reload hooks gave up on a stored
-     * state, so its settings view asks for a restart. Default: never.
-     */
-    isConnectionReloadAbandoned?: ConnectionConfigServiceContext['isReloadAbandoned'];
     /** The separately built pages `GET /ui-pages` lists, read per request. Default: none. */
     uiPages?: () => readonly UiPage[];
     /**
@@ -304,8 +297,8 @@ export type HttpContext = {
     /** The connection handles, read per request. */
     connections: () => readonly IConnectionHandle[];
     connectionTypes: () => readonly IConnectionTypeProvider[];
-    /** Core's configuration rules over `connectionTypes`, the config store and the engine's stored connection rows. */
-    connectionConfigService: IConnectionConfigService;
+    /** The engine's connection configuration service, when it has one. */
+    connectionConfigService: IEngine['connectionConfigService'];
     uiPages: () => readonly UiPage[];
     /** The background jobs of `GET /components`, read per request. */
     components: () => readonly HttpComponent[];

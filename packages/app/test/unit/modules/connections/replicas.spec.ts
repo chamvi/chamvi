@@ -26,7 +26,7 @@ import {
     storeModule,
 } from '@chamvi/app';
 import type { Env, IModule } from '@chamvi/app';
-import { memoryStoreModule } from '@chamvi/app/testing';
+import { createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
 import { createTestDatabaseUrl, describePostgres } from '../../../utils/database.ts';
 import { createHarness } from '../../../utils/harness.ts';
 import type { Harness } from '../../../utils/harness.ts';
@@ -101,7 +101,7 @@ async function startReplica(store: IModule, env: Env) {
 
     return {
         applied,
-        configs: harness.container.resolve(AppToken.CONNECTION_CONFIGS),
+        configs: createTestConnectionConfigStore(harness.container),
         listed: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections(),
         async poll() {
             const watcher = harness.container.resolve(AppToken.COMPONENT_LIST).find((entry) => entry.name === 'connections-watcher')!;

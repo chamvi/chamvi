@@ -82,7 +82,8 @@ function replica(store: TestStore = createTestStore()) {
     const watcher = createConnectionsWatcher({
         providers: () => providers,
         connectionService: store.connectionService,
-        connectionConfigs: configs,
+        // read per call: a spec replaces `configs.describe`
+        connectionConfigReader: { describe: (name) => configs.describe(name) },
         clock,
         logger,
         pollMs: POLL_MS,

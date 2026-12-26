@@ -163,3 +163,33 @@ describe('the access to create', () => {
         await expectForbidden(world().service.create('mail', body, actorOf(Permission.CONNECTION_WRITE)), Permission.CONNECTION_CREATE);
     });
 });
+
+describe('ConnectionConfigService.list()', () => {
+    const NAMES = ['mail-a', 'mail-b'];
+
+    async function listWorld() {
+        const world = configWorld({ declared: (definition) => NAMES.map((name) => declareMail(definition, name)) });
+
+        await world.real.create('mail-stored', 'mail', { settings: { host: 'h' } });
+
+        return world;
+    }
+
+    async function namesFor(service: IConnectionConfigService, actor: ActorContext): Promise<string[]> {
+        return (await service.list(actor)).map((entry) => entry.name);
+    }
+
+    it('returns the entries the actor may read, declared and stored; a write grant reads too', async () => {
+        const { service } = await listWorld();
+
+        expect(await namesFor(service, actorOf())).toEqual([]);
+        expect(await namesFor(service, actorOf(Permission.CONNECTION_CREATE))).toEqual([]);
+        expect(await namesFor(service, actorOf(Permission.CONNECTION_READ))).toEqual([...NAMES, 'mail-stored']);
+        expect(await namesFor(service, actorOf(Permission.CONNECTION_WRITE))).toEqual([...NAMES, 'mail-stored']);
+        expect(await namesFor(service, actorOf(
+            restricted(Permission.CONNECTION_READ, { name: 'mail-b' }),
+            restricted(Permission.CONNECTION_WRITE, { name: 'mail-stored', type: 'mail' }),
+        ))).toEqual(['mail-b', 'mail-stored']);
+        expect(await namesFor(service, actorOf(restricted(Permission.CONNECTION_READ, { type: 'calendar' })))).toEqual([]);
+    });
+});

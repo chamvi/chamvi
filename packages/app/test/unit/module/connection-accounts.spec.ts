@@ -33,6 +33,7 @@ import {
     ModuleName,
     configModule,
     createLogger,
+    credentialField,
     engineModule,
     loadConnectionAccounts,
 } from '@chamvi/app';
@@ -334,6 +335,39 @@ const idsOf = (accounts: readonly FakeAccount[]) => accounts.map((account) => ac
 
 const WORK: FakeEntry = { id: 'work', host: 'work.env.test' };
 const WORK_ENV = { FAKE_WORK_PASSWORD: PASSWORD };
+
+describe('credentialField()', () => {
+    it('is a string field read from the variable of the account a connection name holds', () => {
+        const field = credentialField({
+            type: 'fake',
+            key: 'user',
+            label: 'User',
+            description: 'Default the address.',
+            variable: (account) => `FAKE_${account.toUpperCase()}_USER`,
+        });
+
+        expect(field).toEqual({
+            key: 'user',
+            label: 'User',
+            kind: 'string',
+            description: 'Default the address.',
+            env: expect.any(Function),
+        });
+        expect(field.env!('fake-home')).toBe('FAKE_HOME_USER');
+        expect(field.env!('other-home')).toBeUndefined();
+    });
+
+    it('keeps the kind and the required flag', () => {
+        expect(credentialField({
+            type: 'fake',
+            key: 'password',
+            label: 'Password',
+            kind: 'secret',
+            required: true,
+            variable: () => 'X',
+        })).toMatchObject({ kind: 'secret', required: true });
+    });
+});
 
 describe('loadConnectionAccounts()', () => {
     it('registers the type: definition, creatable() true with a connection store', async () => {
@@ -871,6 +905,74 @@ describe('loadConnectionAccounts()', () => {
             `Fake account "work".${dropped} must be a reachable host. The stored ${group.label} are dropped.`,
             `Fake account "home".${dropped} must be a reachable host. The ${group.label} are dropped; ${group.consequence}.`,
         ]);
+    });
+
+    it('two optional groups, both refused: both are dropped and the account stays in use', async () => {
+        const store = createTestStore();
+        // the region is no optional group: it stays, on a declared account too
+        const settings = {
+            sendHost: 'bad', 
+            replyHost: 'bad', 
+            region: 'stored-region', 
+        };
+
+        await seedAccount(store, 'home', settings);
+        await seedAccount(store, 'work', settings);
+
+        const loaded = await loadFake({
+            store,
+            definition: definitionOf([REPLY_FIELD]),
+            optional: [SEND, REPLY],
+            declared: [WORK],
+        });
+
+        expect(loaded.accounts).toEqual([
+            {
+                id: 'work',
+                host: 'work.env.test',
+                password: STORED_PASSWORD,
+                region: 'stored-region',
+            },
+            {
+                id: 'home',
+                host: 'home.stored.test',
+                password: STORED_PASSWORD,
+                region: 'stored-region',
+            },
+        ]);
+        expect(loaded.connection('fake-work').resolved).toMatchObject({ state: 'incomplete', reason: 'Fake account "work".sendHost must be a reachable host.' });
+        expect(loaded.connection('fake-home').resolved).toMatchObject({ state: 'incomplete' });
+        expect(messagesOf()).toEqual([
+            'Fake account "work".sendHost must be a reachable host. The stored send settings and reply settings are dropped.',
+            'Fake account "home".sendHost must be a reachable host. The send settings and reply settings are dropped; the account receives only and the account never replies.',
+        ]);
+    });
+
+    it('two optional groups and a setting, all refused: a declared account drops every stored setting, a stored one is not used', async () => {
+        const store = createTestStore();
+        const settings = {
+            sendHost: 'bad', 
+            replyHost: 'bad', 
+            region: 'bad', 
+        };
+
+        await seedAccount(store, 'home', settings);
+        await seedAccount(store, 'work', settings);
+
+        const loaded = await loadFake({
+            store,
+            definition: definitionOf([REPLY_FIELD]),
+            optional: [SEND, REPLY],
+            declared: [WORK],
+        });
+
+        expect(loaded.accounts).toEqual([{
+            id: 'work', 
+            host: 'work.env.test', 
+            password: STORED_PASSWORD, 
+        }]);
+        expect(messagesOf()[0]).toContain('The stored settings are dropped.');
+        expect(messagesOf()[1]).toContain('The account is not used.');
     });
 
     it('hands a stored account every key of its values as stored', async () => {

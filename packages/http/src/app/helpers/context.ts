@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ConnectionConfigService, InvalidAgentDefinitionError } from '@chamvi/core';
+import { InvalidAgentDefinitionError } from '@chamvi/core';
 import type { IAppEvent } from 'routup';
 import {
     DEFAULT_BODY_LIMIT,
@@ -150,16 +150,13 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         throw new InvalidAgentDefinitionError('connections must be a function returning the connection handles.');
     }
 
-    if (options.connectionConfigs !== undefined && !options.engine.connectionService) {
-        throw new InvalidAgentDefinitionError('connectionConfigs needs an engine with a connection service (its stored rows).');
-    }
-
     if (options.connectionTypes !== undefined && typeof options.connectionTypes !== 'function') {
         throw new InvalidAgentDefinitionError('connectionTypes must be a function returning the connection type providers.');
     }
 
-    if (options.isConnectionReloadAbandoned !== undefined && typeof options.isConnectionReloadAbandoned !== 'function') {
-        throw new InvalidAgentDefinitionError('isConnectionReloadAbandoned must be a function.');
+    // without the service the declared connections would silently be missing from every route
+    if (options.connectionTypes !== undefined && !options.engine.connectionConfigService) {
+        throw new InvalidAgentDefinitionError('connectionTypes needs an engine with a connection configuration service (connectionConfigService).');
     }
 
     if (options.uiPages !== undefined && typeof options.uiPages !== 'function') {
@@ -174,9 +171,6 @@ export function buildContext(options: HttpAppOptions): HttpContext {
 
     validateControllers(options, routes);
     validateOpenApiDocuments(options);
-
-    const connectionTypes = options.connectionTypes ?? (() => []);
-    const { connectionService } = options.engine;
 
     return {
         engine: options.engine,
@@ -202,14 +196,8 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         controllers: [...(options.controllers ?? [])],
         channels,
         connections: options.connections ?? (() => []),
-        connectionTypes,
-        connectionConfigService: new ConnectionConfigService({
-            types: connectionTypes,
-            ...(options.connectionConfigs && { configs: options.connectionConfigs }),
-            ...(connectionService && { connectionService }),
-            clock: options.engine.clock,
-            ...(options.isConnectionReloadAbandoned && { isReloadAbandoned: options.isConnectionReloadAbandoned }),
-        }),
+        connectionTypes: options.connectionTypes ?? (() => []),
+        connectionConfigService: options.engine.connectionConfigService,
         uiPages: options.uiPages ?? (() => []),
         components: options.components ?? (() => []),
         // eslint-disable-next-line no-console

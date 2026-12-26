@@ -6,12 +6,18 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { createConnectionConfigStore, createKeyring, resolveConnection } from '@chamvi/core';
+import {
+    ConnectionConfigService,
+    createConnectionConfigStore,
+    createKeyring,
+    resolveConnection,
+} from '@chamvi/core';
 import type {
     ConnectionTypeDefinition,
     DeclaredConnection,
     IConnectionConfigStore,
     IConnectionTypeProvider,
+    IEngine,
 } from '@chamvi/core';
 import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
 import { isObject } from 'smob';
@@ -69,6 +75,24 @@ export function declareMail(
     };
 }
 
+/** `engine` with a connection configuration service over `types`, as an app's engine has one; without `configs` nothing can be saved. */
+export function withConnectionConfigs(
+    engine: IEngine,
+    types: () => readonly IConnectionTypeProvider[],
+    configs?: IConnectionConfigStore,
+): IEngine {
+    return createTestEngine({
+        agents: [],
+        replicaOf: engine,
+        connectionConfigService: new ConnectionConfigService({
+            types,
+            ...(configs && { configs }),
+            connectionService: engine.connectionService!,
+            clock: engine.clock,
+        }),
+    });
+}
+
 export type ConnectionWorldOptions = {
     definition?: ConnectionTypeDefinition;
     creatable?: boolean;
@@ -103,9 +127,8 @@ export function connectionWorld(options: ConnectionWorldOptions = {}) {
     const configs = options.configs ? options.configs(real) : real;
     const errors: unknown[] = [];
     const { app } = createTestApp({
-        engine: storage,
+        engine: withConnectionConfigs(storage, () => [provider], options.noConfigs ? undefined : configs),
         connectionTypes: () => [provider],
-        ...(options.noConfigs ? {} : { connectionConfigs: configs }),
         ...(options.uiPages ? { uiPages: options.uiPages } : {}),
         ...(options.basePath ? { basePath: options.basePath } : {}),
         onError: (error) => {

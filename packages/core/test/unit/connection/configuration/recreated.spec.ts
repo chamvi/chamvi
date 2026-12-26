@@ -84,7 +84,7 @@ describe('an account created again after the start (#197)', () => {
         await recreate(context);
 
         const view = await context.service.getOne('mail-work', admin);
-        const entries = await context.service.list();
+        const entries = await context.service.list(admin);
 
         expect(view.fields).toEqual([
             { key: 'host', source: { kind: 'store' } },

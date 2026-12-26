@@ -136,7 +136,7 @@ A raw call on the client (`client.get()`, `client.request()`) rejects with hapic
 
 ## List queries
 
-`run.getMany()`, `state.getKv()` and `state.getDocs()` take a [rapiq](https://github.com/tada5hi/rapiq) query: an object for `defineQuery()` or a built query.
+`run.getMany()` takes a [rapiq](https://github.com/tada5hi/rapiq) query: an object for `defineQuery()` or a built query. The state listings take only what their routes accept, as plain objects: `state.getKv()` a `pagination` with `limit` and `offset`, `state.getDocs()` `filters` by equality on top-level document fields (not `id`) and a `pagination.limit`.
 
 ```ts
 const failed = await client.run.getMany({

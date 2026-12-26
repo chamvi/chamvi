@@ -19,6 +19,7 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
   ```
 
   `types` keeps an agent named `007` a string, and `maxLimit` caps the page. A schema built from core-kit's `RUN_LIST_FILTER_FIELDS` and `RUN_LIST_SORT_FIELDS` takes every field `GET /runs` filters by (also `parent` and `waiting`), which is more than the removed decoder read: give `agent` and `parent` the type `string` there too.
+- `client.state.getKv()` and `client.state.getDocs()` take `KvListQuery` and `DocListQuery`, what the routes accept: a page for the first, equality filters on top-level document fields and a limit for the second. A sort, another operator, `filters` on the kv listing or a query built with `defineQuery()` no longer compiles: the route answered 400 to the first three, and a built query may hold any of them, so pass its page and filters as a plain object.
 - `@chamvi/http`: `RunListQuery.waiting` is `'approval' | 'dispatch'`, what `filter[waiting]` takes.
 
 ### `Engine.dispatchContext()`
@@ -113,6 +114,14 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 - **`@chamvi/core`, for own implementations and callers**: `IConnectionConfigStore` has `reset()` and `findUnreadableSecrets()`; `IConnectionService.replace()` takes `{ config, expected }` and returns the revision; `IConnectionConfigService` has `reset()`, and its `save()` takes the lease owner as a fourth argument.
 - **`@chamvi/ui-kit`**: `ConnectionsPage` and `ConnectionForm` take `bot`, for connections that run a bot: after a save the form [follows it](/guide/ui#when-a-saved-change-applies) until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes). An `embedded` form with `bot` offers **Reset connection** itself. `ConnectionPanel` takes `bot` too (no notice about pairing) and has a `status` slot, `ConnectionForm` an `intro` slot.
 - **`connectionErrorClass()` of `@chamvi/app`** names an unexpected error by its class, at most 64 characters. `connectionErrorFields()` uses it too and shows the class, not the error's `name`; for something that is no error it says `unknown` (was `unknown error`). It is `errorClassName()` of `@chamvi/core`, which a package without `@chamvi/app` can use. `@chamvi/chat` uses it for a failed voice transcription, whose report now starts with the class (`APICallError`) instead of the error's `name` (`AI_APICallError`): adjust an `onError` or a log filter that matches the text.
+
+### One service saves connections
+
+- **`AppToken.CONNECTION_CONFIGS` is removed.** The raw config store saved past the rules (revision check, field checks, locks, duplicate check). Save and read connections with `engine.connectionConfigService`, on every engine an app builds; a module reads its stored connections in `setup` with `readStoredConnections()` or `loadConnectionAccounts()`, as before. A module that registered its own store under the token has no replacement: replace the storage below it (`AppToken.CONNECTION_REPOSITORY`). A spec that seeds rows uses `createTestConnectionConfigStore(container)` of `@chamvi/app/testing`.
+- **`createHttpApp()` has no `connectionConfigs` and no `isConnectionReloadAbandoned`.** Build a `ConnectionConfigService` (its `configs`, `types`, `connectionService`, `clock` and `isReloadAbandoned`) and pass it to the engine as `connectionConfigService`. `connectionTypes` on an engine without it throws `InvalidAgentDefinitionError`; so does an app whose own engine module builds such an engine while a module contributes a connection type. A mount has no connection scope of its own: its `/connections` routes, saves included, work on the engine's service, and the caller's permissions are the only limit. `connectionTypes` narrows only `GET /connection-types`. For a mount that must not save connections, use an engine without the service.
+- **`IConnectionConfigService.list(actor)`** takes the actor and returns only the connections it may read. The service has no read without an actor: a module loads its stored values with `readStoredConnections()` or `loadConnectionAccounts()`.
+- **New in `@chamvi/app`**: `credentialField()`, a field of a type with several accounts that a variable per account sets.
+- **`loadConnectionAccounts()`** drops every `optional` group when several are refused at once; before, a stored account was not used and a declared one lost every stored setting.
 
 ### Telegram
 

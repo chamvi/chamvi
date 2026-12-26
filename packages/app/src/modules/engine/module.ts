@@ -24,7 +24,7 @@ import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
-import { runHooks } from '../../module/helpers/index.ts';
+import { resolveConnectionConfigService, runHooks } from '../../module/helpers/index.ts';
 import { registerStartStep } from '../../module/start.ts';
 import type { EngineModuleOptions } from './types.ts';
 
@@ -127,6 +127,8 @@ export class EngineModule implements IModule {
             agentRevisionService: container.resolve(AppToken.AGENT_REVISION_SERVICE),
             // optional: a store without connections registers no connection service
             ...(container.has(AppToken.CONNECTION_SERVICE) && { connectionService: container.resolve(AppToken.CONNECTION_SERVICE) }),
+            // always: without stored connections it still lists the declared ones
+            connectionConfigService: resolveConnectionConfigService(container),
             // optional: a store without conversations registers no conversation service
             ...(container.has(AppToken.CONVERSATION_SERVICE) && { conversationService: container.resolve(AppToken.CONVERSATION_SERVICE) }),
             ...(context.conversations !== undefined && { conversations: context.conversations }),

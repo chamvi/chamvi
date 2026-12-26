@@ -70,6 +70,7 @@ export function createTestEngine(options: TestEngineOptions): Engine {
         }
 
         return new Engine({
+            ...(replicaOf.connectionConfigService && { connectionConfigService: replicaOf.connectionConfigService }),
             ...rest,
             clock,
             runService: replicaOf.runService,

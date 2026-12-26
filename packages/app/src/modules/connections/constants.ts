@@ -17,5 +17,5 @@ export const CONNECTION_RELOAD_TIMEOUT_MS = 60_000;
 /** After this many failures of a hook in a row the settings view asks for a restart; the watcher keeps trying. */
 export const CONNECTION_RELOAD_FAILURES_MAX = 5;
 
-/** The watcher the connections module contributes; the http module asks it what it gave up (internal, not exported). */
+/** The watcher the connections module contributes; the connection configuration service asks it what it gave up (internal, not exported). */
 export const CONNECTIONS_WATCHER = new TypedToken<IConnectionsWatcher>('chamvi.connections-watcher');

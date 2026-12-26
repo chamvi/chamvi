@@ -19,8 +19,8 @@ import {
     componentsModule,
     connectionsModule,
 } from '@chamvi/app';
+import { createTestConnectionConfigStore } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
-import { ConnectionConfigService } from '@chamvi/core';
 import type { ConnectionConfigUpdate } from '@chamvi/core';
 import { KEYS, createModuleWorld } from '../../utils/module.ts';
 import {
@@ -56,15 +56,10 @@ async function start(input: { stored?: ConnectionConfigUpdate; watch?: boolean }
 
     const { container } = world.harness;
     const engine = container.resolve(AppToken.ENGINE);
-    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
+    const configs = createTestConnectionConfigStore(container);
     const connectionService = world.connections();
     const lockService = world.lockService();
-    const service = new ConnectionConfigService({
-        types: world.types,
-        configs,
-        connectionService,
-        clock: world.clock,
-    });
+    const service = engine.connectionConfigService!;
     const actor = {
         permissionEvaluator: new HolderPermissionEvaluator(
             { bindings: [Permission.CONNECTION_READ, Permission.CONNECTION_WRITE].map((name) => ({ permission: { name } })) },

@@ -34,6 +34,7 @@ import {
     mailDefinition,
     putAsForm,
     readJson,
+    withConnectionConfigs,
 } from '../../utils/connections.ts';
 
 const CREATE = Permission.CONNECTION_CREATE;
@@ -126,19 +127,29 @@ describe('connection configuration', () => {
             expect(type.creatable).toBe(false);
         });
 
-        it('refuses connectionConfigs on an engine without a connection service', () => {
+        it('refuses connection types on an engine without a connection configuration service', () => {
             const engine = createTestEngine({ agents: [] });
-            const bare = createTestEngine({ agents: [], replicaOf: { ...engine, connectionService: undefined } as typeof engine });
-            const configs = createConnectionConfigStore({
-                connectionService: engine.connectionService!,
-                lockService: engine.lockService,
-                keyring: () => createKeyring([{ id: 'k1', key: randomBytes(32) }]),
-            });
+            const connectionTypes = () => [];
 
-            expect(bare.connectionService).toBeUndefined();
-            expect(() => createTestApp({ engine: bare, connectionConfigs: configs })).toThrow(InvalidAgentDefinitionError);
-            expect(() => createTestApp({ engine: bare, connectionConfigs: configs })).toThrow('connectionConfigs needs an engine with a connection service');
-            expect(() => createTestApp({ engine, connectionConfigs: configs })).not.toThrow();
+            expect(engine.connectionConfigService).toBeUndefined();
+            expect(() => createTestApp({ engine, connectionTypes })).toThrow(InvalidAgentDefinitionError);
+            expect(() => createTestApp({ engine, connectionTypes })).toThrow('connectionTypes needs an engine with a connection configuration service');
+            expect(() => createTestApp({ engine: withConnectionConfigs(engine, connectionTypes), connectionTypes })).not.toThrow();
+            expect(() => createTestApp({ engine })).not.toThrow();
+        });
+
+        it('an engine without the service has no type and no configurable connection', async () => {
+            const { app } = createTestApp();
+
+            expect(await readJson(await call(app, 'GET', '/connection-types', { token: ADMIN_TOKEN }))).toEqual({ data: [] });
+            expect(await readJson(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }))).toEqual({ data: [] });
+            expect((await call(app, 'GET', '/connections/mail-work', { token: ADMIN_TOKEN })).status).toBe(404);
+            expect((await call(app, 'GET', '/connections/mail-work/config', { token: ADMIN_TOKEN })).status).toBe(404);
+            expect((await call(app, 'GET', '/connections/mail-work/config')).status).toBe(401);
+            // the check runs first, as with the service
+            expect((await call(app, 'GET', '/connections/mail-work/config', { token: tokenFor() })).status).toBe(403);
+            expect((await call(app, 'DELETE', '/connections/mail-work', { token: tokenFor(Permission.CONNECTION_READ) })).status).toBe(403);
+            expect((await call(app, 'POST', '/connection-types/mail/connections', { token: tokenFor(), body: { account: 'work' } })).status).toBe(403);
         });
 
         it('needs a principal for the types and the pages', async () => {
@@ -554,8 +565,13 @@ describe('connection configuration', () => {
             const definition = mailDefinition();
             const clock = new ControllableClock(new Date(1_000_000));
             const connection = declareMail(definition, 'mail-work', { MAIL_HOST: 'h', MAIL_PASSWORD: 'p' });
+            const connectionTypes = () => [{
+                definition,
+                creatable: () => false,
+                connections: () => [connection],
+            }];
             const { app } = createTestApp({
-                clock,
+                engine: withConnectionConfigs(createTestEngine({ agents: [], clock }), connectionTypes),
                 connections: () => [{
                     name: 'mail-work',
                     type: 'mail',
@@ -564,11 +580,7 @@ describe('connection configuration', () => {
                     subscribe: () => () => undefined,
                     actions: {},
                 }],
-                connectionTypes: () => [{
-                    definition,
-                    creatable: () => false,
-                    connections: () => [connection],
-                }],
+                connectionTypes,
             });
 
             const list = await readJson(await call(app, 'GET', '/connections', { token: ADMIN_TOKEN }));
@@ -604,8 +616,23 @@ describe('connection configuration', () => {
             });
             const hooks: { onDescribe?: () => void } = {};
             let status: 'connected' | 'connecting' = 'connected';
+            const connectionTypes = () => [{
+                definition,
+                creatable: () => false,
+                connections: () => [connection],
+            }];
+            const configs = {
+                ...real,
+                describe: async (name: string) => {
+                    const stored = await real.describe(name);
+
+                    hooks.onDescribe?.();
+
+                    return stored;
+                },
+            };
             const { app } = createTestApp({
-                engine,
+                engine: withConnectionConfigs(engine, connectionTypes, configs),
                 connections: () => [{
                     name: 'mail-work',
                     type: 'mail',
@@ -614,21 +641,7 @@ describe('connection configuration', () => {
                     subscribe: () => () => undefined,
                     actions: {},
                 }],
-                connectionTypes: () => [{
-                    definition,
-                    creatable: () => false,
-                    connections: () => [connection],
-                }],
-                connectionConfigs: {
-                    ...real,
-                    describe: async (name) => {
-                        const stored = await real.describe(name);
-
-                        hooks.onDescribe?.();
-
-                        return stored;
-                    },
-                },
+                connectionTypes,
             });
 
             await real.create('mail-work', 'mail', STORED);

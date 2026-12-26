@@ -19,7 +19,7 @@ export type ConnectionsWatcherOptions = {
     /** Read on every pass: a reload replaces what a provider declares. */
     providers: () => readonly IConnectionTypeProvider[];
     connectionService: Pick<IConnectionService, 'find'>;
-    connectionConfigs: Pick<IConnectionConfigStore, 'describe'>;
+    connectionConfigReader: Pick<IConnectionConfigStore, 'describe'>;
     clock: IClock;
     logger: ILogger;
     pollMs: number;

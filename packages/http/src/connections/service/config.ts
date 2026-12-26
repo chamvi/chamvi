@@ -5,7 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { ActorContext } from '@chamvi/core';
+import { assertConnectionAccess, assertConnectionCreate, connectionResource } from '@chamvi/core';
+import type { ActorContext, IConnectionConfigService } from '@chamvi/core';
 import type {
     ConnectionCreateBody,
     ConnectionResetBody,
@@ -15,6 +16,7 @@ import type {
     ConnectionTypeView,
     UiPage,
 } from '@chamvi/core-kit';
+import { NotFoundError } from '@chamvi/errors';
 import { buildActorContext } from '../../auth/helpers/index.ts';
 import type { Principal } from '../../auth/types.ts';
 import { serializeType } from '../helpers/index.ts';
@@ -53,27 +55,75 @@ export class ConnectionConfigHttpService implements IConnectionConfigHttpService
     }
 
     async create(type: string, data: ConnectionCreateBody, principal: Principal): Promise<ConnectionSettingsView & { name: string }> {
-        return this.ctx.connectionConfigService.create(type, data, this.actor(principal));
+        const actor = this.actor(principal);
+        const service = await this.requireService(
+            () => assertConnectionCreate(actor, type),
+            `The connection type "${type}" does not exist.`,
+        );
+
+        return service.create(type, data, actor);
     }
 
     async read(name: string, principal: Principal): Promise<ConnectionSettingsView> {
-        return this.ctx.connectionConfigService.getOne(name, this.actor(principal));
+        const actor = this.actor(principal);
+        const service = await this.requireAccess(actor, name);
+
+        return service.getOne(name, actor);
     }
 
     async update(name: string, data: ConnectionSaveBody, principal: Principal): Promise<ConnectionSettingsView> {
-        return this.ctx.connectionConfigService.save(name, data, this.actor(principal), this.owner(principal));
+        const { actor, service } = await this.requireWriter(name, principal);
+
+        return service.save(name, data, actor, this.owner(principal));
     }
 
     async reset(name: string, data: ConnectionResetBody, principal: Principal): Promise<ConnectionSettingsView> {
-        return this.ctx.connectionConfigService.reset(name, data, this.actor(principal), this.owner(principal));
+        const { actor, service } = await this.requireWriter(name, principal);
+
+        return service.reset(name, data, actor, this.owner(principal));
     }
 
     async delete(name: string, principal: Principal): Promise<{ restartRequired: boolean }> {
-        return this.ctx.connectionConfigService.delete(name, this.actor(principal), this.owner(principal));
+        const { actor, service } = await this.requireWriter(name, principal);
+
+        return service.delete(name, actor, this.owner(principal));
     }
 
     async test(name: string, signal: AbortSignal, principal: Principal): Promise<ConnectionTestView> {
-        return this.ctx.connectionConfigService.test(name, signal, this.actor(principal));
+        const { actor, service } = await this.requireWriter(name, principal);
+
+        return service.test(name, signal, actor);
+    }
+
+    /**
+     * The engine's configuration service, which checks the access itself. An
+     * engine without one has no configurable connection: `assertAccess`, then
+     * a NotFoundError, as the service answers an unknown name or type.
+     */
+    protected async requireService(assertAccess: () => Promise<void>, missing: string): Promise<IConnectionConfigService> {
+        const { connectionConfigService } = this.ctx;
+
+        if (!connectionConfigService) {
+            await assertAccess();
+
+            throw new NotFoundError({ message: missing });
+        }
+
+        return connectionConfigService;
+    }
+
+    protected requireAccess(actor: ActorContext, name: string, write = false): Promise<IConnectionConfigService> {
+        return this.requireService(
+            () => assertConnectionAccess(actor, connectionResource(name, undefined), write),
+            `The connection "${name}" has no configuration.`,
+        );
+    }
+
+    protected async requireWriter(name: string, principal: Principal): Promise<{ actor: ActorContext; service: IConnectionConfigService }> {
+        const actor = this.actor(principal);
+        const service = await this.requireAccess(actor, name, true);
+
+        return { actor, service };
     }
 
     /** The actor core's connection rule checks the principal with. */

@@ -25,7 +25,7 @@ import {
     createApp,
 } from '@chamvi/app';
 import type { IApp } from '@chamvi/app';
-import { memoryStoreModule } from '@chamvi/app/testing';
+import { createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
 import { TOKEN, TOKENS } from '../../../utils/app.ts';
 import { buildHarness } from '../../../utils/harness.ts';
 import type { Harness, HarnessOptions } from '../../../utils/harness.ts';
@@ -117,7 +117,7 @@ describe('connectionsModule', () => {
             },
         });
 
-        const configs = container!.resolve(AppToken.CONNECTION_CONFIGS);
+        const configs = createTestConnectionConfigStore(container!);
         const poll = async () => {
             clock.advance(POLL_MS);
             await container!.resolve(AppToken.COMPONENT_LIST).find((entry) => entry.name === 'connections-watcher')!.component.settled!();
@@ -180,7 +180,7 @@ describe('connectionsModule', () => {
                         },
                     },
                 });
-                save = () => container.resolve(AppToken.CONNECTION_CONFIGS).create('fake-a', 'fake', {});
+                save = () => createTestConnectionConfigStore(container).create('fake-a', 'fake', {});
             },
         };
         const app = createApp({

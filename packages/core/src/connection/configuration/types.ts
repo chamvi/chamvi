@@ -8,7 +8,11 @@
 import type { ConnectionSettingsView, ConnectionTestView } from '@chamvi/core-kit';
 import type { ActorContext } from '../../actor/types.ts';
 import type { IClock } from '../../clock/types.ts';
-import type { IConnectionConfigStore, IConnectionService, IConnectionTypeProvider } from '../types.ts';
+import type {
+    IConnectionConfigStore,
+    IConnectionService,
+    IConnectionTypeProvider,
+} from '../types.ts';
 
 /** The stored state of a connection as a view read it; no revision and generation without a row. */
 export type StoredConnectionState = {
@@ -53,12 +57,11 @@ export type ConnectionListEntry = {
  */
 export interface IConnectionConfigService {
     /**
-     * The declared connections (minus deleted ones), then the stored accounts
-     * of a creatable type, their state read from the store on every call. No
-     * access check: the caller filters by what its principal may read. State
-     * only, never a value.
+     * The connections the actor may read: the declared ones (minus deleted
+     * ones), then the stored accounts of a creatable type, their state read
+     * from the store on every call. State only, never a value.
      */
-    list(): Promise<ConnectionListEntry[]>;
+    list(actor: ActorContext): Promise<ConnectionListEntry[]>;
     /** Whether `create` accepts accounts of `type`, the actor's permission aside. */
     isCreatable(type: string): boolean;
     /**

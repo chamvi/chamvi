@@ -8,6 +8,7 @@
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import { AppToken, ModuleName } from '../../module/constants.ts';
+import { resolveConnectionConfigReader } from '../../module/helpers/index.ts';
 import { CONNECTIONS_WATCHER, CONNECTIONS_WATCHER_COMPONENT_NAME } from './constants.ts';
 import { createConnectionsWatcher } from './watcher.ts';
 
@@ -35,7 +36,7 @@ export class ConnectionsModule implements IModule {
             useFactory: () => createConnectionsWatcher({
                 providers: () => container.resolveAll(AppToken.CONNECTION_TYPES),
                 connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
-                connectionConfigs: container.resolve(AppToken.CONNECTION_CONFIGS),
+                connectionConfigReader: resolveConnectionConfigReader(container),
                 clock: container.resolve(AppToken.CLOCK),
                 logger: container.resolve(AppToken.LOGGER),
                 pollMs: container.resolve(AppToken.CONFIG).connections.pollMs,

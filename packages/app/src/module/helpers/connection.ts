@@ -13,7 +13,12 @@ import {
     errorClassName,
     resolveConnection,
 } from '@chamvi/core';
-import type { ConnectionValues, ResolveConnectionInput, ResolvedConnection } from '@chamvi/core';
+import type {
+    ConnectionStoredValues,
+    ConnectionValues,
+    ResolveConnectionInput,
+    ResolvedConnection,
+} from '@chamvi/core';
 import type { AgentIssue } from '@chamvi/core-kit';
 import type { IContainer } from 'eldin';
 import { isKeyringUnsetError } from '../../keyring/helpers.ts';
@@ -23,6 +28,7 @@ import type {
     StoredConnection,
     StoredConnectionFailure,
 } from '../types.ts';
+import { resolveConnectionConfigReader } from './connection-config.ts';
 import { isSchemaBehindError } from './schema.ts';
 
 /** The unreadable rows (name and generation) already warned about per app: a reload of the type reads them again. */
@@ -94,11 +100,11 @@ async function readStoredConnection(
     container: IContainer,
     name: string,
 ): Promise<Pick<StoredConnection, 'values' | 'revision' | 'id' | 'unreadable'> | undefined> {
-    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
+    const reader = resolveConnectionConfigReader(container);
     // a value, or the failure of an unreadable row; any other failure throws
-    const attempt = async (): Promise<Awaited<ReturnType<typeof configs.read>> | ChamviError> => {
+    const attempt = async (): Promise<ConnectionStoredValues | undefined | ChamviError> => {
         try {
-            return await configs.read(name);
+            return await reader.read(name);
         } catch (error) {
             if (isSchemaBehindError(error)) {
                 throw error;
@@ -126,7 +132,7 @@ async function readStoredConnection(
     }
 
     // describe never resolves the keyring: the settings and the names of the secrets stay readable
-    const view = await configs.describe(name);
+    const view = await reader.describe(name);
 
     if (!view) {
         return undefined;

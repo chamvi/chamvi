@@ -199,6 +199,13 @@ export type ConnectionConfigStoreOptions = {
     clock?: IClock;
 };
 
+/** A stored configuration with its secrets decrypted. */
+export type ConnectionStoredValues = {
+    values: ConnectionValues;
+    revision: number;
+    generation: string;
+};
+
 /** What an API may show of a connection's config: secrets by name only. */
 export type ConnectionConfigView = {
     settings: Record<string, unknown>;
@@ -244,11 +251,7 @@ export interface IConnectionConfigStore {
     /** Never resolves the keyring. */
     describe(name: string): Promise<ConnectionConfigView | undefined>;
     /** The settings and decrypted secrets; resolves the keyring only when secrets exist. */
-    read(name: string): Promise<{
-        values: ConnectionValues;
-        revision: number;
-        generation: string
-    } | undefined>;
+    read(name: string): Promise<ConnectionStoredValues | undefined>;
     /**
      * The names of the stored secrets that do not open, sorted: all of them
      * when the data key does not unwrap. Resolves the keyring only when

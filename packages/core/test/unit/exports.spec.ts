@@ -892,7 +892,7 @@ describe('public api', () => {
         // plain data only: a target holds env and code secrets, so no method hands one out
         expectTypeOf<keyof core.IConnectionConfigService>()
             .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'reset' | 'delete' | 'test'>();
-        expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<() => Promise<core.ConnectionListEntry[]>>();
+        expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<(actor: core.ActorContext) => Promise<core.ConnectionListEntry[]>>();
         expectTypeOf<keyof core.ConnectionListEntry>()
             .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'pending' | 'editable' | 'deletable'>();
         // @ts-expect-error internal to the service

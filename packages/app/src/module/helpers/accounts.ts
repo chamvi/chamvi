@@ -27,7 +27,12 @@ import type { IContainer } from 'eldin';
 import { envSecret } from '../../env/index.ts';
 import type { Env } from '../../env/types.ts';
 import { AppToken } from '../constants.ts';
-import type { ConnectionAccountInput, ConnectionAccountsSpec, StoredConnection } from '../types.ts';
+import type {
+    ConnectionAccountInput,
+    ConnectionAccountOptionalFields,
+    ConnectionAccountsSpec,
+    StoredConnection,
+} from '../types.ts';
 import { connectionErrorClass, readStoredConnections, resolveStoredConnection } from './connection.ts';
 
 /** Only the stored secrets: what stays of a row whose settings the type refuses. */
@@ -99,6 +104,19 @@ function firstAccepted<T>(
     }
 
     return result;
+}
+
+/** What to try dropping, in order: each optional group alone, then all of them (two groups may both be refused). */
+function optionalRemovalsOf(groups: readonly ConnectionAccountOptionalFields[]): readonly ConnectionAccountOptionalFields[] {
+    if (groups.length < 2) {
+        return groups;
+    }
+
+    return [...groups, {
+        keys: groups.flatMap((group) => group.keys),
+        label: groups.map((group) => group.label).join(' and '),
+        consequence: groups.map((group) => group.consequence).join(' and '),
+    }];
 }
 
 type LoadedAccounts<ACCOUNT> = {
@@ -274,9 +292,9 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         }
 
         // a stored setting the type refuses must not stop the app whose dashboard repairs it: a refused
-        // optional group drops that group only, anything else every stored setting
+        // optional group drops that group only, several refused ones every group, anything else every stored setting
         const recovered = firstAccepted([
-            ...optional.map((group) => ({ values: valuesWithout(row.values, group.keys), dropped: group.label })),
+            ...optionalRemovalsOf(optional).map((group) => ({ values: valuesWithout(row.values, group.keys), dropped: group.label })),
             { values: storedSecretsOf(definition, row.values), dropped: 'settings' },
         ].map(({ values, dropped }) => () => {
             const rest = this.resolve(id, declared, { values });
@@ -335,7 +353,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
         // the message names the field, never a value
         const reason = first.refusal.message;
-        const recovered = firstAccepted(optional.map((group) => () => ({
+        const recovered = firstAccepted(optionalRemovalsOf(optional).map((group) => () => ({
             group,
             account: this.spec.account({ id, ...accountValuesOf(resolved, valuesWithout(resolved.values, group.keys)) }),
         })), first.refusal);
@@ -464,7 +482,8 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
  * unless env sets them). A declared account drops the stored settings the
  * type refuses, is listed incomplete and stays in use; it fails the start
  * only for what stays refused or missing without them. A refused optional
- * group alone costs either account only that group. Pinned accounts leave the
+ * group alone costs either account only that group, several refused ones
+ * every optional group. Pinned accounts leave the
  * store unread.
  *
  * With `spec.apply` and accounts the dashboard may change, the provider's

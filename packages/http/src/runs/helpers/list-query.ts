@@ -20,7 +20,7 @@ import {
     inArray,
     lte,
 } from '@rapiq/core';
-import type { IFilter } from '@rapiq/core';
+import type { FieldType, IFilter } from '@rapiq/core';
 import { DEFAULT_PAGE_LIMIT } from '../../app/constants.ts';
 import { decodeFlatQuery } from '../../query/helpers.ts';
 import type { RunListInput } from '@chamvi/core';
@@ -29,8 +29,15 @@ import type { RunFindFilter } from '../types.ts';
 const RUN_LIST_SCHEMA = defineSchema({
     filters: { allowed: [...RUN_LIST_FILTER_FIELDS] },
     sorts: { allowed: [...RUN_LIST_SORT_FIELDS] },
-    // names and ids stay the text the wire carries (`007`)
-    types: { agent: 'string', parent: 'string' },
+    // every value stays the text the wire carries (an agent `007`): a field without a type would be read as a
+    // number or boolean where it parses as one, so a new filter field fails to compile until it has one
+    types: {
+        agent: 'string',
+        createdAt: 'string',
+        parent: 'string',
+        status: 'string',
+        waiting: 'string',
+    } satisfies Record<RunListFilterField, FieldType>,
     throwOnFailure: true,
 });
 
