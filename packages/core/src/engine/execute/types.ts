@@ -38,6 +38,8 @@ export type ExecutionGate = {
     ended: boolean;
     /** What the execution's unsettled tool calls hold (`onToolCallEnd()`), released by `endExecution()`. */
     releases: Set<() => void>;
+    /** The taint write in flight or done (`persistTaint()`): the run settles or pauses only after it. */
+    taint?: Promise<unknown>;
 };
 
 /** What assembleTools() wraps the agent's tools with (internal). */

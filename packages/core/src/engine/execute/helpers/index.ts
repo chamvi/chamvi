@@ -8,6 +8,7 @@
 export * from './errors.ts';
 export * from './output.ts';
 export * from './pending-calls.ts';
+export * from './taint.ts';
 export * from './tool-context.ts';
 export * from './tools.ts';
 export * from './trigger.ts';

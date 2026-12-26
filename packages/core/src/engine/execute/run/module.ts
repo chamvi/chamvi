@@ -43,6 +43,7 @@ import {
     createToolContext,
     initialMessage,
     pendingToolCalls,
+    persistTaint,
     toRunError,
 } from '../helpers/index.ts';
 import { ExecutionPromptCache, resolveCacheBreakpoint } from '../prompt-cache/index.ts';
@@ -278,7 +279,7 @@ export class RunExecution {
             taint: run.taint,
             policy: agent.definition.trust,
             now: () => new Date(clock.now()),
-            persist: (taint) => ctx.update({ taint }),
+            persist: persistTaint(ctx, gate),
             engine: ctx.engine,
         });
 
