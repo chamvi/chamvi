@@ -6,6 +6,7 @@
  */
 
 import type { Tool } from 'ai';
+import { isObject } from 'smob';
 import { ValidationError } from '@chamvi/errors';
 import { 
     ToolDeniedError, 
@@ -26,7 +27,7 @@ import {
     MAIL_SEND_TEXT_MAX_CHARS,
 } from './constants.ts';
 import { mailMessageIdOf, mailSendKey } from './keys.ts';
-import { assertMailAccountIdentified, isMailAccountReplaced } from './limit.ts';
+import { assertMailAccountIdentified, isMailAccountReplaced, mailAccountRecordOf } from './limit.ts';
 import type { MailSendInput, MailWriteClientSource } from './types.ts';
 
 const ADDRESSES = {
@@ -45,6 +46,11 @@ async function decisionOf(ctx: ToolContext, request: ReturnType<typeof sendAppro
 
         throw error;
     }
+}
+
+/** The account a send input names; '' for a malformed one (the tool refuses it). */
+function sendAccountOf(input: unknown): string {
+    return isObject(input) && typeof input.account === 'string' ? input.account : '';
 }
 
 /** The account `id`; a ValidationError for an unknown one and one that cannot send. */
@@ -123,6 +129,8 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                 description: 'The id of the mail this one answers.',
             },
         }, ['account', 'to', 'subject', 'text']),
+        // before a hook or the outbound gate asks: an approval holds for this account only
+        prepare: (input, ctx) => mailAccountRecordOf(source, ctx, sendAccountOf(input), 'send'),
         effectKey: (input, ctx) => mailSendKey(input, ctx),
         // a send whose record never landed: its copy in Sent (fail closed: a failed search throws)
         alreadyApplied: async (key, input, ctx) => {
@@ -154,7 +162,8 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
             const request = await once(context, MAIL_SEND_REQUEST_ONCE, async () => {
                 const sender = sendingAccountOf(client, mail.account);
 
-                assertMailAccountIdentified(source, context, mail.account, 'send');
+                // replaced while a hook's or the gate's approval waited: the owner is not asked again for nothing
+                await assertSendAccount(source, context, mail.account);
 
                 return sendApprovalOf(sender, mail, await replyOf());
             });

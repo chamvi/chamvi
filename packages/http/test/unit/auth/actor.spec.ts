@@ -13,7 +13,6 @@ import {
     canRunAgent,
     defineSimpleAgent,
     isActorGranted,
-    isSystemActor,
 } from '@chamvi/core';
 import type { Agent } from '@chamvi/core';
 import { ControllableClock } from '@chamvi/test-kit';
@@ -74,10 +73,6 @@ const PRINCIPALS: [string, Principal][] = [
 ];
 
 describe('buildActorContext', () => {
-    it.each(PRINCIPALS)('never yields the system actor for %s', (_label, principal) => {
-        expect(isSystemActor(buildActorContext(principal, new ControllableClock()))).toBe(false);
-    });
-
     it.each(PRINCIPALS)('carries the invoker of %s as identity', (_label, principal) => {
         expect(buildActorContext(principal, new ControllableClock()).identity).toEqual(toInvoker(principal));
     });
@@ -99,7 +94,6 @@ describe('buildActorContext', () => {
         } as Principal;
         const actor = buildActorContext(principal, new ControllableClock());
 
-        expect(isSystemActor(actor)).toBe(false);
         expect(() => actor.identity).toThrow();
     });
 

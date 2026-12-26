@@ -29,7 +29,7 @@ import type { PendingCallsOutcome } from './types.ts';
  */
 async function runPendingCalls(execution: RunExecution): Promise<PendingCallsOutcome> {
     const { ctx, checkpoint } = execution;
-    const { run, clock } = ctx;
+    const { clock } = ctx;
 
     for (const call of execution.pending) {
         if (execution.signal.aborted) {
@@ -63,14 +63,18 @@ async function runPendingCalls(execution: RunExecution): Promise<PendingCallsOut
 
             execution.initial = withToolResults(execution.initial, [part]);
             execution.prompt = withToolResults(execution.prompt, [part]);
-            await execution.guarded(() => ctx.checkpointService.save({
-                runId: run.id,
+
+            const saved = await execution.saveCheckpoint({
                 stepIndex: checkpoint!.stepIndex,
                 messages: execution.initial,
                 ...(checkpoint!.finishReason !== undefined ? { finishReason: checkpoint!.finishReason } : {}),
-                ...execution.checkpointConversation(),
                 createdAt: finishedAt,
-            }));
+            });
+
+            if (!saved) {
+                return;
+            }
+
             await execution.append({
                 kind: 'tool',
                 name: call.toolName,

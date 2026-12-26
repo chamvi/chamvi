@@ -6,10 +6,16 @@
  */
 
 import { uuidv7 } from 'uuidv7';
+import { EntityConflictError } from '@chamvi/errors';
 import type { IEffectRepository } from '@chamvi/store';
 import { RepositoryNotFoundError } from '../errors/index.ts';
 import { readEffect } from './helpers.ts';
-import type { EffectResult, EffectServiceContext, IEffectService } from './types.ts';
+import type {
+    EffectResult,
+    EffectSaveOptions,
+    EffectServiceContext,
+    IEffectService,
+} from './types.ts';
 
 /**
  * Recorded effect results over an `IEffectRepository`: one result per
@@ -38,7 +44,11 @@ export class EffectService implements IEffectService {
         return effect;
     }
 
-    async save(key: string, result: unknown): Promise<EffectResult> {
+    async save(key: string, result: unknown, options: EffectSaveOptions = {}): Promise<EffectResult> {
+        if (options.keep) {
+            return this.insert(key, result);
+        }
+
         const stored = await this.repository.transaction((repository) => repository.upsert(repository.create({
             id: uuidv7(),
             key,
@@ -46,5 +56,22 @@ export class EffectService implements IEffectService {
         })));
 
         return readEffect(stored);
+    }
+
+    protected async insert(key: string, result: unknown): Promise<EffectResult> {
+        try {
+            return readEffect(await this.repository.save(this.repository.create({
+                id: uuidv7(),
+                key,
+                result: result ?? null,
+            })));
+        } catch (error) {
+            // another writer was first: its result stands
+            if (error instanceof EntityConflictError) {
+                return this.findOneOrFail(key);
+            }
+
+            throw error;
+        }
     }
 }

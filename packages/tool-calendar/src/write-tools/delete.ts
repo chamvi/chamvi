@@ -32,6 +32,7 @@ import { calendarDeleteKey, sha256Hex } from './keys.ts';
 import {
     assertCalendarAccountIdentified,
     assertDeleteAccount,
+    calendarAccountRecordOf,
     calendarDeleteLimitOf,
     calendarIdentityOf,
     deleteAccountOf,
@@ -117,9 +118,11 @@ export function calendarDeleteTool(
             'calendar_events read it, read it again and use its new id. Deletes are rate limited; over the limit the ' +
             'owner is asked instead. status missing: the event was gone already.',
         inputSchema: INPUT_SCHEMA,
+        // before a hook or the outbound gate asks: an approval holds for this account only
+        prepare: (input, ctx) => calendarAccountRecordOf(source, ctx, deleteAccountOf(input)),
         effectKey: (input, ctx) => calendarDeleteKey(input, ctx),
         ...(options.limit !== false && { limit: calendarDeleteLimitOf(source, options.writable, options.limit) }),
-        // runs before every limit, so the account is recorded before any approval; it finds nothing itself
+        // runs before every limit, so an account a hook rewrote the input to is recorded before it asks; it finds nothing itself
         alreadyApplied: async (_key, input, ctx) => {
             await isCalendarAccountReplaced(source, ctx, deleteAccountOf(input));
 

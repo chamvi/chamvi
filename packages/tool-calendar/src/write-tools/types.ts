@@ -146,3 +146,6 @@ export type CalendarClassifierOptions = {
     timeoutMs: number;
     model?: ModelRef;
 };
+
+/** The account a write call was first made for (internal): its id and identity then, null for an unknown one. */
+export type CalendarAccountRecord = { account: string; identity: string | null };

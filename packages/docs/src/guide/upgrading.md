@@ -25,6 +25,22 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 The protected method is removed. A subclass of `Engine` that called `this.dispatchContext()` reads the protected field `this.dispatchEngineContext`; an override has no replacement, the engine builds the context once.
 
+### Mail and calendar approvals of a hook or the trust gate
+
+An approval asked by an agent's `beforeToolExecution` hook or by the trust gate now holds only for the account it was given for, like the approvals the write tools ask themselves. New in `@chamvi/core` for your own tools: `prepare` on `defineTool()` and `defineEffectTool()`, read with `toolPrepared(ctx)` ([Recording before anyone is asked](/guide/approvals#recording-before-anyone-is-asked)).
+
+### `ICheckpointRepository.findRun()`
+
+The checkpoint port has a new finder, `findRun(runId): Promise<Run | null>`: the run row, locked inside `transaction()`. A custom checkpoint repository must implement it (`describeCheckpointRepositoryContract` checks it); a custom `ICheckpointService` must honour the second argument of `save(checkpoint, fence?)`, since the engine relies on it to refuse the write of a worker that lost the run.
+
+### `IEffectService.save()` takes `keep`
+
+A custom `IEffectService` must honour the new third argument of `save(key, result, { keep })`: with `keep` a result the key already holds stays and is returned. The values of `once()` and `prepare` are recorded that way, so the first one stands when two workers run the same call.
+
+### `AbstractEntityService`, `createSystemActor()` and `isSystemActor()`
+
+All three are removed from `@chamvi/core`. A service that extended `AbstractEntityService` calls the functions instead: `isActorGranted(actor, name, attributes?)`, `isActorGrantedSome(actor, name)` and `assertActorGranted(actor, name, attributes?)`. The system actor has no replacement: in-process code calls the service methods that take no actor (`runService.findOne()`, `stateService.set()`).
+
 ### Long runs are compacted
 
 Two effects are on by default for every existing app:

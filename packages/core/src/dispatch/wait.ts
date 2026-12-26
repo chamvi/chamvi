@@ -120,6 +120,10 @@ async function waitFor(ctx: ToolContext<any>, runs: unknown, options: unknown): 
 
     assertFrameActive(frame, 'waitForDispatch()');
 
+    if (frame.preparing) {
+        throw new InvalidRunStateError(`waitForDispatch() cannot run in the prepare of the tool "${frame.toolName}".`);
+    }
+
     if (frame.streaming) {
         throw new InvalidRunStateError(`waitForDispatch() cannot run in the body of the streaming tool "${frame.toolName}".`);
     }

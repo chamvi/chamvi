@@ -8,6 +8,7 @@
 import type { ToolExecutionOptions, ToolSet } from 'ai';
 import { isObject } from 'smob';
 import { FatalToolError, ToolNotAllowedError } from '../errors/index.ts';
+import { assertToolPrepare } from '../tool/asserts.ts';
 import type { ToolContext, ToolTrust } from '../tool/types.ts';
 import { hasToolContext } from '../tool/helpers.ts';
 import { bindToolLimits } from '../limit/module.ts';
@@ -23,6 +24,7 @@ import {
     runToolCall,
 } from './frame.ts';
 import { isPromiseLike, stableHash, validateToolInput } from './helpers.ts';
+import { prepareToolCall } from './prepare.ts';
 import type {
     EffectHooks,
     IEffectService,
@@ -95,7 +97,8 @@ function toolCallIdOf(options: unknown): string {
  * Wraps every executable tool for one execution. Per call, in this order:
  * the tool-call frame (`runToolCall`, so emit() and approve() know the call
  * they belong to), the `allow` re-check (a refused call throws
- * ToolNotAllowedError, a tool error), the agent's `beforeToolExecution` hook
+ * ToolNotAllowedError, a tool error), the tool's `prepare` (once per call, its
+ * value recorded for a replay), the agent's `beforeToolExecution` hook
  * (a changed input is re-parsed by the tool's input schema), then for an
  * effect tool the at-most-once application per effect key (stored result,
  * then remote reconciliation, then execute; the key is computed from the
@@ -250,6 +253,10 @@ export function wrapToolsForRun(
 
         assertToolTrust(own, name);
 
+        const prepare = hasToolContext(def) ? (def as { prepare?: unknown }).prepare : undefined;
+
+        assertToolPrepare(prepare);
+
         const trust: ToolTrust = { ...own, ...options.trust?.tools?.[name] };
         const classified = trust.taint || trust.guardWhenTainted;
         const matches = async (flag: ToolTrust['guardWhenTainted'], input: unknown) => (typeof flag === 'function' ? flag(input, ctx) : flag === true);
@@ -280,6 +287,20 @@ export function wrapToolsForRun(
         };
         const before = async (input: unknown, callOptions: unknown): Promise<unknown> => {
             assertTrust(execution.run, Boolean(classified));
+
+            if (prepare) {
+                try {
+                    await prepareToolCall(prepare, input, ctx);
+                } catch (error) {
+                    // it may have read what the tool reads: its error is exposed like one of execute
+                    currentToolCall()!.taint = await matches(trust.taint, input);
+                    await untrusted();
+
+                    throw error;
+                }
+
+                assertActive();
+            }
 
             const next = await hooks.beforeToolExecution?.({
                 toolName: name,
@@ -322,7 +343,7 @@ export function wrapToolsForRun(
         };
 
         if (!(EFFECT in def)) {
-            if (!classified && !limited && !hooks.beforeToolExecution && !hooks.afterToolExecution) {
+            if (!classified && !limited && !prepare && !hooks.beforeToolExecution && !hooks.afterToolExecution) {
                 const passThrough = (input: unknown, callOptions: unknown) => {
                     const result = execute.call(def, input, callOptions);
 

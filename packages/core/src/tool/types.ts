@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { JSONValue } from 'ai';
 import type { IRunArtifacts } from '../artifact/types.ts';
 import type { ToolChannels } from '../channel/types.ts';
 import type { RunContext } from '../run/types.ts';
@@ -28,6 +29,22 @@ export type ToolTrust<I = any, S extends StateSchema = StateSchema> = {
      */
     approvalDetail?: (input: I, ctx: ToolContext<S>) => string | undefined | Promise<string | undefined>;
 };
+
+/**
+ * Notes what a call is about before anyone is asked about it (e.g. the
+ * identity of the account it acts on): runs once per tool call, before the
+ * agent's `beforeToolExecution` hook and the outbound gate, and its value is
+ * recorded with the call, so the call that runs again after an approval reads
+ * the same value through `toolPrepared(ctx)` instead of a new one. It gets the
+ * model's input: a hook may rewrite the input afterwards, so the tool checks
+ * that the value still fits its final input. A throw is a tool error: nothing
+ * is recorded and nobody asked. It cannot ask or wait itself (`approve()`,
+ * `waitForDispatch()`).
+ */
+export type ToolPrepare<I = any, S extends StateSchema = StateSchema> = (
+    input: I,
+    ctx: ToolContext<S>,
+) => JSONValue | undefined | Promise<JSONValue | undefined>;
 
 export type AgentTrust = {
     /** Policy for guarded calls in tainted runs; defaults to 'approve'. */

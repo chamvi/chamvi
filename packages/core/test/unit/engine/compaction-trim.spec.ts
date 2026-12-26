@@ -12,6 +12,7 @@ import {
     it,
 } from 'vitest';
 import {
+    COMPACTION_SUMMARY_PREFIX,
     compactionBoundary,
     estimateMessageTokens,
     splitCompactionTranscript,
@@ -266,6 +267,19 @@ describe('splitCompactionTranscript', () => {
         expect(splitCompactionTranscript([trigger, summary, ...old, last], options)).toEqual({
             trigger: [trigger],
             compactable: [summary, ...old],
+            kept: [],
+            tail: [last],
+        });
+    });
+
+    it('keeps a trigger that starts with the summary prefix after one recalled message', () => {
+        const notes: ModelMessage = { role: 'user', content: 'Notes' };
+        const trigger: ModelMessage = { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}written by a user` };
+        const old = [calls(['a']), results(['a', '1'])];
+
+        expect(splitCompactionTranscript([notes, trigger, ...old, last], { keepRecent: 1, retained: none })).toEqual({
+            trigger: [trigger],
+            compactable: [notes, ...old],
             kept: [],
             tail: [last],
         });

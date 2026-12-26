@@ -22,10 +22,9 @@ import { systemClock } from '../clock/index.ts';
 import type { IClock } from '../clock/index.ts';
 import type { ContextKey } from '../context/types.ts';
 import type { DispatchHost } from '../dispatch/types.ts';
-import { checkDefaultModel, resolveModelRef, resolveTranscriptionModelRef } from '../model/module.ts';
+import { resolveModelRef, resolveTranscriptionModelRef } from '../model/module.ts';
 import type { IModelResolver, ModelRef, TranscriptionModelRef } from '../model/types.ts';
 import type { IPeerResolver } from '../peer/types.ts';
-import { EngineSkills } from './skills/module.ts';
 import type { IEngineSkills } from './skills/types.ts';
 import type { IArtifactService } from '../artifact/types.ts';
 import type { ICheckpointService } from '../checkpoint/types.ts';
@@ -38,43 +37,24 @@ import type { ILockService } from '../lock/types.ts';
 import type { IRunService } from '../run/types.ts';
 import type { IStateService } from '../state/types.ts';
 import type { IStepService } from '../step/types.ts';
-import { EngineApprovals } from './approvals/module.ts';
 import type { IEngineApprovals } from './approvals/types.ts';
-import { EngineCancel } from './cancel/module.ts';
 import type { IEngineCancel } from './cancel/types.ts';
 import {
-    createDispatchEngineContext,
-    createEngineConversations,
-    engineServicesOf,
-    engineSettingsOf,
     provideEngineContextValue,
     provideEngineInternals,
     subscribeEngineEvent,
-    toEngineChannelMap,
 } from './context/helpers.ts';
-import { createEngineContext } from './context/module.ts';
 import type { EngineContext } from './context/types.ts';
-import { EngineConversations } from './conversations/module.ts';
 import type { IEngineConversations } from './conversations/types.ts';
 import type { DispatchEngineContext } from './dispatch/types.ts';
-import { EngineStartGuard } from './guard/module.ts';
 import type { IEngineStartGuard } from './guard/types.ts';
-import { EngineIntake } from './intake/module.ts';
 import type { IEngineIntake } from './intake/types.ts';
-import { EngineLifecycle } from './lifecycle/module.ts';
 import type { IEngineLifecycle } from './lifecycle/types.ts';
-import { EngineRemote } from './remote/caller/module.ts';
 import type { IEngineRemote } from './remote/caller/types.ts';
-import { assertPeerApprovals } from './remote/helpers/peers.ts';
-import { EnginePeerReceiver } from './remote/receiver/module.ts';
 import type { IEnginePeerReceiver } from './remote/receiver/types.ts';
-import type { RemoteEngineContext } from './remote/types.ts';
-import { RunQueue } from './queue/module.ts';
-import { EngineRegistry } from './registry/engine.ts';
+import type { RunQueue } from './queue/module.ts';
 import type { CancelReason, IEngineRegistry, PutAgentOptions } from './registry/types.ts';
-import { EngineRunner } from './runner/module.ts';
 import type { IEngineRunner } from './runner/types.ts';
-import { EngineSettlement } from './settlement/module.ts';
 import type { IEngineSettlement } from './settlement/types.ts';
 import type {
     ApprovalAnswer,
@@ -85,6 +65,7 @@ import type {
     IEngine,
     WakeOutcome,
 } from './types.ts';
+import { createEngineParts } from './wiring/index.ts';
 
 export class Engine implements IEngine {
     /** The rules of runs over the run repository. */
@@ -138,7 +119,7 @@ export class Engine implements IEngine {
      * since is cancelled at admission, whatever the clock read. Removed when
      * the run starts or is cancelled here; a failed cancel keeps it.
      */
-    protected readonly checkedRuns = new Map<string, Agent>();
+    protected readonly checkedRuns: Map<string, Agent>;
 
     /** The registered channels by name, in registration order. */
     protected readonly channels: Map<string, IChannel<any, any>>;
@@ -200,7 +181,6 @@ export class Engine implements IEngine {
     protected readonly skills: IEngineSkills;
 
     constructor(opts: EngineOptions) {
-        this.skills = new EngineSkills(opts.skills);
         this.runService = opts.runService;
         this.stepService = opts.stepService;
         this.checkpointService = opts.checkpointService;
@@ -213,165 +193,46 @@ export class Engine implements IEngine {
         this.connectionService = opts.connectionService;
         this.limitService = opts.limitService;
         this.conversationService = opts.conversationService;
-        this.conversations = createEngineConversations(opts);
-        this.channels = toEngineChannelMap(opts.channels ?? []);
         this.clock = opts.clock ?? systemClock;
         this.peers = opts.peers;
         this.model = opts.model;
         this.models = opts.models;
-        this.context = createEngineContext({
-            ...engineServicesOf(this),
-            ...engineSettingsOf(opts),
-            peers: this.peers,
-            clock: this.clock,
-            // forwards the arguments as given: a caller's onError(error) stays a one-argument call
-            onError: (...args) => this.onError(...args),
-            isStarted: () => this.lifecycle.isStarted(),
-            isDraining: () => this.lifecycle.isDraining(),
-            getAgent: (name) => this.agents.get(name),
-            getChannel: (name) => this.channels.get(name),
-        });
-        this.dispatchEngineContext = createDispatchEngineContext(this.context, {
-            resume: (run, waitId, record, step, stale) => this.approvals.resume(run, waitId, record, step, stale),
-            cancel: (runId, reason) => this.cancelRun(runId, reason),
-        });
-        this.registry = new EngineRegistry({
-            ...this.context,
-            model: this.model,
-            models: this.models,
-            skills: this.skills,
-            hasConversations: this.conversations !== undefined,
-            engine: this,
-            preparationSignal: () => this.lifecycle.preparationSignal(),
-            cancelRun: (runId, reason) => this.cancelRun(runId, reason),
-        }, opts.agents);
-        this.agents = this.registry.state.agents;
-        this.revisions = this.registry.state.revisions;
-        checkDefaultModel({ model: this.model, models: this.models });
-        this.intake = new EngineIntake({
-            ...this.context,
-            agentRevision: (name) => this.revisions.get(name),
-            isReplacing: (name) => this.registry.state.replacing.has(name),
-            checkedRuns: this.checkedRuns,
-            cancelReplaced: (runId, name) => this.cancellation.cancelReplaced(runId, name),
-            pump: () => this.queue.pump(),
-            createRun: (envelope, parent, conversation, taintSource) => this.createRun(envelope, parent, conversation, taintSource),
-        });
-        provideEngineInternals(this.context.provided, this.registry.modelContext, this.clock, this.createDispatchHost());
-
-        if (opts.peers) {
-            assertPeerApprovals(opts.peers, (name) => this.channels.get(name));
-
-            const remoteContext: RemoteEngineContext = {
-                // the context's lockService, effectService, getAgent, getChannel and detach, under the dispatch context
-                ...this.context,
-                ...this.dispatchEngineContext,
-                peers: opts.peers,
-                // through the engine's public lookups, so a subclass or a spy sees them
-                getAgent: (name) => this.getAgent(name),
-                getChannel: (name) => this.getChannel(name),
-                peerEvent: (run) => this.peerReceiver?.onRunEvent(run),
-            };
-
-            this.remote = new EngineRemote(remoteContext);
-            this.peerReceiver = new EnginePeerReceiver(remoteContext);
-        }
-
-        this.settlement = new EngineSettlement({
-            emit: this.context.emit,
-            reconcileConversation: (run) => this.conversationOperations.reconcile(run),
-            remote: this.remote,
-            peerReceiver: this.peerReceiver,
-            dispatch: this.dispatchEngineContext,
-        });
-
-        for (const agent of opts.agents) {
-            this.registry.assertRegistrable(agent);
-        }
-
         // eslint-disable-next-line no-console
         this.onError = opts.onError ?? ((error) => console.error('[chamvi]', error));
 
-        this.queue = new RunQueue({
-            // the context's lockService, runService, getAgent, clock, owner and claimTtlMs
-            ...this.context,
-            concurrencyMaxRuns: opts.concurrencyMaxRuns ?? 4,
-            getAgent: (name) => this.getAgent(name),
-            execute: (run) => this.runner.guardedExecute(run),
-            onError: (error, run) => this.onError(error, run),
-            onRunUpdated: (run) => this.context.emit({ type: 'run.updated', run }),
-            onPoll: async () => {
-                await this.tick();
-                await this.recover();
-            },
-            onLeaseLost: (runId) => this.runner.loseLease(runId),
-            prepareStart: () => this.guard.prepareStart(),
-            beforeList: () => this.guard.pruneCheckedRuns(),
-        });
-        this.cancellation = new EngineCancel({
-            ...this.context,
-            conversations: this.conversations,
-            checkedRuns: this.checkedRuns,
-            agentRevision: (name) => this.revisions.get(name),
-            settlement: this.settlement,
-            cancelRun: (runId, reason) => this.cancelRun(runId, reason),
-        });
-        this.conversationOperations = new EngineConversations({
-            ...this.context,
-            conversations: this.conversations,
+        const parts = createEngineParts(opts, {
             engine: this,
-            dispatch: (envelope) => this.dispatch(envelope),
-            createRun: (envelope, parent, conversation) => this.createRun(envelope, parent, conversation),
-            retryDeferred: () => this.queue.retryDeferred(),
-            pump: () => this.queue.pump(),
-        });
-        this.guard = new EngineStartGuard({
-            ...this.context,
-            registry: this.registry.state,
-            skills: this.skills,
-            checkedRuns: this.checkedRuns,
-            isStartAborted: () => this.lifecycle.isStartAborted(),
+            // forwards the arguments as given: a caller's onError(error) stays a one-argument call
+            onError: (...args) => this.onError(...args),
+            createRun: (...args) => this.createRun(...args),
             cancelRun: (runId, reason) => this.cancelRun(runId, reason),
-        });
-        this.runner = new EngineRunner({
-            ...this.context,
-            engine: this,
             execute: (run, signal) => this.execute(run, signal),
             finish: (id, patch) => this.finish(id, patch),
-            registry: this.registry.state,
-            skills: this.skills,
-            model: this.model,
-            models: this.models,
-            conversations: this.conversations,
-            conversationOperations: this.conversationOperations,
-            queue: this.queue,
-            guard: this.guard,
-            checkedRuns: this.checkedRuns,
-            remote: this.remote,
-            settlement: this.settlement,
-            pause: (run, request, usage) => this.approvals.pause(run, request, usage),
         });
-        this.approvals = new EngineApprovals({
-            ...this.context,
-            conversations: this.conversations,
-            remote: this.remote,
-            peerReceiver: this.peerReceiver,
-            engine: this,
-            pump: () => this.queue.pump(),
-            cancelStored: (runId, expectStatus, reason) => this.cancellation.cancelStored(runId, expectStatus, reason),
-            ownedUpdate: (id, patch) => this.runner.ownedUpdate(id, patch),
-            dispatch: this.dispatchEngineContext,
-        });
-        this.lifecycle = new EngineLifecycle({
-            ...this.context,
-            queue: this.queue,
-            skills: this.skills,
-            conversations: this.conversations,
-            staleCancels: this.guard.staleCancels,
-            engine: this,
-            listAgents: () => this.agents.values().toArray(),
-            listChannels: () => Array.from(this.channels.values()),
-        });
+
+        this.skills = parts.skills;
+        this.conversations = parts.conversations;
+        this.channels = parts.channels;
+        this.checkedRuns = parts.checkedRuns;
+        this.context = parts.context;
+        this.dispatchEngineContext = parts.dispatchEngineContext;
+        this.registry = parts.registry;
+        this.agents = parts.registry.state.agents;
+        this.revisions = parts.registry.state.revisions;
+        this.intake = parts.intake;
+        this.remote = parts.remote;
+        this.peerReceiver = parts.peerReceiver;
+        this.settlement = parts.settlement;
+        this.queue = parts.queue;
+        this.cancellation = parts.cancellation;
+        this.conversationOperations = parts.conversationOperations;
+        this.guard = parts.guard;
+        this.runner = parts.runner;
+        this.approvals = parts.approvals;
+        this.lifecycle = parts.lifecycle;
+
+        // after the fields: createDispatchHost() (a subclass may wrap it) reads `this.intake`
+        provideEngineInternals(this.context.provided, this.registry.modelContext, this.clock, this.createDispatchHost());
     }
 
     async dispatch(envelope: DispatchEnvelope): Promise<{ runId: string; deduplicated: boolean }> {

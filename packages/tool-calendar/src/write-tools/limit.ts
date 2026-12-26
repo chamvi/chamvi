@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError, once } from '@chamvi/core';
+import { InvalidAgentDefinitionError, once, toolPrepared } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import { isObject } from 'smob';
@@ -25,6 +25,7 @@ import {
     CALENDAR_DELETE_LISTING_ONCE,
 } from './constants.ts';
 import type {
+    CalendarAccountRecord,
     CalendarCreateInput,
     CalendarCreateShown,
     CalendarDeleteBackup,
@@ -136,12 +137,24 @@ export function calendarIdentityOf(source: CalendarWriteClientSource, ctx: ToolC
 }
 
 /**
+ * What the `prepare` of a write tool records: `account` and its identity when the call is first made, before the
+ * agent's `beforeToolExecution` hook or the outbound gate asks anyone. No request.
+ */
+export function calendarAccountRecordOf(source: CalendarWriteClientSource, ctx: ToolContext, account: string): CalendarAccountRecord {
+    return { account, identity: calendarIdentityOf(source, ctx, account) };
+}
+
+/**
  * Whether `account` is another server or user than when this call was first made: a stored account can be replaced
- * while the owner decides. The first use in a call records the identity (`once()`), so `alreadyApplied` calls it
- * before any approval of `execute` or of a limit, the agent's own included.
+ * while the owner decides. Compared with what `prepare` recorded. For an account a hook rewrote the input to, the
+ * first use in the call records it, so `alreadyApplied` calls this before any approval of `execute` or of a limit, the
+ * agent's own included. A call that waited since before `prepare` existed holds that record already, and it wins.
  */
 export async function isCalendarAccountReplaced(source: CalendarWriteClientSource, ctx: ToolContext, account: string): Promise<boolean> {
-    const recorded = await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => calendarIdentityOf(source, ctx, account));
+    const prepared = toolPrepared<CalendarAccountRecord>(ctx);
+    const recorded = await once(ctx, CALENDAR_ACCOUNT_ONCE, async () => (prepared?.account === account ?
+        prepared.identity :
+        calendarIdentityOf(source, ctx, account)));
 
     // read after the wait: the account as late as possible before what follows
     return recorded !== calendarIdentityOf(source, ctx, account);

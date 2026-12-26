@@ -8,6 +8,7 @@
 import type { ModelMessage, StepResult, ToolSet } from 'ai';
 import type { CompactionStepOutput, Usage } from '@chamvi/core-kit';
 import { DEFAULT_CONTEXT_KEEP_RECENT, DEFAULT_CONTEXT_THRESHOLD_PERCENT } from '../../../agent/constants.ts';
+import { rewrittenAt } from '../../../checkpoint/helpers.ts';
 import { IncompleteResponseError } from '../../../errors/index.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import { resolveContextWindow } from '../../../model/module.ts';
@@ -38,12 +39,20 @@ export class ExecutionCompaction {
 
     protected readonly settings: CompactionSettings;
 
-    /** The estimate the last compaction of this execution left; the next one waits until it grew. */
+    /** The estimate the run's last compaction left, a failed attempt's too; the next one waits until it grew. */
     protected estimateAtLastCompaction: number | undefined;
 
     constructor(execution: RunExecution, settings: CompactionSettings) {
         this.execution = execution;
         this.settings = settings;
+
+        // across executions: a resume must not pay a failing summary again
+        const last = execution.compactions.at(-1)?.output as CompactionStepOutput | undefined;
+
+        // what fitted a larger (or unknown) window says nothing about this one: waiting for growth could overflow it
+        if (last?.contextWindow !== undefined && last.contextWindow <= settings.contextWindow) {
+            this.estimateAtLastCompaction = last.tokens.after;
+        }
     }
 
     /** Called before a model call with the stream's steps so far; true when the execution's stored messages were rewritten. */
@@ -199,11 +208,13 @@ export class ExecutionCompaction {
             return false;
         }
 
-        const finishedAt = new Date(ctx.clock.now());
+        // later than the checkpoint it replaces, so storedCompactions() can tell whether the replacement landed
+        const finishedAt = rewrittenAt(execution.revision!, new Date(ctx.clock.now()));
         const output: CompactionStepOutput = {
             stage: pass.stage,
             messages: pass.counts,
             tokens: pass.tokens,
+            contextWindow: this.settings.contextWindow,
             ...(pass.usage ? { usage: pass.usage } : {}),
         };
         const step = await execution.append({
@@ -220,14 +231,12 @@ export class ExecutionCompaction {
         }
 
         // replaces the checkpoint of the last completed step: index N keeps meaning "step N finished"
-        if (pass.changed && !await execution.guarded(() => ctx.checkpointService.save({
-            runId: ctx.run.id,
+        if (pass.changed && !await execution.saveCheckpoint({
             stepIndex: execution.stepIndex - 1,
             messages: pass.messages,
             ...(execution.lastFinishReason !== undefined ? { finishReason: execution.lastFinishReason } : {}),
-            ...execution.checkpointConversation(),
             createdAt: finishedAt,
-        }))) {
+        })) {
             return false;
         }
 

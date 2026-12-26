@@ -158,7 +158,9 @@ export class EngineRunner implements IEngineRunner {
             }),
             onDelta: (delta) => this.ctx.emit({ type: 'run.delta', delta }),
             pause: (request, usage) => this.ctx.pause(run, request, usage),
+            owner: this.ctx.owner,
             ownsRun: () => this.ownsRun(run.id),
+            loseLease: () => this.loseLease(run.id),
             provided: this.ctx.provided,
         };
     }

@@ -14,6 +14,8 @@ export type CompactionStepOutput = {
     stage: CompactionStage;
     messages: { before: number; after: number };
     tokens: { before: number; after: number };
+    /** The context window it compacted for, in tokens; absent on a step stored before it was recorded. */
+    contextWindow?: number;
     /** The summary call's usage, also of a failed one (a trim with an `error`) that reported it; absent without a call. */
     usage?: Usage;
 };

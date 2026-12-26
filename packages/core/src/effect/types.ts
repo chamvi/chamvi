@@ -39,6 +39,14 @@ export type ToolCallFrame = {
     stepIndex: number;
     /** How many approve() calls this tool call made so far. */
     approvals: number;
+    /**
+     * True while the tool's `prepare` runs: approve() and waitForDispatch()
+     * are refused there. It does not run again on a replay, so an ordinal it
+     * took would shift onto the hook's or the tool's own approval.
+     */
+    preparing?: boolean;
+    /** The recorded value of the tool's `prepare`: `toolPrepared()` reads it. */
+    prepared?: unknown;
     /** How many waitForDispatch() calls this tool call made so far (absent: none). */
     waits?: number;
     /** Automatic bound approvals never consume ordinary approve() ordinals. */
@@ -126,6 +134,11 @@ export type EffectResult = {
     result: unknown;
 };
 
+export type EffectSaveOptions = {
+    /** Leave a result the key already holds as it is: the first one stands. Default false. */
+    keep?: boolean;
+};
+
 /**
  * The operations of `EffectService`. Anything that satisfies it can stand in
  * for the service: the engine, the channels and the HTTP API take this type.
@@ -136,6 +149,6 @@ export interface IEffectService {
     /** As `findOne`; RepositoryNotFoundError when the key holds no result. */
     findOneOrFail(key: string): Promise<EffectResult>;
 
-    /** Records `result` under `key`, replacing a stored one; `undefined` is stored as `null`. */
-    save(key: string, result: unknown): Promise<EffectResult>;
+    /** Records `result` under `key`, replacing a stored one unless `keep`; `undefined` is stored as `null`. Resolves what the key holds. */
+    save(key: string, result: unknown, options?: EffectSaveOptions): Promise<EffectResult>;
 }

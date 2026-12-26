@@ -18,17 +18,25 @@ import {
     CheckpointService,
     ConversationService,
     type ICheckpointService,
+    LeaseLostError,
     RunNotFoundError,
+    RunService,
     systemClock,
 } from '@chamvi/core';
 import type { Checkpoint, CheckpointRecord } from '@chamvi/core-kit';
 import { testUuid } from '@chamvi/test-kit';
 import { DatabaseCheckpointRepository } from '../../../../src/repositories/checkpoint/index.ts';
 import { DatabaseConversationRepository } from '../../../../src/repositories/conversation/index.ts';
+import { DatabaseRunRepository } from '../../../../src/repositories/run/index.ts';
 import { createBarrier } from '../../../utils/barrier.ts';
 import type { Barrier } from '../../../utils/barrier.ts';
 import { seedRun } from '../../../utils/conversation.ts';
-import { createTestDataSource, describePostgres, truncateRepository } from '../../../utils/database.ts';
+import {
+    createTestDataSource,
+    describePostgres,
+    truncateRepository,
+    untilLockWait,
+} from '../../../utils/database.ts';
 
 /**
  * Holds each transaction's single-row read at a barrier, so two first
@@ -141,6 +149,39 @@ describePostgres('CheckpointService on PostgreSQL', () => {
         expect((await checkpoints.findOne(testUuid('r1')))!.stepIndex).toBe(5);
     });
 
+    it('refuses a fenced save after another owner claimed the run: the new owner\'s checkpoint stays', async () => {
+        const runs = new RunService({ repository: new DatabaseRunRepository(dataSource), clock: systemClock });
+
+        await runs.claim(testUuid('r1'), 'A', 60_000);
+
+        const read = await checkpoints.save(checkpointOf(0), { owner: 'A' });
+
+        await runs.update(testUuid('r1'), { claim: undefined }, { expectOwner: 'A' });
+        await runs.claim(testUuid('r1'), 'B', 60_000);
+
+        const kept = await checkpoints.save(checkpointOf(0, { finishReason: 'by-b' }), { owner: 'B', expected: read });
+
+        await expect(checkpoints.save(checkpointOf(0, { finishReason: 'by-a' }), { owner: 'A', expected: read }))
+            .rejects.toBeInstanceOf(LeaseLostError);
+        // the owner alone is not enough: the index was rewritten since this read
+        await expect(checkpoints.save(checkpointOf(0, { finishReason: 'stale' }), { owner: 'B', expected: read }))
+            .rejects.toBeInstanceOf(LeaseLostError);
+        expect(await checkpoints.findOne(testUuid('r1'))).toStrictEqual(kept);
+        expect(kept.finishReason).toBe('by-b');
+    });
+
+    it('concurrent fenced first checkpoints store one and refuse the other', async () => {
+        await new RunService({ repository: new DatabaseRunRepository(dataSource), clock: systemClock }).claim(testUuid('r1'), 'A', 60_000);
+
+        const results = await Promise.allSettled([
+            checkpoints.save(checkpointOf(0), { owner: 'A' }),
+            checkpoints.save(checkpointOf(0), { owner: 'A' }),
+        ]);
+
+        expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+        expect((results.find((result) => result.status === 'rejected') as PromiseRejectedResult).reason).toBeInstanceOf(LeaseLostError);
+    });
+
     it('returns from save what the next read returns, a conversation provenance included', async () => {
         const conversations = new ConversationService({ repository: new DatabaseConversationRepository(dataSource), clock: systemClock });
         const scope = await conversations.resolve({
@@ -179,5 +220,26 @@ describePostgres('CheckpointService on PostgreSQL', () => {
 
         expect(error).toBeInstanceOf(EntityRelationError);
         expect(error).toMatchObject({ entity: 'checkpoint', relation: 'conversation' });
+    });
+
+    it('findRun inside a transaction makes a change of the run wait for the row lock', async () => {
+        const runs = new DatabaseRunRepository(dataSource);
+        const order: string[] = [];
+        let change: Promise<void> | undefined;
+
+        await new DatabaseCheckpointRepository(dataSource).transaction(async (repository) => {
+            await repository.findRun(testUuid('r1'));
+            change = runs.transaction(async (own) => {
+                const run = (await own.findOneById(testUuid('r1')))!;
+
+                order.push('changed');
+                await own.save(own.merge(run, { claim: { owner: 'B', expiresAt: new Date(60_000) } }));
+            });
+            await untilLockWait(dataSource);
+            order.push('held');
+        });
+        await change;
+
+        expect(order).toEqual(['held', 'changed']);
     });
 });

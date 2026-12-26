@@ -93,7 +93,7 @@ Every replica compares the stored connections with the ones it loaded, every `CO
 
 - **A connection's page works behind several replicas.** The live view needs the replica that runs the connection. When a request reaches another one, the page falls back to reading the state every 15 seconds and opens the live view again once a replica that runs the connection answers. A QR code stays while the live view reconnects, at most 15 seconds, and goes as soon as the answer says there is none. A deleted connection shows "not found".
 
-Known limits: an approval asked by an agent's own `beforeToolExecution` hook, or by the trust gate (`guardWhenTainted` turned on for a write tool), comes before the tool notes the account, so an account replaced while that approval waits is not noticed. A database read that never answers holds up the polling of that replica for 60 seconds, then the poll counts as failed and the next one runs. The GitHub channel's own work outside a tool call takes the App once per comment it sends and once per delivery it receives, so a change in between shows from the next one on.
+Known limits: an approval asked by an agent's own `beforeToolExecution` hook, or by the trust gate (`guardWhenTainted` turned on for a write tool), covers the account the model named, not the name of the calendar and not an account the hook rewrites the call to. A database read that never answers holds up the polling of that replica for 60 seconds, then the poll counts as failed and the next one runs. The GitHub channel's own work outside a tool call takes the App once per comment it sends and once per delivery it receives, so a change in between shows from the next one on.
 
 ### When stored secrets cannot be read
 

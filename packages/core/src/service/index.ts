@@ -6,4 +6,3 @@
  */
 
 export * from './helpers.ts';
-export * from './module.ts';

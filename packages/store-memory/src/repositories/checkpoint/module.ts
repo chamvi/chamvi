@@ -6,9 +6,11 @@
  */
 
 import type { ICheckpointRepository } from '@chamvi/store';
-import type { CheckpointRecord } from '@chamvi/core-kit';
+import type { CheckpointRecord, Run } from '@chamvi/core-kit';
 import { MemoryEntityRepository } from '../../entity/module.ts';
 import type { MemoryRepositoryOptions } from '../../entity/types.ts';
+import type { MemoryTransaction } from '../../registry/types.ts';
+import { MemoryRunRepository } from '../run/module.ts';
 
 /**
  * Checkpoints in the registry (entity `checkpoint`, key `id`, `runId`
@@ -16,6 +18,9 @@ import type { MemoryRepositoryOptions } from '../../entity/types.ts';
  * stored as given.
  */
 export class MemoryCheckpointRepository extends MemoryEntityRepository<CheckpointRecord> implements ICheckpointRepository {
+    /** The run rows of the registry, read by `findRun` only. */
+    protected runs: MemoryRunRepository;
+
     constructor(options: MemoryRepositoryOptions) {
         super({
             entity: 'checkpoint',
@@ -27,5 +32,19 @@ export class MemoryCheckpointRepository extends MemoryEntityRepository<Checkpoin
                 { field: 'conversation.scopeId', entity: 'conversation' },
             ],
         });
+
+        this.runs = new MemoryRunRepository(options);
+    }
+
+    async findRun(runId: string): Promise<Run | null> {
+        return this.runs.findOneById(runId);
+    }
+
+    protected override bind(transaction: MemoryTransaction): this {
+        const bound = super.bind(transaction);
+
+        bound.runs = this.bindChild(this.runs, transaction);
+
+        return bound;
     }
 }

@@ -12,13 +12,13 @@ import { and, defineQuery, eq } from '@rapiq/core';
 import type { IQuery } from '@rapiq/core';
 import { uuidv7 } from 'uuidv7';
 import type { IStateDocumentRepository, IStateRepository } from '@chamvi/store';
+import { assertActorGranted, isActorGranted } from '../actor/helpers.ts';
 import type { ActorContext } from '../actor/types.ts';
 import { requireAgent } from '../agent/helpers.ts';
 import type { Agent } from '../agent/types.ts';
 import { RepositoryNotFoundError } from '../errors/index.ts';
 import { agentResource } from '../permission/agent.ts';
 import type { AgentScope } from '../permission/types.ts';
-import { AbstractEntityService } from '../service/module.ts';
 import { validateBody } from '../service/helpers.ts';
 import { assertCollection, readDocumentWhere, topLevelConditions } from './helpers.ts';
 import type {
@@ -38,7 +38,7 @@ import type {
  * top-level equality and list by document id. The `get*` methods and
  * `save` serve an actor and check its permissions first.
  */
-export class StateService extends AbstractEntityService implements IStateService {
+export class StateService implements IStateService {
     protected repository: IStateRepository;
 
     protected documentRepository: IStateDocumentRepository;
@@ -46,7 +46,6 @@ export class StateService extends AbstractEntityService implements IStateService
     protected validator: StateValidator;
 
     constructor(ctx: StateServiceContext) {
-        super();
         this.validator = new StateValidator();
         this.repository = ctx.repository;
         this.documentRepository = ctx.documentRepository;
@@ -247,11 +246,11 @@ export class StateService extends AbstractEntityService implements IStateService
         actor: ActorContext,
         options: AgentScope,
     ): Promise<Agent> {
-        await this.assertGranted(actor, permission, { name });
+        await assertActorGranted(actor, permission, { name });
 
         const agent = requireAgent(options.agents, name);
 
-        if (agent.definition.private === true && !await this.isGranted(actor, Permission.AGENT_READ, agentResource(agent.name, agent))) {
+        if (agent.definition.private === true && !await isActorGranted(actor, Permission.AGENT_READ, agentResource(agent.name, agent))) {
             throw new ForbiddenError({ message: `State of agent "${agent.name}" needs ${Permission.AGENT_READ}.` });
         }
 

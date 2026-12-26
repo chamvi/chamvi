@@ -275,6 +275,7 @@ describe('domain records', () => {
             stage: kit.CompactionStage;
             messages: { before: number; after: number };
             tokens: { before: number; after: number };
+            contextWindow?: number;
             usage?: kit.Usage;
         }>();
     });

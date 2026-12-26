@@ -8,7 +8,7 @@
 import { ValidationError } from '@chamvi/errors';
 import type { SimpleRunContext } from '../../agent/types.ts';
 import { bindRunSnapshot } from '../../dispatch/helpers/index.ts';
-import { endExecution, endToolCall, runToolCall } from '../../effect/frame.ts';
+import { endToolCall, runToolCall } from '../../effect/frame.ts';
 import type { ToolCallFrame } from '../../effect/types.ts';
 import { InvalidAgentDefinitionError } from '../../errors/index.ts';
 import { RunStatus } from '@chamvi/core-kit';
@@ -19,7 +19,13 @@ import { assertTrust, bindTrust } from '../../trust/module.ts';
 import { resolveBudget, timeoutSignal } from '../budget.ts';
 import { assertApprovalFits } from '../approvals/message.ts';
 import { createSimpleTools } from './simple-tools.ts';
-import { assembleTools, createToolContext, toRunError } from './helpers/index.ts';
+import {
+    assembleTools,
+    closeExecution,
+    createToolContext,
+    persistTaint,
+    toRunError,
+} from './helpers/index.ts';
 import type { ExecuteContext, ExecutionGate, SimpleToolStep } from './types.ts';
 
 /** The synthetic tool call a simple run's `run()` executes in: part of its approval and wait ids (`0:run:<n>`). */
@@ -84,6 +90,8 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     // aborted on every exit, so work run() left behind sees the end of its execution
     const local = new AbortController();
     const signal = AbortSignal.any([ctx.signal, local.signal, ...(timeout ? [timeout.signal] : [])]);
+    // ended together with run()'s frame, before its steps and the settle
+    const gate: ExecutionGate = { ended: false, releases: new Set() };
     const runContext: RunContext = {
         runId: run.id,
         agent: run.agent,
@@ -95,14 +103,12 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
         taint: run.taint,
         policy: agent.definition.trust,
         now: () => new Date(clock.now()),
-        persist: (taint) => ctx.update({ taint }),
+        persist: persistTaint(ctx, gate),
         engine: ctx.engine,
     });
 
     bindRunSnapshot(runContext);
 
-    // ended together with run()'s frame, before its steps and the settle
-    const gate: ExecutionGate = { ended: false, releases: new Set() };
     const toolContext = createToolContext(ctx, runContext, gate);
     const frame: ToolCallFrame = {
         runId: run.id,
@@ -192,9 +198,15 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     }
 
     endToolCall(frame);
-    endExecution(gate);
+
+    const closed = closeExecution(gate);
+
     local.abort();
     timeout?.clear();
+
+    // the writes in flight land before the run settles or pauses, never after: a late one would read as a lost claim
+    await closed;
+    await steps;
 
     const usage = { ...run.usage };
 
@@ -226,9 +238,7 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
         outcome = json ? { output: json.value } : { error: new ValidationError(`The output of simple agent "${agent.name}" is not JSON-serialisable.`) };
     }
 
-    // after the steps of the ctx.tools calls; a run another owner took over gets no step from this execution
-    await steps;
-
+    // a run another owner took over gets no step from this execution
     if (!ctx.ownsRun || await ctx.ownsRun()) {
         const step: Step = {
             runId: run.id,

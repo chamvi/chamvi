@@ -71,6 +71,9 @@ describe('public api', () => {
         expectTypeOf<core.IEngine['artifactService']>().toEqualTypeOf<core.IArtifactService>();
         expectTypeOf<core.IEngine['stateService']>().toEqualTypeOf<core.IStateService>();
         expectTypeOf<core.CheckpointServiceContext['repository']>().toEqualTypeOf<ICheckpointRepository>();
+        expectTypeOf<Parameters<core.ICheckpointService['save']>[1]>().toEqualTypeOf<core.CheckpointFence | undefined>();
+        expectTypeOf<Parameters<core.IEffectService['save']>[2]>().toEqualTypeOf<core.EffectSaveOptions | undefined>();
+        expectTypeOf<core.CheckpointFence['expected']>().toEqualTypeOf<core.CheckpointRevision | undefined>();
         expectTypeOf<core.EffectServiceContext['repository']>().toEqualTypeOf<IEffectRepository>();
         expectTypeOf<core.ArtifactServiceContext['repository']>().toEqualTypeOf<IArtifactRepository>();
         expectTypeOf<core.StateServiceContext['repository']>().toEqualTypeOf<IStateRepository>();
@@ -234,6 +237,7 @@ describe('public api', () => {
         'outboundApproved',
         'once',
         'toolLimitApproved',
+        'toolPrepared',
         'runSource',
         'BudgetExceededError',
         'ArtifactNotFoundError',
@@ -302,13 +306,11 @@ describe('public api', () => {
         'storedConnectionFields',
         'storedConnectionName',
         'createSwappableClient',
-        'createSystemActor',
-        'isSystemActor',
         'createHolderActor',
         'isActorGranted',
         'isActorGrantedSome',
+        'assertActorGranted',
         'forbidden',
-        'AbstractEntityService',
         'agentNotFound',
         'requireAgent',
         'agentResource',

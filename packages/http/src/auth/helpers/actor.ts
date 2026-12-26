@@ -14,7 +14,7 @@ import { toInvoker } from './principal.ts';
 /**
  * The actor a core service checks a request's principal with (authup's
  * `buildActorContext`): an evaluator over the principal itself, at the
- * clock's time, and the principal as an invoker. Never the system actor.
+ * clock's time, and the principal as an invoker.
  * `identity` is built on first read only (`toInvoker()` copies the
  * authorization), so a check never depends on it.
  */

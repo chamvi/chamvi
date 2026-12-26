@@ -16,7 +16,12 @@ import {
 } from '@chamvi/access';
 import { ForbiddenError, httpStatusOf } from '@chamvi/errors';
 import type { ActorContext } from '@chamvi/core';
-import { forbidden, isActorGranted, isActorGrantedSome } from '@chamvi/core';
+import {
+    assertActorGranted,
+    forbidden,
+    isActorGranted,
+    isActorGrantedSome,
+} from '@chamvi/core';
 
 function restricted(name: string, query: Record<string, unknown>): PermissionBinding {
     return {
@@ -84,6 +89,8 @@ describe('actor helpers', () => {
 
         await expect(isActorGranted({ permissionEvaluator: evaluator }, 'x')).rejects.toBe(failure);
         await expect(isActorGrantedSome({ permissionEvaluator: evaluator }, 'x')).rejects.toBe(failure);
+        await expect(assertActorGranted({ permissionEvaluator: evaluator }, 'x')).rejects.toBe(failure);
+        await expect(assertActorGranted({ permissionEvaluator: evaluator }, 'x', {})).rejects.toBe(failure);
     });
 
     it('builds the 403 of a missing permission', () => {
@@ -92,5 +99,26 @@ describe('actor helpers', () => {
         expect(error).toBeInstanceOf(ForbiddenError);
         expect(error.message).toBe('Missing permission "x".');
         expect(httpStatusOf(error)).toBe(403);
+    });
+});
+
+describe('assertActorGranted', () => {
+    const name = Permission.RUN_READ;
+    const actor = actorOf({ bindings: [restricted(name, { agent: 'echo' })] });
+
+    it('passes the collection gate without attributes', async () => {
+        await expect(assertActorGranted(actor, name)).resolves.toBeUndefined();
+        await expect(assertActorGranted(actor, name, { agent: 'echo' })).resolves.toBeUndefined();
+    });
+
+    it('refuses a resource outside the grant with the 403 of the permission', async () => {
+        const error = await assertActorGranted(actor, name, { agent: 'x' }).catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ForbiddenError);
+        expect((error as ForbiddenError).message).toBe(`Missing permission "${name}".`);
+    });
+
+    it('refuses an actor without the permission', async () => {
+        await expect(assertActorGranted(actor, Permission.AGENT_READ)).rejects.toThrow(`Missing permission "${Permission.AGENT_READ}".`);
     });
 });

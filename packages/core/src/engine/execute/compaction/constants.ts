@@ -21,8 +21,11 @@ export const COMPACTION_GROWTH_PERCENT = 0.1;
 /** The marker between head and tail; `{count}` is the removed length in characters. */
 export const COMPACTION_TRIM_MARKER = '\n[chamvi: {count} characters removed by compaction]\n';
 
-/** Starts the message that replaces the summarized part. */
+/** Starts the message that replaces the summarized part: for the model only, what marks a summary is its provider options. */
 export const COMPACTION_SUMMARY_PREFIX = '[chamvi: summary of the earlier part of this run]\n';
+
+/** The provider options of a stored summary message: its identity, taken off before a model call. */
+export const COMPACTION_SUMMARY_OPTIONS = { chamvi: { compactionSummary: true } };
 
 /** Reasoning tokens count too, for a model that reports them as output. */
 export const COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS = 4000;

@@ -6,6 +6,7 @@
  */
 
 import { endExecution } from '../../effect/frame.ts';
+import { closeExecution } from './helpers/index.ts';
 import { RunExecution } from './run/module.ts';
 import type { ExecuteContext, ExecutionGate } from './types.ts';
 
@@ -21,16 +22,16 @@ import type { ExecuteContext, ExecutionGate } from './types.ts';
  */
 export async function executeRun(ctx: ExecuteContext): Promise<void> {
     const gate: ExecutionGate = { ended: false, releases: new Set() };
-    // every settle and pause runs after the step-end and pending-call writes in flight landed
+    // every settle and pause runs after the step-end, pending-call and taint writes in flight landed
     const gated: ExecuteContext = {
         ...ctx,
-        finish: (patch) => {
-            endExecution(gate);
+        finish: async (patch) => {
+            await closeExecution(gate);
 
             return ctx.finish(patch);
         },
-        pause: (request, usage) => {
-            endExecution(gate);
+        pause: async (request, usage) => {
+            await closeExecution(gate);
 
             return ctx.pause(request, usage);
         },

@@ -16,7 +16,13 @@ import {
 import { z } from 'zod';
 import { defineTool } from '@chamvi/core';
 import type { EngineEvent, IEngine, ModelAgentDefinition } from '@chamvi/core';
-import { COMPACTION_SUMMARY_PREFIX, COMPACTION_SUMMARY_TASK_LABEL } from '../../../src/engine/execute/compaction/index.ts';
+import { COMPACTION_SUMMARY_PREFIX, COMPACTION_SUMMARY_TASK_LABEL, toSummaryMessage } from '../../../src/engine/execute/compaction/index.ts';
+import { 
+    LIMITS, 
+    makeRun, 
+    makeSet, 
+    uuidOf, 
+} from '../../fixtures/conversation-service.ts';
 import {
     SUMMARY_CONTEXT,
     TRIM_CONTEXT,
@@ -183,7 +189,7 @@ describe('compaction, stage 2', () => {
             },
         }]);
         expect(transcriptText(checkpoint.messages.slice(0, 1))).toContain('go');
-        expect(checkpoint.messages[1]).toEqual({ role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}S` });
+        expect(checkpoint.messages[1]).toEqual(toSummaryMessage('S'));
         expect(checkpoint.messages).toHaveLength(5);
         expect(run.usage).toEqual({ inputTokens: 100 + 95_000 + 700 + 100, outputTokens: 10 + 10 + 20 + 10 });
         expect(model.doGenerateCalls).toHaveLength(1);
@@ -196,6 +202,8 @@ describe('compaction, stage 2', () => {
         expect(JSON.stringify(model.doGenerateCalls[0]?.prompt)).toContain(COMPACTION_SUMMARY_TASK_LABEL);
         expect(JSON.stringify(model.doGenerateCalls[0]?.prompt)).toMatch(/task\W+go/);
         expect(JSON.stringify(summary)).toContain('[chamvi: summary of the earlier part of this run]');
+        // the marker is the engine's: no provider gets it
+        expect(JSON.stringify(model.doStreamCalls)).not.toContain('compactionSummary');
     });
 
     it.each<[string, number, number, string[]]>([
@@ -414,6 +422,64 @@ describe('compaction, stage 2', () => {
 });
 
 describe('compaction with a recalled conversation', () => {
+    it('keeps a trigger that starts with the summary prefix after a recall of notes only', async () => {
+        const text = `${COMPACTION_SUMMARY_PREFIX}the real request`;
+        const channel = { name: 'chat' };
+        const model = mockModel([longCallTurn('small', 100), callTurn('small', 95_000), textTurn('done')]);
+        const { engine, services } = compactionEngine({
+            model,
+            conversation: true,
+            context: { ...SUMMARY_CONTEXT, summaryModel: mockModel([textTurn('S')]) },
+        }, {
+            channels: [channel],
+            conversations: { authorize: () => true },
+        });
+
+        engines.push(engine);
+
+        // an earlier run left a note, and nothing else to recall
+        const identity = {
+            agent: 'worker',
+            channel: 'chat',
+            account: 'main',
+            chat: 'private',
+            audience: 'direct',
+        };
+        const { conversationService } = services;
+        const scope = await conversationService.resolve(identity);
+
+        await services.runService.create(makeRun(uuidOf('previous'), { status: 'completed' }));
+        await conversationService.beginTurn(scope, uuidOf('previous'), 'earlier', LIMITS);
+        await conversationService.applyNote(scope, makeSet(uuidOf('previous'), 'name', 'Ada'));
+        await conversationService.endTurn(scope, uuidOf('previous'), []);
+        await conversationService.reset(identity, { keepNotes: true });
+
+        const { runId } = await engine.channelContext(channel).dispatchConversation(
+            {
+                agent: 'worker',
+                trigger: 'message',
+                payload: text,
+            },
+            {
+                account: 'main',
+                chat: 'private',
+                audience: 'direct',
+                text,
+            },
+        );
+
+        await engine.start();
+        await engine.idle();
+
+        const checkpoint = await services.checkpointService.findOneOrFail(runId);
+        const [notes, trigger] = model.doStreamCalls[0]!.prompt.filter(({ role }) => role !== 'system');
+
+        expect(JSON.stringify(notes)).toContain('Ada');
+        expect(trigger).toMatchObject({ content: [{ text }] });
+        expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([{ name: 'summary' }]);
+        expect(checkpoint.messages.slice(0, 2)).toEqual([{ role: 'user', content: text }, toSummaryMessage('S')]);
+    });
+
     it('does nothing before the first step, then summarizes the recall and keeps the trigger', async () => {
         const recalled = 'r'.repeat(40_000);
         const summaryModel = mockModel([textTurn('S')]);
@@ -465,7 +531,7 @@ describe('compaction with a recalled conversation', () => {
         expect(JSON.stringify(summaryModel.doGenerateCalls[0]?.prompt)).toContain(recalled);
         expect(checkpoint.messages.slice(0, 2)).toEqual([
             { role: 'user', content: 'current request' },
-            { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}S` },
+            toSummaryMessage('S'),
         ]);
     });
 });
