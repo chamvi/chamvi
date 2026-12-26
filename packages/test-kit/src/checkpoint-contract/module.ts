@@ -191,7 +191,7 @@ export function describeCheckpointRepositoryContract(input: CheckpointRepository
                     await own.save(own.merge(run, { claim: { owner: 'B', expiresAt: new Date(60_000) } }));
                 });
 
-                // the change gets its turn before this write
+                // the change gets its turn before this write; store-db's own spec waits for the confirmed row lock
                 await new Promise((resolve) => {
                     setTimeout(resolve, 50);
                 });

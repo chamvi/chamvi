@@ -31,7 +31,12 @@ import { DatabaseRunRepository } from '../../../../src/repositories/run/index.ts
 import { createBarrier } from '../../../utils/barrier.ts';
 import type { Barrier } from '../../../utils/barrier.ts';
 import { seedRun } from '../../../utils/conversation.ts';
-import { createTestDataSource, describePostgres, truncateRepository } from '../../../utils/database.ts';
+import {
+    createTestDataSource,
+    describePostgres,
+    truncateRepository,
+    untilLockWait,
+} from '../../../utils/database.ts';
 
 /**
  * Holds each transaction's single-row read at a barrier, so two first
@@ -215,5 +220,26 @@ describePostgres('CheckpointService on PostgreSQL', () => {
 
         expect(error).toBeInstanceOf(EntityRelationError);
         expect(error).toMatchObject({ entity: 'checkpoint', relation: 'conversation' });
+    });
+
+    it('findRun inside a transaction makes a change of the run wait for the row lock', async () => {
+        const runs = new DatabaseRunRepository(dataSource);
+        const order: string[] = [];
+        let change: Promise<void> | undefined;
+
+        await new DatabaseCheckpointRepository(dataSource).transaction(async (repository) => {
+            await repository.findRun(testUuid('r1'));
+            change = runs.transaction(async (own) => {
+                const run = (await own.findOneById(testUuid('r1')))!;
+
+                order.push('changed');
+                await own.save(own.merge(run, { claim: { owner: 'B', expiresAt: new Date(60_000) } }));
+            });
+            await untilLockWait(dataSource);
+            order.push('held');
+        });
+        await change;
+
+        expect(order).toEqual(['held', 'changed']);
     });
 });
