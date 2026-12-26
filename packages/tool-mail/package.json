@@ -56,7 +56,7 @@
     "license": "Apache-2.0",
     "dependencies": {
         "fflate": "0.8.4",
-        "imapflow": "2.15.1",
+        "imapflow": "2.15.2",
         "nodemailer": "10.6.8",
         "postal-mime": "4.2.1",
         "smob": "^1.6.2",

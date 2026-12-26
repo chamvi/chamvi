@@ -178,6 +178,40 @@ describe.each(drivers)('entity repository adapter on $driver', ({ driver, skip }
             expect(error).toMatchObject({ entity: 'child', relation: 'parent' });
         });
 
+        // PostgreSQL 18 reports ON DELETE RESTRICT as 23001, not 23503
+        it.skipIf(driver !== 'postgres')('removing a row an ON DELETE RESTRICT key still references is a relation error', async () => {
+            const { parents, children } = repositories;
+            const { dataSource, schemas } = fixture;
+            const { name } = dataSource.getMetadata(schemas.child).foreignKeys[0]!;
+            const replaceKey = (onDelete: string) => dataSource.query(
+                `ALTER TABLE test_entity_children DROP CONSTRAINT "${name}", ` +
+                `ADD CONSTRAINT "${name}" FOREIGN KEY (parent_id) REFERENCES test_entity_parents (id) ON DELETE ${onDelete}`,
+            );
+
+            await replaceKey('RESTRICT');
+
+            try {
+                const parent = await parents.save(parents.create(parentOf(1)));
+
+                await children.save(children.create({
+                    id: uuid(11),
+                    parentId: uuid(1),
+                    label: 'c',
+                }));
+
+                const driverError = await errorOf(dataSource.getRepository(schemas.parent).delete(uuid(1)));
+
+                expect(driverError).toMatchObject({ driverError: { code: '23001' } });
+
+                const error = await errorOf(parents.remove(parent));
+
+                expect(error).toBeInstanceOf(EntityRelationError);
+                expect(error).toMatchObject({ entity: 'child', relation: 'parent' });
+            } finally {
+                await replaceKey('NO ACTION');
+            }
+        });
+
         it('save of a read entity writes its changed columns only, and nothing when nothing changed', async () => {
             const { parents } = repositories;
 
