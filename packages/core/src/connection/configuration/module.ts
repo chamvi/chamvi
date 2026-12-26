@@ -22,7 +22,6 @@ import { storedConnectionName } from '../resolve.ts';
 import type {
     ConnectionConfigUpdate,
     ConnectionConfigView,
-    ConnectionStoredValues,
     ConnectionTestContext,
     ConnectionValues,
     IConnectionConfigStore,
@@ -258,14 +257,6 @@ export class ConnectionConfigService implements IConnectionConfigService {
 
             return { ok: false, message: connectionTestFailureMessage(error, secrets) };
         }
-    }
-
-    async describeStored(name: string): Promise<ConnectionConfigView | undefined> {
-        return this.ctx.configs?.describe(name);
-    }
-
-    async readStored(name: string): Promise<ConnectionStoredValues | undefined> {
-        return this.ctx.configs?.read(name);
     }
 
     /** The connection the actor may write and the store it is written to; a ConflictError for one set in code. */

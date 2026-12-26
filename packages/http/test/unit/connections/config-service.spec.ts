@@ -43,8 +43,6 @@ function setup() {
         reset: vi.fn<IConnectionConfigService['reset']>(async () => VIEW),
         delete: vi.fn<IConnectionConfigService['delete']>(async () => ({ restartRequired: true })),
         test: vi.fn<IConnectionConfigService['test']>(async () => ({ ok: true })),
-        describeStored: vi.fn<IConnectionConfigService['describeStored']>(async () => undefined),
-        readStored: vi.fn<IConnectionConfigService['readStored']>(async () => undefined),
     };
     const service = new ConnectionConfigHttpService({
         connectionTypes: () => [],

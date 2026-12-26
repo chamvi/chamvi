@@ -7,7 +7,7 @@
 
 import type {
     IClock,
-    IConnectionConfigService,
+    IConnectionConfigStore,
     IConnectionService,
     IConnectionTypeProvider,
     ILogger,
@@ -19,7 +19,7 @@ export type ConnectionsWatcherOptions = {
     /** Read on every pass: a reload replaces what a provider declares. */
     providers: () => readonly IConnectionTypeProvider[];
     connectionService: Pick<IConnectionService, 'find'>;
-    connectionConfigService: Pick<IConnectionConfigService, 'describeStored'>;
+    connectionConfigReader: Pick<IConnectionConfigStore, 'describe'>;
     clock: IClock;
     logger: ILogger;
     pollMs: number;

@@ -28,7 +28,7 @@ import type {
     StoredConnection,
     StoredConnectionFailure,
 } from '../types.ts';
-import { resolveConnectionConfigService } from './connection-config.ts';
+import { resolveConnectionConfigReader } from './connection-config.ts';
 import { isSchemaBehindError } from './schema.ts';
 
 /** The unreadable rows (name and generation) already warned about per app: a reload of the type reads them again. */
@@ -100,11 +100,11 @@ async function readStoredConnection(
     container: IContainer,
     name: string,
 ): Promise<Pick<StoredConnection, 'values' | 'revision' | 'id' | 'unreadable'> | undefined> {
-    const service = resolveConnectionConfigService(container);
+    const reader = resolveConnectionConfigReader(container);
     // a value, or the failure of an unreadable row; any other failure throws
     const attempt = async (): Promise<ConnectionStoredValues | undefined | ChamviError> => {
         try {
-            return await service.readStored(name);
+            return await reader.read(name);
         } catch (error) {
             if (isSchemaBehindError(error)) {
                 throw error;
@@ -131,8 +131,8 @@ async function readStoredConnection(
         };
     }
 
-    // describeStored never resolves the keyring: the settings and the names of the secrets stay readable
-    const view = await service.describeStored(name);
+    // describe never resolves the keyring: the settings and the names of the secrets stay readable
+    const view = await reader.describe(name);
 
     if (!view) {
         return undefined;

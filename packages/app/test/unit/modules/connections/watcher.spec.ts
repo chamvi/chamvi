@@ -83,7 +83,7 @@ function replica(store: TestStore = createTestStore()) {
         providers: () => providers,
         connectionService: store.connectionService,
         // read per call: a spec replaces `configs.describe`
-        connectionConfigService: { describeStored: (name) => configs.describe(name) },
+        connectionConfigReader: { describe: (name) => configs.describe(name) },
         clock,
         logger,
         pollMs: POLL_MS,

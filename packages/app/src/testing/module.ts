@@ -13,7 +13,7 @@ import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import { Application } from 'orkos';
 import { AppToken, ModuleName } from '../module/constants.ts';
-import { createStoppedError, reportingModule } from '../module/helpers/index.ts';
+import { createStoppedError, reportingModule, resolveConnectionConfigReader } from '../module/helpers/index.ts';
 import { runStartSteps } from '../module/start.ts';
 import type { AppContext } from '../module/types.ts';
 import { registerMemoryRepositories } from '../modules/repository/register.ts';
@@ -143,4 +143,9 @@ export function createTestConnectionConfigStore(container: IContainer): IConnect
         keyring: () => container.resolve(AppToken.KEYRING),
         clock: container.resolve(AppToken.CLOCK),
     });
+}
+
+/** The app's own reads of its stored connections (the account loader's and the watcher's), for specs that make one fail. */
+export function resolveTestConnectionConfigReader(container: IContainer): Pick<IConnectionConfigStore, 'describe' | 'read'> {
+    return resolveConnectionConfigReader(container);
 }

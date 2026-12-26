@@ -6,34 +6,43 @@
  */
 
 import { ConnectionConfigService, createConnectionConfigStore } from '@chamvi/core';
-import type { IConnectionConfigService } from '@chamvi/core';
+import type { IConnectionConfigService, IConnectionConfigStore } from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import { CONNECTIONS_WATCHER } from '../../modules/connections/constants.ts';
-import { AppToken, CONNECTION_CONFIG_SERVICE } from '../constants.ts';
+import { AppToken, CONNECTION_CONFIG_READER, CONNECTION_CONFIG_SERVICE } from '../constants.ts';
 
-/** The service over what the container holds: without a connection service it has no config store, so nothing can be saved. */
-function createAppConnectionConfigService(container: IContainer): IConnectionConfigService {
+/**
+ * The service and the reader over one config store, which stays in here:
+ * whoever holds it could save past the service's rules. Without a connection
+ * service there is none, so nothing can be saved or read.
+ */
+function registerConnectionConfig(container: IContainer): void {
     const clock = container.resolve(AppToken.CLOCK);
     const connectionService = container.has(AppToken.CONNECTION_SERVICE) ? container.resolve(AppToken.CONNECTION_SERVICE) : undefined;
-
-    return new ConnectionConfigService({
-        // per call: a module's setup reads its rows before every module contributed its types
-        types: () => container.resolveAll(AppToken.CONNECTION_TYPES),
-        ...(connectionService && {
-            connectionService,
-            // the store stays in here: whoever holds it could save past the service's rules
-            configs: createConnectionConfigStore({
-                connectionService,
-                lockService: container.resolve(AppToken.LOCK_SERVICE),
-                // resolved only when a secret is touched, so plain settings are read without ENCRYPTION_KEYS
-                keyring: () => container.resolve(AppToken.KEYRING),
-                clock,
-            }),
-        }),
+    const configs = connectionService && createConnectionConfigStore({
+        connectionService,
+        lockService: container.resolve(AppToken.LOCK_SERVICE),
+        // resolved only when a secret is touched, so plain settings are read without ENCRYPTION_KEYS
+        keyring: () => container.resolve(AppToken.KEYRING),
         clock,
-        // registered in start mode outside a check only: a view of a stored change the watcher gave up asks for a restart
-        isReloadAbandoned: (connection) => container.has(CONNECTIONS_WATCHER) &&
-            container.resolve(CONNECTIONS_WATCHER).isReloadAbandoned(connection),
+    });
+
+    container.register(CONNECTION_CONFIG_SERVICE, {
+        useValue: new ConnectionConfigService({
+            // per call: a module's setup reads its rows before every module contributed its types
+            types: () => container.resolveAll(AppToken.CONNECTION_TYPES),
+            ...(connectionService && { connectionService, configs }),
+            clock,
+            // registered in start mode outside a check only: a view of a stored change the watcher gave up asks for a restart
+            isReloadAbandoned: (connection) => container.has(CONNECTIONS_WATCHER) &&
+                container.resolve(CONNECTIONS_WATCHER).isReloadAbandoned(connection),
+        }),
+    });
+    container.register(CONNECTION_CONFIG_READER, {
+        useValue: {
+            describe: async (name) => configs?.describe(name),
+            read: async (name) => configs?.read(name),
+        },
     });
 }
 
@@ -46,8 +55,17 @@ function createAppConnectionConfigService(container: IContainer): IConnectionCon
  */
 export function resolveConnectionConfigService(container: IContainer): IConnectionConfigService {
     if (!container.has(CONNECTION_CONFIG_SERVICE)) {
-        container.register(CONNECTION_CONFIG_SERVICE, { useValue: createAppConnectionConfigService(container) });
+        registerConnectionConfig(container);
     }
 
     return container.resolve(CONNECTION_CONFIG_SERVICE);
+}
+
+/** The reads of the account loader and the watcher, over the same config store; same timing. */
+export function resolveConnectionConfigReader(container: IContainer): Pick<IConnectionConfigStore, 'describe' | 'read'> {
+    if (!container.has(CONNECTION_CONFIG_READER)) {
+        registerConnectionConfig(container);
+    }
+
+    return container.resolve(CONNECTION_CONFIG_READER);
 }

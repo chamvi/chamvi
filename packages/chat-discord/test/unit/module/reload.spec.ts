@@ -35,7 +35,12 @@ import {
     createLogger,
     engineModule,
 } from '@chamvi/app';
-import { createModuleHarness, createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
+import { 
+    createModuleHarness, 
+    createTestConnectionConfigStore, 
+    memoryStoreModule, 
+    resolveTestConnectionConfigReader, 
+} from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { CHAT_START_BLOCKED_MESSAGE, CHAT_START_TIMEOUT_MS } from '@chamvi/chat';
 import type { IReloadableChatChannel } from '@chamvi/chat';
@@ -177,6 +182,7 @@ async function start(input: StartInput = {}) {
         engine,
         configs,
         service,
+        reader: resolveTestConnectionConfigReader(container),
         channel,
         connection,
         create: (update: ConnectionConfigUpdate) => configs.create('discord', DISCORD_CONNECTION_TYPE, update),
@@ -379,10 +385,10 @@ describe('a stored Discord connection changed while the app runs', () => {
 
     it('an unreadable stored token goes idle and failed', async () => {
         const app = await start({ stored: storedOf('token-a') });
-        const { readStored } = app.service;
+        const { read } = app.reader;
 
         await app.update(storedOf('token-b'));
-        app.service.readStored = () => Promise.reject(new DecryptionFailedError());
+        app.reader.read = () => Promise.reject(new DecryptionFailedError());
         await app.reload();
         await app.channel.settled();
 
@@ -390,7 +396,7 @@ describe('a stored Discord connection changed while the app runs', () => {
         expect(app.connection().resolved).toMatchObject({ state: 'failed', reason: expect.stringContaining('decryption_failed') });
         await expect(app.send()).rejects.toBeInstanceOf(ConnectionNotConfiguredError);
 
-        app.service.readStored = readStored;
+        app.reader.read = read;
         await app.reload();
         await app.channel.settled();
         expect(app.trace.at(-1)).toBe('login:2:token-b');
@@ -463,11 +469,11 @@ describe('a stored Discord connection changed while the app runs', () => {
 
     it('an unexpected error names its class only and leaves the connection incomplete and idle', async () => {
         const app = await start({ stored: storedOf('token-a') });
-        const { readStored } = app.service;
+        const { read } = app.reader;
 
         await app.update(storedOf('token-b'));
-        app.service.readStored = async (name) => {
-            const row = await readStored.call(app.service, name);
+        app.reader.read = async (name) => {
+            const row = await read(name);
 
             return row && {
                 ...row,
@@ -663,17 +669,17 @@ describe('a stored Discord connection changed while the app runs', () => {
     it('rejects when the store read fails and when the signal is aborted, changing nothing', async () => {
         const app = await start({ stored: storedOf('token-a') });
         const before = app.connection();
-        const { readStored } = app.service;
+        const { read } = app.reader;
 
         await app.update(storedOf('token-b'));
         await expect(app.reload(AbortSignal.abort(new Error('stopped')))).rejects.toThrow('stopped');
-        app.service.readStored = () => Promise.reject(new Error('database gone'));
+        app.reader.read = () => Promise.reject(new Error('database gone'));
         await expect(app.reload()).rejects.toThrow('the read failed');
 
         const controller = new AbortController();
         const entered = Promise.withResolvers<void>();
 
-        app.service.readStored = () => {
+        app.reader.read = () => {
             entered.resolve();
 
             return new Promise(() => {});
@@ -684,7 +690,7 @@ describe('a stored Discord connection changed while the app runs', () => {
         await entered.promise;
         controller.abort(new Error('timed out'));
         await expect(reloading).rejects.toThrow('timed out');
-        app.service.readStored = readStored;
+        app.reader.read = read;
         await app.channel.settled();
 
         expect(app.connection()).toBe(before);

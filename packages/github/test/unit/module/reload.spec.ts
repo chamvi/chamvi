@@ -39,7 +39,12 @@ import {
     engineModule,
 } from '@chamvi/app';
 import type { ModuleHarness } from '@chamvi/app/testing';
-import { createModuleHarness, createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
+import { 
+    createModuleHarness, 
+    createTestConnectionConfigStore, 
+    memoryStoreModule, 
+    resolveTestConnectionConfigReader, 
+} from '@chamvi/app/testing';
 import { createGithubApp, github, injectGithubContext } from '@chamvi/github';
 import type { IGithubApp } from '@chamvi/github';
 import { GITHUB_CONNECTION_TYPE, githubModule } from '@chamvi/github/module';
@@ -155,6 +160,7 @@ async function start(options: StartOptions = {}) {
         probe,
         configs,
         service: engine.connectionConfigService!,
+        reader: resolveTestConnectionConfigReader(container),
         connection,
         create: (update: ConnectionConfigUpdate) => configs.create('github', GITHUB_CONNECTION_TYPE, update),
         update: (update: ConnectionConfigUpdate) => configs.update('github', update),
@@ -541,11 +547,11 @@ describe('a stored GitHub connection changed while the app runs', () => {
         const fake = githubOf('1', 42);
         const options: GithubModuleOptions = { fetch: fake.fetch };
         const app = await start({ module: options, stored: storedOf(fake, '1') });
-        const { readStored } = app.service;
+        const { read } = app.reader;
 
         await app.update({ settings: { appId: '1', slug: 'changed' } });
-        app.service.readStored = async (name) => {
-            const row = await readStored.call(app.service, name);
+        app.reader.read = async (name) => {
+            const row = await read(name);
 
             // the resolved values are read on every resolve
             return row && {
@@ -568,7 +574,7 @@ describe('a stored GitHub connection changed while the app runs', () => {
         expect(() => app.module.app.appId).toThrow(ConnectionNotConfiguredError);
         expect(app.logger.lines.join('\n')).not.toContain('quotes a value');
 
-        app.service.readStored = readStored;
+        app.reader.read = read;
         await app.reload();
         expect(app.module.app.appId).toBe('1');
     });
@@ -625,12 +631,12 @@ describe('a stored GitHub connection changed while the app runs', () => {
     it('a reload stuck in a store read that never answers rejects once its signal aborts, so it can be tried again', async () => {
         const fake = githubOf('1', 42);
         const app = await start({ module: { fetch: fake.fetch }, stored: storedOf(fake, '1') });
-        const { readStored } = app.service;
+        const { read } = app.reader;
         const controller = new AbortController();
         const entered = Promise.withResolvers<void>();
 
         await app.update({ settings: { appId: '2' } });
-        app.service.readStored = () => {
+        app.reader.read = () => {
             entered.resolve();
 
             return new Promise(() => {});
@@ -643,7 +649,7 @@ describe('a stored GitHub connection changed while the app runs', () => {
         await expect(reloading).rejects.toThrow('timed out');
         expect(app.module.app.appId).toBe('1');
 
-        app.service.readStored = readStored;
+        app.reader.read = read;
         await app.connection().reload!(new AbortController().signal);
         expect(app.module.app.appId).toBe('2');
     });

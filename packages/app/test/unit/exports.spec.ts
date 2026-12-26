@@ -345,7 +345,9 @@ describe('public api', () => {
         'buildModuleHarness',
         'createModuleHarness',
         'createTestConnectionConfigStore',
+        'resolveConnectionConfigReader',
         'resolveConnectionConfigService',
+        'resolveTestConnectionConfigReader',
     ])('keeps %s out of the main entry', (name) => {
         expect(app).not.toHaveProperty(name);
     });
@@ -355,6 +357,7 @@ describe('public api', () => {
         'createModuleHarness',
         'createTestConnectionConfigStore',
         'memoryStoreModule',
+        'resolveTestConnectionConfigReader',
     ])('@chamvi/app/testing exports %s', (name) => {
         expect(testing).toHaveProperty(name);
         expect(testing[name as keyof typeof testing]).toBeTypeOf('function');
