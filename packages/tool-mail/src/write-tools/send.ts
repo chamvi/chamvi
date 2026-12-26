@@ -27,7 +27,13 @@ import {
     MAIL_SEND_TEXT_MAX_CHARS,
 } from './constants.ts';
 import { mailMessageIdOf, mailSendKey } from './keys.ts';
-import { assertMailAccountIdentified, isMailAccountReplaced, mailAccountRecordOf } from './limit.ts';
+import {
+    assertMailAccountIdentified,
+    assertSendVerifiable,
+    isMailAccountReplaced,
+    mailAccountRecordOf,
+    recordSendStarted,
+} from './limit.ts';
 import type { MailSendInput, MailWriteClientSource } from './types.ts';
 
 const ADDRESSES = {
@@ -74,6 +80,8 @@ function sendingAccountOf(client: IMailWriteClient, id: string): MailWriteAccoun
  */
 async function assertSendAccount(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
     if (await isMailAccountReplaced(source, ctx, account, 'send')) {
+        await assertSendVerifiable(source, ctx, account);
+
         throw new ValidationError('mail_send: the mail account was replaced after this mail was asked; nothing was sent. ' +
             'Call mail_send again to ask with the current account.');
     }
@@ -140,6 +148,8 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
 
             // replaced while the owner decided: execute reads the answer first, and refuses an approved send
             if (await isMailAccountReplaced(source, ctx, mail.account, 'send')) {
+                await assertSendVerifiable(source, ctx, mail.account);
+
                 return undefined;
             }
 
@@ -175,6 +185,9 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                 throw new ToolDeniedError(`mail_send: not approved; nothing was sent.${reason}`);
             }
 
+            // replaced during the lookup in Sent: none of the refusals below may say that nothing was sent
+            await assertSendVerifiable(source, context, mail.account);
+
             const shown = await answeredApproval(context);
 
             // a crash while the answer was recorded lost what the owner was shown
@@ -195,6 +208,9 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
 
             const reply = await replyOf();
 
+            await assertSendAccount(source, context, mail.account);
+            await recordSendStarted(source, context, mail.account);
+            // again: the account may have been replaced while the record was written
             await assertSendAccount(source, context, mail.account);
 
             const key = mailSendKey(input, context);
