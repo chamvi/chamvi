@@ -119,6 +119,8 @@ export async function prepareSkills(options: PrepareSkillsOptions): Promise<read
         handle = await orAbortReason(() => withoutYamlWarnings(() => resolveSource(source, {
             ref: revision,
             includeInternal: true,
+            // the clone runs before the pinned tree check, so this alone keeps a .gitmodules from naming a host to contact
+            git: { submodules: 'same-host' },
             signal,
         })), signal);
         signal?.throwIfAborted();
