@@ -230,6 +230,19 @@ export interface IChatPlatform {
      */
     sentMessageId?(send: { key: string }): string | undefined;
     /**
+     * The platform's identity of the account a send went out through (a bot
+     * id, never a secret), from what the post resolved with. It is recorded
+     * with a delivered approval, which is then answered in the chat only
+     * through that account (`receivedAccount`). Without the hook, or for
+     * undefined, an approval is bound to no account.
+     */
+    sentAccount?(posted: unknown): string | undefined;
+    /**
+     * The identity, in the form of `sentAccount`, of the account a message
+     * arrived through; undefined answers no approval bound to an account.
+     */
+    receivedAccount?(incoming: ChatIncoming): string | undefined;
+    /**
      * The platform's own bound on accepting one message, asked once before
      * `allowMessage`; default none. Its abort ends the waits of the intake
      * (`allowMessage`, `resolveInvoker`, a voice slot, the download and

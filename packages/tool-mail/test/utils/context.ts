@@ -48,6 +48,7 @@ export async function callTool<T = unknown>(
     input: unknown,
     ctx: ToolContext,
     abortSignal?: AbortSignal,
+    toolCallId = 'call-1',
 ): Promise<T> {
     const execute = tools[name]?.execute as ((i: unknown, o: unknown) => Promise<unknown>) | undefined;
 
@@ -56,7 +57,7 @@ export async function callTool<T = unknown>(
     }
 
     return await execute(input, {
-        toolCallId: 'call-1',
+        toolCallId,
         messages: [],
         context: ctx,
         abortSignal,

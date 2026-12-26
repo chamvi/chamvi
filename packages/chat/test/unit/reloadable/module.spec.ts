@@ -158,7 +158,7 @@ const MESSAGE = {
 
 const TARGET = { adapter: 'fake', threadId: 'fake:chat-1' };
 
-function send(channel: ChatChannel): Promise<void> {
+function send(channel: ChatChannel): Promise<unknown> {
     return channel.out!(MESSAGE, channel.to(TARGET), { signal: new AbortController().signal } as ChannelSendOptions);
 }
 

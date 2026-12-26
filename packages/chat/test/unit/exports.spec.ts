@@ -20,6 +20,7 @@ import type {
     ChatAudioAttachment,
     ChatChannel,
     ChatChannelOptions,
+    ChatIncoming,
     ChatPayload,
     ChatPlatformPost,
     ChatPlatformSend,
@@ -37,6 +38,7 @@ describe('public api', () => {
             'CHAT_ANSWER_HINT',
             'CHAT_ANSWER_HINT_PLAIN',
             'CHAT_ANSWER_NOTICE_CLOSED',
+            'CHAT_ANSWER_NOTICE_ELSEWHERE',
             'CHAT_ANSWER_NOTICE_SEVERAL',
             'CHAT_ANSWER_NOTICE_SEVERAL_PLAIN',
             'CHAT_ANSWER_TIMEOUT_MS',
@@ -86,6 +88,7 @@ describe('public api', () => {
         expect(pkg.CHAT_ANSWER_HINT_PLAIN).toBe('Send a new message here (not a reply) to approve or deny.');
         expect(pkg.CHAT_ANSWER_NOTICE_SEVERAL_PLAIN).toBe('Several approvals are open here. Answer them in the chamvi dashboard.');
         expect(pkg.CHAT_ANSWER_NOTICE_CLOSED).toBe('This approval is no longer open.');
+        expect(pkg.CHAT_ANSWER_NOTICE_ELSEWHERE).toBe('This approval cannot be answered here. Answer it in the chamvi dashboard.');
         expect(pkg.CHAT_VOICE_MAX_BYTES).toBe(10 * 1024 * 1024);
         expect(pkg.CHAT_VOICE_MAX_SECONDS).toBe(300);
         expect(pkg.CHAT_VOICE_TIMEOUT_MS).toBe(60_000);
@@ -98,6 +101,8 @@ describe('public api', () => {
         expectTypeOf<ChatPlatformPost>().parameters.toEqualTypeOf<[AbortSignal]>();
         expectTypeOf<NonNullable<IChatPlatform['sentMessageId']>>().parameters.toEqualTypeOf<[{ key: string }]>();
         expectTypeOf<NonNullable<IChatPlatform['sentMessageId']>>().returns.toEqualTypeOf<string | undefined>();
+        expectTypeOf<NonNullable<IChatPlatform['sentAccount']>>().toEqualTypeOf<(posted: unknown) => string | undefined>();
+        expectTypeOf<NonNullable<IChatPlatform['receivedAccount']>>().toEqualTypeOf<(incoming: ChatIncoming) => string | undefined>();
     });
 
     it('exports the answer options', () => {

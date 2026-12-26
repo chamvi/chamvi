@@ -196,6 +196,31 @@ describe('approval delivery', () => {
         expect(errors).toEqual([]);
     });
 
+    it.each([
+        ['names one', { account: 'bot-a' }, 'bot-a'],
+        ['answers nothing', undefined, undefined],
+        ['names an empty one', { account: '' }, undefined],
+    ])('records the account the channel delivered through with notifiedAt, when its out %s (#412)', async (_name, delivery, account) => {
+        const { clock, store } = setup();
+        const channel: IChannel = { name: 'slack', out: async () => delivery };
+        const { engine, errors } = createEngine(store, clock, [channel]);
+        const update = vi.spyOn(store.runService, 'update');
+        const runId = await start(engine);
+        const waiting = approvalWait(await store.runService.findOne(runId))!;
+
+        expect(waiting.notifiedAt).toBeInstanceOf(Date);
+        expect(waiting.account).toBe(account);
+        expect('account' in waiting).toBe(account !== undefined);
+        // one write holds both
+        expect(update.mock.calls.filter(([, patch]) => patch.waiting?.kind === 'approval' && patch.waiting.notifiedAt)).toHaveLength(1);
+        expect(errors).toEqual([]);
+
+        // the API answers whatever the account
+        await engine.approve(runId, { approvalId: waiting.approvalId, approved: true });
+        await engine.idle();
+        expect((await store.runService.findOne(runId))?.status).toBe('completed');
+    });
+
     it('a trust-gate approval sends its generic notification marked generic, never the arguments', async () => {
         const { clock, store } = setup();
         const sent: ChannelMessage[] = [];

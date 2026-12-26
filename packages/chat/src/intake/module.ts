@@ -11,12 +11,16 @@ import type {
     ChannelContext,
     ChannelSubscription,
     ConversationTarget,
-    IClock,
 } from '@chamvi/core';
 import type { Invoker } from '@chamvi/core-kit';
 import { isObject } from 'smob';
 import { answerChatApproval } from '../answer/module.ts';
-import { encodeChatAddress, hashKey, isDirectChatThread } from '../channel/helpers.ts';
+import {
+    encodeChatAddress,
+    hashKey,
+    isDirectChatThread,
+    waitOnClock,
+} from '../channel/helpers.ts';
 import { CHAT_INTAKE_FAILED_ERROR_CODE } from '../channel/constants.ts';
 import type {
     ChatEvent,
@@ -59,30 +63,6 @@ export function isRetryableIntakeError(error: unknown): boolean {
     }
 
     return isTransient(error);
-}
-
-/** Waits `ms` on the clock; rejects with the signal's reason once it aborts. */
-function wait(clock: IClock, ms: number, signal: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-        if (signal.aborted) {
-            reject(signal.reason);
-
-            return;
-        }
-
-        const onAbort = () => {
-            timer.clear();
-            reject(signal.reason);
-        };
-        const timer = clock.setTimeout(() => {
-            signal.removeEventListener('abort', onAbort);
-            resolve();
-        }, ms);
-
-        timer.unref?.();
-
-        signal.addEventListener('abort', onAbort, { once: true });
-    });
 }
 
 /**
@@ -337,7 +317,7 @@ async function deliver(
             break;
         }
 
-        await wait(context.engine.clock, delay, signal);
+        await waitOnClock(context.engine.clock, delay, signal);
     }
 
     const failures = [...terminal, ...transient];

@@ -9,7 +9,7 @@ interface IChannel<TInput = ChannelRequest, TOutput = Response> {
     start?(ctx: ChannelContext): Promise<void>;  // background intake: cron ticks, sockets, polling
     stop?(): Promise<void>;
     in?(input: TInput, ctx: ChannelContext): Promise<TOutput>;
-    out?(message: ChannelMessage, address: string, opts: ChannelSendOptions): Promise<void>; // idempotent on message.key
+    out?(message: ChannelMessage, address: string, opts: ChannelSendOptions): Promise<ChannelDelivery | void>; // idempotent on message.key
     fits?(message: ChannelMessage, address: string): void | Promise<void>; // throws when out would refuse it: an approval fails the tool call instead of waiting
     direct?(address: string): boolean | Promise<boolean>; // the address reaches the owner alone (a direct message)
 }
@@ -36,6 +36,7 @@ type ChannelMessage = {
 };
 
 type ChannelSendOptions = { signal: AbortSignal; trigger: TriggerEnvelope };
+type ChannelDelivery = { account?: string };  // the platform's id of the account that sent it, recorded with an approval (waiting.account)
 ```
 
 The presence of `start`, `in` and `out` is a channel's only capability: `start`/`stop` run background intake (cron ticks, sockets, polling), `in` is the single inbound entry a transport feeds (the HTTP mount, tests), and `out` sends a message to an address the channel defines (`owner/repo#12` on GitHub, a chat recipient on OpenClaw). A channel's `name` follows the agent-name rule (`^[a-z0-9]+(-[a-z0-9]+)*$`) and is unique per engine. An out-only channel that always talks to one recipient sets `defaultAddress` (a non-empty string): `consoleChannel()` uses its name, the OpenClaw channel its `deliver.to`.

@@ -17,6 +17,7 @@ import {
     MAIL_DELETE_LIMIT_MAX,
     MAIL_DELETE_LIMIT_WINDOW_MS,
     MAIL_DELETE_LISTING_ONCE,
+    MAIL_SEND_STARTED_ONCE,
 } from './constants.ts';
 import type {
     MailAccountRecord,
@@ -97,6 +98,40 @@ export function assertMailAccountIdentified(
 
     if (client.configured !== false && client.account(account) && identityOf(source, ctx, account, action) === null) {
         throw new ValidationError(`mail_${action}: the mail client did not identify the account; nothing was ${action === 'send' ? 'sent' : 'moved'}.`);
+    }
+}
+
+/** Records, right before the mail is handed to SMTP, the identity of the account this call starts to send on. */
+export async function recordSendStarted(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
+    await once(ctx, MAIL_SEND_STARTED_ONCE, async () => identityOf(source, ctx, account, 'send'));
+}
+
+/**
+ * Refuses (ValidationError) a send this call started before on an account that was replaced or removed since: the mail
+ * may be out, and the Sent folder that would tell is out of reach.
+ */
+export async function assertSendVerifiable(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
+    let started: string | null;
+    let missing = false;
+
+    try {
+        started = await once<string | null>(ctx, MAIL_SEND_STARTED_ONCE, async () => {
+            missing = true;
+
+            // a throw records nothing: looking must not take the place of the record of a later start
+            throw new ValidationError('mail_send: not started.');
+        });
+    } catch (error) {
+        if (missing) {
+            return;
+        }
+
+        throw error;
+    }
+
+    if (started !== identityOf(source, ctx, account, 'send')) {
+        throw new ValidationError('mail_send: the mail account was replaced or removed after this mail was handed over; it may have been sent, ' +
+            'which cannot be verified. Do not call mail_send again for it: tell the owner to check the Sent folder of the previous account.');
     }
 }
 

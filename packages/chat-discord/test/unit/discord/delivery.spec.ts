@@ -111,7 +111,7 @@ function message(key: string, body: string): ChannelMessage {
     };
 }
 
-function send(value: DiscordFixture, item: ChannelMessage, threadId: string): Promise<void> {
+function send(value: DiscordFixture, item: ChannelMessage, threadId: string): Promise<unknown> {
     return value.channel.out!(item, chatAddress({ adapter: 'discord', threadId }), {
         signal: new AbortController().signal,
         trigger: {} as never,

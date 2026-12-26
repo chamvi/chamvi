@@ -19,6 +19,7 @@ import AccountsColumn from '../../utility/AccountsColumn.vue';
 import AppShell from '../../utility/AppShell.vue';
 import { useUiPages } from '../../../composables/index.ts';
 import ConnectionForm from './ConnectionForm.vue';
+import ConnectionsNotice from './ConnectionsNotice.vue';
 import type { ConnectionCreated, ConnectionDeleted } from './types.ts';
 
 /** A `*-ui` page's whole content: the shell, its accounts column and the form of the open account. */
@@ -47,6 +48,7 @@ const {
     types,
     typesLoaded,
     connections,
+    connectionsError,
     loaded,
     refresh,
 } = useUiPages();
@@ -168,6 +170,7 @@ function onDeleted(result: ConnectionDeleted): void {
                 :connections="listed"
                 :can-create="canCreate"
                 :current="current"
+                :failed="connectionsError !== undefined"
                 @select="open($event)"
                 @add="open(undefined, true)"
             />
@@ -213,12 +216,10 @@ function onDeleted(result: ConnectionDeleted): void {
             @changed="refresh()"
             @deleted="onDeleted"
         />
-        <div
+        <ConnectionsNotice
             v-else-if="!pending && !createdNotice"
-            class="ch-card ch-notice"
-            data-testid="connections-empty"
-        >
-            {{ t.accountsEmpty }}
-        </div>
+            :error="connectionsError"
+            :empty-text="t.accountsEmpty"
+        />
     </AppShell>
 </template>

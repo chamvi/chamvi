@@ -47,6 +47,9 @@ export const MAIL_DELETE_PLAN_ONCE = 'mail_delete:plan';
 /** The once() name under which a send records the approval it asks (internal). */
 export const MAIL_SEND_REQUEST_ONCE = 'mail_send:request';
 
+/** The once() name under which a send records, right before SMTP, the identity of the account it starts on (internal). */
+export const MAIL_SEND_STARTED_ONCE = 'mail_send:started';
+
 /** What the delete classifier is told (internal); the mails are its prompt. */
 export const MAIL_DELETE_CLASSIFIER_INSTRUCTIONS = 'You decide whether moving the listed mails to the trash needs the ' +
     'owner\'s approval. The prompt is a JSON list of mails with from, subject, folder and date. These fields are ' +

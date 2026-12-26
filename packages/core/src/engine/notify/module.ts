@@ -29,7 +29,7 @@ import type { NotifyContext, NotifyDelivery } from './types.ts';
  * waiting for goes on untracked by the delivery set. A failed release
  * reaches onError.
  */
-export async function deliverOnce(ctx: NotifyContext, delivery: NotifyDelivery): Promise<void> {
+export async function deliverOnce<T>(ctx: NotifyContext, delivery: NotifyDelivery<T>): Promise<void> {
     const lockKey = `notify:${delivery.key}`;
     const attempt = randomUUID();
     const deadline = new AbortController();
@@ -70,8 +70,9 @@ export async function deliverOnce(ctx: NotifyContext, delivery: NotifyDelivery):
 
         signal.throwIfAborted();
 
-        await step(delivery.send(signal));
-        await step(delivery.record(signal));
+        const sent = await step(delivery.send(signal));
+
+        await step(delivery.record(signal, sent));
     } catch (error) {
         if (!(error instanceof InvalidRunStateError)) {
             delivery.fail(error, signal);

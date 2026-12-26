@@ -29,6 +29,10 @@ The protected method is removed. A subclass of `Engine` that called `this.dispat
 
 An approval asked by an agent's `beforeToolExecution` hook or by the trust gate now holds only for the account it was given for, like the approvals the write tools ask themselves. New in `@chamvi/core` for your own tools: `prepare` on `defineTool()` and `defineEffectTool()`, read with `toolPrepared(ctx)` ([Recording before anyone is asked](/guide/approvals#recording-before-anyone-is-asked)).
 
+### Approvals answered in a chat belong to the bot that sent them
+
+With `answers`, a reply answers an approval only through the account that delivered it: after a connection was changed to another bot or phone number, answer the approvals the old one sent in the dashboard. An approval sent before the upgrade is answered as before. A channel's `out` may resolve `{ account }` (`ChannelDelivery`), and a chat platform names its account with the optional hooks [`sentAccount` and `receivedAccount`](/reference/chat#platform-packages).
+
 ### `ICheckpointRepository.findRun()`
 
 The checkpoint port has a new finder, `findRun(runId): Promise<Run | null>`: the run row, locked inside `transaction()`. A custom checkpoint repository must implement it (`describeCheckpointRepositoryContract` checks it); a custom `ICheckpointService` must honour the second argument of `save(checkpoint, fence?)`, since the engine relies on it to refuse the write of a worker that lost the run.

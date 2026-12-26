@@ -68,7 +68,7 @@ function sendThrough(value: TelegramFixture, input: {
     key?: string;
     threadId?: string;
     signal?: AbortSignal
-} = {}): Promise<void> {
+} = {}): Promise<unknown> {
     const message: ChannelMessage = {
         kind: 'message',
         key: input.key ?? 'key-1',

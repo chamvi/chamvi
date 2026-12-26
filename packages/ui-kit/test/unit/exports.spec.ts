@@ -22,6 +22,7 @@ describe('public api', () => {
             'CONNECTIONS_POLL_MS',
             'ConnectionForm',
             'ConnectionPanel',
+            'ConnectionsNotice',
             'ConnectionsPage',
             'DEV_CONFIG',
             'LOGIN_ROUTE_NAME',

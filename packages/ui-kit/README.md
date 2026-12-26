@@ -45,6 +45,7 @@ await mountPage(App);
 - `slug` is the page's own slug, `type` the connection type it configures.
 - `bot` is for connections that run a bot that logs in. After a save the form follows the bot until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes), and tells the reader of a failed bot to save again. Set it only when the provider offers `wantsRetry()` on its declared connection: without it, saving again without a change does nothing.
 - `ConnectionForm`, for a page of your own, takes the same `bot`.
+- A page of your own that has no open connection shows `ConnectionsNotice` with `connectionsError` of `useUiPages()`, and passes `failed` to `AccountsColumn`: a `GET /connections` that failed is not an app without accounts.
 - A connection whose stored secrets cannot be read shows a reset with a confirmation in the page. The form does this by itself (`ConnectionRepair`, not exported) when the API says `resettable`; an `embedded` form leaves it out, since the `ConnectionPanel` above has the reset of the session.
 
 ## Permissions

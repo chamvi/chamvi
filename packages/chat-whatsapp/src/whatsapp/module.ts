@@ -166,12 +166,22 @@ export function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSe
                 // a ChatPlatformPost gets the send's abort signal, but Baileys' sendMessage takes
                 // none: the post ignores it, so a send the channel stopped waiting for (deadline,
                 // stop) may still go out (at least once)
-                const post: ChatPlatformPost = () => adapter.send(threadId, text, messageId);
+                const post: ChatPlatformPost = async () => {
+                    // before the send: a reset meanwhile may pair another account
+                    const account = adapter.botUserId;
+
+                    await adapter.send(threadId, text, messageId);
+
+                    return account;
+                };
 
                 return post;
             },
             // the id prepare sends an approval under, so a reply quoting it answers that approval
             sentMessageId: ({ key }) => messageIdOf(channel.name, key),
+            // what the post above resolved with
+            sentAccount: (posted) => (typeof posted === 'string' ? posted : undefined),
+            receivedAccount: (incoming) => adapter.accountOf(incoming.message),
             conversationTarget: (incoming, payload) => {
                 const identity = adapter.identityOf(incoming.message);
 

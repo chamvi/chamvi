@@ -43,6 +43,13 @@ export function nonceOf(channel: string, target: string, key: string): string {
         .slice(0, NONCE_LENGTH);
 }
 
+/** The author of `posted`, the message Discord answers a send with: the bot's user id. */
+export function discordAuthorIdOf(posted: unknown): string | undefined {
+    const author = isObject(posted) ? posted.author : undefined;
+
+    return isObject(author) && typeof author.id === 'string' && author.id.length > 0 ? author.id : undefined;
+}
+
 /** The error of a non-2xx answer: its status, Discord's error code and message, the body cut, the token redacted. */
 async function refusalOf(response: Response, token: string): Promise<ChamviError> {
     let text = '';

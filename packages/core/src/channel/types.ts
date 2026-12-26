@@ -61,6 +61,16 @@ export type ChannelSendOptions = {
     trigger: TriggerEnvelope;
 };
 
+/** What a channel's `out` may answer about a message it sent. */
+export type ChannelDelivery = {
+    /**
+     * The platform's identity of the account that sent it (a bot id, never a
+     * secret). For an approval the engine records it with the delivery, so
+     * the channel can refuse an answer that arrives through another account.
+     */
+    account?: string;
+};
+
 /**
  * What a channel's optional `status()` answers, in epoch milliseconds; each
  * time is absent until it happened (`runningSince` while a pass is in flight).
@@ -97,8 +107,11 @@ export interface IChannel<TInput = ChannelRequest, TOutput = Response> {
     stop?(): Promise<void>;
     /** The channel's single inbound entry; transports feed it (the http route, a socket loop, tests). */
     in?(input: TInput, ctx: ChannelContext): Promise<TOutput>;
-    /** Sends a message to an address the channel defines; idempotent on `message.key`. */
-    out?(message: ChannelMessage, address: string, opts: ChannelSendOptions): Promise<void>;
+    /**
+     * Sends a message to an address the channel defines; idempotent on
+     * `message.key`. It may answer how the message went out.
+     */
+    out?(message: ChannelMessage, address: string, opts: ChannelSendOptions): Promise<ChannelDelivery | void>;
     /**
      * Throws (a ValidationError) when `out` would refuse `message` to
      * `address`: an approval request the channel cannot deliver fails the

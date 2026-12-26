@@ -6,6 +6,7 @@
  */
 
 import type {
+    ChannelDelivery,
     ChannelMessage,
     ChannelSendOptions,
     ClockTimer,
@@ -83,6 +84,19 @@ export function createChatChecks(options: ChatRenderSetup): Required<Pick<IChann
     };
 }
 
+/** The account of a send that went out; a failure to name it is reported, never a failed send (a retry would post again). */
+function deliveryOf(options: ChatSenderOptions, posted: unknown): ChannelDelivery | undefined {
+    try {
+        const account = options.sentAccount?.(posted);
+
+        return account === undefined ? undefined : { account };
+    } catch (error) {
+        reportError(options, error);
+
+        return undefined;
+    }
+}
+
 /**
  * The `out` of a chat channel: decodes the address (ValidationError for one
  * that is no chat address of the listed adapters), renders the message
@@ -105,12 +119,12 @@ export function createChatChecks(options: ChatRenderSetup): Required<Pick<IChann
  * request, the adapter's public `postMessage` takes no signal and may still
  * deliver. A late outcome is reported to `onError`, never left unhandled,
  * except a post that rejected with that abort reason (it honoured the
- * cancel).
+ * cancel). It resolves with the account the platform names (`sentAccount`).
  */
 export function createChatSender(options: ChatSenderOptions): NonNullable<IChannel['out']> {
     const render = createChatRenderer(options);
 
-    return async (message: ChannelMessage, address: string, opts: ChannelSendOptions): Promise<void> => {
+    return async (message: ChannelMessage, address: string, opts: ChannelSendOptions): Promise<ChannelDelivery | undefined> => {
         const {
             target,
             adapter,
@@ -140,7 +154,7 @@ export function createChatSender(options: ChatSenderOptions): NonNullable<IChann
         // a synchronous throw of the adapter becomes a rejection like any other failure
         const posting = (async () => post(posted.signal))();
 
-        await new Promise<void>((resolve, reject) => {
+        return new Promise<ChannelDelivery | undefined>((resolve, reject) => {
             let waiting = true;
             let timer: ClockTimer | undefined;
             let onAbort: () => void = () => undefined;
@@ -181,9 +195,9 @@ export function createChatSender(options: ChatSenderOptions): NonNullable<IChann
             signal.addEventListener('abort', onAbort, { once: true });
 
             posting.then(
-                () => {
+                (posted) => {
                     if (stop()) {
-                        resolve();
+                        resolve(deliveryOf(options, posted));
 
                         return;
                     }
