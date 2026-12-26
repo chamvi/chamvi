@@ -18,13 +18,13 @@ import type { ApplyQueryOptions, ApplyQueryResult } from './types.ts';
  * query reaches a database (the repository base's `findMany` runs it
  * too): fields, filters and sorts renamed through `options.fields`, a
  * filter value that is no uuid on a uuid column dropped before the driver
- * sees it (it matches no row), a value on a date-time column that names
- * no instant refused (`EntityQueryError`), string matching case-sensitive, relations
+ * sees it (it matches no row), string matching case-sensitive, relations
  * joined, the page set. It allows what the query holds: decode a client's
  * query against a list schema first (`decodeQuery` of `@chamvi/http`).
  * A rapiq refusal of the client's input (a filter feature or operator the
- * SQL adapter cannot render, such as `size` or `mod`, or a traced malformed
- * value on a related column) is `EntityQueryError` too, without the rapiq
+ * SQL adapter cannot render, such as `size` or `mod`, a value on a
+ * date-time column that names no instant, or a malformed value on a related
+ * column) is `EntityQueryError` too, without the rapiq
  * error as its cause (it names the key); a refusal of the query builder's
  * setup and any other error are rethrown as they are.
  * Fetch with the builder, then await the result's `complete(rows)`: field
@@ -41,7 +41,7 @@ export async function applyQuery<E extends ObjectLiteral>(
     const { metadata } = queryBuilder.expressionMap.mainAlias!;
     const entity = options.entity ?? metadata.name;
     const adapter = new TypeormAdapter({ queryBuilder });
-    const prepared = prepareQuery(query, metadata, options.fields ?? {}, entity);
+    const prepared = prepareQuery(query, metadata, options.fields ?? {});
 
     let output: ReturnType<typeof adapter.execute>;
 

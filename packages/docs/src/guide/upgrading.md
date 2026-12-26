@@ -122,6 +122,9 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 - **`IConnectionConfigService.list(actor)`** takes the actor and returns only the connections it may read. The service has no read without an actor: a module loads its stored values with `readStoredConnections()` or `loadConnectionAccounts()`.
 - **New in `@chamvi/app`**: `credentialField()`, a field of a type with several accounts that a variable per account sets.
 - **`loadConnectionAccounts()`** drops every `optional` group when several are refused at once; before, a stored account was not used and a declared one lost every stored setting.
+### List schema types are checked at start
+
+`databaseModule({ schemas })` (and `validateEntitySchemas()` of `@chamvi/store-db`) now refuses a list schema whose `types` contradict the entity's column: `string` on an integer or timestamp column, `integer` on a text column, `number` on an integer column. The app fails to start with a `DatabaseOptionsError` naming the schema, the filter and both types. Give the filter the column's type or a narrower one (an enum on text, `date-time` on a timestamp). Columns with a transformer, decimals, enums and arrays are not checked.
 
 ### Telegram
 

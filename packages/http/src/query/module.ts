@@ -18,6 +18,7 @@ import {
     Sorts,
     defineSchema as defineRapiqSchema,
     isFieldType,
+    normalizeFieldType,
 } from '@rapiq/core';
 import type { ICondition, IQuery, ObjectLiteral } from '@rapiq/core';
 import {
@@ -55,6 +56,21 @@ function assertTopLevel(...lists: string[][]): void {
     if (dotted !== undefined) {
         throw new InvalidAgentDefinitionError(`A list schema names "${dotted}": a field of a related entity cannot be filtered, sorted or selected.`);
     }
+}
+
+/** A type as the schema publishes it: a short name as given, an object form copied and frozen (its enum too), so its owner cannot change it. */
+function detachType(type: ListFieldType): ListFieldType {
+    if (typeof type === 'string') {
+        return type;
+    }
+
+    const copy = normalizeFieldType(type);
+
+    if ('enum' in copy) {
+        Object.freeze(copy.enum);
+    }
+
+    return Object.freeze(copy);
 }
 
 /** rapiq includes every parent of a nested relation: the schema names each one. */
@@ -141,6 +157,8 @@ export function defineSchema<T extends ObjectLiteral = ObjectLiteral>(options: L
         if (!isFieldType(type)) {
             throw new InvalidAgentDefinitionError(`A list schema names an unknown type for "${field}".`);
         }
+
+        types[field] = detachType(type);
     }
 
     for (const field of filters) {
