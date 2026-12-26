@@ -239,6 +239,42 @@ describe('compaction and resume', () => {
         expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([{ name: 'summary' }]);
     });
 
+    it('a failed summary is not attempted again after an approval resume without 10 % growth', async () => {
+        const summaryModel = mockModel([]);
+        const { engine, services } = compactionEngine({
+            model: mockModel([
+                longCallTurn('small', 100),
+                callTurn('small', 10_200),
+                callTurn('gated', 10_200),
+                textTurn('done'),
+            ]),
+            tools: { ...compactionTools, gated },
+            context: {
+                contextWindow: 12_000, 
+                keepRecent: 1,
+                thresholdPercent: 0.75,
+                summaryModel, 
+            },
+        });
+
+        engines.push(engine);
+        await engine.start();
+
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await engine.idle();
+
+        const waiting = approvalWait(await services.runService.findOne(runId));
+
+        expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([{ name: 'trim', error: { message: 'mock script exhausted' } }]);
+        await engine.approve(runId, { approvalId: waiting!.approvalId, approved: true });
+        await engine.idle();
+
+        expect(await services.runService.findOne(runId)).toMatchObject({ status: 'completed', output: 'done' });
+        expect(summaryModel.doGenerateCalls).toHaveLength(1);
+        expect(compactionSteps(await services.stepService.find(runId))).toHaveLength(1);
+    });
+
     it('an approval requested after a compaction keeps its id and resumes', async () => {
         const { engine, services } = compactionEngine({
             model: mockModel([...script, callTurn('gated', 100), textTurn('done')]),

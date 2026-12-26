@@ -20,9 +20,12 @@ import {
     COMPACTION_SUMMARY_TASK_LABEL,
     COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
     COMPACTION_TASK_MAX_CHARS,
+    isSummaryMessage,
+    markStoredSummary,
     renderCompactionTranscript,
     summarizeTranscript,
     toSummaryMessage,
+    withoutSummaryMarker,
 } from '../../../src/engine/execute/compaction/index.ts';
 import { IncompleteResponseError } from '../../../src/errors/index.ts';
 import { mockModel } from '../../utils/mock-model.ts';
@@ -260,7 +263,40 @@ describe('renderCompactionTranscript', () => {
 });
 
 describe('toSummaryMessage', () => {
-    it('builds a user message that starts with the prefix', () => {
-        expect(toSummaryMessage('facts')).toEqual({ role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}facts` });
+    it('builds a user message that starts with the prefix and carries the marker', () => {
+        const summary = toSummaryMessage('facts');
+
+        expect(summary).toEqual({
+            role: 'user',
+            content: `${COMPACTION_SUMMARY_PREFIX}facts`,
+            providerOptions: { chamvi: { compactionSummary: true } },
+        });
+        // what a store keeps of it
+        expect(isSummaryMessage(JSON.parse(JSON.stringify(summary)))).toBe(true);
+        expect(withoutSummaryMarker([messages[0]!, summary])).toStrictEqual([messages[0], { role: 'user', content: summary.content }]);
+    });
+
+    it('a user message that starts with the prefix is no summary', () => {
+        expect(isSummaryMessage({ role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}facts` })).toBe(false);
+    });
+});
+
+describe('markStoredSummary', () => {
+    const stored: ModelMessage = { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}facts` };
+    const [trigger, ...work] = messages as [ModelMessage, ...ModelMessage[]];
+    const recorded = [{ name: 'summary' }];
+
+    it('marks the summary of a checkpoint stored without the marker', () => {
+        expect(markStoredSummary([trigger, stored, ...work], recorded)).toEqual([trigger, toSummaryMessage('facts'), ...work]);
+    });
+
+    it.each<[string, ModelMessage[], { name?: string }[]]>([
+        ['in a run without a recorded summary', [trigger, stored, ...work], [{ name: 'trim' }]],
+        ['as the trigger itself', [stored, ...work], recorded],
+        ['after more than one message', [trigger, trigger, stored, ...work], recorded],
+        ['before a later user message', [trigger, stored, trigger, ...work], recorded],
+        ['already marked', [trigger, toSummaryMessage('facts'), ...work], recorded],
+    ])('leaves a prefixed message %s alone', (_name, input, compactions) => {
+        expect(markStoredSummary(input, compactions)).toBe(input);
     });
 });

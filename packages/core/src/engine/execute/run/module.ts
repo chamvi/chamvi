@@ -30,7 +30,12 @@ import { toLanguageModel } from '../../../model/asserts.ts';
 import type { RunContext } from '../../../run/types.ts';
 import { bindTrust, markUntrusted } from '../../../trust/module.ts';
 import { resolveBudget, timeoutSignal } from '../../budget.ts';
-import { createExecutionCompaction } from '../compaction/index.ts';
+import {
+    createExecutionCompaction,
+    markStoredSummary,
+    storedCompactions,
+    withoutSummaryMarker,
+} from '../compaction/index.ts';
 import type { ExecutionCompaction } from '../compaction/index.ts';
 import { CONVERSATION_SEND_GRACE_MS } from '../constants.ts';
 import {
@@ -69,7 +74,7 @@ export class RunExecution {
     checkpoint: Checkpoint | undefined;
 
     /** The checkpoint this execution read or stored last; undefined while the run holds none. */
-    protected revision: CheckpointRevision | undefined;
+    revision: CheckpointRevision | undefined;
 
     /** Stored form: file parts hold artifact markers; the model gets a hydrated copy. */
     initial: ModelMessage[] = [];
@@ -113,6 +118,9 @@ export class RunExecution {
     toolsContext!: AssembledTools['toolsContext'];
 
     readonly responseMessages: ModelMessage[] = [];
+
+    /** The compactions of earlier executions the checkpoint holds, in order. */
+    compactions: Step[] = [];
 
     /** Undefined when the agent turned it off or no context window is known. */
     compaction: ExecutionCompaction | undefined;
@@ -207,7 +215,12 @@ export class RunExecution {
         this.usage = { ...run.usage };
         this.lastFinishReason = checkpoint?.finishReason;
         this.stepIndex = checkpoint ? checkpoint.stepIndex + 1 : 0;
-        this.stepSeq = (await ctx.stepService.find(run.id)).length;
+
+        const steps = await ctx.stepService.find(run.id);
+
+        this.stepSeq = steps.length;
+        this.compactions = storedCompactions(steps, checkpoint);
+        this.initial = markStoredSummary(this.initial, this.compactions);
         this.pending = checkpoint ? pendingToolCalls(checkpoint.messages) : [];
 
         // a resumed approval gets exactly one step beyond maxSteps, so an approval
@@ -223,7 +236,7 @@ export class RunExecution {
         }
 
         try {
-            this.prompt = await hydrateMessages([...this.configured.messages, ...this.initial], ctx.artifactService);
+            this.prompt = await hydrateMessages([...this.configured.messages, ...withoutSummaryMarker(this.initial)], ctx.artifactService);
         } catch (error) {
             if (!(error instanceof ArtifactNotFoundError)) {
                 throw error;

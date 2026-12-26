@@ -12,6 +12,7 @@ import { hydrateMessages } from '../../../artifact/helpers.ts';
 import { untilAborted } from '../../../run/helpers.ts';
 import { assertTrust } from '../../../trust/module.ts';
 import { tokensExceeded } from '../../budget.ts';
+import { withoutSummaryMarker } from '../compaction/index.ts';
 import { toRunError, withoutPartialOutput } from '../helpers/index.ts';
 import type { RunExecution } from './module.ts';
 import type { ExecutionStreamResult } from './types.ts';
@@ -53,7 +54,7 @@ function createExecutionLoop(execution: RunExecution) {
 
             // a tool result's artifact marker (artifactFilePart) gets its bytes per model call, never in a stored message
             const hydrated = await hydrateMessages(
-                compacted ? [...execution.configured.messages, ...execution.initial] : messages,
+                compacted ? [...execution.configured.messages, ...withoutSummaryMarker(execution.initial)] : messages,
                 ctx.artifactService,
             );
 

@@ -110,7 +110,7 @@ Each compaction is a step of kind `compaction`, shown in the dashboard's run tim
 
 - **Tokens.** The summary call counts for `run.usage` and [`maxTokens`](/guide/budgets). A compaction step does not count for `maxSteps`.
 - **A failed summary does not fail the run.** An error, an empty answer, one cut at the output limit or one that is not smaller than what it replaces leaves the run on the trimmed history. The step is then a `trim` with an `error`, and what the call spent still counts if the model reported it.
-- **No compaction per call.** The next one waits until the estimate grew by 10 % of the window.
+- **No compaction per call.** The next one waits until the estimate grew by 10 % of the window, also after a failed summary and in a run that resumed.
 - **The rest can still be too large.** When the parts that are never touched exceed the window, the provider's error fails the run.
 - **Detail is lost.** The model continues on the summary, not on the original messages. Raise `keepRecent` or `retain` a tool when it needs more.
 - **Trust.** A summary of untrusted content is untrusted: the run's [taint](/guide/tools#untrusted-content-and-outbound-tools) stays as it is.

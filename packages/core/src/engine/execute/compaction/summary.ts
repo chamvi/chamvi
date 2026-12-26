@@ -7,12 +7,14 @@
 
 import { generateText } from 'ai';
 import type { ModelMessage, ToolResultPart } from 'ai';
+import type { Step } from '@chamvi/core-kit';
 import { IncompleteResponseError } from '../../../errors/index.ts';
 import { untilAborted } from '../../../run/helpers.ts';
 import { stepTokens } from '../../budget.ts';
 import {
     COMPACTION_SUMMARY_INSTRUCTIONS,
     COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
+    COMPACTION_SUMMARY_OPTIONS,
     COMPACTION_SUMMARY_PREFIX,
     COMPACTION_SUMMARY_TASK_LABEL,
     COMPACTION_SUMMARY_TRANSCRIPT_LABEL,
@@ -130,12 +132,54 @@ export async function summarizeTranscript(input: CompactionSummaryInput): Promis
     return { text: result.text, usage };
 }
 
-/** Whether a message is an earlier compaction's summary. */
+/**
+ * Whether a message is an earlier compaction's summary: by its marker, never
+ * by its text, which a user can write too.
+ */
 export function isSummaryMessage(message: ModelMessage): boolean {
-    return message.role === 'user' && typeof message.content === 'string' && message.content.startsWith(COMPACTION_SUMMARY_PREFIX);
+    return message.role === 'user' && message.providerOptions?.chamvi?.compactionSummary === true;
 }
 
-/** The user message that replaces the summarized part. */
+/** The user message that replaces the summarized part, as it is stored. */
 export function toSummaryMessage(text: string): ModelMessage {
-    return { role: 'user', content: `${COMPACTION_SUMMARY_PREFIX}${text}` };
+    return {
+        role: 'user',
+        content: `${COMPACTION_SUMMARY_PREFIX}${text}`,
+        providerOptions: COMPACTION_SUMMARY_OPTIONS,
+    };
+}
+
+/** The messages for a model call: a summary without its marker, which no provider knows. */
+export function withoutSummaryMarker(messages: ModelMessage[]): ModelMessage[] {
+    return messages.map((message) => {
+        if (!isSummaryMessage(message)) {
+            return message;
+        }
+
+        const output = { ...message };
+
+        delete output.providerOptions;
+
+        return output;
+    });
+}
+
+/**
+ * Marks the summary of a checkpoint stored without the marker. Only there
+ * the prefix counts, and only where a summary can be: a user message right
+ * after the trigger at index 0, with no later user message, in a run that
+ * recorded a summary. A run without one can hold the same shape: a recalled
+ * message, then a trigger that starts with the prefix.
+ */
+export function markStoredSummary(messages: ModelMessage[], compactions: readonly Pick<Step, 'name'>[]): ModelMessage[] {
+    const [trigger, summary] = messages;
+    const unmarked = compactions.some((step) => step.name === 'summary') &&
+        trigger?.role === 'user' &&
+        summary?.role === 'user' &&
+        messages.findLastIndex((message) => message.role === 'user') === 1 &&
+        !isSummaryMessage(summary) &&
+        typeof summary.content === 'string' &&
+        summary.content.startsWith(COMPACTION_SUMMARY_PREFIX);
+
+    return unmarked ? [trigger, { ...summary, providerOptions: COMPACTION_SUMMARY_OPTIONS }, ...messages.slice(2)] : messages;
 }
