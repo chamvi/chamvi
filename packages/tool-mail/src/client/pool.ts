@@ -65,7 +65,7 @@ export class MailConnectionPool {
      * Runs `operation` on the account's connection in the account's queue, racing the timeout on the clock and
      * the signal. A timeout or an abort drops the connection (the next call reconnects); any failure that is not
      * a ChamviError becomes `request failed`, never the server's text. The result of an operation the server
-     * capped (`isCapped()`) is refused: it would read as complete.
+     * capped (`isCapped()`) is refused, unless the operation accepted it (`acceptCapped()`): it would read as complete.
      */
     async run<T>(
         tool: string,
@@ -149,6 +149,11 @@ export class MailConnectionPool {
     /** Whether the server capped a command of the connection's current operation at its message limit (a tagged OK). */
     isCapped(connection: ImapFlow): boolean {
         return this.capped.has(connection);
+    }
+
+    /** Takes the capped answer the operation has as enough: only for a match found in it, never for a missing one. */
+    acceptCapped(connection: ImapFlow): void {
+        this.capped.delete(connection);
     }
 
     /** The account's folders with their special use, listed once per client (LIST and LSUB, no STATUS). */

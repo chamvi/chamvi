@@ -33,6 +33,7 @@ import {
     isMailAccountReplaced,
     mailAccountRecordOf,
     recordSendStarted,
+    sentLookupError,
 } from './limit.ts';
 import type { MailSendInput, MailWriteClientSource } from './types.ts';
 
@@ -158,10 +159,14 @@ export function mailSendTool(source: MailWriteClientSource): Tool<MailSendInput,
                 return undefined;
             }
 
-            return client.findSent(mail.account, {
-                key,
-                messageId: mailMessageIdOf(key, view?.address ?? ''),
-            }, ctx.run.signal);
+            try {
+                return await client.findSent(mail.account, {
+                    key,
+                    messageId: mailMessageIdOf(key, view?.address ?? ''),
+                }, ctx.run.signal);
+            } catch (error) {
+                throw await sentLookupError(ctx, error);
+            }
         },
         execute: async (input, { abortSignal, context }) => {
             const mail = parseMailSendInput(input);
