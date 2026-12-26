@@ -19,6 +19,7 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
   ```
 
   `types` keeps an agent named `007` a string, and `maxLimit` caps the page. A schema built from core-kit's `RUN_LIST_FILTER_FIELDS` and `RUN_LIST_SORT_FIELDS` takes every field `GET /runs` filters by (also `parent` and `waiting`), which is more than the removed decoder read: give `agent` and `parent` the type `string` there too.
+- `client.state.getKv()` and `client.state.getDocs()` take `KvListQuery` and `DocListQuery`, what the routes accept: a page for the first, equality filters on top-level document fields and a limit for the second. A sort, another operator, `filters` on the kv listing or a query built with `defineQuery()` no longer compiles: the route answered 400 to the first three, and a built query may hold any of them, so pass its page and filters as a plain object.
 - `@chamvi/http`: `RunListQuery.waiting` is `'approval' | 'dispatch'`, what `filter[waiting]` takes.
 
 ### `Engine.dispatchContext()`
