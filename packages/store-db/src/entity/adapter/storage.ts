@@ -47,6 +47,7 @@ import type {
     EntityTransaction,
 } from '../types.ts';
 
+// Upstream: tada5hi/repoly#42, tada5hi/repoly#47 (local until repoly labels relations and maps driver errors)
 /**
  * The storage layer of `EntityRepositoryAdapter`: the TypeORM repository,
  * its transactions and queue, reference checks and the mapping of driver

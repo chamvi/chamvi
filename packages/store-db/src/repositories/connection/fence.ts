@@ -23,6 +23,7 @@ export class DatabaseConnectionFenceRepository extends EntityRepositoryAdapter<L
             entity: 'lock',
             alias: 'lock',
             target: LockEntity,
+            // Upstream: tada5hi/repoly#43 (local mode until repoly ships a shared lock)
             lock: 'share',
         });
     }
