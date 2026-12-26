@@ -236,6 +236,15 @@ describe('CheckpointService', () => {
             expect((await checkpoints.findOne(uuid('r1')))!.stepIndex).toBe(1);
         });
 
+        it('stores the next index later than the checkpoint before it, also by a clock that is behind', async () => {
+            await claimBy('A');
+
+            const read = await checkpoints.save(checkpointOf(uuid('r1'), 0, { createdAt: new Date(5_000) }), { owner: 'A' });
+            const next = await checkpoints.save(checkpointOf(uuid('r1'), 1, { createdAt: new Date(4_000) }), { owner: 'A', expected: read });
+
+            expect(next.createdAt).toEqual(new Date(5_001));
+        });
+
         it('refuses a first save once the run holds a checkpoint, and one that expects a checkpoint of a run without', async () => {
             await claimBy('A');
             await expect(checkpoints.save(checkpointOf(uuid('r1'), 1), { owner: 'A', expected: checkpointOf(uuid('r1'), 0) }))

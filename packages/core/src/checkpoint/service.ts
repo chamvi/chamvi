@@ -98,7 +98,7 @@ export class CheckpointService implements ICheckpointService {
                 }
 
                 // the whole checkpoint is replaced: a property it leaves out is cleared
-                repository.merge(stored, fence && checkpoint.stepIndex === stored.stepIndex ?
+                repository.merge(stored, fence ?
                     { ...value, createdAt: rewrittenAt(stored, checkpoint.createdAt) } :
                     value);
 

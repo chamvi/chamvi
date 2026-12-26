@@ -32,7 +32,11 @@ export function isCheckpointRevision(stored: CheckpointRevision | null, expected
     return stored.stepIndex === expected.stepIndex && stored.createdAt.getTime() === expected.createdAt.getTime();
 }
 
-/** The `createdAt` of a rewrite of `stored`'s index: always later, so (`stepIndex`, `createdAt`) names one write. */
+/**
+ * The `createdAt` of a write over `stored`: always later, whatever the writer's
+ * clock says, so (`stepIndex`, `createdAt`) names one write and a compaction
+ * recorded for `stored` stays before every later checkpoint.
+ */
 export function rewrittenAt(stored: CheckpointRevision, at: Date): Date {
     return new Date(Math.max(at.getTime(), stored.createdAt.getTime() + 1));
 }

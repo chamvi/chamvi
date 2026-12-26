@@ -12,7 +12,7 @@ export type CheckpointServiceContext = {
     repository: ICheckpointRepository;
 };
 
-/** What identifies a stored checkpoint: a fenced rewrite of an index always gets a later `createdAt`. */
+/** What identifies a stored checkpoint: a fenced write over it always gets a later `createdAt`. */
 export type CheckpointRevision = Pick<Checkpoint, 'stepIndex' | 'createdAt'>;
 
 /** What a checkpoint write of an execution is conditional on. */
