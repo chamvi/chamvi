@@ -138,6 +138,10 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 
 Send seconds and an offset (`Date.toISOString()` does). PostgreSQL also compares the microseconds of a value now; they were cut to milliseconds. `GET /runs` takes the same `filter[createdAt]` as before.
 
+### `?` in a cron expression
+
+`cron.on()` refuses `?` as one day field when the other one is restricted: `0 0 1 * ?` and `0 0 ? * 1` throw `InvalidAgentDefinitionError`. They ran every day, while the dashboard announced the first of the month or the Monday. Write `*`: `0 0 1 * *` and `0 0 * * 1`. Until now such an agent ran daily, so check what its extra runs did.
+
 ### Telegram
 
 A new package, [`@chamvi/chat-telegram`](/deployment/telegram): a Telegram bot as a chat channel. An app that does not add it changes nothing.
