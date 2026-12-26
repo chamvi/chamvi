@@ -438,7 +438,8 @@ A missing value throws `ContextNotProvidedError` (`context_not_provided`, naming
 | `checkpointService`, `effectService`, `artifactService`, `stateService` | the services | required | Checkpoints, effect results, run files, agent state |
 | `lockService`, `idempotencyService` | `LockService`, `IdempotencyService` | required | Leases (keyed runs, admission, the registry, approval deliveries) and dispatch idempotency keys, on the same clock as the engine |
 | `agentRevisionService` | `AgentRevisionService` | required | The revision markers of folder agents (the live registry and the execution guard) |
-| `connectionService` | `ConnectionService` | none | The connections of the store, when it keeps them; the engine uses none and exposes it (`engine.connectionService`) for `createHttpApp` |
+| `connectionService` | `ConnectionService` | none | The connections of the store, when it keeps them; the engine uses none and exposes it (`engine.connectionService`) |
+| `connectionConfigService` | `ConnectionConfigService` | none | The configuration rules of the app's connections, the one writer of their settings and secrets; exposed (`engine.connectionConfigService`) for `createHttpApp` and other callers |
 | `conversationService` | `ConversationService` | none | The conversations of the store, when it keeps them; required by `conversations`, exposed as `engine.conversationService` |
 | `agents` | `Agent[]` | required | The agents this engine runs |
 | `channels` | `IChannel[]` | `[]` | Channels by unique name, started by `start()` and stopped first by `drain()`/`stop()`; tools reach them through `ctx.channels` |

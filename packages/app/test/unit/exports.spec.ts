@@ -38,6 +38,7 @@ describe('public api', () => {
         'connectionDestinationGuard',
         'connectionErrorClass',
         'connectionErrorFields',
+        'credentialField',
         'loadConnectionAccounts',
         'readStoredConnections',
         'resolveStoredConnection',
@@ -202,7 +203,6 @@ describe('public api', () => {
             'COMPONENT_LIST',
             'CONFIG',
             'CONNECTIONS',
-            'CONNECTION_CONFIGS',
             'CONNECTION_REPOSITORY',
             'CONNECTION_SERVICE',
             'CONNECTION_TYPES',
@@ -344,6 +344,8 @@ describe('public api', () => {
         'uiModule',
         'buildModuleHarness',
         'createModuleHarness',
+        'createTestConnectionConfigStore',
+        'resolveConnectionConfigService',
     ])('keeps %s out of the main entry', (name) => {
         expect(app).not.toHaveProperty(name);
     });
@@ -351,6 +353,7 @@ describe('public api', () => {
     it.each([
         'buildModuleHarness',
         'createModuleHarness',
+        'createTestConnectionConfigStore',
         'memoryStoreModule',
     ])('@chamvi/app/testing exports %s', (name) => {
         expect(testing).toHaveProperty(name);

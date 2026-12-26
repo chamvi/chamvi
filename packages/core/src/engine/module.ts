@@ -30,6 +30,7 @@ import type { IArtifactService } from '../artifact/types.ts';
 import type { ICheckpointService } from '../checkpoint/types.ts';
 import type { IEffectService } from '../effect/types.ts';
 import type { IAgentRevisionService } from '../agent-revision/types.ts';
+import type { IConnectionConfigService } from '../connection/configuration/types.ts';
 import type { IConnectionService } from '../connection/types.ts';
 import type { IIdempotencyService } from '../idempotency/types.ts';
 import type { ILimitService } from '../limit/types.ts';
@@ -94,6 +95,9 @@ export class Engine implements IEngine {
 
     /** Connections over the connection repository, when the store keeps them (unused by the engine). */
     readonly connectionService: IConnectionService | undefined;
+
+    /** The configuration rules of the connections, when the app has them (unused by the engine). */
+    readonly connectionConfigService: IConnectionConfigService | undefined;
 
     /** The counted uses of tool limits, when the engine has them (agents with `limits` need it). */
     readonly limitService: ILimitService | undefined;
@@ -191,6 +195,7 @@ export class Engine implements IEngine {
         this.lockService = opts.lockService;
         this.idempotencyService = opts.idempotencyService;
         this.connectionService = opts.connectionService;
+        this.connectionConfigService = opts.connectionConfigService;
         this.limitService = opts.limitService;
         this.conversationService = opts.conversationService;
         this.clock = opts.clock ?? systemClock;

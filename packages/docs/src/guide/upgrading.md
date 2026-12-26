@@ -114,6 +114,14 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 - **`@chamvi/ui-kit`**: `ConnectionsPage` and `ConnectionForm` take `bot`, for connections that run a bot: after a save the form [follows it](/guide/ui#when-a-saved-change-applies) until it is connected or has failed, at most `BOT_START_FOLLOW_MS` (two minutes). An `embedded` form with `bot` offers **Reset connection** itself. `ConnectionPanel` takes `bot` too (no notice about pairing) and has a `status` slot, `ConnectionForm` an `intro` slot.
 - **`connectionErrorClass()` of `@chamvi/app`** names an unexpected error by its class, at most 64 characters. `connectionErrorFields()` uses it too and shows the class, not the error's `name`; for something that is no error it says `unknown` (was `unknown error`). It is `errorClassName()` of `@chamvi/core`, which a package without `@chamvi/app` can use. `@chamvi/chat` uses it for a failed voice transcription, whose report now starts with the class (`APICallError`) instead of the error's `name` (`AI_APICallError`): adjust an `onError` or a log filter that matches the text.
 
+### One service saves connections
+
+- **`AppToken.CONNECTION_CONFIGS` is removed.** The raw config store saved past the rules (revision check, field checks, locks, duplicate check). Save and read connections with `engine.connectionConfigService`, on every engine an app builds; a module reads its stored connections in `setup` with `readStoredConnections()` or `loadConnectionAccounts()`, as before. A module that registered its own store under the token has no replacement: replace the storage below it (`AppToken.CONNECTION_REPOSITORY`). A spec that seeds rows uses `createTestConnectionConfigStore(container)` of `@chamvi/app/testing`.
+- **`createHttpApp()` has no `connectionConfigs` and no `isConnectionReloadAbandoned`.** Build a `ConnectionConfigService` (its `configs`, `types`, `connectionService`, `clock` and `isReloadAbandoned`) and pass it to the engine as `connectionConfigService`. `connectionTypes` on an engine without it throws `InvalidAgentDefinitionError`.
+- **`IConnectionConfigService.list(actor)`** takes the actor and returns only the connections it may read. New: `describeStored(name)` and `readStored(name)`, without an access check, for the process that loads a connection; `readStored()` returns decrypted secrets, so never answer a request with it.
+- **New in `@chamvi/app`**: `credentialField()`, a field of a type with several accounts that a variable per account sets.
+- **`loadConnectionAccounts()`** drops every `optional` group when several are refused at once; before, a stored account was not used and a declared one lost every stored setting.
+
 ### Telegram
 
 A new package, [`@chamvi/chat-telegram`](/deployment/telegram): a Telegram bot as a chat channel. An app that does not add it changes nothing.

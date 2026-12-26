@@ -16,12 +16,13 @@ import type {
 import { ConflictError, NotFoundError } from '@chamvi/errors';
 import type { ActorContext } from '../../actor/types.ts';
 import { ConnectionChangedError, DecryptionFailedError } from '../../errors/index.ts';
-import { assertConnectionCreate } from '../../permission/connection.ts';
+import { assertConnectionCreate, canReadConnection, connectionResource } from '../../permission/connection.ts';
 import { validateBody } from '../../service/helpers.ts';
 import { storedConnectionName } from '../resolve.ts';
 import type {
     ConnectionConfigUpdate,
     ConnectionConfigView,
+    ConnectionStoredValues,
     ConnectionTestContext,
     ConnectionValues,
     IConnectionConfigStore,
@@ -67,11 +68,13 @@ export class ConnectionConfigService implements IConnectionConfigService {
         this.resetValidator = new ConnectionResetValidator();
     }
 
-    async list(): Promise<ConnectionListEntry[]> {
+    async list(actor: ActorContext): Promise<ConnectionListEntry[]> {
         const entries: ConnectionListEntry[] = [];
 
         for (const target of await listConnectionTargets(this.ctx)) {
-            entries.push(await buildConnectionListEntry(this.ctx, target));
+            if (await canReadConnection(actor, connectionResource(target.name, target.definition.type))) {
+                entries.push(await buildConnectionListEntry(this.ctx, target));
+            }
         }
 
         return entries;
@@ -255,6 +258,14 @@ export class ConnectionConfigService implements IConnectionConfigService {
 
             return { ok: false, message: connectionTestFailureMessage(error, secrets) };
         }
+    }
+
+    async describeStored(name: string): Promise<ConnectionConfigView | undefined> {
+        return this.ctx.configs?.describe(name);
+    }
+
+    async readStored(name: string): Promise<ConnectionStoredValues | undefined> {
+        return this.ctx.configs?.read(name);
     }
 
     /** The connection the actor may write and the store it is written to; a ConflictError for one set in code. */

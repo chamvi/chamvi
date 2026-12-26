@@ -5,15 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { credentialField } from '@chamvi/app';
 import type { ConnectionAccountInput } from '@chamvi/app';
 import {
     DestinationRefusedError,
     InvalidAgentDefinitionError,
-    storedConnectionAccount,
     storedConnectionName,
 } from '@chamvi/core';
 import type {
-    ConnectionField,
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
@@ -25,20 +24,6 @@ import { normalizeAccounts } from '../options/module.ts';
 import { CALENDAR_CONNECTION_TYPE } from './constants.ts';
 import { variableOf } from './helpers.ts';
 import type { CalendarEnvEntry } from './types.ts';
-
-function credentialField(key: string, label: string, variable: string, extra: Partial<ConnectionField>): ConnectionField {
-    return {
-        key,
-        label,
-        kind: extra.kind ?? 'string',
-        ...extra,
-        env: (connection) => {
-            const id = storedConnectionAccount(CALENDAR_CONNECTION_TYPE, connection);
-
-            return id === undefined ? undefined : variableOf(id, variable);
-        },
-    };
-}
 
 /**
  * The calendar connection type: one account per `calendar-<id>`, one URL and
@@ -69,8 +54,21 @@ export function calendarConnectionDefinition(options: {
                 label: 'Address',
                 kind: 'string',
             },
-            credentialField('user', 'User', 'USER', { description: 'Default the address.' }),
-            credentialField('password', 'Password', 'PASSWORD', { kind: 'secret', required: true }),
+            credentialField({
+                type: CALENDAR_CONNECTION_TYPE,
+                key: 'user',
+                label: 'User',
+                description: 'Default the address.',
+                variable: (id) => variableOf(id, 'USER'),
+            }),
+            credentialField({
+                type: CALENDAR_CONNECTION_TYPE,
+                key: 'password',
+                label: 'Password',
+                kind: 'secret',
+                required: true,
+                variable: (id) => variableOf(id, 'PASSWORD'),
+            }),
         ],
         // one CalDAV URL can serve many users (iCloud)
         uniqueId: (values) => `${String(values.url ?? '').toLowerCase()}\n${String(values.user ?? values.address ?? '').toLowerCase()}`,

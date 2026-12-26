@@ -163,3 +163,66 @@ describe('the access to create', () => {
         await expectForbidden(world().service.create('mail', body, actorOf(Permission.CONNECTION_WRITE)), Permission.CONNECTION_CREATE);
     });
 });
+
+describe('ConnectionConfigService.list()', () => {
+    const NAMES = ['mail-a', 'mail-b'];
+
+    async function listWorld() {
+        const world = configWorld({ declared: (definition) => NAMES.map((name) => declareMail(definition, name)) });
+
+        await world.real.create('mail-stored', 'mail', { settings: { host: 'h' } });
+
+        return world;
+    }
+
+    async function namesFor(service: IConnectionConfigService, actor: ActorContext): Promise<string[]> {
+        return (await service.list(actor)).map((entry) => entry.name);
+    }
+
+    it('returns the entries the actor may read, declared and stored; a write grant reads too', async () => {
+        const { service } = await listWorld();
+
+        expect(await namesFor(service, actorOf())).toEqual([]);
+        expect(await namesFor(service, actorOf(Permission.CONNECTION_CREATE))).toEqual([]);
+        expect(await namesFor(service, actorOf(Permission.CONNECTION_READ))).toEqual([...NAMES, 'mail-stored']);
+        expect(await namesFor(service, actorOf(Permission.CONNECTION_WRITE))).toEqual([...NAMES, 'mail-stored']);
+        expect(await namesFor(service, actorOf(
+            restricted(Permission.CONNECTION_READ, { name: 'mail-b' }),
+            restricted(Permission.CONNECTION_WRITE, { name: 'mail-stored', type: 'mail' }),
+        ))).toEqual(['mail-b', 'mail-stored']);
+        expect(await namesFor(service, actorOf(restricted(Permission.CONNECTION_READ, { type: 'calendar' })))).toEqual([]);
+    });
+});
+
+describe('the reads of the process that loads a connection', () => {
+    it('describeStored names the secrets, readStored opens them', async () => {
+        const { service, real } = configWorld();
+
+        await real.create('mail-stored', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
+
+        const view = await service.describeStored('mail-stored');
+
+        expect(view).toMatchObject({
+            settings: { host: 'h' }, 
+            secretsSet: ['password'], 
+            revision: 1, 
+        });
+        expect(JSON.stringify(view)).not.toContain(PASSWORD);
+        expect(await service.readStored('mail-stored')).toEqual({
+            values: { host: 'h', password: PASSWORD },
+            revision: 1,
+            generation: view!.generation,
+        });
+        expect(await service.describeStored('mail-none')).toBeUndefined();
+        expect(await service.readStored('mail-none')).toBeUndefined();
+    });
+
+    it('are undefined without a config store', async () => {
+        const { service, real } = configWorld({ noConfigs: true });
+
+        await real.create('mail-stored', 'mail', { settings: { host: 'h' } });
+
+        expect(await service.describeStored('mail-stored')).toBeUndefined();
+        expect(await service.readStored('mail-stored')).toBeUndefined();
+    });
+});

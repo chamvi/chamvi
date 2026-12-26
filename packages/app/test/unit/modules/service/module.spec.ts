@@ -241,7 +241,6 @@ describe('the services of the store step', () => {
         expect(container.has(AppToken.CONNECTION_SERVICE)).toBe(false);
         expect(container.has(AppToken.CONVERSATION_REPOSITORY)).toBe(false);
         expect(container.has(AppToken.CONVERSATION_SERVICE)).toBe(false);
-        expect(() => container.resolve(AppToken.CONNECTION_CONFIGS)).toThrow();
         await harness.stop();
     });
 

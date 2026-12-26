@@ -36,6 +36,7 @@ import {
     createTestApp,
 } from '../../utils/app.ts';
 import type { CallOptions } from '../../utils/app.ts';
+import { withConnectionConfigs } from '../../utils/connections.ts';
 
 type Schema = Record<string, any>;
 
@@ -324,16 +325,16 @@ describe.skipIf(!document)('live responses against the openapi document', () => 
         const connectionService = engine.connectionService!;
         const { lockService } = engine;
         let keyring = createKeyring([{ id: 'k1', key: randomBytes(32) }]);
+        const configs = createConnectionConfigStore({
+            connectionService,
+            lockService,
+            clock,
+            keyring: () => keyring,
+        });
         const { app } = createTestApp({
-            engine,
+            engine: withConnectionConfigs(engine, () => [provider], configs),
             connections: () => [handle],
             connectionTypes: () => [provider],
-            connectionConfigs: createConnectionConfigStore({
-                connectionService,
-                lockService,
-                clock,
-                keyring: () => keyring,
-            }),
             uiPages: () => [{
                 slug: 'mail',
                 label: 'Mail',

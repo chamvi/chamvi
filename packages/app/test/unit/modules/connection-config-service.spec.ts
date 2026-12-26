@@ -6,13 +6,12 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import {
-    InvalidAgentDefinitionError,
-    createConnectionConfigStore,
-    createKeyring,
-} from '@chamvi/core';
+import { HolderPermissionEvaluator, Permission } from '@chamvi/access';
+import { createConnectionConfigStore, createKeyring } from '@chamvi/core';
 import type {
-    IConnectionConfigStore,
+    ActorContext,
+    DeclaredConnection,
+    IConnectionConfigService,
     IConnectionTypeProvider,
 } from '@chamvi/core';
 import { ControllableClock } from '@chamvi/test-kit';
@@ -26,8 +25,10 @@ import {
     AppToken,
     ENV_ENCRYPTION_KEYS,
     configModule,
+    engineModule,
 } from '@chamvi/app';
-import type { Env } from '@chamvi/app';
+import type { Env, IModule } from '@chamvi/app';
+import { resolveConnectionConfigService } from '../../../src/module/helpers/index.ts';
 import { buildHarness } from '../../utils/harness.ts';
 import type { Harness, HarnessOptions } from '../../utils/harness.ts';
 import { createRecordingLogger } from '../../utils/logger.ts';
@@ -63,7 +64,7 @@ function createSeeds() {
     };
 }
 
-async function boot(store: TestStore, clock: ControllableClock, options: HarnessOptions = {}): Promise<IConnectionConfigStore> {
+async function boot(store: TestStore, clock: ControllableClock, options: HarnessOptions = {}): Promise<IConnectionConfigService> {
     const harness = buildHarness({
         modules: [configModule({ clock, logger: createRecordingLogger(clock) }), storeModuleOf(store)],
         ...options,
@@ -73,7 +74,41 @@ async function boot(store: TestStore, clock: ControllableClock, options: Harness
 
     await harness.setup();
 
-    return harness.container.resolve(AppToken.CONNECTION_CONFIGS);
+    return resolveConnectionConfigService(harness.container);
+}
+
+/** A module contributing the `mail` type with `connections`. */
+function providerModule(connections: readonly DeclaredConnection[] = []): IModule {
+    return {
+        name: 'provider',
+        async setup(container) {
+            container.registerMany(AppToken.CONNECTION_TYPES, {
+                useValue: {
+                    definition: {
+                        type: 'mail',
+                        label: 'Mail',
+                        multiple: true,
+                        fields: [],
+                    },
+                    creatable: () => true,
+                    connections: () => connections,
+                },
+            });
+        },
+    };
+}
+
+/** Reads, writes and creates every connection. */
+function adminOf(clock: ControllableClock): ActorContext {
+    return {
+        permissionEvaluator: new HolderPermissionEvaluator({
+            bindings: [
+                Permission.CONNECTION_READ,
+                Permission.CONNECTION_WRITE,
+                Permission.CONNECTION_CREATE,
+            ].map((name) => ({ permission: { name } })),
+        }, { now: () => new Date(clock.now()) }),
+    };
 }
 
 /** An env that records which variables were read. */
@@ -92,7 +127,7 @@ function recordingEnv(values: Env): { env: Env; reads: string[] } {
     return { env, reads };
 }
 
-describe('AppToken.CONNECTION_CONFIGS', () => {
+describe('the app\'s connection configuration service', () => {
     it('does not read ENCRYPTION_KEYS until a secret is touched', async () => {
         const {
             store, 
@@ -103,75 +138,82 @@ describe('AppToken.CONNECTION_CONFIGS', () => {
         await seeds.create('mail-work', 'mail', { settings: { host: 'imap.example.org' }, secrets: { set: { password: PASSWORD } } });
 
         const { env, reads } = recordingEnv({ [ENV_ENCRYPTION_KEYS]: KEYS });
-        const configs = await boot(store, clock, { env });
+        const service = await boot(store, clock, { env });
 
-        await expect(configs.describe('mail-work')).resolves.toMatchObject({ secretsSet: ['password'] });
+        await expect(service.describeStored('mail-work')).resolves.toMatchObject({ secretsSet: ['password'] });
         expect(reads).not.toContain(ENV_ENCRYPTION_KEYS);
 
-        await expect(configs.read('mail-work')).resolves.toMatchObject({ values: { password: PASSWORD } });
+        await expect(service.readStored('mail-work')).resolves.toMatchObject({ values: { password: PASSWORD } });
         expect(reads).toContain(ENV_ENCRYPTION_KEYS);
     });
 
-    it('builds one store per app', async () => {
+    it('is one instance per app, the engine\'s', async () => {
         const { store, clock } = createSeeds();
-        const harness = buildHarness({ modules: [configModule({ clock, logger: createRecordingLogger(clock) }), storeModuleOf(store)] });
+        const harness = buildHarness({
+            modules: [
+                configModule({ clock, logger: createRecordingLogger(clock) }),
+                storeModuleOf(store),
+                engineModule(),
+            ],
+        });
 
         harnesses.push(harness);
         await harness.setup();
 
-        expect(harness.container.resolve(AppToken.CONNECTION_CONFIGS)).toBe(harness.container.resolve(AppToken.CONNECTION_CONFIGS));
+        expect(harness.container.resolve(AppToken.ENGINE).connectionConfigService).toBe(resolveConnectionConfigService(harness.container));
+    });
+
+    it('no token hands out the store or the service', () => {
+        expect(AppToken).not.toHaveProperty('CONNECTION_CONFIGS');
+        expect(AppToken).not.toHaveProperty('CONNECTION_CONFIG_SERVICE');
     });
 
     it('a save that needs a key without the variable is refused naming it', async () => {
         const { store, clock } = createSeeds();
-        const configs = await boot(store, clock);
+        const service = await boot(store, clock, {
+            modules: [
+                configModule({ clock, logger: createRecordingLogger(clock) }),
+                storeModuleOf(store),
+                providerModule(),
+            ],
+        });
 
-        await expect(configs.create('mail-work', 'mail', {})).rejects.toThrow(/ENCRYPTION_KEYS is not set/);
-        await expect(configs.describe('mail-work')).resolves.toBeUndefined();
+        await expect(service.create('mail', {
+            account: 'work',
+            settings: {},
+        }, adminOf(clock))).rejects.toThrow(/ENCRYPTION_KEYS is not set/);
+        await expect(service.describeStored('mail-work')).resolves.toBeUndefined();
     });
 
-    it('fails when resolved, not at setup, on a store without connections', async () => {
+    it('lists the declared connections and saves nothing on a store without connections', async () => {
         const { store, clock } = createSeeds();
-        const harness = buildHarness({
+        const declared: DeclaredConnection = {
+            name: 'mail-env',
+            editable: false,
+            deletable: false,
+            resolved: {
+                name: 'mail-env',
+                values: {},
+                sources: {},
+                missing: [],
+                state: 'configured',
+            },
+        };
+        const service = await boot(store, clock, {
             modules: [
                 configModule({ clock, logger: createRecordingLogger(clock) }),
                 storeModuleOf({ ...store, connectionRepository: null }),
+                providerModule([declared]),
             ],
         });
 
-        harnesses.push(harness);
-        await harness.setup();
-
-        expect(() => harness.container.resolve(AppToken.CONNECTION_CONFIGS)).toThrow(InvalidAgentDefinitionError);
-    });
-
-    it('a store a module registered first wins', async () => {
-        const {
-            store, 
-            clock, 
-            seeds, 
-        } = createSeeds();
-        const harness = buildHarness({
-            modules: [
-                {
-                    name: 'custom-configs',
-                    async setup(container) {
-                        container.register(AppToken.CONNECTION_CONFIGS, { useValue: seeds });
-                    },
-                },
-                configModule({ clock, logger: createRecordingLogger(clock) }),
-                storeModuleOf(store),
-            ],
-        });
-
-        harnesses.push(harness);
-        await harness.setup();
-
-        expect(harness.container.resolve(AppToken.CONNECTION_CONFIGS)).toBe(seeds);
+        await expect(service.list(adminOf(clock))).resolves.toMatchObject([{ name: 'mail-env', editable: false }]);
+        await expect(service.readStored('mail-env')).resolves.toBeUndefined();
+        await expect(service.create('mail', { account: 'work' }, adminOf(clock))).rejects.toMatchObject({ code: 'conflict' });
     });
 });
 
-describe('AppToken.CONNECTION_CONFIGS in a job', () => {
+describe('the connection configuration service in a job', () => {
     it('a run-job start with no stored secrets needs no key', async () => {
         const {
             store, 
@@ -181,9 +223,9 @@ describe('AppToken.CONNECTION_CONFIGS in a job', () => {
 
         await seeds.create('mail-work', 'mail', { settings: { host: 'imap.example.org' } });
 
-        const configs = await boot(store, clock, { mode: 'job', job: { agent: 'triage' } });
+        const service = await boot(store, clock, { mode: 'job', job: { agent: 'triage' } });
 
-        await expect(configs.read('mail-work')).resolves.toMatchObject({ values: { host: 'imap.example.org' } });
+        await expect(service.readStored('mail-work')).resolves.toMatchObject({ values: { host: 'imap.example.org' } });
     });
 
     it('run-job reads a stored secret when the key is set', async () => {
@@ -195,13 +237,13 @@ describe('AppToken.CONNECTION_CONFIGS in a job', () => {
 
         await seeds.create('mail-work', 'mail', { secrets: { set: { password: PASSWORD } } });
 
-        const configs = await boot(store, clock, {
+        const service = await boot(store, clock, {
             mode: 'job',
             job: { agent: 'triage' },
             env: { [ENV_ENCRYPTION_KEYS]: KEYS },
         });
 
-        await expect(configs.read('mail-work')).resolves.toMatchObject({ values: { password: PASSWORD } });
+        await expect(service.readStored('mail-work')).resolves.toMatchObject({ values: { password: PASSWORD } });
     });
 
     it('run-job fails naming the variable for a stored secret without the key', async () => {
@@ -213,9 +255,9 @@ describe('AppToken.CONNECTION_CONFIGS in a job', () => {
 
         await seeds.create('mail-work', 'mail', { secrets: { set: { password: PASSWORD } } });
 
-        const configs = await boot(store, clock, { mode: 'job', job: { agent: 'triage' } });
+        const service = await boot(store, clock, { mode: 'job', job: { agent: 'triage' } });
 
-        await expect(configs.read('mail-work')).rejects.toThrow(/ENCRYPTION_KEYS is not set/);
+        await expect(service.readStored('mail-work')).rejects.toThrow(/ENCRYPTION_KEYS is not set/);
     });
 });
 

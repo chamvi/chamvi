@@ -5,10 +5,10 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { credentialField } from '@chamvi/app';
 import type { ConnectionAccountInput, ConnectionAccountsSpec, Env } from '@chamvi/app';
-import { DestinationRefusedError, InvalidAgentDefinitionError, storedConnectionAccount } from '@chamvi/core';
+import { DestinationRefusedError, InvalidAgentDefinitionError } from '@chamvi/core';
 import type {
-    ConnectionField,
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
@@ -23,20 +23,6 @@ import type { MailSmtpSettings, MailWriteAccount } from '../write-client/types.t
 import { MAIL_ACCOUNTS_VARIABLE, MAIL_CONNECTION_TYPE } from './constants.ts';
 import { variableOf } from './helpers.ts';
 import type { MailEnvAccount } from './types.ts';
-
-function credentialField(key: string, label: string, variable: string, extra: Partial<ConnectionField>): ConnectionField {
-    return {
-        key,
-        label,
-        kind: extra.kind ?? 'string',
-        ...extra,
-        env: (connection) => {
-            const id = storedConnectionAccount(MAIL_CONNECTION_TYPE, connection);
-
-            return id === undefined ? undefined : variableOf(id, variable);
-        },
-    };
-}
 
 /**
  * The mail connection type: one account per `mail-<id>`, one address once.
@@ -79,8 +65,21 @@ export function mailConnectionDefinition(options: { destinationGuard?: IDestinat
                 description: 'Default tls.',
                 bindsSecrets: true,
             },
-            credentialField('user', 'User', 'USER', { description: 'Default the address.' }),
-            credentialField('password', 'Password', 'PASSWORD', { kind: 'secret', required: true }),
+            credentialField({
+                type: MAIL_CONNECTION_TYPE,
+                key: 'user',
+                label: 'User',
+                description: 'Default the address.',
+                variable: (id) => variableOf(id, 'USER'),
+            }),
+            credentialField({
+                type: MAIL_CONNECTION_TYPE,
+                key: 'password',
+                label: 'Password',
+                kind: 'secret',
+                required: true,
+                variable: (id) => variableOf(id, 'PASSWORD'),
+            }),
             {
                 key: 'smtpHost',
                 label: 'SMTP host',

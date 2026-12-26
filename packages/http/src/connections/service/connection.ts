@@ -7,7 +7,6 @@
 
 import {
     assertConnectionAccess,
-    canReadConnection,
     canWriteConnection,
     connectionResource,
 } from '@chamvi/core';
@@ -32,19 +31,15 @@ export class ConnectionHttpService implements IConnectionHttpService {
     }
 
     async list(principal: Principal): Promise<{ data: ConnectionView[] }> {
-        const actor = this.actor(principal);
-        const views = await listConnections(this.ctx);
-        const readable = await Promise.all(views.map((view) => canReadConnection(actor, connectionResource(view.name, view.type))));
-
-        return { data: views.filter((_view, index) => readable[index]) };
+        return { data: await listConnections(this.ctx, this.actor(principal)) };
     }
 
     async get(name: string, principal: Principal): Promise<ConnectionDetailView> {
         const actor = this.actor(principal);
-        // the handle's status joined with what is declared and stored
-        const view = (await listConnections(this.ctx)).find((candidate) => candidate.name === name);
+        // the handle's status joined with what is declared and stored, when the actor may read it
+        const view = (await listConnections(this.ctx, actor)).find((candidate) => candidate.name === name);
         const handle = this.ctx.connections().find((candidate) => candidate.name === name);
-        const resource = connectionResource(name, view?.type);
+        const resource = connectionResource(name, handle?.type ?? view?.type);
 
         await assertConnectionAccess(actor, resource);
 

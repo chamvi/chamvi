@@ -20,7 +20,7 @@ import type { ConfigWorld } from '../../../utils/connection-config.ts';
 
 /** The view of the only connection there is. */
 async function describeOnly(service: ConfigWorld['service']): Promise<ConnectionSettingsView> {
-    const entries = await service.list();
+    const entries = await service.list(admin);
 
     expect(entries).toHaveLength(1);
 
@@ -41,7 +41,7 @@ describe('list', () => {
         await real.create('mail-a', 'mail', { settings: { host: 'a' } });
 
         // the declarations name no account; a stored account's is read from its name
-        expect(await service.list()).toEqual([
+        expect(await service.list(admin)).toEqual([
             {
                 name: 'mail-z',
                 type: 'mail',
@@ -81,7 +81,7 @@ describe('list', () => {
             ],
         });
 
-        expect((await service.list()).map((entry) => entry.name)).toEqual(['mail-work', 'mail-other']);
+        expect((await service.list(admin)).map((entry) => entry.name)).toEqual(['mail-work', 'mail-other']);
     });
 
     it('a row of a type whose provider is not creatable is not listed', async () => {
@@ -89,7 +89,7 @@ describe('list', () => {
 
         await real.create('mail-work', 'mail', { settings: { host: 'h' } });
 
-        expect(await service.list()).toEqual([]);
+        expect(await service.list(admin)).toEqual([]);
     });
 
     it('holds no secret and no resolved value, whatever its source', async () => {
@@ -118,7 +118,7 @@ describe('list', () => {
 
         await real.create('mail-stored', 'mail', { settings: { host: 'stored-host.example' }, secrets: { set: { password: secrets.stored } } });
 
-        const entries = await service.list();
+        const entries = await service.list(admin);
         const shown = JSON.stringify(entries);
 
         expect(entries.map((entry) => [entry.name, entry.state])).toEqual([
@@ -212,7 +212,7 @@ describe('the settings view', () => {
 
             await real.create('mail-late', 'mail', { settings: { host: 'h' }, secrets: { set: { password: PASSWORD } } });
 
-            expect(await service.list()).toEqual([{
+            expect(await service.list(admin)).toEqual([{
                 name: 'mail-late',
                 type: 'mail',
                 account: 'late',
@@ -429,13 +429,13 @@ describe('the settings view', () => {
             });
 
             await real.create('mail-work', 'mail', STORED);
-            expect((await service.list())[0]).not.toHaveProperty('pending');
+            expect((await service.list(admin))[0]).not.toHaveProperty('pending');
 
             await real.update('mail-work', { settings: { host: 'h2' } });
-            expect((await service.list())[0]).toMatchObject({ pending: true });
+            expect((await service.list(admin))[0]).toMatchObject({ pending: true });
 
             declared[0]!.loadedRevision = 2;
-            expect((await service.list())[0]).not.toHaveProperty('pending');
+            expect((await service.list(admin))[0]).not.toHaveProperty('pending');
         });
 
         it('a connection without a hook keeps restartRequired and has no applying', async () => {

@@ -7,12 +7,9 @@
 
 import type {
     Agent,
-    ConnectionConfigServiceContext,
     IAgentRegistry,
     IChannel,
     IClock,
-    IConnectionConfigService,
-    IConnectionConfigStore,
     IConnectionHandle,
     IConnectionTypeProvider,
     IEngine,
@@ -157,23 +154,12 @@ export type HttpAppOptions = {
      */
     connections?: () => readonly IConnectionHandle[];
     /**
-     * The configurable connection types (`/connection-types`, the declared
-     * connections listed at `/connections`), read per request. Default: none.
+     * The configurable connection types `/connection-types` lists, read per
+     * request: the ones `engine.connectionConfigService` was built over. It
+     * holds the declared connections and saves them; an engine without it is
+     * an InvalidAgentDefinitionError. Default: none.
      */
     connectionTypes?: () => readonly IConnectionTypeProvider[];
-    /**
-     * Where connection settings and secrets are saved; it needs an engine
-     * with a connection service (`engine.connectionService`, the stored
-     * rows), else InvalidAgentDefinitionError. Absent (a store without
-     * connections): connections are read-only, no save or create is
-     * accepted.
-     */
-    connectionConfigs?: IConnectionConfigStore;
-    /**
-     * Whether the caller of the connections' reload hooks gave up on a stored
-     * state, so its settings view asks for a restart. Default: never.
-     */
-    isConnectionReloadAbandoned?: ConnectionConfigServiceContext['isReloadAbandoned'];
     /** The separately built pages `GET /ui-pages` lists, read per request. Default: none. */
     uiPages?: () => readonly UiPage[];
     /**
@@ -304,8 +290,8 @@ export type HttpContext = {
     /** The connection handles, read per request. */
     connections: () => readonly IConnectionHandle[];
     connectionTypes: () => readonly IConnectionTypeProvider[];
-    /** Core's configuration rules over `connectionTypes`, the config store and the engine's stored connection rows. */
-    connectionConfigService: IConnectionConfigService;
+    /** The engine's connection configuration service, when it has one. */
+    connectionConfigService: IEngine['connectionConfigService'];
     uiPages: () => readonly UiPage[];
     /** The background jobs of `GET /components`, read per request. */
     components: () => readonly HttpComponent[];

@@ -21,7 +21,6 @@ import {
 } from '@chamvi/core';
 import type { ConnectionTypeDefinition, IKeyring } from '@chamvi/core';
 import {
-    AppToken,
     configModule,
     connectionErrorClass,
     connectionErrorFields,
@@ -33,6 +32,7 @@ import {
 import type { StoredConnection } from '@chamvi/app';
 import { createModuleHarness } from '@chamvi/app/testing';
 import type { ModuleHarness, ModuleHarnessOptions } from '@chamvi/app/testing';
+import { resolveConnectionConfigService } from '../../../src/module/helpers/index.ts';
 import { createTestStore, storeModuleOf } from '../../utils/store.ts';
 import type { TestStore } from '../../utils/store.ts';
 
@@ -246,9 +246,9 @@ describe('readStoredConnections()', () => {
         await seed(store, 'mail-home', 'mail');
 
         const harness = await harnessOf(store);
-        const configs = harness.container.resolve(AppToken.CONNECTION_CONFIGS);
+        const service = resolveConnectionConfigService(harness.container);
 
-        configs.read = async () => {
+        service.readStored = async () => {
             throw new InvalidAgentDefinitionError('The config backend is misconfigured.');
         };
 
@@ -264,11 +264,11 @@ describe('readStoredConnections()', () => {
         await seed(store, 'mail-home', 'mail');
 
         const harness = await harnessOf(store, { keyring });
-        const configs = harness.container.resolve(AppToken.CONNECTION_CONFIGS);
-        const read = configs.read.bind(configs);
+        const service = resolveConnectionConfigService(harness.container);
+        const read = service.readStored.bind(service);
 
-        configs.read = async (name) => {
-            configs.read = read;
+        service.readStored = async (name) => {
+            service.readStored = read;
             await store.connectionService.delete(name);
             await seed(store, name, 'mail');
 
@@ -286,11 +286,11 @@ describe('readStoredConnections()', () => {
         await seed(store, 'mail-home', 'mail');
 
         const harness = await harnessOf(store, { keyring });
-        const configs = harness.container.resolve(AppToken.CONNECTION_CONFIGS);
-        const read = configs.read.bind(configs);
+        const service = resolveConnectionConfigService(harness.container);
+        const read = service.readStored.bind(service);
         let reads = 0;
 
-        configs.read = async (name) => {
+        service.readStored = async (name) => {
             reads++;
 
             if (reads === 1) {

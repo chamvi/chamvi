@@ -18,6 +18,7 @@ export {
     connectionDestinationGuard,
     connectionErrorClass,
     connectionErrorFields,
+    credentialField,
     loadConnectionAccounts,
     readStoredConnections,
     readUiAuth,

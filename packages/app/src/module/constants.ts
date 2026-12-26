@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { IConnectionConfigService } from '@chamvi/core';
 import { TypedToken } from 'eldin';
 import type { AppTokens } from './types.ts';
 
@@ -71,10 +72,12 @@ export const AppToken = {
     KEYRING: token('KEYRING'),
     CONNECTIONS: token('CONNECTIONS'),
     CONNECTION_TYPES: token('CONNECTION_TYPES'),
-    CONNECTION_CONFIGS: token('CONNECTION_CONFIGS'),
     UI_PAGES: token('UI_PAGES'),
     UI_AUTH: token('UI_AUTH'),
 } as const;
+
+/** The app's one connection configuration service (internal, not exported): modules read it from `engine.connectionConfigService`. */
+export const CONNECTION_CONFIG_SERVICE = new TypedToken<IConnectionConfigService>('chamvi.connection-config-service');
 
 /**
  * The built-in modules' names; list a module of the same name to replace one.

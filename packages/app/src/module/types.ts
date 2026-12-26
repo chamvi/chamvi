@@ -7,6 +7,7 @@
 
 import type {
     Agent,
+    ConnectionField,
     ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
@@ -15,7 +16,6 @@ import type {
     IChannel,
     ICheckpointService,
     IClock,
-    IConnectionConfigStore,
     IConnectionHandle,
     IConnectionService,
     IConnectionTypeProvider,
@@ -174,6 +174,15 @@ export type ConnectionAccountOptionalFields = {
     consequence: string;
 };
 
+/** A field of `credentialField()`; `type` is the connection type it belongs to. */
+export type CredentialFieldInput = Omit<ConnectionField, 'env' | 'kind'> & {
+    /** Default `string`. */
+    kind?: ConnectionField['kind'];
+    type: string;
+    /** The variable that sets the field for an account id. */
+    variable: (account: string) => string;
+};
+
 /** What `loadConnectionAccounts()` needs to know of a multi-instance connection type. */
 export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
     definition: ConnectionTypeDefinition;
@@ -193,7 +202,10 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
      * again with fewer values when it refuses a stored one.
      */
     account(input: ConnectionAccountInput<DECLARED>): ACCOUNT;
-    /** Tried in order: the first group whose removal makes the account pass is dropped. */
+    /**
+     * Tried in order, then all of them together: the first removal that
+     * makes the account pass drops its values.
+     */
     optional?: readonly ConnectionAccountOptionalFields[];
     /**
      * Offered by a type that applies a stored change without a restart: the
@@ -398,15 +410,6 @@ export type AppTokens = {
     CONNECTIONS: IConnectionHandle;
     /** A collection: the connection types modules contribute. */
     CONNECTION_TYPES: IConnectionTypeProvider;
-    /**
-     * The settings and sealed secrets of connections, over
-     * `CONNECTION_SERVICE`: list `ModuleName.STORE` in `dependencies` to
-     * resolve it in `setup`. Built lazily; resolving it throws
-     * InvalidAgentDefinitionError while the store keeps no connections; the
-     * keyring is resolved only when a secret is touched, so reading plain
-     * settings needs no `ENCRYPTION_KEYS`.
-     */
-    CONNECTION_CONFIGS: IConnectionConfigStore;
     /** A collection: the separately built pages modules contribute; the shell lists them from `GET /ui-pages`. */
     UI_PAGES: UiPage;
     /**

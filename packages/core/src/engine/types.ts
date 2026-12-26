@@ -26,6 +26,7 @@ import type { IModelResolver, ModelRef, TranscriptionModelRef } from '../model/t
 import type { IPeerResolver } from '../peer/types.ts';
 import type { SkillInput } from '../skill/types.ts';
 import type { IAgentRevisionService } from '../agent-revision/types.ts';
+import type { IConnectionConfigService } from '../connection/configuration/types.ts';
 import type { IConnectionService } from '../connection/types.ts';
 import type { ICheckpointService } from '../checkpoint/types.ts';
 import type { IEffectService } from '../effect/types.ts';
@@ -62,6 +63,13 @@ export interface IEngine extends IContextProvider {
      * (`createHttpApp`) reads them through it.
      */
     readonly connectionService: IConnectionService | undefined;
+    /**
+     * The configuration of the app's connections (the one writer of their
+     * settings and secrets), when the engine was given one; the engine
+     * itself uses none. Every caller saves through it, never a config
+     * store of its own.
+     */
+    readonly connectionConfigService: IConnectionConfigService | undefined;
     /**
      * The counted uses of tool limits over the limit repository, when the
      * engine has it; an agent with `limits` needs it.
@@ -212,6 +220,12 @@ export type EngineOptions = {
      * fence reads the lock rows `lockService` writes.
      */
     connectionService?: IConnectionService;
+    /**
+     * The configuration of the app's connections (optional): exposed to
+     * code that holds the engine (`createHttpApp`), unused by the engine.
+     * Built on `connectionService` and the engine's clock.
+     */
+    connectionConfigService?: IConnectionConfigService;
     /**
      * The counted uses of tool limits (optional): an agent with non-empty
      * `limits` is refused without it; built on the engine's clock, its

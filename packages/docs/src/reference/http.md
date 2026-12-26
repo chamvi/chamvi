@@ -18,7 +18,7 @@ The services, the agents and the clock come from `engine` (`engine.runService`, 
 
 <<< ../../../http/src/app/types.ts#options{ts}
 
-`channels` lists the channels mounted at `POST /channels/<name>` (each needs an `in` and must be the object the engine holds under its name, else `InvalidAgentDefinitionError`). `connections` returns the connection handles (`IConnectionHandle` of `@chamvi/core`: `name`, `type`, `status()`, `widgets()`, `subscribe()`, `actions.reset?`) served at [`/connections`](/guide/http#routes); it is called per request, and `@chamvi/app` passes every `AppToken.CONNECTIONS` contribution. `routes` takes extra routes from other packages, such as the dashboard of `@chamvi/ui`:
+`channels` lists the channels mounted at `POST /channels/<name>` (each needs an `in` and must be the object the engine holds under its name, else `InvalidAgentDefinitionError`). `connections` returns the connection handles (`IConnectionHandle` of `@chamvi/core`: `name`, `type`, `status()`, `widgets()`, `subscribe()`, `actions.reset?`) served at [`/connections`](/guide/http#routes); it is called per request, and `@chamvi/app` passes every `AppToken.CONNECTIONS` contribution. The declared and stored connections and their configuration come from `engine.connectionConfigService`; `connectionTypes` returns the types `GET /connection-types` lists, the ones that service was built over, and throws `InvalidAgentDefinitionError` on an engine without the service. `routes` takes extra routes from other packages, such as the dashboard of `@chamvi/ui`:
 
 <<< ../../../http/src/app/types.ts#routes{ts}
 

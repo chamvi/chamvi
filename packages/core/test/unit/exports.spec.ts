@@ -889,10 +889,10 @@ describe('public api', () => {
         expectTypeOf<ConstructorParameters<typeof core.ConnectionConfigService>>().toEqualTypeOf<[ctx: core.ConnectionConfigServiceContext]>();
         expectTypeOf<core.IConnectionConfigService['getOne']>()
             .toEqualTypeOf<(name: string, actor: core.ActorContext) => Promise<kit.ConnectionSettingsView>>();
-        // plain data only: a target holds env and code secrets, so no method hands one out
+        // plain data only: a target holds env and code secrets, so no method hands one out (readStored has the stored ones)
         expectTypeOf<keyof core.IConnectionConfigService>()
-            .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'reset' | 'delete' | 'test'>();
-        expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<() => Promise<core.ConnectionListEntry[]>>();
+            .toEqualTypeOf<'list' | 'isCreatable' | 'create' | 'getOne' | 'save' | 'reset' | 'delete' | 'test' | 'describeStored' | 'readStored'>();
+        expectTypeOf<core.IConnectionConfigService['list']>().toEqualTypeOf<(actor: core.ActorContext) => Promise<core.ConnectionListEntry[]>>();
         expectTypeOf<keyof core.ConnectionListEntry>()
             .toEqualTypeOf<'name' | 'type' | 'account' | 'state' | 'missing' | 'reason' | 'pending' | 'editable' | 'deletable'>();
         // @ts-expect-error internal to the service

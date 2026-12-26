@@ -12,7 +12,7 @@ import {
     expect,
     it,
 } from 'vitest';
-import { ConnectionConfigService, createKeyring } from '@chamvi/core';
+import { createKeyring } from '@chamvi/core';
 import type { ConnectionConfigUpdate } from '@chamvi/core';
 import {
     AppToken,
@@ -22,7 +22,7 @@ import {
     createLogger,
     engineModule,
 } from '@chamvi/app';
-import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
+import { createModuleHarness, createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { TELEGRAM_CONNECTION_TYPE, telegramModule } from '@chamvi/chat-telegram/module';
 import type { TelegramModuleOptions } from '@chamvi/chat-telegram/module';
@@ -81,13 +81,8 @@ async function serve(input: { env?: Record<string, string>; modules?: Partial<Te
     harnesses.push(harness);
 
     const { container } = harness;
-    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
-    const service = new ConnectionConfigService({
-        types: () => container.resolveAll(AppToken.CONNECTION_TYPES),
-        configs,
-        connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
-        clock,
-    });
+    const configs = createTestConnectionConfigStore(container);
+    const service = container.resolve(AppToken.ENGINE).connectionConfigService!;
 
     return {
         lines,

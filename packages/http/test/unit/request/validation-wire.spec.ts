@@ -36,6 +36,7 @@ import {
     testAuth,
     testChannels,
 } from '../../utils/app.ts';
+import { withConnectionConfigs } from '../../utils/connections.ts';
 import { textModel } from '../../utils/model.ts';
 
 /*
@@ -2635,9 +2636,8 @@ describe('connection bodies', () => {
             keyring: () => createKeyring([{ id: 'k1', key }]),
         });
         const { app } = createTestApp({
-            engine: storage,
+            engine: withConnectionConfigs(storage, () => [provider], configs),
             connectionTypes: () => [provider],
-            connectionConfigs: configs,
             onError: () => {},
         });
 

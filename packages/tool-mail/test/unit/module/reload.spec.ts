@@ -29,7 +29,7 @@ import {
     engineModule,
     runHooks,
 } from '@chamvi/app';
-import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
+import { createModuleHarness, createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { createTestEngine, mockModel } from '@chamvi/test-kit';
 import {
@@ -171,7 +171,7 @@ async function start(options: StartOptions = {}) {
 
     const { container } = harness;
     const engine = container.resolve(AppToken.ENGINE);
-    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
+    const configs = createTestConnectionConfigStore(container);
     const [provider] = container.resolveAll(AppToken.CONNECTION_TYPES);
     const dispatch = async (tool: string, input: unknown = {}) => (await engine.dispatch({
         agent: 'assistant',

@@ -39,7 +39,7 @@ import {
     engineModule,
 } from '@chamvi/app';
 import type { ModuleHarness } from '@chamvi/app/testing';
-import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
+import { createModuleHarness, createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
 import { createGithubApp, github, injectGithubContext } from '@chamvi/github';
 import type { IGithubApp } from '@chamvi/github';
 import { GITHUB_CONNECTION_TYPE, githubModule } from '@chamvi/github/module';
@@ -129,7 +129,7 @@ async function start(options: StartOptions = {}) {
                     }
 
                     if (options.stored) {
-                        await container.resolve(AppToken.CONNECTION_CONFIGS).create('github', GITHUB_CONNECTION_TYPE, options.stored);
+                        await createTestConnectionConfigStore(container).create('github', GITHUB_CONNECTION_TYPE, options.stored);
                     }
                 },
             },
@@ -143,7 +143,7 @@ async function start(options: StartOptions = {}) {
 
     const { container } = harness;
     const engine = container.resolve(AppToken.ENGINE);
-    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
+    const configs = createTestConnectionConfigStore(container);
     const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!;
 
     return {
@@ -154,6 +154,7 @@ async function start(options: StartOptions = {}) {
         logger,
         probe,
         configs,
+        service: engine.connectionConfigService!,
         connection,
         create: (update: ConnectionConfigUpdate) => configs.create('github', GITHUB_CONNECTION_TYPE, update),
         update: (update: ConnectionConfigUpdate) => configs.update('github', update),
@@ -540,11 +541,11 @@ describe('a stored GitHub connection changed while the app runs', () => {
         const fake = githubOf('1', 42);
         const options: GithubModuleOptions = { fetch: fake.fetch };
         const app = await start({ module: options, stored: storedOf(fake, '1') });
-        const create = app.configs.read.bind(app.configs);
+        const { readStored } = app.service;
 
         await app.update({ settings: { appId: '1', slug: 'changed' } });
-        app.configs.read = async (name) => {
-            const row = await create(name);
+        app.service.readStored = async (name) => {
+            const row = await readStored.call(app.service, name);
 
             // the resolved values are read on every resolve
             return row && {
@@ -567,7 +568,7 @@ describe('a stored GitHub connection changed while the app runs', () => {
         expect(() => app.module.app.appId).toThrow(ConnectionNotConfiguredError);
         expect(app.logger.lines.join('\n')).not.toContain('quotes a value');
 
-        app.configs.read = create;
+        app.service.readStored = readStored;
         await app.reload();
         expect(app.module.app.appId).toBe('1');
     });
@@ -624,12 +625,12 @@ describe('a stored GitHub connection changed while the app runs', () => {
     it('a reload stuck in a store read that never answers rejects once its signal aborts, so it can be tried again', async () => {
         const fake = githubOf('1', 42);
         const app = await start({ module: { fetch: fake.fetch }, stored: storedOf(fake, '1') });
-        const { read } = app.configs;
+        const { readStored } = app.service;
         const controller = new AbortController();
         const entered = Promise.withResolvers<void>();
 
         await app.update({ settings: { appId: '2' } });
-        app.configs.read = () => {
+        app.service.readStored = () => {
             entered.resolve();
 
             return new Promise(() => {});
@@ -642,7 +643,7 @@ describe('a stored GitHub connection changed while the app runs', () => {
         await expect(reloading).rejects.toThrow('timed out');
         expect(app.module.app.appId).toBe('1');
 
-        app.configs.read = read;
+        app.service.readStored = readStored;
         await app.connection().reload!(new AbortController().signal);
         expect(app.module.app.appId).toBe('2');
     });

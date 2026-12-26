@@ -16,7 +16,6 @@ import {
     it,
 } from 'vitest';
 import {
-    ConnectionConfigService,
     ConnectionNotConfiguredError,
     DecryptionFailedError,
     createKeyring,
@@ -33,7 +32,7 @@ import {
     createLogger,
     engineModule,
 } from '@chamvi/app';
-import { createModuleHarness, memoryStoreModule } from '@chamvi/app/testing';
+import { createModuleHarness, createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
 import type { ModuleHarness } from '@chamvi/app/testing';
 import { CHAT_START_BLOCKED_MESSAGE, CHAT_START_TIMEOUT_MS, CHAT_STOP_TIMEOUT_MS } from '@chamvi/chat';
 import type { IReloadableChatChannel } from '@chamvi/chat';
@@ -124,7 +123,7 @@ async function start(input: StartInput = {}) {
                 dependencies: ['chamvi:store'],
                 setup: async (container) => {
                     if (input.stored) {
-                        await container.resolve(AppToken.CONNECTION_CONFIGS).create('telegram', TELEGRAM_CONNECTION_TYPE, input.stored);
+                        await createTestConnectionConfigStore(container).create('telegram', TELEGRAM_CONNECTION_TYPE, input.stored);
                     }
                 },
             },
@@ -139,15 +138,10 @@ async function start(input: StartInput = {}) {
 
     const { container } = harness;
     const engine = container.resolve(AppToken.ENGINE);
-    const configs = container.resolve(AppToken.CONNECTION_CONFIGS);
+    const configs = createTestConnectionConfigStore(container);
     const channel = engine.getChannel('telegram') as IReloadableChatChannel;
     const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!;
-    const service = new ConnectionConfigService({
-        types: () => container.resolveAll(AppToken.CONNECTION_TYPES),
-        configs,
-        connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
-        clock,
-    });
+    const service = engine.connectionConfigService!;
     const settled = async () => {
         await channel.settled();
         await settle();
@@ -166,6 +160,7 @@ async function start(input: StartInput = {}) {
         module,
         engine,
         configs,
+        service,
         channel,
         connection,
         callReload,
@@ -410,17 +405,17 @@ describe('a stored Telegram connection changed while the app runs', () => {
 
     it('an unreadable stored token goes idle and failed', async () => {
         const app = await start({ stored: storedOf(TOKEN_A) });
-        const { read } = app.configs;
+        const { readStored } = app.service;
 
         await app.update(storedOf(TOKEN_B));
-        app.configs.read = () => Promise.reject(new DecryptionFailedError());
+        app.service.readStored = () => Promise.reject(new DecryptionFailedError());
         await app.reload();
 
         expect(app.trace).toEqual([`getMe:${TOKEN_A}`, `end:${TOKEN_A}`]);
         expect(app.connection().resolved).toMatchObject({ state: 'failed', reason: expect.stringContaining('decryption_failed') });
         await expect(app.send()).rejects.toBeInstanceOf(ConnectionNotConfiguredError);
 
-        app.configs.read = read;
+        app.service.readStored = readStored;
         await app.reload();
         expect(app.trace.at(-1)).toBe(`getMe:${TOKEN_B}`);
     });
@@ -471,11 +466,11 @@ describe('a stored Telegram connection changed while the app runs', () => {
 
     it('an unexpected error names its class only and leaves the connection incomplete and idle', async () => {
         const app = await start({ stored: storedOf(TOKEN_A) });
-        const { read } = app.configs;
+        const { readStored } = app.service;
 
         await app.update(storedOf(TOKEN_B));
-        app.configs.read = async (name) => {
-            const row = await read.call(app.configs, name);
+        app.service.readStored = async (name) => {
+            const row = await readStored.call(app.service, name);
 
             return row && {
                 ...row,
@@ -701,17 +696,17 @@ describe('a stored Telegram connection changed while the app runs', () => {
     it('rejects when the store read fails and when the signal is aborted, changing nothing', async () => {
         const app = await start({ stored: storedOf(TOKEN_A) });
         const before = app.connection();
-        const { read } = app.configs;
+        const { readStored } = app.service;
 
         await app.update(storedOf(TOKEN_B));
         await expect(app.callReload(AbortSignal.abort(new Error('stopped')))).rejects.toThrow('stopped');
-        app.configs.read = () => Promise.reject(new Error('database gone'));
+        app.service.readStored = () => Promise.reject(new Error('database gone'));
         await expect(app.callReload()).rejects.toThrow('the read failed');
 
         const controller = new AbortController();
         const entered = Promise.withResolvers<void>();
 
-        app.configs.read = () => {
+        app.service.readStored = () => {
             entered.resolve();
 
             return new Promise(() => {});
@@ -722,7 +717,7 @@ describe('a stored Telegram connection changed while the app runs', () => {
         await entered.promise;
         controller.abort(new Error('timed out'));
         await expect(reloading).rejects.toThrow('timed out');
-        app.configs.read = read;
+        app.service.readStored = readStored;
         await app.settled();
 
         expect(app.connection()).toBe(before);

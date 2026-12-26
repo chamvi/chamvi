@@ -12,7 +12,7 @@ npm install @chamvi/app ai typeorm pg
 |---|---|---|
 | `@chamvi/app` | `createApp`, `isApp`, the built-in modules, the module contract (tokens, `ModuleName`, `AppContext`, `ILifecycleHook`, the `IModule` and `IContainer` types), env readers, `approvalUrlOf`, `readConfig`, `createLogger`, `BUILTIN_PROVIDERS`, the model and check types (`ProviderConfig`, `SecretValue`, `AppCheckOptions`, `AppCheckResult`, ...) | |
 | `@chamvi/app/authup` | `authupModule`, `oidcModule` | `@authup/server-adapter-kit`, `@authup/core-http-kit` |
-| `@chamvi/app/testing` | `buildModuleHarness`, `createModuleHarness`, `memoryStoreModule` | |
+| `@chamvi/app/testing` | `buildModuleHarness`, `createModuleHarness`, `createTestConnectionConfigStore`, `memoryStoreModule` | |
 
 ## createApp
 
@@ -237,6 +237,7 @@ function throwIfStopped(context: AppContext): void; // throws the app_stopped er
 function buildModuleHarness(options?: ModuleHarnessOptions): ModuleHarness;          // not set up yet
 async function createModuleHarness(options?: ModuleHarnessOptions): Promise<ModuleHarness>; // set up
 function memoryStoreModule(options?: MemoryStoreModuleOptions): IModule;              // 'chamvi:store' on memory repositories of `registry` (default a new one)
+function createTestConnectionConfigStore(container: IContainer): IConnectionConfigStore; // seeds stored connections past the rules of engine.connectionConfigService
 ```
 
 The real module lifecycle without `start()` and a port, over exactly `options.modules` (list the built-ins a module needs, e.g. `configModule()`, `storeModule()`, `engineModule()`) on a container holding `AppToken.CONTEXT` (and `CLOCK` with `clock`): `setup()` runs every `setup`, every `onReady` and the start steps like the app and tears down and rethrows when one fails, `reported` collects every `context.report()` call (a throwing lifecycle hook lands there), `stop()` aborts the context signal and tears down.

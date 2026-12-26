@@ -5,8 +5,11 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createConnectionConfigStore } from '@chamvi/core';
+import type { IConnectionConfigStore } from '@chamvi/core';
 import { MemoryRegistry } from '@chamvi/store-memory';
 import { Container } from 'eldin';
+import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import { Application } from 'orkos';
 import { AppToken, ModuleName } from '../module/constants.ts';
@@ -125,4 +128,19 @@ export function memoryStoreModule(options: MemoryStoreModuleOptions = {}): IModu
             return Promise.resolve();
         },
     };
+}
+
+/**
+ * A config store over the harness's connection and lock service, clock and
+ * keyring, for specs: it seeds stored connections past the rules of
+ * `engine.connectionConfigService`, the only writer an app has. Call it once
+ * the store module ran.
+ */
+export function createTestConnectionConfigStore(container: IContainer): IConnectionConfigStore {
+    return createConnectionConfigStore({
+        connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
+        lockService: container.resolve(AppToken.LOCK_SERVICE),
+        keyring: () => container.resolve(AppToken.KEYRING),
+        clock: container.resolve(AppToken.CLOCK),
+    });
 }

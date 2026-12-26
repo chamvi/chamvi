@@ -17,6 +17,7 @@ import type { IConnectionHandle } from '@chamvi/core';
 import type { ConnectionStatus, ConnectionWidget } from '@chamvi/core-kit';
 import type { IShutdown } from '@chamvi/http';
 import type { IAppEvent } from 'routup';
+import { createTestEngine } from '@chamvi/test-kit';
 import { isStreamRequest } from '../../../src/plugins/helpers.ts';
 import {
     ADMIN_TOKEN,
@@ -26,6 +27,7 @@ import {
     restricted,
     tokenFor,
 } from '../../utils/app.ts';
+import { withConnectionConfigs } from '../../utils/connections.ts';
 import { recordLabels, request } from '../../utils/metrics.ts';
 import { SseReader } from '../../utils/sse.ts';
 
@@ -238,7 +240,10 @@ describe('connection routes', () => {
                 resolved: { state: 'configured' },
             }],
         };
-        const { app } = world([], { connectionTypes: () => [provider as never] });
+        const { app } = world([], {
+            engine: withConnectionConfigs(createTestEngine({ agents: [] }), () => [provider as never]),
+            connectionTypes: () => [provider as never],
+        });
 
         expect(await (await call(app, 'GET', '/connections/mail-work', { token: tokenFor(restricted(Permission.CONNECTION_READ, { name: 'mail-work' })) })).json()).toMatchObject({
             name: 'mail-work',

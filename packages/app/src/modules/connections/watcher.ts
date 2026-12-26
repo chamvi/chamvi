@@ -391,7 +391,7 @@ class ConnectionsWatcher implements IConnectionsWatcher {
     /** The rows of `names` as they are now; one deleted since the listing is left out. */
     protected async readEntries(names: readonly string[], signal: AbortSignal): Promise<StoredEntry[]> {
         const views = await Promise.all(names.map(async (name) => {
-            const view = await this.readBounded(() => this.options.connectionConfigs.describe(name), signal);
+            const view = await this.readBounded(() => this.options.connectionConfigService.describeStored(name), signal);
 
             return { name, view };
         }));

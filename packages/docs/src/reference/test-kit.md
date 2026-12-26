@@ -18,7 +18,7 @@ See [Writing a Repository](/repositories/writing-a-repository) for what the suit
 
 ## createTestEngine
 
-`createTestEngine(options)` returns an engine on memory repositories of one registry. Options are `EngineOptions` without the services, plus `clock` (default the system clock), `replicaOf: engine` (a second engine on the same services and clock; another `clock` is refused) and `conversationService: (service) => service`, which wraps the conversation service it built to inject a fault or a recorder. Its `connectionService` is on the same registry, fenced by the engine's `lockService`, and its `conversationService` too (its rows reference the engine's runs).
+`createTestEngine(options)` returns an engine on memory repositories of one registry. Options are `EngineOptions` without the services, plus `clock` (default the system clock), `replicaOf: engine` (a second engine on the same services and clock; another `clock` is refused) and `conversationService: (service) => service`, which wraps the conversation service it built to inject a fault or a recorder. Its `connectionService` is on the same registry, fenced by the engine's `lockService`, and its `conversationService` too (its rows reference the engine's runs). It builds no `connectionConfigService`: pass one, a replica takes the one of `replicaOf`.
 
 ## createTestDataSource
 

@@ -126,7 +126,7 @@ describe('deleting', () => {
         await real.create('mail-work', 'mail', STORED);
         await service.delete('mail-work', admin, OWNER);
 
-        expect(await service.list()).toEqual([]);
+        expect(await service.list(admin)).toEqual([]);
         await expect(saveAsForm(service, 'mail-work', { settings: { host: 'other' }, secrets: { set: { password: PASSWORD } } }))
             .rejects.toBeInstanceOf(NotFoundError);
         expect(await connections.findOne('mail-work')).toBeUndefined();

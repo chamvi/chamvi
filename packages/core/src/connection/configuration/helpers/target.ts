@@ -53,7 +53,7 @@ export async function findConnectionTarget(ctx: ConnectionConfigServiceContext, 
     return provider ? { name, definition: provider.definition } : undefined;
 }
 
-/** The declared connections and the accounts created after the start, unfiltered. */
+/** The declared connections and the accounts created after the start, whoever may read them. */
 export async function listConnectionTargets(ctx: ConnectionConfigServiceContext): Promise<ConnectionTarget[]> {
     const hasStore = ctx.configs !== undefined;
     const targets: ConnectionTarget[] = [];

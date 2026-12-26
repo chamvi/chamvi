@@ -8,7 +8,13 @@
 import type { ConnectionSettingsView, ConnectionTestView } from '@chamvi/core-kit';
 import type { ActorContext } from '../../actor/types.ts';
 import type { IClock } from '../../clock/types.ts';
-import type { IConnectionConfigStore, IConnectionService, IConnectionTypeProvider } from '../types.ts';
+import type {
+    ConnectionConfigView,
+    ConnectionStoredValues,
+    IConnectionConfigStore,
+    IConnectionService,
+    IConnectionTypeProvider,
+} from '../types.ts';
 
 /** The stored state of a connection as a view read it; no revision and generation without a row. */
 export type StoredConnectionState = {
@@ -53,12 +59,11 @@ export type ConnectionListEntry = {
  */
 export interface IConnectionConfigService {
     /**
-     * The declared connections (minus deleted ones), then the stored accounts
-     * of a creatable type, their state read from the store on every call. No
-     * access check: the caller filters by what its principal may read. State
-     * only, never a value.
+     * The connections the actor may read: the declared ones (minus deleted
+     * ones), then the stored accounts of a creatable type, their state read
+     * from the store on every call. State only, never a value.
      */
-    list(): Promise<ConnectionListEntry[]>;
+    list(actor: ActorContext): Promise<ConnectionListEntry[]>;
     /** Whether `create` accepts accounts of `type`, the actor's permission aside. */
     isCreatable(type: string): boolean;
     /**
@@ -106,4 +111,17 @@ export interface IConnectionConfigService {
      * the timeout. A failed test resolves with a message free of the secrets.
      */
     test(name: string, signal: AbortSignal, actor: ActorContext): Promise<ConnectionTestView>;
+    /**
+     * The stored settings and the names of the stored secrets, whatever is
+     * declared; undefined without a row or a config store. For the process
+     * that loads the connection: it takes no actor and checks no access, so
+     * its result never answers a request. Never resolves the keyring.
+     */
+    describeStored(name: string): Promise<ConnectionConfigView | undefined>;
+    /**
+     * As `describeStored`, with the decrypted secrets among the values:
+     * resolves the keyring when secrets exist, and rejects with a
+     * DecryptionFailedError when they do not open.
+     */
+    readStored(name: string): Promise<ConnectionStoredValues | undefined>;
 }

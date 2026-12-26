@@ -5,7 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IConnectionHandle, IConnectionTypeProvider } from '@chamvi/core';
+import { canReadConnection, connectionResource } from '@chamvi/core';
+import type { ActorContext, IConnectionHandle, IConnectionTypeProvider } from '@chamvi/core';
 import type { ConnectionTypeView, ConnectionView } from '@chamvi/core-kit';
 import type { ConnectionConfigHttpServiceContext, ConnectionHttpServiceContext } from '../types.ts';
 
@@ -24,7 +25,7 @@ export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'con
         type: definition.type,
         label: definition.label,
         multiple: definition.multiple,
-        creatable: ctx.connectionConfigService.isCreatable(definition.type),
+        creatable: ctx.connectionConfigService?.isCreatable(definition.type) ?? false,
         testable: definition.test !== undefined,
         fields: definition.fields.map((field) => ({
             key: field.key,
@@ -40,13 +41,21 @@ export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'con
 }
 
 /**
- * The handles, the declared connections (a handle's status joins its
- * declaration) and the accounts created after the start, unfiltered.
+ * The connections the actor may read: the handles, the declared connections
+ * (a handle's status joins its declaration) and the accounts created after
+ * the start.
  */
-export async function listConnections(ctx: ConnectionHttpServiceContext): Promise<ConnectionView[]> {
+export async function listConnections(ctx: ConnectionHttpServiceContext, actor: ActorContext): Promise<ConnectionView[]> {
     // before the statuses: a reload meanwhile must not leave the replaced one's status beside the new configuration
-    const configurations = await ctx.connectionConfigService.list();
-    const views = new Map<string, ConnectionView>(ctx.connections().map((handle) => [handle.name, serializeConnection(handle)]));
+    const configurations = await ctx.connectionConfigService?.list(actor) ?? [];
+    const views = new Map<string, ConnectionView>();
+
+    // a handle needs no configuration, so the service's check does not cover it
+    for (const view of ctx.connections().map((handle) => serializeConnection(handle))) {
+        if (await canReadConnection(actor, connectionResource(view.name, view.type))) {
+            views.set(view.name, view);
+        }
+    }
 
     for (const {
         name,
