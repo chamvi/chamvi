@@ -275,6 +275,69 @@ describe('compaction and resume', () => {
         expect(compactionSteps(await services.stepService.find(runId))).toHaveLength(1);
     });
 
+    it.each([
+        ['far below what the last compaction left', 2500],
+        // the baseline alone would fit, the growth it asks for would not
+        ['a little smaller', 95_000],
+    ])('a resume with a smaller window compacts again (%s)', async (_name, contextWindow) => {
+        const tools = { ...compactionTools, gated };
+        const context = { keepRecent: 2, summaryModel: mockModel([]) };
+        const first = compactionEngine({
+            model: mockModel([
+                callTurn('big', 100),
+                callTurn('small', 100),
+                callTurn('small', 95_000),
+                callTurn('big', 100),
+                // about 90000 estimated tokens the resume has in its history
+                {
+                    parts: [
+                        { type: 'text', text: 'n'.repeat(360_000) },
+                        {
+                            type: 'tool-call',
+                            toolName: 'gated',
+                            input: {},
+                        },
+                    ],
+                    usage: { inputTokens: 100, outputTokens: 10 },
+                },
+            ]),
+            tools,
+            context: { ...context, contextWindow: 100_000 },
+        }, { owner: 'A' });
+        const { services } = first;
+
+        engines.push(first.engine);
+        await first.engine.start();
+
+        const { runId } = await first.engine.dispatch(compactionEnvelope);
+
+        await first.engine.idle();
+
+        const waiting = approvalWait(await services.runService.findOne(runId));
+
+        expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([{ output: { contextWindow: 100_000 } }]);
+        await first.engine.stop();
+
+        const model = mockModel([textTurn('done')]);
+        const second = compactionEngine({
+            model, 
+            tools, 
+            context: { ...context, contextWindow }, 
+        }, { services, owner: 'B' });
+
+        engines.push(second.engine);
+        await second.engine.start();
+        await second.engine.approve(runId, { approvalId: waiting!.approvalId, approved: true });
+        await second.engine.idle();
+
+        expect(await services.runService.findOne(runId)).toMatchObject({ status: 'completed', output: 'done' });
+        expect(compactionSteps(await services.stepService.find(runId))).toMatchObject([
+            { output: { contextWindow: 100_000 } },
+            { output: { contextWindow } },
+        ]);
+        expect(JSON.stringify(model.doStreamCalls[0]?.prompt)).not.toContain(UNTRIMMED);
+    });
+
     it('an approval requested after a compaction keeps its id and resumes', async () => {
         const { engine, services } = compactionEngine({
             model: mockModel([...script, callTurn('gated', 100), textTurn('done')]),

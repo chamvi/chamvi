@@ -49,7 +49,10 @@ export class ExecutionCompaction {
         // across executions: a resume must not pay a failing summary again
         const last = execution.compactions.at(-1)?.output as CompactionStepOutput | undefined;
 
-        this.estimateAtLastCompaction = last?.tokens.after;
+        // what fitted a larger (or unknown) window says nothing about this one: waiting for growth could overflow it
+        if (last?.contextWindow !== undefined && last.contextWindow <= settings.contextWindow) {
+            this.estimateAtLastCompaction = last.tokens.after;
+        }
     }
 
     /** Called before a model call with the stream's steps so far; true when the execution's stored messages were rewritten. */
@@ -211,6 +214,7 @@ export class ExecutionCompaction {
             stage: pass.stage,
             messages: pass.counts,
             tokens: pass.tokens,
+            contextWindow: this.settings.contextWindow,
             ...(pass.usage ? { usage: pass.usage } : {}),
         };
         const step = await execution.append({
