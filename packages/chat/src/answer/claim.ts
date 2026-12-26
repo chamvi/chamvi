@@ -38,6 +38,9 @@ export class ChatAnswerClaim {
     /** An earlier delivery of the reply accepted it as an answer and is not known to be gone. */
     isHeld = false;
 
+    /** An earlier delivery's claim was given up, so another redelivery may answer while this one reads the reply again. */
+    isGivenUp = false;
+
     constructor(ctx: ChatIntakeContext, payload: ChatPayload) {
         this.ctx = ctx;
         this.payload = payload;
@@ -148,6 +151,7 @@ export class ChatAnswerClaim {
         }
 
         this.isHeld = false;
+        this.isGivenUp = true;
 
         return false;
     }

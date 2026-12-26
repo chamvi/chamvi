@@ -308,6 +308,40 @@ describe('the claim of a reply\'s answer (#413)', () => {
         expect(await assistantRuns(replica)).toEqual([]);
     });
 
+    it('starts no run for a redelivery read as unclear once another one answered', async () => {
+        const {
+            fixture, 
+            runId, 
+            message, 
+        } = await asked();
+        const held = Promise.withResolvers<never>();
+
+        releases.push(() => held.reject(new Error('store down')));
+        // the first delivery is gone: its answer never lands
+        fixture.engine.approve = () => held.promise;
+        fixture.adapter.deliverIgnored(message);
+        await vi.waitFor(() => expect(fixture.model.doGenerateCalls).toHaveLength(1));
+        await flush();
+
+        const [answering, unclear] = [await connect(fixture.engine), await connect(fixture.engine)];
+        const read = Promise.withResolvers<never>();
+        const generate = vi.spyOn(unclear.model, 'doGenerate').mockImplementation(() => read.promise);
+        const deliveries = [answering.adapter.deliver(message), unclear.adapter.deliver(message)];
+
+        await elapse(fixture.clock, CHAT_ANSWER_ACCEPT_TIMEOUT_MS);
+        await deliveries[0];
+        expect(await approvalsOf(answering, runId)).toHaveLength(1);
+        expect(generate).toHaveBeenCalled();
+
+        // its classifier fails, so the reading is unclear
+        read.reject(new Error('rate limited'));
+        await elapse(fixture.clock, CHAT_ANSWER_ACCEPT_TIMEOUT_MS);
+        await deliveries[1];
+
+        expect(await approvalsOf(answering, runId)).toHaveLength(1);
+        expect(await assistantRuns(answering)).toEqual([]);
+    });
+
     it('starts no run for a reply an earlier delivery took, also when the store fails or the channel stops', async () => {
         const { fixture, message } = await asked();
         const held = Promise.withResolvers<never>();

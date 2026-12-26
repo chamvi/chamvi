@@ -324,6 +324,11 @@ export async function answerChatApproval(
         if (typeof plan !== 'boolean' && !await claim.accept(plan.run.id)) {
             return true;
         }
+
+        // read as no answer this time, but another redelivery may have answered with it meanwhile
+        if (plan === false && claim.isGivenUp && await claim.isSettled()) {
+            return true;
+        }
     } catch (error) {
         if (claim.isHeld) {
             throw error;
