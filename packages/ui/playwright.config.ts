@@ -48,7 +48,7 @@ export default defineConfig({
             },
             // the pins' own server, never reused
             webServer: {
-                // the demo's *-ui page is built here: this server starts first, in every run
+                // the demo's *-ui page is built here: this server starts first (a --no-deps run needs the page built before)
                 command: 'npx vite build -c test/e2e/demo/page/vite.config.ts && node test/e2e/demo/server.ts',
                 env: { E2E_SERVER_PORT: '4173' },
                 url: 'http://127.0.0.1:4173/healthz',

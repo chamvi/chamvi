@@ -189,7 +189,7 @@ async function presentTargets(connection: ImapFlow, folder: string, group: MailD
  * EXAMINE, then the folder is SELECTed for its one `UID MOVE` only. The lock is released without CLOSE (which
  * would expunge every `\Deleted` mail); the next open switches the folder with EXAMINE or SELECT, which
  * expunges nothing (RFC 3501 6.3.1). A failure after a move the server ran (a later folder, or a move it
- * applied to a part of the mails) says so; a retry finds the moved ones missing.
+ * applied to a part of the mails) says so, except the pool's timeout; a retry finds the moved ones missing.
  */
 export async function trashMails(
     pool: MailConnectionPool,

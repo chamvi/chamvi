@@ -124,7 +124,7 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 - **`loadConnectionAccounts()`** drops every `optional` group when several are refused at once; before, a stored account was not used and a declared one lost every stored setting.
 ### List schema types are checked at start
 
-`databaseModule({ schemas })` (and `validateEntitySchemas()` of `@chamvi/store-db`) now refuses a list schema whose `types` contradict the entity's column: `string` on an integer or timestamp column, `integer` on a text column, `number` on an integer column. The app fails to start with a `DatabaseOptionsError` naming the schema, the filter and both types. Give the filter the column's type or a narrower one (an enum on text, `date-time` on a timestamp). Columns with a transformer, decimals, enums and arrays are not checked.
+`databaseModule({ schemas })` (and `validateEntitySchemas()` of `@chamvi/store-db`) now refuses a list schema whose `types` contradict the entity's column: `string` on an integer or timestamp column, `integer` on a text column, `number` on an integer column. The app fails to start with an `InvalidAgentDefinitionError` (a direct `validateEntitySchemas()` call throws `DatabaseOptionsError`) naming the schema, the filter and both types. Give the filter the column's type or a narrower one (an enum on text, `date-time` on a timestamp, `{ type: 'string', format: 'date' }` on a `date` column). Columns with a transformer, decimals, enums and arrays are not checked.
 
 ### Date strings in a filter
 

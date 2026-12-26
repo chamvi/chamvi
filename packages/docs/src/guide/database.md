@@ -88,7 +88,7 @@ A module builds the service on the database module's data source and contributes
 
 <<< @/snippets/database/module.ts#module
 
-- `databaseModule({ schemas })` checks each schema against its entity after connecting and before migrating or serving, also in a check: a field, filter, sort or relation the entity lacks fails the start with `InvalidAgentDefinitionError` naming the database, the schema and the name.
+- `databaseModule({ schemas })` checks each schema against its entity after connecting and before migrating or serving, also in a check: a field, filter, sort or relation the entity lacks, or a filter type that contradicts its column, fails the start with `InvalidAgentDefinitionError` naming the database, the schema and the name.
 - Matching is case-sensitive on every driver. A filter value that is no uuid on a uuid column matches nothing. A filter value on a date column is compared as the instant it names, the same on every driver: a `Date`, epoch milliseconds, or an ISO 8601 string, either a date (`2026-11-15`, midnight UTC) or a date-time with seconds (`2026-11-15T12:00:00+01:00`; without an offset it is UTC, whatever the server's timezone). Any other value, also a time without seconds (`2026-11-15T12:00Z`), is refused with `EntityQueryError` (`400 entity_query_invalid` on a route).
 - String sorts follow the driver: memory and SQLite order by code point, PostgreSQL by the database's collation, so a database created with `en_US.UTF-8` orders `b` before `C`, where SQLite orders `C` first.
 - A field, filter or sort of a related entity (`author.name`) is not supported, and `fields=` cannot be combined with `include=`.
