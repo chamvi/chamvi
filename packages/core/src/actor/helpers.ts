@@ -54,6 +54,24 @@ export async function isActorGrantedSome(actor: ActorContext<unknown>, name: str
     }
 }
 
+/**
+ * `isActorGranted` with attributes, else `isActorGrantedSome`;
+ * `forbidden(name)` when it fails.
+ */
+export async function assertActorGranted(
+    actor: ActorContext<unknown>,
+    name: string,
+    attributes?: Record<string, unknown>,
+): Promise<void> {
+    const granted = attributes !== undefined ?
+        await isActorGranted(actor, name, attributes) :
+        await isActorGrantedSome(actor, name);
+
+    if (!granted) {
+        throw forbidden(name);
+    }
+}
+
 /** The 403 of a permission the actor does not hold. */
 export function forbidden(permission: string): ForbiddenError {
     return new ForbiddenError({ message: `Missing permission "${permission}".` });

@@ -13,7 +13,6 @@ import {
     createHolderActor,
     isActorGranted,
     isActorGrantedSome,
-    isSystemActor,
 } from '@chamvi/core';
 import { ControllableClock } from '../../utils/clock.ts';
 
@@ -78,7 +77,7 @@ describe('createHolderActor', () => {
         expect(await isActorGrantedSome(actor, Permission.AGENT_RUN)).toBe(false);
     });
 
-    it('carries no identity and is no system actor', () => {
+    it('carries no identity, whatever the holder names', () => {
         const forged: Invoker = {
             id: 'system',
             kind: 'system',
@@ -89,7 +88,6 @@ describe('createHolderActor', () => {
             const actor = createHolderActor(holder, new ControllableClock(NOW));
 
             expect(actor.identity).toBeUndefined();
-            expect(isSystemActor(actor)).toBe(false);
         }
     });
 });

@@ -17,7 +17,12 @@ import {
 import type { ICondition, IFilter, IQuery } from '@rapiq/core';
 import type { EntityFindManyResult, IRunRepository } from '@chamvi/store';
 import type { Run } from '@chamvi/core-kit';
-import { forbidden } from '../actor/helpers.ts';
+import {
+    assertActorGranted,
+    forbidden,
+    isActorGranted,
+    isActorGrantedSome,
+} from '../actor/helpers.ts';
 import type { ActorContext } from '../actor/types.ts';
 import type { IClock } from '../clock/index.ts';
 import {
@@ -32,7 +37,6 @@ import {
     readableAgents,
 } from '../permission/agent.ts';
 import type { AgentScope } from '../permission/types.ts';
-import { AbstractEntityService } from '../service/module.ts';
 import {
     readRun,
     splitWaitKind,
@@ -63,13 +67,12 @@ const RUN_LISTING_PERMISSIONS = [Permission.RUN_READ, Permission.AGENT_READ, Per
  * lock is held. The `get*` methods load runs for an actor and check its
  * permissions first.
  */
-export class RunService extends AbstractEntityService implements IRunService {
+export class RunService implements IRunService {
     protected repository: IRunRepository;
 
     protected clock: IClock;
 
     constructor(ctx: RunServiceContext) {
-        super();
         this.repository = ctx.repository;
         this.clock = ctx.clock;
     }
@@ -339,11 +342,11 @@ export class RunService extends AbstractEntityService implements IRunService {
     }
 
     async getCancelable(id: string, actor: ActorContext): Promise<Run | undefined> {
-        await this.assertGranted(actor, Permission.RUN_CANCEL);
+        await assertActorGranted(actor, Permission.RUN_CANCEL);
 
         const run = await this.findOne(id);
 
-        if (run && !await this.isGranted(actor, Permission.RUN_CANCEL, { agent: run.agent })) {
+        if (run && !await isActorGranted(actor, Permission.RUN_CANCEL, { agent: run.agent })) {
             throw forbidden(Permission.RUN_CANCEL);
         }
 
@@ -380,12 +383,12 @@ export class RunService extends AbstractEntityService implements IRunService {
             throw forbidden(Permission.RUN_READ);
         }
 
-        if (await this.isGranted(actor, Permission.AGENT_READ)) {
+        if (await isActorGranted(actor, Permission.AGENT_READ)) {
             return undefined;
         }
 
         for (const permission of RUN_LISTING_PERMISSIONS) {
-            if (await this.isGrantedSome(actor, permission)) {
+            if (await isActorGrantedSome(actor, permission)) {
                 return readableAgents(actor, options.agents);
             }
         }

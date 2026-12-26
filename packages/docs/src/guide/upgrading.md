@@ -25,6 +25,10 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 The protected method is removed. A subclass of `Engine` that called `this.dispatchContext()` reads the protected field `this.dispatchEngineContext`; an override has no replacement, the engine builds the context once.
 
+### `AbstractEntityService`, `createSystemActor()` and `isSystemActor()`
+
+All three are removed from `@chamvi/core`. A service that extended `AbstractEntityService` calls the functions instead: `isActorGranted(actor, name, attributes?)`, `isActorGrantedSome(actor, name)` and `assertActorGranted(actor, name, attributes?)`. The system actor has no replacement: in-process code calls the service methods that take no actor (`runService.findOne()`, `stateService.set()`).
+
 ### Long runs are compacted
 
 Two effects are on by default for every existing app:
