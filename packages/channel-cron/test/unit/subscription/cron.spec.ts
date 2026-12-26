@@ -15,6 +15,16 @@ describe('cron.on', () => {
         expect(() => cron.on('not a cron')).toThrow(/Invalid cron expression "not a cron"/);
     });
 
+    it('takes LW (the last weekday of the month) alone, and rejects it in a list: croner, which fires the ticks, cannot read one', () => {
+        expect(cron.on('0 0 LW * *').options.expression).toBe('0 0 LW * *');
+        expect(cron.on('0 0 9 LW 1,7 *').options.expression).toBe('0 0 9 LW 1,7 *');
+
+        for (const expression of ['0 0 1,LW * *', ' 0 0  LW,15 * * ']) {
+            expect(() => cron.on(expression)).toThrow(InvalidAgentDefinitionError);
+            expect(() => cron.on(expression)).toThrow(/LW must be the only day of the month/);
+        }
+    });
+
     it('rejects an invalid timezone', () => {
         expect(() => cron.on('0 9 * * *', { timezone: 'Mars/Base' })).toThrow(InvalidAgentDefinitionError);
     });

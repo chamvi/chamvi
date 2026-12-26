@@ -100,6 +100,25 @@ describe('createScheduler', () => {
         expect(await runs(storage)).toHaveLength(2);
     });
 
+    // the instants `GET /schedules` announces (@chamvi/http's schedules.spec.ts)
+    it.each([
+        ['Saturday', '2026-01-30', '2026-01-31'],
+        ['Sunday', '2026-05-29', '2026-05-31'],
+    ])('LW fires on the Friday of a month that ends on a %s, not on its last day', async (_, friday, last) => {
+        const before = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() - 30_000);
+        const fired = async (from: Date) => {
+            const storage = createTestEngine({ agents: [], clock: new ControllableClock(from) });
+
+            await make(storage, [agentWith([cron.on('0 0 LW * *', { timezone: 'UTC' })])]).start();
+            await advance(storage.clock as ControllableClock, 60_000);
+
+            return (await runs(storage)).map((run) => run.trigger.payload);
+        };
+
+        expect(await fired(before(friday))).toEqual([{ scheduledAt: `${friday}T00:00:00.000Z` }]);
+        expect(await fired(before(last))).toEqual([]);
+    });
+
     it('does not fire on start', async () => {
         const storage = createTestEngine({ agents: [], clock });
         const scheduler = make(storage, [agentWith([cron.on('* * * * *')])]);

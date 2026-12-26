@@ -78,6 +78,25 @@ describe('GET /schedules', () => {
         ]);
     });
 
+    // the instants @chamvi/channel-cron fires (its scheduler/module.spec.ts)
+    it.each([
+        ['Saturday', '2026-01-15T00:00:00Z', '2026-01-30T00:00:00.000Z'],
+        ['Sunday', '2026-05-15T00:00:00Z', '2026-05-29T00:00:00.000Z'],
+    ])('announces LW for the Friday of a month that ends on a %s', async (_, now, nextAt) => {
+        const { app } = createTestApp({
+            clock: new ControllableClock(new Date(now)),
+            agents: [defineModelAgent({
+                name: 'report',
+                model: textModel(),
+                instructions: 'Report.',
+                channels: [cronOn('0 0 LW * *', { timezone: 'UTC' })],
+            })],
+        });
+        const response = await call(app, 'GET', '/schedules', { token: READER_TOKEN });
+
+        expect((await response.json()).data).toMatchObject([{ expression: '0 0 LW * *', nextAt }]);
+    });
+
     it('needs chamvi_run_read', async () => {
         const { app } = setup();
 
