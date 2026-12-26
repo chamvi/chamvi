@@ -19,10 +19,10 @@ function toISOString(value: unknown): unknown {
  * types the property as `string`. Give the column no type (the driver's
  * default from decorator metadata) or `@CreateDateColumn` /
  * `@UpdateDateColumn`, so one entity runs on both drivers. A `findMany`
- * filter value on a date column (an ISO string with any offset, a `Date`)
- * is compared as the instant it names on both drivers (`applyQuery`
- * writes it as the driver stores it); one that names no instant is
- * refused with `EntityQueryError`.
+ * filter value on a date column (an ISO string with any offset, UTC
+ * without one, or a `Date`) is compared as the instant it names on both
+ * drivers (`applyQuery` writes it as the driver stores it); one that names
+ * no instant is refused with `EntityQueryError`.
  */
 export const dateToISOStringTransformer: ValueTransformer = {
     to: toISOString,

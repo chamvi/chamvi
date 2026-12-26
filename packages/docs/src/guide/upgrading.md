@@ -126,6 +126,18 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 
 `databaseModule({ schemas })` (and `validateEntitySchemas()` of `@chamvi/store-db`) now refuses a list schema whose `types` contradict the entity's column: `string` on an integer or timestamp column, `integer` on a text column, `number` on an integer column. The app fails to start with a `DatabaseOptionsError` naming the schema, the filter and both types. Give the filter the column's type or a narrower one (an enum on text, `date-time` on a timestamp). Columns with a transformer, decimals, enums and arrays are not checked.
 
+### Date strings in a filter
+
+**Breaking for `findMany()` and `applyQuery()` filters on a date column, and for a memory repository's `dates` fields.** Every driver reads a filter value by one rule, whatever the server's timezone:
+
+| Filter value | Before | Now |
+|---|---|---|
+| A date-time without an offset (`2026-11-15T12:00:00`) | The server's local time | UTC: on a server in another timezone it selects other rows |
+| A time without seconds (`2026-11-15T12:00Z`) | Accepted | Refused with `EntityQueryError` (`400 entity_query_invalid` on a route) |
+| A form only JavaScript's `Date` reads (`November 15, 2026`), a day the calendar does not have (`2026-02-30`) | Accepted where `Date` accepted it | Refused, as above |
+
+Send seconds and an offset (`Date.toISOString()` does). PostgreSQL also compares the microseconds of a value now; they were cut to milliseconds. `GET /runs` takes the same `filter[createdAt]` as before.
+
 ### Telegram
 
 A new package, [`@chamvi/chat-telegram`](/deployment/telegram): a Telegram bot as a chat channel. An app that does not add it changes nothing.

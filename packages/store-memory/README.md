@@ -63,7 +63,7 @@ await children.save(children.create({ id: 'c1', parentId: 'p1' }));
 ```
 
 - Rows are copied in and out (`structuredClone`): a read row is never the stored one.
-- `findMany(query)` runs a rapiq query through `@rapiq/adapter-memory`, case sensitive. A field listed in `dates` (a `Date`, or an ISO string as a database date column with `dateToISOStringTransformer` reads) is filtered as the instant a value names, whatever its offset, as a database repository does; a value naming no instant is refused with `EntityQueryError`.
+- `findMany(query)` runs a rapiq query through `@rapiq/adapter-memory`, case sensitive. A field listed in `dates` (a `Date`, or an ISO string as a database date column with `dateToISOStringTransformer` reads) is filtered as the instant a value names, whatever its offset (UTC without one; a time needs its seconds), as a database repository does; a value naming no instant is refused with `EntityQueryError`.
 - `save` inserts an object from `create()` and updates an object from a read, writing only the properties changed since the read.
 - A taken key or unique value is `EntityConflictError`; a missing referenced row, or removing a row another row references, is `EntityRelationError`.
 
