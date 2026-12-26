@@ -14,6 +14,7 @@ import {
     AppShell, 
     ConnectionForm,
     ConnectionPanel, 
+    ConnectionsNotice, 
     useAppContext, 
     useUiPages, 
 } from '@chamvi/ui-kit';
@@ -23,6 +24,7 @@ import QrWidget from './QrWidget.vue';
 const { client, session } = useAppContext();
 const {
     connections,
+    connectionsError,
     loaded,
     refresh,
 } = useUiPages();
@@ -67,6 +69,7 @@ function open(name: string): void {
                 :type="WHATSAPP_TYPE"
                 :connections="connections"
                 :current="current"
+                :failed="connectionsError !== undefined"
                 @select="open($event)"
             />
         </template>
@@ -102,12 +105,10 @@ function open(name: string): void {
             :unconfigured-text="t.whatsappPolicyEmpty"
             @changed="refresh()"
         />
-        <div
+        <ConnectionsNotice
             v-if="loaded && !current"
-            class="ch-card ch-notice"
-            data-testid="connections-empty"
-        >
-            {{ t.whatsappEmpty }}
-        </div>
+            :error="connectionsError"
+            :empty-text="t.whatsappEmpty"
+        />
     </AppShell>
 </template>

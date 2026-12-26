@@ -23,6 +23,8 @@ const props = defineProps<{
     canCreate?: boolean;
     /** The name of the open connection. */
     current?: string;
+    /** The last read of `connections` failed: without an account the column then claims nothing. */
+    failed?: boolean;
 }>();
 
 const emit = defineEmits<{ select: [name: string]; add: [] }>();
@@ -83,7 +85,7 @@ const canAdd = computed(() => props.type.multiple && props.type.creatable && pro
             </span>
         </button>
         <p
-            v-if="accounts.length === 0"
+            v-if="accounts.length === 0 && !failed"
             class="ch-accounts-empty"
         >
             {{ t.accountsEmpty }}

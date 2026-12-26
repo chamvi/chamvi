@@ -8,6 +8,7 @@
 export * from './composables.ts';
 export { default as ConnectionForm } from './ConnectionForm.vue';
 export { default as ConnectionPanel } from './ConnectionPanel.vue';
+export { default as ConnectionsNotice } from './ConnectionsNotice.vue';
 export { default as ConnectionsPage } from './ConnectionsPage.vue';
 export * from './constants.ts';
 export * from './helpers.ts';

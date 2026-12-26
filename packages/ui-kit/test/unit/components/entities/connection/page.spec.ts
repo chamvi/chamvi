@@ -12,6 +12,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import {
     createApp,
@@ -24,6 +25,7 @@ import type { App } from 'vue';
 import { Permission } from '@chamvi/access';
 import type { ConnectionTypeWire, MeWire } from '@chamvi/http-kit';
 import type { UiConfig } from '../../../../../src/core/config/types.ts';
+import { CONNECTIONS_POLL_MS } from '../../../../../src/components/entities/connection/constants.ts';
 import ConnectionsPage from '../../../../../src/components/entities/connection/ConnectionsPage.vue';
 import { install } from '../../../../../src/module.ts';
 import { routedClient } from '../../../../utils/client.ts';
@@ -67,6 +69,7 @@ let mounted: App | undefined;
 afterEach(() => {
     mounted?.unmount();
     mounted = undefined;
+    vi.useRealTimers();
     document.body.innerHTML = '';
     globalThis.history.replaceState({}, '', '/');
 });
@@ -74,7 +77,9 @@ afterEach(() => {
 async function mountPage(allowed: readonly string[], world: {
     list?: unknown[]; 
     search?: string; 
-    restartRequired?: boolean 
+    restartRequired?: boolean;
+    /** While it answers true, `GET /connections` fails. */
+    listDown?: () => boolean;
 } = {}) {
     const requests: string[] = [];
     const { restartRequired = true } = world;
@@ -97,6 +102,10 @@ async function mountPage(allowed: readonly string[], world: {
         }
 
         if (url === '/connections') {
+            if (world.listDown?.()) {
+                return json({ code: 'database_unavailable', message: 'The database is away.' }, 503);
+            }
+
             return json({ data: world.list ?? [] });
         }
 
@@ -172,6 +181,53 @@ describe('ConnectionsPage', () => {
         const creator = await mountPage([Permission.CONNECTION_CREATE], { search: '' });
 
         expect(creator.root.textContent).toContain('+ Add account');
+    });
+
+    it('shows a failed list as an error, never as an app without accounts, until a later poll answers', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+
+        const list = [{
+            name: 'mail-work',
+            type: 'mail',
+            status: 'disconnected',
+        }];
+        let down = true;
+        const page = await mountPage(ALL, {
+            list,
+            search: '',
+            listDown: () => down,
+        });
+
+        expect(page.root.querySelector('[data-testid="connections-error"]')?.textContent?.trim()).toBe('database_unavailable · The database is away.');
+        expect(page.root.querySelector('[data-testid="connections-empty"]')).toBeNull();
+        expect(page.root.textContent).not.toContain('No accounts yet.');
+        // the types were answered: an account can still be added
+        expect(page.root.textContent).toContain('+ Add account');
+
+        down = false;
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(page.root.querySelector('[data-testid="connections-error"]')).toBeNull();
+        expect(page.root.querySelector('[data-account="mail-work"]')).not.toBeNull();
+        expect(page.root.querySelector('form')).not.toBeNull();
+
+        down = true;
+
+        const { length } = page.requests;
+
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(page.requests.slice(length)).toContain('GET /connections');
+        expect(page.root.querySelector('[data-testid="connections-error"]')).toBeNull();
+        expect(page.root.querySelector('[data-account="mail-work"]')).not.toBeNull();
+        expect(page.root.querySelector('form')).not.toBeNull();
+    });
+
+    it('says an answered list without an account is empty', async () => {
+        const page = await mountPage(ALL, { search: '' });
+
+        expect(page.root.querySelector('[data-testid="connections-empty"]')?.textContent?.trim()).toBe('No accounts yet.');
+        expect(page.root.querySelector('.ch-accounts-empty')).not.toBeNull();
     });
 
     it('confirms an account a creator cannot read instead of opening its form', async () => {

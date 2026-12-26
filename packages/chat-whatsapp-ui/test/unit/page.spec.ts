@@ -16,7 +16,7 @@ import {
 } from 'vitest';
 import { createApp, shallowRef } from 'vue';
 import type { App } from 'vue';
-import { APP_CONTEXT, installVuecs } from '@chamvi/ui-kit';
+import { APP_CONTEXT, CONNECTIONS_POLL_MS, installVuecs } from '@chamvi/ui-kit';
 import { ApiError, Client } from '@chamvi/http-kit';
 import type { AppContext } from '@chamvi/ui-kit';
 import type { ConnectionDetailWire } from '@chamvi/http-kit';
@@ -81,6 +81,7 @@ afterEach(() => {
     mounted = undefined;
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
+    vi.useRealTimers();
 });
 
 type Call = { method: string; url: string };
@@ -101,6 +102,8 @@ async function mount(options: {
     }>;
     /** `GET /connections/wa/config`; a PUT answers it with the sent settings. */
     config?: Record<string, unknown>;
+    /** While it answers true, `GET /connections` fails. */
+    listDown?: () => boolean;
 }) {
     const calls: Call[] = [];
     let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
@@ -108,6 +111,10 @@ async function mount(options: {
         const method = init.method ?? 'GET';
 
         calls.push({ method, url });
+
+        if (url === '/connections' && options.listDown?.()) {
+            throw new ApiError(503, 'database_unavailable', 'The database is away.');
+        }
 
         if (url === '/connections/wa/reset' && options.refuseReset) {
             throw new ApiError(403, 'FORBIDDEN', 'Missing permission "chamvi_connection_write".');
@@ -285,6 +292,45 @@ describe('the WhatsApp page', () => {
         const { testId } = await mount({ permissions: ALL, connections: [] });
 
         expect(testId('connections-empty')).not.toBeNull();
+        expect(testId('connections-error')).toBeNull();
+    });
+
+    it('shows a failed list as an error, never as an app without a session, until a later poll answers', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        let down = true;
+        const { root, testId } = await mount({ permissions: ALL, listDown: () => down });
+
+        expect(testId('connections-error')?.textContent?.trim()).toBe('database_unavailable · The database is away.');
+        expect(testId('connections-empty')).toBeNull();
+        expect(root.textContent).not.toContain('No accounts yet.');
+
+        down = false;
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(testId('connections-error')).toBeNull();
+        expect(root.querySelector('[data-account="wa"]')).not.toBeNull();
+    });
+
+    it('keeps the open session when a later read of the list fails', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+
+        let down = false;
+        const {
+            root, 
+            calls, 
+            testId, 
+        } = await mount({ permissions: ALL, listDown: () => down });
+        const lists = () => calls.filter((call) => call.url === '/connections').length;
+        const before = lists();
+
+        down = true;
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+        await flush();
+        expect(lists()).toBeGreaterThan(before);
+        expect(testId('connections-error')).toBeNull();
+        expect(root.querySelector('[data-account="wa"]')).not.toBeNull();
+        expect(testId('connection-status')).not.toBeNull();
     });
 
     it('shows the policy form under the panel for an editable connection, without a second heading', async () => {
