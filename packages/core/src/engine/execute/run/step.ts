@@ -20,7 +20,7 @@ import type { RunExecution } from './module.ts';
  */
 export async function handleExecutionStepEnd(execution: RunExecution, step: StepResult<ToolSet>): Promise<void> {
     const { ctx } = execution;
-    const { run, clock } = ctx;
+    const { clock } = ctx;
     const complete = execution.modelCallEnded;
 
     execution.modelCallEnded = false;
@@ -98,14 +98,19 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
 
         execution.responseMessages.push(...messages);
         execution.lastFinishReason = step.finishReason;
-        await execution.guarded(() => ctx.checkpointService.save({
-            runId: run.id,
-            stepIndex: execution.stepIndex++,
+
+        const saved = await execution.saveCheckpoint({
+            stepIndex: execution.stepIndex,
             messages: [...execution.initial, ...execution.responseMessages],
             finishReason: step.finishReason,
-            ...execution.checkpointConversation(),
             createdAt: finishedAt,
-        }));
+        });
+
+        if (!saved) {
+            return;
+        }
+
+        execution.stepIndex++;
 
         const { usage } = execution;
 

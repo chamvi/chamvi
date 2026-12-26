@@ -7,9 +7,11 @@
 
 import type { DataSource, DeepPartial, EntityManager } from 'typeorm';
 import type { ICheckpointRepository } from '@chamvi/store';
-import type { CheckpointRecord } from '@chamvi/core-kit';
+import type { CheckpointRecord, Run } from '@chamvi/core-kit';
 import { CheckpointEntity, ConversationEntity, RunEntity } from '../../entities/index.ts';
 import { EntityRepositoryAdapter } from '../../entity/module.ts';
+import type { EntityTransaction } from '../../entity/types.ts';
+import { DatabaseRunRepository } from '../run/index.ts';
 
 /** The columns of a (partial) checkpoint: an absent property maps to absent columns. */
 function toCheckpointEntity(value: Partial<CheckpointRecord>): DeepPartial<CheckpointEntity> {
@@ -51,6 +53,9 @@ function fromCheckpointEntity(entity: CheckpointEntity): CheckpointRecord {
 
 /** Checkpoints in `chamvi_checkpoints` (one row per run), stored as given. */
 export class DatabaseCheckpointRepository extends EntityRepositoryAdapter<CheckpointRecord, CheckpointEntity> implements ICheckpointRepository {
+    /** The run rows, read by `findRun` only. */
+    protected runs: DatabaseRunRepository;
+
     constructor(source: DataSource | EntityManager) {
         super(source.getRepository(CheckpointEntity), {
             entity: 'checkpoint',
@@ -67,9 +72,21 @@ export class DatabaseCheckpointRepository extends EntityRepositoryAdapter<Checkp
                 { target: ConversationEntity, entity: 'conversation' },
             ],
         });
+
+        this.runs = new DatabaseRunRepository(source);
     }
 
     withManager(manager: EntityManager): this {
         return new DatabaseCheckpointRepository(manager) as this;
+    }
+
+    async findRun(runId: string): Promise<Run | null> {
+        return this.runs.findOneById(runId);
+    }
+
+    protected override bindTo(source: EntityRepositoryAdapter<CheckpointRecord, CheckpointEntity>, transaction: EntityTransaction): void {
+        super.bindTo(source, transaction);
+
+        this.bindChild(this.runs, (source as DatabaseCheckpointRepository).runs);
     }
 }

@@ -104,11 +104,15 @@ export type ExecuteContext = {
      * claim and slot).
      */
     pause: (request: SuspendRequest, usage: Usage) => Promise<void>;
+    /** The executing engine's claim owner: every checkpoint write is fenced by it. */
+    owner: string;
     /**
      * False once another owner took the run over (its lease expired and it was
-     * recovered); checked before every step and checkpoint write.
+     * recovered); checked before every step write.
      */
     ownsRun?: () => Promise<boolean>;
+    /** Aborts this execution as a lost lease (reported once to onError); it writes nothing more. */
+    loseLease: () => void;
     /**
      * The engine's provided values (by reference), bound to the execution's
      * ToolContext for inject() before the tools factory runs.

@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { CheckpointRecord } from '@chamvi/core-kit';
+import type { CheckpointRecord, Run } from '@chamvi/core-kit';
 import type { IEntityRepository } from '../entity/types.ts';
 
 /**
@@ -14,4 +14,13 @@ import type { IEntityRepository } from '../entity/types.ts';
  * `EntityRelationError` naming `run`, labelled `checkpoint`). One row per
  * run; which checkpoint a run keeps is the service's rule.
  */
-export interface ICheckpointRepository extends IEntityRepository<CheckpointRecord> {}
+export interface ICheckpointRepository extends IEntityRepository<CheckpointRecord> {
+    /**
+     * The run a checkpoint belongs to, or `null`. Inside `transaction()` the
+     * row is locked against changes: no claim, renewal or settle of the run
+     * commits before the transaction ends, and one in flight is waited for.
+     * Read it before the checkpoint row. It decides nothing: the caller
+     * compares the status and the owner.
+     */
+    findRun(runId: string): Promise<Run | null>;
+}

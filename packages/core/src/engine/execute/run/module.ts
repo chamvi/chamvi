@@ -20,10 +20,11 @@ import type {
     Usage,
 } from '@chamvi/core-kit';
 import { hydrateMessages } from '../../../artifact/helpers.ts';
+import type { CheckpointRevision } from '../../../checkpoint/types.ts';
 import type { ClockTimer } from '../../../clock/types.ts';
 import { bindConversationRun } from '../../../conversation/context.ts';
 import { bindRunSnapshot } from '../../../dispatch/helpers/index.ts';
-import { ArtifactNotFoundError, InvalidAgentDefinitionError } from '../../../errors/index.ts';
+import { ArtifactNotFoundError, InvalidAgentDefinitionError, LeaseLostError } from '../../../errors/index.ts';
 import { assertStoredTranscript, splitInstructions } from '../../../message/helpers.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import type { RunContext } from '../../../run/types.ts';
@@ -66,6 +67,9 @@ export class RunExecution {
     readonly budget: Budget;
 
     checkpoint: Checkpoint | undefined;
+
+    /** The checkpoint this execution read or stored last; undefined while the run holds none. */
+    protected revision: CheckpointRevision | undefined;
 
     /** Stored form: file parts hold artifact markers; the model gets a hydrated copy. */
     initial: ModelMessage[] = [];
@@ -181,6 +185,7 @@ export class RunExecution {
 
         const { checkpoint } = this;
 
+        this.revision = checkpoint && { stepIndex: checkpoint.stepIndex, createdAt: checkpoint.createdAt };
         this.initial = checkpoint?.messages ?? [
             ...(ctx.conversation?.snapshot.messages ?? []),
             initialMessage(run.trigger, ctx.conversation ? run.conversation?.text : undefined),
@@ -326,7 +331,8 @@ export class RunExecution {
      * the run. An abort alone does not stop it: a step that completed before a
      * drain or cancel still lands whole (its tool rows and checkpoint), so a
      * recovery does not re-run it. `checkOwner: false` skips the ownership read
-     * for writes that are owner-conditional in the store already (ctx.update).
+     * for writes that are owner-conditional in the store already (ctx.update,
+     * a fenced checkpoint).
      */
     async guarded(write: () => Promise<unknown>, { checkOwner = true } = {}): Promise<boolean> {
         if (this.abandoned) {
@@ -364,6 +370,36 @@ export class RunExecution {
         return full;
     }
 
+    /**
+     * Saves a checkpoint fenced by the run's claim and the checkpoint this
+     * execution read or stored last. False when it was not stored: the
+     * execution was abandoned, or the write was refused, which ends it as a
+     * lost lease.
+     */
+    async saveCheckpoint(checkpoint: Omit<Checkpoint, 'runId' | 'conversation'>): Promise<boolean> {
+        const { ctx, revision } = this;
+
+        try {
+            return await this.guarded(async () => {
+                const { stepIndex, createdAt } = await ctx.checkpointService.save({
+                    ...checkpoint,
+                    runId: ctx.run.id,
+                    ...this.checkpointConversation(),
+                }, { owner: ctx.owner, ...(revision && { expected: revision }) });
+
+                this.revision = { stepIndex, createdAt };
+            }, { checkOwner: false });
+        } catch (error) {
+            if (!(error instanceof LeaseLostError)) {
+                throw error;
+            }
+
+            ctx.loseLease();
+
+            return false;
+        }
+    }
+
     onStepEnd(step: StepResult<ToolSet>): Promise<void> {
         this.pendingStepEnd = handleExecutionStepEnd(this, step);
 
@@ -395,7 +431,7 @@ export class RunExecution {
     }
 
     /** The conversation scope a checkpoint records, when the run has one. */
-    checkpointConversation(): Pick<Checkpoint, 'conversation'> {
+    protected checkpointConversation(): Pick<Checkpoint, 'conversation'> {
         const { conversation } = this.ctx;
 
         return conversation ? {

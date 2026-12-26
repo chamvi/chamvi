@@ -220,14 +220,12 @@ export class ExecutionCompaction {
         }
 
         // replaces the checkpoint of the last completed step: index N keeps meaning "step N finished"
-        if (pass.changed && !await execution.guarded(() => ctx.checkpointService.save({
-            runId: ctx.run.id,
+        if (pass.changed && !await execution.saveCheckpoint({
             stepIndex: execution.stepIndex - 1,
             messages: pass.messages,
             ...(execution.lastFinishReason !== undefined ? { finishReason: execution.lastFinishReason } : {}),
-            ...execution.checkpointConversation(),
             createdAt: finishedAt,
-        }))) {
+        })) {
             return false;
         }
 

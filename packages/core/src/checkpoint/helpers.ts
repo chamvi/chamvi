@@ -6,6 +6,7 @@
  */
 
 import type { Checkpoint, CheckpointRecord } from '@chamvi/core-kit';
+import type { CheckpointRevision } from './types.ts';
 
 /** A stored checkpoint as the service returns it: no storage id, a property set to `undefined` left out. */
 export function readCheckpoint(record: CheckpointRecord): Checkpoint {
@@ -20,4 +21,18 @@ export function readCheckpoint(record: CheckpointRecord): Checkpoint {
     }
 
     return output as Checkpoint;
+}
+
+/** Whether the run still holds the checkpoint a writer read (`undefined`: it read none). */
+export function isCheckpointRevision(stored: CheckpointRevision | null, expected: CheckpointRevision | undefined): boolean {
+    if (!stored || !expected) {
+        return !stored && !expected;
+    }
+
+    return stored.stepIndex === expected.stepIndex && stored.createdAt.getTime() === expected.createdAt.getTime();
+}
+
+/** The `createdAt` of a rewrite of `stored`'s index: always later, so (`stepIndex`, `createdAt`) names one write. */
+export function rewrittenAt(stored: CheckpointRevision, next: CheckpointRevision): Date {
+    return new Date(Math.max(next.createdAt.getTime(), stored.createdAt.getTime() + 1));
 }

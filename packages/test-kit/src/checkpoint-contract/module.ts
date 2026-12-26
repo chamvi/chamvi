@@ -31,7 +31,8 @@ function checkpointOf(id: string, runId: string, patch: Partial<CheckpointRecord
 /**
  * The storage behaviour of an `ICheckpointRepository`: one row per run
  * stored as given, the run reference, the unique run, changed-column
- * saves, copies, and transactions on one row applied one after the other.
+ * saves, copies, transactions on one row applied one after the other, and
+ * the run row `findRun` reads and locks.
  */
 export function describeCheckpointRepositoryContract(input: CheckpointRepositoryContractInput): void {
     describe(`checkpoint repository contract: ${input.name}`, () => {
@@ -168,6 +169,38 @@ export function describeCheckpointRepositoryContract(input: CheckpointRepository
 
             await Promise.all(Array.from({ length: 10 }, () => increment()));
             expect((await checkpoints.findOneBy({ runId: testUuid('r1') }))!.stepIndex).toBe(10);
+        });
+
+        it('findRun reads the run as the run repository does, an unknown or malformed one as null', async () => {
+            expect(await checkpoints.findRun(testUuid('r1'))).toEqual(await runs.findOneById(testUuid('r1')));
+            expect(await checkpoints.findRun(testUuid('missing'))).toBeNull();
+            expect(await checkpoints.findRun('not-a-uuid')).toBeNull();
+        });
+
+        it('findRun inside a transaction holds off a change of the run until the transaction ends', async () => {
+            const order: string[] = [];
+            let change: Promise<void> | undefined;
+
+            await checkpoints.transaction(async (repository) => {
+                expect((await repository.findRun(testUuid('r1')))!.agent).toBe('a');
+
+                change = runs.transaction(async (own) => {
+                    const run = (await own.findOneById(testUuid('r1')))!;
+
+                    order.push('changed');
+                    await own.save(own.merge(run, { claim: { owner: 'B', expiresAt: new Date(60_000) } }));
+                });
+
+                // the change gets its turn before this write
+                await new Promise((resolve) => {
+                    setTimeout(resolve, 50);
+                });
+                await repository.save(repository.create(checkpointOf(testUuid('c1'), testUuid('r1'))));
+                order.push('saved');
+            });
+            await change;
+
+            expect(order).toEqual(['saved', 'changed']);
         });
     });
 }

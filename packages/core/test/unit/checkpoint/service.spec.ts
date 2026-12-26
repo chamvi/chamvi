@@ -13,11 +13,12 @@ import {
     it,
 } from 'vitest';
 import { RunStatus } from '@chamvi/core-kit';
-import type { Checkpoint } from '@chamvi/core-kit';
+import type { Checkpoint, Run } from '@chamvi/core-kit';
 import { MemoryCheckpointRepository, MemoryRegistry, MemoryRunRepository } from '@chamvi/store-memory';
 import {
     CheckpointService,
     type ICheckpointService,
+    LeaseLostError,
     RepositoryNotFoundError,
     RunNotFoundError,
 } from '../../../src/index.ts';
@@ -186,6 +187,72 @@ describe('CheckpointService', () => {
         expect(conflicts).toHaveLength(1);
         expect(conflicts[0]).toBeInstanceOf(EntityConflictError);
         expect((await checkpoints.findOne(uuid('r1')))!.stepIndex).toBe(5);
+    });
+
+    describe('with a fence', () => {
+        const claimBy = async (owner: string, status: Run['status'] = RunStatus.RUNNING) => {
+            const run = (await runs.findOneById(uuid('r1')))!;
+
+            await runs.save(runs.merge(run, { status, claim: { owner, expiresAt: new Date(60_000) } }));
+        };
+
+        it('refuses the save of an owner whose claim another one took: the new owner\'s checkpoint stays', async () => {
+            await claimBy('A');
+
+            const read = await checkpoints.save(checkpointOf(uuid('r1'), 0), { owner: 'A' });
+
+            await claimBy('B');
+
+            const kept = await checkpoints.save(checkpointOf(uuid('r1'), 0, { finishReason: 'by-b' }), { owner: 'B', expected: read });
+
+            for (const stepIndex of [0, 1]) {
+                await expect(checkpoints.save(checkpointOf(uuid('r1'), stepIndex, { finishReason: 'by-a' }), { owner: 'A', expected: read }))
+                    .rejects.toBeInstanceOf(LeaseLostError);
+            }
+
+            expect(await checkpoints.findOne(uuid('r1'))).toStrictEqual(kept);
+        });
+
+        it.each([RunStatus.QUEUED, RunStatus.WAITING, RunStatus.INTERRUPTED, RunStatus.CANCELLED])('refuses a save of a run that is %s', async (status) => {
+            await claimBy('A', status);
+
+            await expect(checkpoints.save(checkpointOf(uuid('r1'), 0), { owner: 'A' })).rejects.toBeInstanceOf(LeaseLostError);
+            expect(await checkpoints.findOne(uuid('r1'))).toBeUndefined();
+        });
+
+        it('refuses the owner\'s save when the index it read was rewritten, also within one millisecond', async () => {
+            await claimBy('A');
+
+            const read = await checkpoints.save(checkpointOf(uuid('r1'), 0), { owner: 'A' });
+            const rewritten = await checkpoints.save(checkpointOf(uuid('r1'), 0, { finishReason: 'first' }), { owner: 'A', expected: read });
+
+            await expect(checkpoints.save(checkpointOf(uuid('r1'), 0, { finishReason: 'second' }), { owner: 'A', expected: read }))
+                .rejects.toBeInstanceOf(LeaseLostError);
+            expect(await checkpoints.findOne(uuid('r1'))).toStrictEqual(rewritten);
+            expect(rewritten.finishReason).toBe('first');
+
+            // the resolved checkpoint is what the next write expects
+            await checkpoints.save(checkpointOf(uuid('r1'), 1), { owner: 'A', expected: rewritten });
+            expect((await checkpoints.findOne(uuid('r1')))!.stepIndex).toBe(1);
+        });
+
+        it('refuses a first save once the run holds a checkpoint, and one that expects a checkpoint of a run without', async () => {
+            await claimBy('A');
+            await expect(checkpoints.save(checkpointOf(uuid('r1'), 1), { owner: 'A', expected: checkpointOf(uuid('r1'), 0) }))
+                .rejects.toBeInstanceOf(LeaseLostError);
+
+            const results = await Promise.allSettled([
+                checkpoints.save(checkpointOf(uuid('r1'), 0), { owner: 'A' }),
+                checkpoints.save(checkpointOf(uuid('r1'), 0), { owner: 'A' }),
+            ]);
+
+            expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected']);
+            expect((results[1] as PromiseRejectedResult).reason).toBeInstanceOf(LeaseLostError);
+        });
+
+        it('a missing run is RunNotFoundError', async () => {
+            await expect(checkpoints.save(checkpointOf(uuid('missing'), 0), { owner: 'A' })).rejects.toBeInstanceOf(RunNotFoundError);
+        });
     });
 
     it('copies values in and out', async () => {
