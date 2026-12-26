@@ -62,10 +62,14 @@ export type HttpAppOptions = {
     /** Its services (`runService`, `stepService`, `artifactService`, `stateService`, `connectionService`), agents and `clock` serve every route. */
     engine: IEngine;
     /**
-     * Names of the engine's agents to serve (routes, MCP tools, extra
-     * routes), checked at construction; the others, also agents registered
-     * later, are unknown to this app. A named agent removed from the engine
-     * answers 404. Default: every agent the engine holds, at request time.
+     * Names of the engine's agents the REST routes, the MCP endpoint and the
+     * extra routes serve, checked at construction; the others, also agents
+     * registered later, are unknown to them. A named agent removed from the
+     * engine answers 404. The `channels` follow their subscriptions, not this
+     * list: an agent outside it that subscribes to a mounted channel is still
+     * started through `/channels/<name>`, behind the channel's own checks
+     * (the webhook channel's authenticators and `chamvi_agent_run`).
+     * Default: every agent the engine holds, at request time.
      */
     agents?: string[];
     /**

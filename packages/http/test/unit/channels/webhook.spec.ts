@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { Permission } from '@chamvi/access';
 import { InvalidAgentDefinitionError, defineModelAgent } from '@chamvi/core';
 import {
+    createHttpApp,
     http,
     webhook,
     webhookChannel,
@@ -19,6 +20,7 @@ import {
     READER_TOKEN,
     call,
     createTestApp,
+    permissionsAuth,
     restricted,
     testAuth,
     tokenFor,
@@ -83,6 +85,32 @@ describe('POST /channels/webhook/:agent/<path>', () => {
             concurrencyKey: '7',
             payload: { id: '7' },
         });
+    });
+
+    // the allowlist is what REST, MCP and extra routes serve; a channel follows its subscriptions (#417)
+    it('starts a subscribed agent the agents allowlist leaves out', async () => {
+        const { engine, store } = setup();
+        const app = createHttpApp({
+            engine,
+            auth: [testAuth, permissionsAuth],
+            agents: ['raw'],
+            channels: [engine.getChannel('webhook')!],
+            metrics: false,
+            rateLimit: false,
+            openapi: false,
+        });
+        const listed = await (await call(app, 'GET', '/agents', { token: ADMIN_TOKEN })).json() as { data: { name: string }[] };
+
+        expect(listed.data.map((agent) => agent.name)).toEqual(['raw']);
+        expect((await call(app, 'POST', '/agents/intake/runs', { token: ADMIN_TOKEN, body: {} })).status).toBe(404);
+
+        const response = await call(app, 'POST', ISSUES, { token: ADMIN_TOKEN, body: { id: '7' } });
+
+        expect(response.status).toBe(202);
+        expect(await store.runService.findOne((await response.json() as Accepted).runId)).toMatchObject({ agent: 'intake', status: 'queued' });
+        // its own checks stay
+        expect((await call(app, 'POST', ISSUES, { body: { id: '8' } })).status).toBe(401);
+        expect((await call(app, 'POST', ISSUES, { token: READER_TOKEN, body: { id: '8' } })).status).toBe(403);
     });
 
     it('answers 400 when a key derived from the payload exceeds 255 characters', async () => {

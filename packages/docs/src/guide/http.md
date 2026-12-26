@@ -25,6 +25,8 @@ An agent without `http.on()` answers 404 on REST and gets no MCP tool; the engin
 
 `createHttpApp({ channels })` mounts `POST /channels/<name>` and everything below it for exactly the listed channels: each needs an `in` and must be the object the engine holds under its name (`InvalidAgentDefinitionError` otherwise), and any other `/channels/...` path is 404. The mount is rate-limited but never authenticated by `auth`: each channel checks its own credentials. `in({ request, subpath }, ctx)` gets the raw request, its body unread (`readRequestBody(request, { limit })` from `@chamvi/http` reads it; above the limit it answers 413 and closes the connection), and the raw subpath (`''` for the bare path, else starting with `/`, still percent-encoded). Its `Response` is sent as is; a thrown error renders like any route's error. See [Channels & the Envelope](/guide/channels).
 
+`createHttpApp({ agents })` limits what the REST routes, the MCP endpoint and extra routes serve to the named agents. **It does not limit the mounted channels**: they follow their subscriptions, so an agent outside the list that subscribes with `webhook.on()` is still started through `POST /channels/webhook/<agent>/<path>`, behind the channel's authenticators and the `chamvi_agent_run` check, and the same holds for the GitHub and chat channels with their own checks. To keep an agent off a channel, leave out its subscription; to keep a channel off the app, leave it out of `channels`.
+
 ## Routes
 
 | Method and path | Permission | Answer |
