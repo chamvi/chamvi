@@ -23,12 +23,18 @@ export type KvListQuery = StateQueryInput<{
     pagination?: { limit?: number; offset?: number };
 }>;
 
-/** The value a document field equals. */
+/**
+ * The value a document field equals. The route reads a string as the field's
+ * declared type; on a field the collection does not declare, a string that
+ * spells a number, a boolean or null is read as one unless it is double-quoted
+ * (`'"42"'`).
+ */
 export type DocFilterValue = string | number | boolean | null;
 
 /**
  * The document fields to match by equality: top level only, and not `id`,
- * which is the store id and no field of the document.
+ * which is the store id and no field of the document. A name the route's
+ * query syntax cannot carry (a hyphen, a space) compiles but answers 400.
  */
 export type DocListFilters = {
     [field: string]: DocFilterValue | undefined;

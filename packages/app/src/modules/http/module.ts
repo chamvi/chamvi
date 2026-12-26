@@ -170,7 +170,8 @@ export class HttpModule implements IModule {
             // every contributed channel the http app can serve; the engine holds the same instances
             channels: container.resolveAll(AppToken.CHANNELS).filter((channel) => typeof channel.in === 'function'),
             connections: () => connections,
-            connectionTypes: () => connectionTypes,
+            // an app's own engine module may build an engine without the service, as long as nothing declares a type
+            ...((engine.connectionConfigService || connectionTypes.length > 0) && { connectionTypes: () => connectionTypes }),
             uiPages: () => uiPages,
             components: () => components,
             ...(container.has(AppToken.AGENT_ISSUES) && { agentIssues: container.resolve(AppToken.AGENT_ISSUES) }),

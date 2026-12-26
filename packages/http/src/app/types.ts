@@ -59,7 +59,10 @@ export type McpOptions = {
 };
 
 export type HttpAppOptions = {
-    /** Its services (`runService`, `stepService`, `artifactService`, `stateService`, `connectionService`), agents and `clock` serve every route. */
+    /**
+     * Its services (`runService`, `stepService`, `artifactService`, `stateService`, `connectionConfigService`),
+     * agents and `clock` serve every route.
+     */
     engine: IEngine;
     /**
      * Names of the engine's agents the REST routes, the MCP endpoint and the
