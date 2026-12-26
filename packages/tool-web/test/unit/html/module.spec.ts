@@ -67,6 +67,27 @@ describe('htmlToMarkdown', () => {
         expect(content).toContain('[mail](mailto:a@b.c)');
     });
 
+    // main content and fallback body are two conversions
+    describe.each([
+        ['the main content', (link: string) => `<body><nav>menu</nav><main><p>${link}</p></main></body>`],
+        ['the fallback body', (link: string) => `<body><p>${link}</p></body>`],
+    ])('fragment links in %s', (_, bodyOf) => {
+        const url = 'https://example.com/docs/notes?v=2';
+        const link = '<a href="#install">install</a>';
+
+        it('stay links within the fetched page, whose markdown they are part of', () => {
+            expect(htmlToMarkdown(`<html><head></head>${bodyOf(link)}</html>`, url).content).toBe('[install](#install)');
+        });
+
+        it.each([
+            ['an absolute base', 'https://cdn.example.org/v3/guide.html', 'https://cdn.example.org/v3/guide.html#install'],
+            ['a relative base', '/v3/', 'https://example.com/v3/#install'],
+        ])('point at %s of the document', (_name, base, target) => {
+            expect(htmlToMarkdown(`<html><head><base href="${base}"></head>${bodyOf(link)}</html>`, url).content)
+                .toBe(`[install](${target})`);
+        });
+    });
+
     it('has no title for a page without one', () => {
         expect(htmlToMarkdown('<p>x</p>', 'https://example.com/').title).toBeUndefined();
     });

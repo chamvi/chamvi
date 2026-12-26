@@ -174,6 +174,7 @@ describe('prepareSkills', () => {
         expect(resolveOptions).toEqual({
             ref: fixture.commit,
             includeInternal: true,
+            git: { submodules: 'same-host' },
             signal,
         });
         expect(vi.mocked(sdk.installSkills).mock.calls.map(([, install]) => install)).toEqual(['design', 'audit'].map((name) => ({

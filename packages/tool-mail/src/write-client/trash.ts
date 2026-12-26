@@ -8,7 +8,7 @@
 import { ValidationError } from '@chamvi/errors';
 import type { ImapFlow, ListResponse } from 'imapflow';
 import { requestError } from '../client/asserts.ts';
-import { MAIL_DATE_QUERY } from '../client/constants.ts';
+import { MAIL_CAPPED_REASON, MAIL_DATE_QUERY } from '../client/constants.ts';
 import { isAllowedFolder } from '../client/folders.ts';
 import { parseMailId } from '../client/ids.ts';
 import { openMailFolder } from '../client/mailbox.ts';
@@ -23,6 +23,9 @@ import type {
 } from './types.ts';
 
 const TOOL = 'mail_delete';
+
+/** The failure of a delete after a move the server ran: some mails are in the trash, which ones is not known here. */
+const PARTLY_MOVED_REASON = 'stopped partway, some of the mails may be in the trash already: list them again';
 
 /** A parsed id of a delete. */
 type MailDeleteTarget = MailIdParts & { id: string };
@@ -185,7 +188,8 @@ async function presentTargets(connection: ImapFlow, folder: string, group: MailD
  * Moves the mails of `targets` to the trash, one folder after another: the present uids are found under
  * EXAMINE, then the folder is SELECTed for its one `UID MOVE` only. The lock is released without CLOSE (which
  * would expunge every `\Deleted` mail); the next open switches the folder with EXAMINE or SELECT, which
- * expunges nothing (RFC 3501 6.3.1).
+ * expunges nothing (RFC 3501 6.3.1). A failure after a move the server ran (a later folder, or a move it
+ * applied to a part of the mails) says so, except the pool's timeout; a retry finds the moved ones missing.
  */
 export async function trashMails(
     pool: MailConnectionPool,
@@ -196,12 +200,18 @@ export async function trashMails(
     return pool.run(TOOL, account, signal, async (connection) => {
         const { trash, groups } = await prepareMailDelete(pool, connection, account, targets);
         const moved = new Set<string>();
+        let hasMoved = false;
 
-        for (const [folder, group] of groups) {
+        const moveFolder = async (folder: string, group: MailDeleteTarget[]): Promise<void> => {
             const present = await presentTargets(connection, folder, group);
 
+            // a mail the capped lookup left out is not a missing one
+            if (pool.isCapped(connection)) {
+                throw requestError(TOOL, account.id, MAIL_CAPPED_REASON);
+            }
+
             if (present.length === 0) {
-                continue;
+                return;
             }
 
             const lock = await connection.getMailboxLock(folder);
@@ -211,13 +221,19 @@ export async function trashMails(
 
                 // the folder may have changed between the EXAMINE and the SELECT
                 if (!mailbox || String(mailbox.uidValidity) !== present[0]!.uidValidity) {
-                    continue;
+                    return;
                 }
 
                 const result = await connection.messageMove(present.map((target) => target.uid).join(','), trash, { uid: true });
 
                 if (!result) {
                     throw requestError(TOOL, account.id, 'request failed');
+                }
+
+                hasMoved = true;
+
+                if (pool.isCapped(connection)) {
+                    throw requestError(TOOL, account.id, MAIL_CAPPED_REASON);
                 }
 
                 for (const target of present) {
@@ -229,6 +245,14 @@ export async function trashMails(
             } finally {
                 lock.release();
             }
+        };
+
+        try {
+            for (const [folder, group] of groups) {
+                await moveFolder(folder, group);
+            }
+        } catch (error) {
+            throw hasMoved ? requestError(TOOL, account.id, PARTLY_MOVED_REASON) : error;
         }
 
         const { done, missing } = splitTargets(targets, moved);

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { collectFieldTypeMismatches, stringifyFieldType } from '@rapiq/core';
 import type {
     DataSource,
     EntityMetadata,
@@ -12,6 +13,8 @@ import type {
     ObjectLiteral,
 } from 'typeorm';
 import { DatabaseOptionsError } from '../error/options.ts';
+import type { EntityColumn } from '../entity/types.ts';
+import { columnFieldType } from './column-type.ts';
 import type { EntityListSchema } from './types.ts';
 
 /** The metadata a dotted path ends on: each segment but the last a relation; undefined when one is not. */
@@ -33,13 +36,13 @@ function ownerOf(metadata: EntityMetadata, path: string): { metadata: EntityMeta
     return { metadata: current, property: segments.at(-1)! };
 }
 
-/** A column of the entity (or of a related one, through a dotted path), never a relation itself. */
-function isColumn(metadata: EntityMetadata, path: string): boolean {
+/** The column of the entity (or of a related one, through a dotted path) `path` names, never a relation itself. */
+function columnOf(metadata: EntityMetadata, path: string): EntityColumn | undefined {
     const owner = ownerOf(metadata, path);
 
-    return owner !== undefined &&
-        owner.metadata.findRelationWithPropertyPath(owner.property) === undefined &&
-        owner.metadata.findColumnWithPropertyPath(owner.property) !== undefined;
+    return owner && !owner.metadata.findRelationWithPropertyPath(owner.property) ?
+        owner.metadata.findColumnWithPropertyPath(owner.property) :
+        undefined;
 }
 
 /** A relation of the entity, nested ones through a dotted path. */
@@ -70,8 +73,10 @@ function nameOf(schema: EntityListSchema, index: number): string {
  * (initialized: TypeORM builds the metadata when it connects; nothing is
  * queried): every field, filter, sort, default sort and key field must be
  * a column of the entity (a dotted path through its relations reaches a
- * column of a related entity), every relation a relation of it. A schema
- * that names no entity, an entity the data source does not hold, or a
+ * column of a related entity), every relation a relation of it, and every
+ * filter type must take only values its column holds (`integer` on a text
+ * column is refused, an enum on it is not; `columnFieldType` says which
+ * columns are checked). A schema that names no entity, an entity the data source does not hold, or a
  * name it lacks is a `DatabaseOptionsError` naming the schema and the
  * name.
  */
@@ -99,13 +104,25 @@ export function validateEntitySchemas(dataSource: DataSource, schemas: readonly 
         ];
 
         for (const [kind, paths] of columns) {
-            const missing = paths.find((path) => !isColumn(metadata, path));
+            const missing = paths.find((path) => !columnOf(metadata, path));
 
             if (missing !== undefined) {
                 throw new DatabaseOptionsError(
                     `The list schema "${name}" names the ${kind} "${missing}", which is no column of the entity "${metadata.name}".`,
                 );
             }
+        }
+
+        const [mismatch] = collectFieldTypeMismatches({ ...schema.types }, (path) => {
+            const column = columnOf(metadata, path);
+
+            return column && columnFieldType(column);
+        }, schema.arrays);
+
+        if (mismatch) {
+            throw new DatabaseOptionsError(
+                `The list schema "${name}" reads the filter "${mismatch.key}" as ${stringifyFieldType(mismatch.type)}, but its column of the entity "${metadata.name}" holds ${stringifyFieldType(mismatch.column)}.`,
+            );
         }
 
         const relation = schema.relations.find((path) => !isRelation(metadata, path));

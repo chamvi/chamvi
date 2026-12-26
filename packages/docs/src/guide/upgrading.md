@@ -122,6 +122,21 @@ A stored connection that is `failed` because its secrets cannot be read can be r
 - **`IConnectionConfigService.list(actor)`** takes the actor and returns only the connections it may read. The service has no read without an actor: a module loads its stored values with `readStoredConnections()` or `loadConnectionAccounts()`.
 - **New in `@chamvi/app`**: `credentialField()`, a field of a type with several accounts that a variable per account sets.
 - **`loadConnectionAccounts()`** drops every `optional` group when several are refused at once; before, a stored account was not used and a declared one lost every stored setting.
+### List schema types are checked at start
+
+`databaseModule({ schemas })` (and `validateEntitySchemas()` of `@chamvi/store-db`) now refuses a list schema whose `types` contradict the entity's column: `string` on an integer or timestamp column, `integer` on a text column, `number` on an integer column. The app fails to start with an `InvalidAgentDefinitionError` (a direct `validateEntitySchemas()` call throws `DatabaseOptionsError`) naming the schema, the filter and both types. Give the filter the column's type or a narrower one (an enum on text, `date-time` on a timestamp, `{ type: 'string', format: 'date' }` on a `date` column). Columns with a transformer, decimals, enums and arrays are not checked.
+
+### Date strings in a filter
+
+**Breaking for `findMany()` and `applyQuery()` filters on a date column, and for a memory repository's `dates` fields.** Every driver reads a filter value by one rule, whatever the server's timezone:
+
+| Filter value | Before | Now |
+|---|---|---|
+| A date-time without an offset (`2026-11-15T12:00:00`) | The server's local time | UTC: on a server in another timezone it selects other rows |
+| A time without seconds (`2026-11-15T12:00Z`) | Accepted | Refused with `EntityQueryError` (`400 entity_query_invalid` on a route) |
+| A form only JavaScript's `Date` reads (`November 15, 2026`), a day the calendar does not have (`2026-02-30`) | Accepted where `Date` accepted it | Refused, as above |
+
+Send seconds and an offset (`Date.toISOString()` does). PostgreSQL also compares the microseconds of a value now; they were cut to milliseconds. `GET /runs` takes the same `filter[createdAt]` as before.
 
 ### Telegram
 

@@ -371,6 +371,26 @@ describe('the write client: finding a sent mail', () => {
         expect(error.message).toBe('mail_send: work: request failed');
     });
 
+    it('throws when the server searched a part of the folder only: it is no proof the mail was not sent', async () => {
+        const { client } = await setupWrite(false, { fake: { messageLimit: { commands: /UID SEARCH/, limit: 1 } } });
+        const error = await rejection(client.findSent('work', { key: KEY, messageId: MESSAGE_ID }));
+
+        expect(error.code).toBe(MAIL_REQUEST_ERROR_CODE);
+        expect(error.message).toBe('mail_send: work: the server answered for a part of the mails only');
+    });
+
+    it.each([[false], [true]])('finds a sent mail also when the server searched a part of the folder only (gmail: %s)', async (gmail) => {
+        const folders = gmail ? gmailFolders() : genericFolders();
+
+        folderOf(folders, gmail ? '[Gmail]/Sent Mail' : 'Sent').messages = [{ uid: 3, messageId: MESSAGE_ID }];
+
+        const { client } = await setupWrite(gmail, { fake: { folders, messageLimit: { commands: /UID SEARCH/, limit: 1 } } });
+
+        expect(await client.findSent('work', { key: KEY, messageId: MESSAGE_ID })).toMatchObject({ messageId: MESSAGE_ID, filed: true });
+        // the accepted answer covers its own search only
+        await expect(client.findSent('work', { key: 'other', messageId: '<other.chamvi@y.test>' })).rejects.toMatchObject({ code: MAIL_REQUEST_ERROR_CODE });
+    });
+
     it('throws when the search fails', async () => {
         const { client, imap } = await setupWrite(false);
 

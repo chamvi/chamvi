@@ -223,6 +223,28 @@ describe.each(drivers)('list queries on $driver', ({ driver, skip }) => {
             expect(await ids(ne('createdAt', '2026-11-16T12:00:00.000Z'))).toEqual([uuid(21), uuid(22)]);
         });
 
+        // PostgreSQL's timestamp(6) keeps microseconds, a JavaScript Date does not
+        it.skipIf(driver !== 'postgres')('a date filter compares the microseconds of its value', async () => {
+            const { parents } = repositories;
+            const { tableName } = fixture.dataSource.getMetadata(fixture.schemas.parent);
+
+            for (const [n, stored] of [[21, '2026-11-15T12:00:00.123456Z'], [22, '2026-11-15T12:00:00.123Z']] as const) {
+                await parents.save(parents.create(parentOf(n)));
+                await fixture.dataSource.query(`UPDATE "${tableName}" SET created_at = $1::timestamptz WHERE id = $2`, [stored, uuid(n)]);
+            }
+
+            const ids = async (filter: ICondition) => (await parents.findMany(defineQuery({
+                filters: filter,
+                sorts: { id: 'ASC' },
+            }))).data.map((parent) => parent.id).filter((id) => id >= uuid(21));
+
+            expect(await ids(eq('createdAt', '2026-11-15T12:00:00.123456Z'))).toEqual([uuid(21)]);
+            expect(await ids(eq('createdAt', '2026-11-15T14:00:00.123456+02:00'))).toEqual([uuid(21)]);
+            expect(await ids(eq('createdAt', '2026-11-15T12:00:00.123Z'))).toEqual([uuid(22)]);
+            expect(await ids(lt('createdAt', '2026-11-15T12:00:00.123456Z'))).toEqual([uuid(22)]);
+            expect(await ids(inArray('createdAt', ['2026-11-15T12:00:00.123456Z']))).toEqual([uuid(21)]);
+        });
+
         it('a value on a date column that names no instant is EntityQueryError, never a filter', async () => {
             const { parents } = repositories;
 

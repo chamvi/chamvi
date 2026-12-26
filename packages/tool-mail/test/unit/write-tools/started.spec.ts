@@ -40,6 +40,7 @@ async function brokenSend() {
     const {
         account,
         client,
+        folders,
         smtp,
         imap,
     } = await setupWrite(false);
@@ -74,6 +75,7 @@ async function brokenSend() {
     return {
         account,
         client,
+        folders,
         smtp,
         imap,
         runId,
@@ -138,6 +140,28 @@ describe('a send that broke off after SMTP accepted the mail', () => {
         expect(smtp.messages).toHaveLength(1);
     });
 
+    it('says the mail may have been sent when the search in Sent is inconclusive', async () => {
+        const {
+            client,
+            folders,
+            smtp,
+            imap,
+            replay,
+        } = await brokenSend();
+
+        // the copy is not among the mails the server searched
+        folders.find((folder) => folder.path === 'Sent')!.messages = [];
+        imap.options.messageLimit = { commands: /UID SEARCH/, limit: 1 };
+
+        await expect(replay(client)).rejects.toMatchObject({
+            code: 'validation_error',
+            message: 'mail_send: this mail was handed over before and the search for it in Sent failed ' +
+                '(mail_send: work: the server answered for a part of the mails only); it may have been sent. ' +
+                'Do not call mail_send again for it: tell the owner to check the Sent folder.',
+        });
+        expect(smtp.messages).toHaveLength(1);
+    });
+
     it('is found in Sent on the same account', async () => {
         const {
             client,
@@ -164,6 +188,28 @@ describe('a send that broke off after SMTP accepted the mail', () => {
 });
 
 describe('a send that never started', () => {
+    it('reports a failed search in Sent as it is', async () => {
+        const { client, smtp } = await setupWrite(false, { fake: { messageLimit: { commands: /UID SEARCH/, limit: 1 } } });
+        const write = createWriteEngine({
+            client,
+            model: mockModel([
+                {
+                    parts: [{
+                        type: 'tool-call',
+                        toolName: 'mail_send',
+                        input: INPUT,
+                        toolCallId: 's1',
+                    }],
+                },
+                { parts: [{ type: 'text', text: 'Done.' }] },
+            ]),
+        });
+        const runId = await write.dispatch();
+
+        expect((await write.steps(runId)).find((step) => step.kind === 'tool')?.error).toMatchObject({ message: 'mail_send: work: the server answered for a part of the mails only' });
+        expect(smtp.messages).toEqual([]);
+    });
+
     it('says nothing was sent on an account replaced while the owner decided', async () => {
         const {
             account,

@@ -51,7 +51,7 @@ export async function appendSent(
 /**
  * Whether the account's `\Sent` folder (EXAMINE) holds the mail of `lookup`: generic accounts by the
  * X-Chamvi-Effect header or the Message-ID, Gmail by Message-ID (Gmail does not index custom headers). False without a `\Sent`
- * folder; a failed search throws.
+ * folder; a failed search throws, as does one the server capped without a match.
  */
 export async function findSentMail(
     pool: MailConnectionPool,
@@ -79,7 +79,14 @@ export async function findSentMail(
                 throw requestError('mail_send', account.id, 'request failed');
             }
 
-            return uids.length > 0;
+            if (uids.length === 0) {
+                return false;
+            }
+
+            // the mail is there, whatever the server left out
+            pool.acceptCapped(connection);
+
+            return true;
         });
     });
 }

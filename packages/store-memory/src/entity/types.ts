@@ -38,8 +38,9 @@ export type MemoryEntityOptions<T> = {
      * Fields holding an instant (a `Date`, or an ISO string as a database
      * column with `dateToISOStringTransformer` reads): a `findMany` filter
      * value on one is compared as the instant it names, whatever offset it
-     * is written in, as a database compares a date column; a value that
-     * names no instant is refused with `EntityQueryError`.
+     * is written in (UTC without one), as a database compares a date
+     * column; a value that names no instant is refused with
+     * `EntityQueryError`.
      */
     dates?: (keyof T)[];
 };

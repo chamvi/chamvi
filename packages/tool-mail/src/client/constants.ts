@@ -31,6 +31,9 @@ export const MAIL_EXCLUDED_FOLDER_NAMES = /trash|junk|spam|papierkorb|gel(ö|oe)
 /** The message of a mail id whose folder changed UIDVALIDITY or no longer holds the mail. */
 export const MAIL_STALE_ID_MESSAGE = 'mail id is stale, search again';
 
+/** The failure of an operation the server answered in part (RFC 9738 MESSAGELIMIT): never a complete result. */
+export const MAIL_CAPPED_REASON = 'the server answered for a part of the mails only';
+
 /** The fetch query of a search result. */
 export const MAIL_SUMMARY_QUERY = {
     uid: true,

@@ -7,7 +7,7 @@
 
 import { InvalidAgentDefinitionError, once, toolPrepared } from '@chamvi/core';
 import type { ToolContext, ToolLimit } from '@chamvi/core';
-import { ValidationError } from '@chamvi/errors';
+import { ValidationError, isChamviError } from '@chamvi/errors';
 import { isObject } from 'smob';
 import { parseMailId } from '../client/ids.ts';
 import { deleteListingOf, lineOf } from './approval.ts';
@@ -106,30 +106,49 @@ export async function recordSendStarted(source: MailWriteClientSource, ctx: Tool
     await once(ctx, MAIL_SEND_STARTED_ONCE, async () => identityOf(source, ctx, account, 'send'));
 }
 
-/**
- * Refuses (ValidationError) a send this call started before on an account that was replaced or removed since: the mail
- * may be out, and the Sent folder that would tell is out of reach.
- */
-export async function assertSendVerifiable(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
-    let started: string | null;
+/** The identity this call started to send on before (`recordSendStarted()`); undefined when it never did. */
+async function findSendStarted(ctx: ToolContext): Promise<{ identity: string | null } | undefined> {
     let missing = false;
 
     try {
-        started = await once<string | null>(ctx, MAIL_SEND_STARTED_ONCE, async () => {
+        const identity = await once<string | null>(ctx, MAIL_SEND_STARTED_ONCE, async () => {
             missing = true;
 
             // a throw records nothing: looking must not take the place of the record of a later start
             throw new ValidationError('mail_send: not started.');
         });
+
+        return { identity };
     } catch (error) {
         if (missing) {
-            return;
+            return undefined;
         }
 
         throw error;
     }
+}
 
-    if (started !== identityOf(source, ctx, account, 'send')) {
+/** The failure of the search in Sent: for a send this call started before, one that says the mail may be out. */
+export async function sentLookupError(ctx: ToolContext, error: unknown): Promise<unknown> {
+    // an aborted run looks again when it resumes
+    if (ctx.run.signal.aborted || !await findSendStarted(ctx)) {
+        return error;
+    }
+
+    const reason = isChamviError(error) ? ` (${error.message})` : '';
+
+    return new ValidationError(`mail_send: this mail was handed over before and the search for it in Sent failed${reason}; it may have been sent. ` +
+        'Do not call mail_send again for it: tell the owner to check the Sent folder.');
+}
+
+/**
+ * Refuses (ValidationError) a send this call started before on an account that was replaced or removed since: the mail
+ * may be out, and the Sent folder that would tell is out of reach.
+ */
+export async function assertSendVerifiable(source: MailWriteClientSource, ctx: ToolContext, account: string): Promise<void> {
+    const started = await findSendStarted(ctx);
+
+    if (started && started.identity !== identityOf(source, ctx, account, 'send')) {
         throw new ValidationError('mail_send: the mail account was replaced or removed after this mail was handed over; it may have been sent, ' +
             'which cannot be verified. Do not call mail_send again for it: tell the owner to check the Sent folder of the previous account.');
     }

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { FieldType } from '@rapiq/core';
 import type { ObjectLiteral } from 'typeorm';
 
 export type ApplyQueryOptions = {
@@ -43,6 +44,10 @@ export type EntityListSchema = {
     entity?: string | object | undefined;
     fields: readonly string[];
     filters: readonly string[];
+    /** Per typed filter, the type its values are read as. */
+    types?: Readonly<Record<string, FieldType>> | undefined;
+    /** The filters that are JSON array columns. */
+    arrays?: readonly string[] | undefined;
     sorts: readonly string[];
     sort: Readonly<Record<string, string>>;
     key: readonly string[];

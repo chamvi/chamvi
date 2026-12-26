@@ -125,6 +125,21 @@ describe('defineSchema', () => {
         expect(Object.isFrozen(typed.types)).toBe(true);
     });
 
+    it('keeps its own copy of an object-form type, published and decoded alike', () => {
+        const members: [string, ...string[]] = ['open', 'done'];
+        const type = { type: 'string' as const, enum: members };
+        const typed = defineSchema<Note>({ filters: ['title'], types: { title: type } });
+
+        members.push('leaked');
+        Object.assign(type, { type: 'integer' });
+
+        expect(typed.types).toEqual({ title: { type: 'string', enum: ['open', 'done'] } });
+        expect(Object.isFrozen((typed.types.title as typeof type).enum)).toBe(true);
+        expect(Object.isFrozen(typed.types.title)).toBe(true);
+        expect(decode('filter[title]=done', typed).filters.value).toHaveLength(1);
+        refusal(() => decode('filter[title]=leaked', typed));
+    });
+
     it('allows nothing by default: no filter, no sort, no relation, no field selection', () => {
         const empty = defineSchema();
 

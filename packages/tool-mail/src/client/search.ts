@@ -7,6 +7,7 @@
 
 import type { FetchMessageObject, ImapFlow, SearchObject } from 'imapflow';
 import type { MailAccountNormalized } from '../options/types.ts';
+import { requestError } from './asserts.ts';
 import { MAIL_SNIPPET_BYTES, MAIL_SUMMARY_QUERY } from './constants.ts';
 import { encodeMailId } from './ids.ts';
 import { openMailFolder } from './mailbox.ts';
@@ -100,6 +101,7 @@ export async function fetchMailSnippets(connection: ImapFlow, messages: FetchMes
 
 /** One folder's newest `limit` matches as summaries, `skip` left out; `total` counts every match. */
 export async function searchMailFolder(
+    tool: string,
     connection: ImapFlow,
     account: MailAccountNormalized,
     folder: string,
@@ -110,7 +112,13 @@ export async function searchMailFolder(
     return openMailFolder(connection, folder, async (uidValidity) => {
         // strict: an answer read only in part (an invalid or capped uid list) fails the search instead of
         // returning fewer matches and a short `total`
-        const matched = (await connection.search(criteria, { uid: true, strict: true })) || [];
+        const matched = await connection.search(criteria, { uid: true, strict: true });
+
+        // a search the server refused (NO, also over its message limit) is not an empty one
+        if (!Array.isArray(matched)) {
+            throw requestError(tool, account.id, 'request failed');
+        }
+
         const uids = matched
             .filter((uid) => !(skip && skip.folder === folder && skip.uid === uid))
             .sort((a, b) => b - a);

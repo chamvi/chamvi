@@ -93,7 +93,7 @@ class MailClient implements IMailClient {
             let total = 0;
 
             for (const folder of folders) {
-                const result = await searchMailFolder(connection, account, folder, criteria, limit);
+                const result = await searchMailFolder('mail_search', connection, account, folder, criteria, limit);
 
                 total += result.total;
                 found.push(...result.found);
@@ -266,7 +266,7 @@ class MailClient implements IMailClient {
             let total = 0;
 
             for (const folder of threadFolders(account, listed)) {
-                const result = await searchMailFolder(connection, account, folder, criteria, limit, parts);
+                const result = await searchMailFolder('mail_thread', connection, account, folder, criteria, limit, parts);
 
                 for (const entry of result.found) {
                     if (entry.messageId && seen.has(entry.messageId)) {

@@ -75,6 +75,15 @@ export type FakeImapOptions = {
      * `advertised` advertises it next to IMAP4rev1 but never confirms an ENABLE.
      */
     rev2?: 'enabled' | 'only' | 'advertised';
+    /** Further capabilities, e.g. `['UIDONLY']`. */
+    capabilities?: string[];
+    /**
+     * RFC 9738: a command matching `commands` is applied to its `limit` highest uids only, answered by a tagged
+     * `OK [MESSAGELIMIT ...]`.
+     */
+    messageLimit?: { commands: RegExp; limit: number };
+    /** Searches answer NO. */
+    searchFails?: boolean;
 };
 
 export type FakeImap = {
@@ -519,7 +528,7 @@ function unquote(value: string): string {
  * `UID MOVE <set> <dest>` (RFC 6851): the present messages go to `dest` under new uids, answered by
  * `* OK [COPYUID ...]`, one `* <seq> EXPUNGE` per moved message (highest first) and OK.
  */
-function move(options: FakeImapOptions, selected: FakeFolder | undefined, line: string, tag: string): string {
+function move(options: FakeImapOptions, selected: FakeFolder | undefined, line: string, tag: string, note = 'done'): string {
     const match = /^\S+ UID MOVE (\S+) ("(?:[^"\\]|\\.)*"|\S+)$/i.exec(line);
 
     if (!selected || !match || (options.noMove && !options.rev2)) {
@@ -557,13 +566,14 @@ function move(options: FakeImapOptions, selected: FakeFolder | undefined, line: 
     const source = moving.map((entry) => entry.message.uid).join(',');
     const expunged = moving.map((entry) => entry.seq).sort((a, b) => b - a).map((seq) => `* ${seq} EXPUNGE\r\n`);
 
-    return `* OK [COPYUID ${destination.uidValidity ?? 42} ${source} ${target.join(',')}] moved\r\n${expunged.join('')}${tag} OK done\r\n`;
+    return `* OK [COPYUID ${destination.uidValidity ?? 42} ${source} ${target.join(',')}] moved\r\n${expunged.join('')}${tag} OK ${note}\r\n`;
 }
 
 /** An in-process IMAP server on 127.0.0.1 answering the commands imapflow sends; records every command line. */
 export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap> {
     const versions = options.rev2 === 'only' ? 'IMAP4rev2' : `IMAP4rev1${options.rev2 ? ' IMAP4rev2 ENABLE' : ''}`;
-    const capabilities = `${versions} NAMESPACE SPECIAL-USE${options.noMove ? '' : ' MOVE'}${options.gmail ? ' X-GM-EXT-1' : ''}`;
+    const capabilities = `${versions} NAMESPACE SPECIAL-USE${options.noMove ? '' : ' MOVE'}${options.gmail ? ' X-GM-EXT-1' : ''}${ 
+        (options.capabilities ?? []).map((name) => ` ${name}`).join('')}`;
     const commands: string[] = [];
     const sockets = new Set<net.Socket>();
     let opened = 0;
@@ -652,7 +662,9 @@ export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap
                 const [tag, first = '', second = ''] = line.split(' ');
                 const name = first.toUpperCase() === 'UID' ? `UID ${second.toUpperCase()}` : first.toUpperCase();
                 const rest = line.slice(tag!.length + 1 + name.length + 1);
-                const ok = () => write(`${tag} OK done\r\n`);
+                const limit = options.messageLimit?.commands.test(line) ? options.messageLimit.limit : undefined;
+                const done = limit === undefined ? 'done' : `[MESSAGELIMIT ${limit} 1] a part of the messages`;
+                const ok = () => write(`${tag} OK ${done}\r\n`);
 
                 switch (name) {
                     case 'CAPABILITY':
@@ -715,7 +727,18 @@ export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap
                                 .map((message) => message.uid);
                         }
 
+                        if (options.searchFails) {
+                            write(`${tag} NO [MESSAGELIMIT 1] too many messages\r\n`);
+
+                            break;
+                        }
+
                         uids ??= messages.map((message) => message.uid);
+
+                        if (limit !== undefined && Array.isArray(uids)) {
+                            uids = uids.sort((a, b) => a - b).slice(-limit);
+                        }
+
                         write(`* SEARCH${typeof uids === 'string' ? ` ${uids}` : uids.map((uid) => ` ${uid}`).join('')}\r\n`);
                         ok();
 
@@ -723,7 +746,7 @@ export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap
                     }
                     case 'UID FETCH':
                         if (selected) {
-                            for (const response of fetchResponse(selected, line, !!options.gmail)) {
+                            for (const response of fetchResponse(selected, line, !!options.gmail).slice(limit === undefined ? 0 : -limit)) {
                                 write(`${response}\r\n`);
                             }
                         }
@@ -731,10 +754,14 @@ export async function createFakeImap(options: FakeImapOptions): Promise<FakeImap
                         ok();
 
                         break;
-                    case 'UID MOVE':
-                        write(move(options, selected, line, tag!));
+                    case 'UID MOVE': {
+                        const uids = rest.split(' ')[0]!.split(',');
+                        const capped = limit === undefined ? line : line.replace(uids.join(','), uids.slice(-limit).join(','));
+
+                        write(move(options, selected, capped, tag!, done));
 
                         break;
+                    }
                     case 'UID STORE':
                         if (selected) {
                             store(selected, line);

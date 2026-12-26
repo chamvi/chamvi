@@ -56,7 +56,8 @@ export type ListSchemaOptions<T extends ObjectLiteral = ObjectLiteral> = {
      * values are read as that type (`string` keeps `007`, `true` and `1e5`
      * as text) and one that does not fit is a 400. A field not named here
      * is read by what the value looks like (`007` as the number 7). A bare
-     * `null` stays the null check on every type.
+     * `null` stays the null check on every type. With `entity`, a type the
+     * column contradicts fails the start of `databaseModule({ schemas })`.
      */
     types?: Partial<Record<ListSchemaKey<T>, ListFieldType>>;
     /**

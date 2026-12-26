@@ -124,6 +124,50 @@ describe('request failures', () => {
         expect(error.message).toBe('mail_search: work: request failed');
     });
 
+    // RFC 9738: the tagged OK of a command the server applied to its highest uids only
+    describe.each([
+        ['advertised next to UIDONLY', ['UIDONLY', 'MESSAGELIMIT=1']],
+        ['not advertised', []],
+    ])('a message limit %s', (_, capabilities) => {
+        const limited = (commands: RegExp) => setup(false, { fake: { capabilities, messageLimit: { commands, limit: 1 } } });
+
+        it.each([
+            ['a search', /UID SEARCH/],
+            ['a fetch', /UID FETCH/],
+            ['the snippet fetch', /UID FETCH .*BODY\.PEEK/],
+        ])('refuses the result of %s the server answered in part', async (_name, commands) => {
+            const { call, imap } = await limited(commands);
+            const error = await rejection(call('mail_search', { account: 'work', folder: 'INBOX' }));
+
+            expect(error.code).toBe(MAIL_REQUEST_ERROR_CODE);
+            expect(error.message).toBe('mail_search: work: the server answered for a part of the mails only');
+            // a UIDONLY session would search without the strict check of the answer
+            expect(imap.commands.some((command) => command.includes('ENABLE UIDONLY'))).toBe(false);
+        });
+
+        it('counts for the capped operation only: the next one on the same connection answers', async () => {
+            const { call, imap } = await limited(/UID SEARCH TEXT capped/);
+
+            await rejection(call('mail_search', {
+                account: 'work',
+                query: 'capped',
+                folder: 'INBOX',
+            }));
+
+            const result = await call<{ mails: unknown[] }>('mail_search', { account: 'work', folder: 'INBOX' });
+
+            expect(result.mails).toHaveLength(2);
+            expect(untagged(imap.commands).filter((command) => command.startsWith('LOGIN'))).toHaveLength(1);
+        });
+    });
+
+    it('fails a search the server refused instead of finding nothing', async () => {
+        const { call } = await setup(false, { fake: { searchFails: true } });
+        const error = await rejection(call('mail_search', { account: 'work', folder: 'INBOX' }));
+
+        expect(error.message).toBe('mail_search: work: request failed');
+    });
+
     it('reports a server it cannot reach', async () => {
         const imap = await createFakeImap(fakeOptions(false));
         const { port } = imap;

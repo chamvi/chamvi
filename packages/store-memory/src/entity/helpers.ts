@@ -11,6 +11,7 @@ import {
     Filters,
     isFilter,
     isFilters,
+    toDate,
 } from '@rapiq/core';
 import type { ICondition, IFilter, IFilters } from '@rapiq/core';
 import { isEqual } from 'smob';
@@ -242,8 +243,10 @@ export function assertWhere(entity: string, where: EntityRecord, remove = false)
 
 /**
  * A filter on a date field compared as the instant it names: each value a
- * `Date`. A value that names no instant is refused (`EntityQueryError`
- * labelled `entity`), as a database repository refuses it.
+ * `Date`. The value is read by rapiq's `toDate()`, as its SQL adapter reads
+ * it for a database repository (`new Date()` takes other formats, and one
+ * without an offset as local time); one that names no instant is refused
+ * (`EntityQueryError` labelled `entity`).
  */
 function toInstantFilter(filter: IFilter, entity: string): ICondition {
     const {
@@ -256,9 +259,9 @@ function toInstantFilter(filter: IFilter, entity: string): ICondition {
             return null;
         }
 
-        const date = item instanceof Date || typeof item === 'string' || typeof item === 'number' ? new Date(item) : undefined;
+        const date = toDate(item);
 
-        if (!date || Number.isNaN(date.getTime())) {
+        if (!date) {
             throw new EntityQueryError({ entity });
         }
 

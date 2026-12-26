@@ -28,6 +28,7 @@ type Lock = {
     queue: LockWaiter[];
 };
 
+// Upstream: tada5hi/repoly#45 (local until repoly ships a shared memory store)
 /**
  * The rows, row locks and declared references shared by the memory
  * repositories of one process: one view of every entity's rows, so a

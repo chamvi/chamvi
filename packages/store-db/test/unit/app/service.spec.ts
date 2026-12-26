@@ -22,6 +22,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import { MemoryRegistry } from '@chamvi/store-memory';
 import { createTestDataSource } from '@chamvi/test-kit';
@@ -177,6 +178,38 @@ describe('an app\'s service runs on MemoryEntityRepository and on its EntityRepo
             }
 
             expect((await notes.list(defineQuery({ filters: eq('id', uuid(2)) }))).data[0]?.dueAt).toBe('2026-11-16T00:30:00.000Z');
+        });
+
+        it.skipIf(skip)('reads a date value by one format: seconds required, without an offset UTC on a server in any timezone', async () => {
+            // Node applies a changed TZ at once
+            vi.stubEnv('TZ', 'Europe/Berlin');
+
+            try {
+                expect(new Date('2026-11-15T12:00:00').toISOString()).toBe('2026-11-15T11:00:00.000Z');
+
+                const notes = await service();
+
+                await notes.create(uuid(1), 'midnight', '2026-11-15T00:00:00.000Z');
+                await notes.create(uuid(2), 'eleven', '2026-11-15T11:00:00.000Z');
+                await notes.create(uuid(3), 'noon', '2026-11-15T12:00:00.000Z');
+
+                const ids = async (filters: ICondition) => (await notes.list(defineQuery({
+                    filters,
+                    sorts: { id: 'ASC' },
+                }))).data.map((note) => note.id);
+
+                expect(await ids(eq('dueAt', '2026-11-15T12:00:00'))).toEqual([uuid(3)]);
+                expect(await ids(eq('dueAt', '2026-11-15 12:00:00'))).toEqual([uuid(3)]);
+                expect(await ids(eq('dueAt', '2026-11-15'))).toEqual([uuid(1)]);
+                expect(await ids(eq('dueAt', Date.UTC(2026, 10, 15, 12)))).toEqual([uuid(3)]);
+
+                // no seconds, a day the calendar does not have, a form only `Date` reads
+                for (const value of ['2026-11-15T12:00Z', '2026-11-15T12:00', '2026-02-30T12:00:00Z', 'November 15, 2026']) {
+                    await expect(ids(eq('dueAt', value)), value).rejects.toBeInstanceOf(EntityQueryError);
+                }
+            } finally {
+                vi.unstubAllEnvs();
+            }
         });
 
         it.skipIf(skip)('a duplicate title is an EntityConflictError', async () => {
