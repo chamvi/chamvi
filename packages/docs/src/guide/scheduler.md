@@ -12,7 +12,7 @@ npm install @chamvi/channel-cron @chamvi/core --save
 
 `cron.on(expression, options?)` validates the expression (cron-parser) and the timezone and throws `InvalidAgentDefinitionError` for one it refuses. `engine.start()` starts the channel after recovering runs: it creates one [hubwire](https://github.com/tada5hi/hubwire) scheduled component per cron subscription of the engine's agents, and the subscription of an agent without a revision (one passed in code) it cannot use (an expression croner refuses) fails `engine.start()` with `InvalidAgentDefinitionError`, naming the agent and subscription; an [agent folder](/guide/agent-folders)'s goes to `onError` and leaves that agent unscheduled. The channel follows agents registered, replaced and removed at runtime. With [`@chamvi/app`](/guide/app), `schedulerModule()` contributes the channel.
 
-`LW` as the day of the month is the last weekday (Monday to Friday) of the month: `cron.on('0 8 LW * *', { timezone: 'Europe/Berlin' })` runs a monthly report on the last business day (public holidays are not known). It stands alone: `cron.on()` refuses it in a list (`1,LW`).
+`LW` as the day of the month is the last weekday (Monday to Friday) of the month: `cron.on('0 8 LW * *', { timezone: 'Europe/Berlin' })` runs a monthly report on the last business day (public holidays are not known). It stands alone: `cron.on()` refuses it in a list (`1,LW`) and beside `?` as the day of the week (write `*`).
 
 A second cron channel (`cronChannel({ name: 'cron-eu' })`) has its own `on()`: its subscriptions fire only there, and `cron.on()` ones only on the channel named `cron`.
 

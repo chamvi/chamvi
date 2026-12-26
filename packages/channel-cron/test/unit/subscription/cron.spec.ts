@@ -23,6 +23,11 @@ describe('cron.on', () => {
             expect(() => cron.on(expression)).toThrow(InvalidAgentDefinitionError);
             expect(() => cron.on(expression)).toThrow(/LW must be the only day of the month/);
         }
+
+        // croner would fire it every day
+        for (const expression of ['0 0 LW * ?', '0 0 0 LW * ?']) {
+            expect(() => cron.on(expression)).toThrow(/use "\*" as the day of the week beside LW/);
+        }
     });
 
     it('rejects an invalid timezone', () => {

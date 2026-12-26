@@ -16,7 +16,7 @@ import type { CronSubscriber, CronSubscriptionOptions } from './types.ts';
 /**
  * A subscription of `channel` (a cron channel's name) firing on
  * `expression`. Throws InvalidAgentDefinitionError for an expression or
- * timezone cron-parser refuses, `LW` in a list of days, an unknown overlap policy, an empty id, or a
+ * timezone cron-parser refuses, `LW` in a list of days or beside `?`, an unknown overlap policy, an empty id, or a
  * `conversation` without a non-blank `text` (and vice versa) or with a blank
  * field.
  */
@@ -41,6 +41,11 @@ export function createCronSubscription(
     // cron-parser reads `1,LW`, croner (which fires the ticks) only `LW` alone
     if (dayOfMonth?.includes('LW') && dayOfMonth !== 'LW') {
         throw new InvalidAgentDefinitionError(`Invalid cron expression "${expression}": LW must be the only day of the month.`);
+    }
+
+    // cron-parser reads `?` as `*`, croner then fires on every day
+    if (dayOfMonth === 'LW' && expression.trimEnd().endsWith('?')) {
+        throw new InvalidAgentDefinitionError(`Invalid cron expression "${expression}": use "*" as the day of the week beside LW.`);
     }
 
     if (options.timezone !== undefined) {
