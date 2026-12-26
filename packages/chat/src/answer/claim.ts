@@ -38,8 +38,8 @@ export class ChatAnswerClaim {
     /** An earlier delivery of the reply accepted it as an answer and is not known to be gone. */
     isHeld = false;
 
-    /** An earlier delivery's claim was given up, so another redelivery may answer while this one reads the reply again. */
-    isGivenUp = false;
+    /** The run of an earlier delivery's claim that was given up: it or another redelivery may still answer while this one reads the reply again. */
+    givenUpRunId: string | undefined;
 
     constructor(ctx: ChatIntakeContext, payload: ChatPayload) {
         this.ctx = ctx;
@@ -56,6 +56,60 @@ export class ChatAnswerClaim {
         const accepted = await this.service.findOne(this.acceptedScope, this.key);
 
         return accepted !== undefined && await this.isSettledBy(accepted.runId);
+    }
+
+    /**
+     * Whether the reply answered after its earlier claim was given up, by the
+     * marks or by the run (an answer that landed before its completion).
+     * Rejects while an answer is half stored.
+     */
+    async isAnsweredSince(): Promise<boolean> {
+        if (this.givenUpRunId === undefined) {
+            return false;
+        }
+
+        if (await this.isSettled()) {
+            return true;
+        }
+
+        const run = await this.ctx.context.engine.runService.findOne(this.givenUpRunId);
+
+        if (!run || !this.isUnanswered(run)) {
+            return true;
+        }
+
+        if (run.status !== 'waiting') {
+            throw this.halfStored(run.id);
+        }
+
+        return false;
+    }
+
+    /**
+     * After core refused the answer: rejects while the run still holds the
+     * approval, since another delivery's answer is half stored or was undone.
+     * A half stored one keeps the claim, so a redelivery waits for it instead
+     * of finding nothing open and starting a run.
+     */
+    async assertClosed(runId: string, approvalId: string): Promise<void> {
+        const { engine } = this.ctx.context;
+        const run = await engine.runService.findOne(runId);
+
+        if (
+            !run ||
+            SETTLED.has(run.status) ||
+            run.waiting?.kind !== 'approval' ||
+            run.waiting.approvalId !== approvalId ||
+            new Date(run.waiting.expiresAt).getTime() <= engine.clock.now()
+        ) {
+            return;
+        }
+
+        if (run.status === 'waiting') {
+            await this.release(runId);
+        }
+
+        throw this.halfStored(runId);
     }
 
     async isCompleted(): Promise<boolean> {
@@ -136,10 +190,7 @@ export class ChatAnswerClaim {
 
             if (engine.clock.now() >= until) {
                 if (run.status !== 'waiting') {
-                    throw new ChamviError({
-                        message: `Chat channel "${this.ctx.options.name}" could not tell whether a reply answered the approval of run "${runId}": its answer is still being stored.`,
-                        code: CHAT_INTAKE_FAILED_ERROR_CODE,
-                    });
+                    throw this.halfStored(runId);
                 }
 
                 await this.service.release(this.acceptedScope, this.key, runId);
@@ -151,9 +202,16 @@ export class ChatAnswerClaim {
         }
 
         this.isHeld = false;
-        this.isGivenUp = true;
+        this.givenUpRunId = runId;
 
         return false;
+    }
+
+    protected halfStored(runId: string): ChamviError {
+        return new ChamviError({
+            message: `Chat channel "${this.ctx.options.name}" could not tell whether a reply answered the approval of run "${runId}": its answer is still being stored.`,
+            code: CHAT_INTAKE_FAILED_ERROR_CODE,
+        });
     }
 
     /**

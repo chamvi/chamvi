@@ -14,7 +14,6 @@ import {
 } from 'vitest';
 import { z } from 'zod';
 import {
-    InvalidRunStateError,
     defineEffectTool,
     defineModelAgent,
     defineTool,
@@ -452,8 +451,12 @@ describe('answering approvals in chat intake', () => {
     it('tells closed when the approval settled between the pick and the answer', async () => {
         const ctx = await setup({ model: classifier('approve') });
 
-        ctx.fixture.engine.approve = async () => {
-            throw new InvalidRunStateError('Run is not waiting.');
+        const approve = ctx.fixture.engine.approve.bind(ctx.fixture.engine);
+
+        // the dashboard is first
+        ctx.fixture.engine.approve = async (runId, answer) => {
+            await approve(runId, { approvalId: answer.approvalId, approved: false });
+            await approve(runId, answer);
         };
         await ctx.fixture.adapter.deliver(ctx.reply({ id: 'r-1', text: 'yes' }));
 

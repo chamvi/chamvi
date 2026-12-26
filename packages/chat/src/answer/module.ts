@@ -288,8 +288,9 @@ async function planChatAnswer(
  * when that approval is still open. An approval that settled meanwhile gets
  * the closed notice; any other approve failure releases the claim (a failed
  * release is reported) and rejects (an intake failure), so a redelivery may
- * answer. While an earlier delivery holds the claim, a failure rejects too: a
- * reply already read as an answer is never dispatched.
+ * answer. Once an earlier delivery claimed the reply, a failure rejects too,
+ * also after that claim was given up: a reply already read as an answer is
+ * never dispatched.
  */
 export async function answerChatApproval(
     ctx: ChatIntakeContext,
@@ -325,12 +326,12 @@ export async function answerChatApproval(
             return true;
         }
 
-        // read as no answer this time, but another redelivery may have answered with it meanwhile
-        if (plan === false && claim.isGivenUp && await claim.isSettled()) {
+        // read as no answer this time, but another delivery may have answered with it meanwhile
+        if (plan === false && await claim.isAnsweredSince()) {
             return true;
         }
     } catch (error) {
-        if (claim.isHeld) {
+        if (claim.isHeld || claim.givenUpRunId !== undefined) {
             throw error;
         }
 
@@ -365,6 +366,8 @@ export async function answerChatApproval(
 
         // answered by a redelivery that took this delivery for gone: no notice, the reply did count
         if (!await claim.isCompleted().catch(() => false)) {
+            await claim.assertClosed(plan.run.id, plan.approvalId);
+
             const address = encodeChatAddress({ adapter: payload.adapter, threadId: payload.threadId }, options.adapterNames);
 
             await sendChatAnswerNotice(ctx, payload, address, 'closed');
