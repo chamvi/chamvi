@@ -7,7 +7,7 @@
 
 import type { IEngine } from '@chamvi/core';
 import type { Run } from '@chamvi/core-kit';
-import type { IChatPlatform } from '../channel/types.ts';
+import type { ChatPayload, IChatPlatform } from '../channel/types.ts';
 import { CHAT_ANSWER_SCAN_MAX, CHAT_ANSWER_SCAN_PAGES_MAX } from './constants.ts';
 import type {
     ChatApprovalPick,
@@ -15,6 +15,16 @@ import type {
     ChatApprovalScope,
     ChatOpenApprovals,
 } from './types.ts';
+
+/**
+ * Whether the reply may predate its approval's arrival in the chat (a stale
+ * or early "yes"): sent before `notifiedAt`, or with no send time to tell.
+ */
+export function isChatReplyBeforeApproval(payload: ChatPayload, notifiedAt: Date | undefined): boolean {
+    const { sentAt } = payload.message;
+
+    return sentAt === undefined || notifiedAt === undefined || Date.parse(sentAt) < new Date(notifiedAt).getTime();
+}
 
 /** Whether a waiting run's approval is open for a reply in the scope's chat at `now`. */
 function isOpenChatApproval(run: Run, scope: ChatApprovalScope, now: number): boolean {

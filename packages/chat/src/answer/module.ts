@@ -16,15 +16,20 @@ import type { ChatIntakeContext, ChatPayload } from '../channel/types.ts';
 import type { ChatIncoming } from '../ingress/types.ts';
 import { CHAT_ID_MAX_LENGTH } from '../intake/constants.ts';
 import { renderChatMessage } from '../outbound/helpers.ts';
+import { ChatAnswerClaim } from './claim.ts';
 import { classifyChatAnswer } from './classify.ts';
 import {
-    CHAT_ANSWER_CLAIM_TTL_MS,
     CHAT_ANSWER_NOTICE_CLOSED,
     CHAT_ANSWER_NOTICE_ELSEWHERE,
     CHAT_ANSWER_NOTICE_SEVERAL,
     CHAT_ANSWER_NOTICE_SEVERAL_PLAIN,
 } from './constants.ts';
-import { findOpenChatApprovals, isChatApprovalOfAccount, pickChatApproval } from './open.ts';
+import {
+    findOpenChatApprovals,
+    isChatApprovalOfAccount,
+    isChatReplyBeforeApproval,
+    pickChatApproval,
+} from './open.ts';
 import type { ChatAnswerDecision } from './types.ts';
 
 type ChatAnswerNotice = 'several' | 'closed' | 'elsewhere';
@@ -61,16 +66,6 @@ function quotedIdOf(incoming: ChatIncoming, ctx: ChatIntakeContext): string | fa
     }
 
     return ctx.options.platform?.sentMessageId ? id : false;
-}
-
-/**
- * Whether the reply may predate its approval's arrival in the chat (a stale
- * or early "yes"): sent before `notifiedAt`, or with no send time to tell.
- */
-function isChatReplyBeforeApproval(payload: ChatPayload, notifiedAt: Date | undefined): boolean {
-    const { sentAt } = payload.message;
-
-    return sentAt === undefined || notifiedAt === undefined || Date.parse(sentAt) < new Date(notifiedAt).getTime();
 }
 
 /**
@@ -132,14 +127,6 @@ async function sendChatAnswerNotice(
     }
 }
 
-/** The durable claim of a reply's answer: one per channel, adapter, thread, author and message. */
-function chatAnswerClaimOf(ctx: ChatIntakeContext, payload: ChatPayload): { scope: string; key: string } {
-    return {
-        scope: `chat_answer:${ctx.options.name}`,
-        key: hashKey([payload.adapter, payload.threadId, payload.message.author.id, payload.message.id]),
-    };
-}
-
 /**
  * Whether the approval's message, rendered now with the channel's current
  * options to this direct chat, is whole (answerable, never cut). Only today's
@@ -176,7 +163,7 @@ function resolveChatAnswerModel(ctx: ChatIntakeContext, run: Run): LanguageModel
     }
 }
 
-/** What a reply was read as before its answer: handled already (a notice), not an answer, or the answer to give. */
+/** What a reply was read as before its answer: handled (a notice), not an answer, or the answer to give. */
 type ChatAnswerPlan = boolean | {
     run: Run;
     approvalId: string;
@@ -184,9 +171,9 @@ type ChatAnswerPlan = boolean | {
 };
 
 /**
- * Everything before the answer: the pick, the guards, the classification
- * and the durable claim. True when handled (a notice sent, or the reply
- * answered already), false to dispatch it, else the answer to give.
+ * Everything before the answer: the pick, the guards and the classification.
+ * True when handled (a notice sent), false to dispatch it, else the answer to
+ * give.
  */
 async function planChatAnswer(
     ctx: ChatIntakeContext,
@@ -271,14 +258,6 @@ async function planChatAnswer(
         return true;
     }
 
-    // one approval per reply, durably: a redelivery after this answer never answers a later approval
-    const { scope, key } = chatAnswerClaimOf(ctx, payload);
-    const claim = await engine.idempotencyService.claim(scope, key, run.id, CHAT_ANSWER_CLAIM_TTL_MS);
-
-    if (!claim.created) {
-        return true;
-    }
-
     return {
         run,
         approvalId: run.waiting.approvalId,
@@ -302,14 +281,15 @@ async function planChatAnswer(
  * invoker may answer one of them) get a notice, as does an answer to an
  * approval another account of the platform delivered (a replaced bot): it
  * stays open for the dashboard and the API.
- * Each reply answers at most once: a durable claim (`chat_answer:<channel>`,
- * apart from every dispatch scope; per adapter, thread, author and message)
- * is taken right before the answer, and a reply whose claim is held is
- * handled before the scan, so a redelivery answers no later approval and
- * starts no run. An approval that settled meanwhile gets the closed notice;
- * any other approve failure releases the claim (so a redelivery may answer;
- * a failed release is reported and leaves the reply consumed) and rejects
- * (an intake failure).
+ * Each reply answers at most once: a durable claim (ChatAnswerClaim) is taken
+ * right before the answer and completed after it. A redelivery is handled
+ * before the scan once the claim completed (it answers no later approval and
+ * starts no run); one whose earlier delivery never completed it is read again
+ * when that approval is still open. An approval that settled meanwhile gets
+ * the closed notice; any other approve failure releases the claim (a failed
+ * release is reported) and rejects (an intake failure), so a redelivery may
+ * answer. While an earlier delivery holds the claim, a failure rejects too: a
+ * reply already read as an answer is never dispatched.
  */
 export async function answerChatApproval(
     ctx: ChatIntakeContext,
@@ -330,17 +310,25 @@ export async function answerChatApproval(
         return false;
     }
 
-    const claim = chatAnswerClaimOf(ctx, payload);
+    const claim = new ChatAnswerClaim(ctx, payload);
     let plan: ChatAnswerPlan;
 
     try {
         // a reply that answered already (a redelivery) is handled, even once nothing is open any more
-        if (await context.engine.idempotencyService.findOne(claim.scope, claim.key)) {
+        if (await claim.isSettled()) {
             return true;
         }
 
         plan = await planChatAnswer(ctx, incoming, payload, invoker, quotedId);
+
+        if (typeof plan !== 'boolean' && !await claim.accept(plan.run.id)) {
+            return true;
+        }
     } catch (error) {
+        if (claim.isHeld) {
+            throw error;
+        }
+
         // a store failure before the answer must not lose the message: it is dispatched with its retry
         reportError(options, error);
 
@@ -363,23 +351,22 @@ export async function answerChatApproval(
         });
     } catch (error) {
         // by code, so another core copy's error counts too
-        if (isObject(error) && error.code === ErrorCode.INVALID_RUN_STATE) {
+        if (!(isObject(error) && error.code === ErrorCode.INVALID_RUN_STATE)) {
+            // the approval is still open: a redelivery of this reply may answer it
+            await claim.release(plan.run.id);
+
+            throw error;
+        }
+
+        // answered by a redelivery that took this delivery for gone: no notice, the reply did count
+        if (!await claim.isCompleted().catch(() => false)) {
             const address = encodeChatAddress({ adapter: payload.adapter, threadId: payload.threadId }, options.adapterNames);
 
             await sendChatAnswerNotice(ctx, payload, address, 'closed');
-
-            return true;
         }
-
-        // the approval is still open: a redelivery of this reply may answer it
-        try {
-            await context.engine.idempotencyService.release(claim.scope, claim.key, plan.run.id);
-        } catch (released) {
-            reportError(options, released);
-        }
-
-        throw error;
     }
+
+    await claim.complete(plan.run.id);
 
     return true;
 }

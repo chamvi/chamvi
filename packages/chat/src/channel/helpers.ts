@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { ValidationError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
+import type { IClock } from '@chamvi/core';
 import { TRIGGER_KEY_MAX_LENGTH } from '@chamvi/core-kit';
 import type { Adapter } from 'chat';
 import { isObject } from 'smob';
@@ -450,4 +451,28 @@ export function reportError(options: Pick<ResolvedChatChannelOptions, 'onError'>
     } catch {
         // a throwing onError must not turn into an unhandled rejection
     }
+}
+
+/** Waits `ms` on the clock; rejects with the signal's reason once it aborts. */
+export function waitOnClock(clock: IClock, ms: number, signal: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+            reject(signal.reason);
+
+            return;
+        }
+
+        const onAbort = () => {
+            timer.clear();
+            reject(signal.reason);
+        };
+        const timer = clock.setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+
+        timer.unref?.();
+
+        signal.addEventListener('abort', onAbort, { once: true });
+    });
 }
