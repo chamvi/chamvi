@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { StepPosition } from './types.ts';
+
 export const RUN_UPDATED_EVENT = 'run.updated';
 
 export const RUN_STEP_EVENT = 'run.step';
@@ -27,3 +29,6 @@ export const SUBSCRIPTIONS_PER_STREAM = 4;
 
 /** The steps one check returns when the SDK names no limit. */
 export const RUN_STEP_PAGE = 100;
+
+/** The position before every step, cursor `-1`. */
+export const NO_STEP: StepPosition = { index: -1, count: 1 };

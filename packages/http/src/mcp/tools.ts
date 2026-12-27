@@ -326,7 +326,8 @@ async function registerRunTool(
 
         if (!release) {
             if (extension) {
-                return answerTask(extension, await ctx.runService.findOne(runId));
+                // a run started just now has not settled
+                return answerTask(extension, deduplicated ? await ctx.runService.findOne(runId) : undefined);
             }
 
             const status = deduplicated ? (await ctx.runService.findOne(runId))?.status ?? RunStatus.QUEUED : RunStatus.QUEUED;

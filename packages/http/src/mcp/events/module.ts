@@ -19,6 +19,7 @@ import { isSettled } from '../../runs/stream/helpers.ts';
 import type { IRunHttpService } from '../../runs/types.ts';
 import { readRequestExtra, toPrincipalKey, toProtocolError } from '../helpers/index.ts';
 import {
+    NO_STEP,
     POLL_LEASE_MS,
     RUN_STEP_EVENT,
     RUN_STEP_PAGE,
@@ -29,11 +30,12 @@ import {
     RUN_EVENT_INPUT,
     RUN_PAYLOAD,
     STEP_PAYLOAD,
-    lastStepIndex,
+    advanceStepPosition,
     parseStepCursor,
     settledRun,
     toPayload,
     toRunCursor,
+    toStepCursor,
     unknownRun,
 } from './helpers.ts';
 import type { RunEventArgs } from './types.ts';
@@ -90,7 +92,7 @@ export class RunEvents {
         this.extension.registerEvent(RUN_STEP_EVENT, {
             ...definition,
             payloadSchema: STEP_PAYLOAD,
-            description: 'The run finished a step. The cursor is the index of the last step seen: -1 replays every step.',
+            description: 'The run finished a step. The cursor names the last step seen: -1 replays every step.',
             check: (event, args, cursor) => this.guard(() => this.checkSteps(event, args, cursor)),
         });
     }
@@ -147,36 +149,45 @@ export class RunEvents {
 
     protected async checkSteps(event: CheckContext, args: RunEventArgs, cursor: string | null): Promise<EventResult> {
         const run = await this.readRun(event, args);
-        const steps = await this.ctx.stepService.find(run.id);
         const { streamPollMs: nextPollMs } = this.ctx;
 
         if (cursor === null) {
+            const steps = await this.ctx.stepService.find(run.id);
+
             return {
-                events: [], 
-                cursor: String(lastStepIndex(steps)), 
-                nextPollMs, 
+                events: [],
+                cursor: toStepCursor(steps.reduce(advanceStepPosition, NO_STEP)),
+                nextPollMs,
             };
         }
 
-        const after = parseStepCursor(cursor);
-        const waiting = steps
-            .filter((step) => step.index > after)
-            .toSorted((a, b) => a.index - b.index);
+        let position = parseStepCursor(cursor);
+        const { index, count } = position;
+        const limit = event.maxEvents ?? RUN_STEP_PAGE;
+        // no step has index -1, so nothing of it is skipped
+        const seen = index < 0 ? 0 : count;
+        // the steps of the position's index are read again: one may have been stored since
+        const steps = await this.ctx.stepService.find(run.id, { fromIndex: Math.max(index, 0), limit: seen + limit + 1 });
+        const waiting = steps.slice(steps.slice(0, seen).filter((step) => step.index === index).length);
 
         if (waiting.length === 0) {
             this.assertOpen(event, run);
         }
 
-        const page = waiting.slice(0, event.maxEvents ?? RUN_STEP_PAGE);
+        const events = waiting.slice(0, limit).map((step) => {
+            position = advanceStepPosition(position, step);
 
-        return {
-            events: page.map((step) => ({
-                eventId: `${run.id}:${step.index}`,
+            return {
+                eventId: `${run.id}:${toStepCursor(position)}`,
                 timestamp: step.finishedAt.toISOString(),
                 data: toPayload(serializeStep(step)),
-            })),
-            cursor: String(page.at(-1)?.index ?? after),
-            hasMore: page.length < waiting.length,
+            };
+        });
+
+        return {
+            events,
+            cursor: toStepCursor(position),
+            hasMore: events.length < waiting.length,
             nextPollMs,
         };
     }

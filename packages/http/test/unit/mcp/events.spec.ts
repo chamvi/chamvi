@@ -18,6 +18,7 @@ import type { Principal } from '@chamvi/http';
 import { EventsClientExtension } from '@modelcontextprotocol/client/ext/events';
 import type { EventSubscription } from '@modelcontextprotocol/client/ext/events';
 import { buildContext } from '../../../src/app/helpers/index.ts';
+import { RUN_STEP_PAGE } from '../../../src/mcp/events/constants.ts';
 import { registerMcpRoutes } from '../../../src/mcp/module.ts';
 import { RunHttpService } from '../../../src/runs/service.ts';
 import { App } from 'routup';
@@ -288,7 +289,13 @@ describe('mcp events', () => {
         const runId = await completedRun(setup);
         const step = (await setup.store.stepService.find(runId))[0]!;
 
-        vi.spyOn(setup.engine.stepService, 'find').mockResolvedValue(Array.from({ length: 250 }, (_, index) => ({ ...step, index })));
+        const count = (await setup.store.stepService.find(runId)).length;
+
+        for (let index = count; index < 250; index++) {
+            await setup.store.stepService.create({ ...step, index });
+        }
+
+        const find = vi.spyOn(setup.engine.stepService, 'find');
 
         const { events } = await connectEvents(setup.app, ADMIN_TOKEN);
         const subscription = await events.subscribe({
@@ -299,6 +306,53 @@ describe('mcp events', () => {
         });
 
         expect((await take(subscription, 250)).map((data) => data.index)).toEqual(Array.from({ length: 250 }, (_, index) => index));
+
+        // the last step seen is read again, and one more tells whether a page follows
+        for (const { value } of find.mock.results) {
+            expect((await value).length).toBeLessThanOrEqual(RUN_STEP_PAGE + 2);
+        }
+    });
+
+    it.each(['push', 'poll'] as const)('delivers steps that share an index by %s, also when a page ends between them', async (delivery) => {
+        const setup = createEventApp();
+        const runId = await dispatchRun(setup);
+        const append = (index: number, name: string) => setup.store.stepService.create({
+            runId,
+            index,
+            name,
+            kind: 'tool',
+            startedAt: new Date(1_000),
+            finishedAt: new Date(2_000),
+        });
+
+        for (let index = 0; index < RUN_STEP_PAGE - 1; index++) {
+            await append(index, 'before');
+        }
+
+        await append(RUN_STEP_PAGE - 1, 'first');
+        await append(RUN_STEP_PAGE - 1, 'second');
+
+        const { events } = await connectEvents(setup.app, ADMIN_TOKEN);
+        const subscription = await events.subscribe({
+            name: 'run.step',
+            arguments: { runId },
+            cursor: '-1',
+            delivery,
+        });
+
+        const names: unknown[] = [];
+
+        for await (const event of subscription) {
+            names.push(event.data.name);
+
+            if (names.length === RUN_STEP_PAGE + 1) {
+                await append(RUN_STEP_PAGE - 1, 'third');
+            } else if (names.length === RUN_STEP_PAGE + 2) {
+                break;
+            }
+        }
+
+        expect(names.slice(-4)).toEqual(['before', 'first', 'second', 'third']);
     });
 
     it('never mixes the principals of interleaved push streams', async () => {
@@ -443,13 +497,14 @@ describe('mcp events', () => {
         }
 
         const b = await connectEvents(setup.app, 'b');
-
-        await b.events.subscribe({
+        const pushed = await b.events.subscribe({
             name: 'run.updated',
             arguments: { runId: await dispatchRun(setup) },
             delivery: 'push',
         });
+
         expect(setup.ctx.openStreams).toBe(1);
+        await pushed.cancel();
     });
 
     it('is refused while a run stream or wait holds the last slot', async () => {

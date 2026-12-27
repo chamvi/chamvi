@@ -54,7 +54,7 @@ async function describeWait(ctx: HttpContext, run: Run, principal: Principal): P
     return `Waits on the approval "${approval.title}": answer it with approve_run (runId ${approval.runId}, approvalId ${approval.approvalId}).`;
 }
 
-function toTask<S extends TaskStatus>(run: Run, status: S): Task & { status: S } {
+function toTask<S extends TaskStatus>(run: Pick<Run, 'id' | 'createdAt' | 'updatedAt'>, status: S): Task & { status: S } {
     return {
         taskId: run.id,
         status,
@@ -64,6 +64,15 @@ function toTask<S extends TaskStatus>(run: Run, status: S): Task & { status: S }
         ttlMs: null,
         pollIntervalMs: MCP_TASK_POLL_MS,
     };
+}
+
+/** The task of a run that was started but cannot be read now. */
+export function toStartedTask(id: string, now: Date): Task {
+    return toTask({
+        id,
+        createdAt: now,
+        updatedAt: now,
+    }, 'working');
 }
 
 /**

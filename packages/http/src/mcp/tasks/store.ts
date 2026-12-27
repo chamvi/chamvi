@@ -19,7 +19,7 @@ import type { Principal } from '../../auth/types.ts';
 import { isSettled } from '../../runs/stream/helpers.ts';
 import type { IRunHttpService } from '../../runs/types.ts';
 import { toProtocolError } from '../helpers/index.ts';
-import { isOwnTask, toDetailedTask } from './helpers.ts';
+import { isOwnTask, toDetailedTask, toStartedTask } from './helpers.ts';
 
 /**
  * The tasks of one request's principal: a task is the run `run_<agent>`
@@ -40,16 +40,23 @@ export class RunTaskStore implements TaskStore {
         this.principal = principal;
     }
 
-    /** The task of an already dispatched run (`context.runId`); called inside a tool call, whose `runTool` reports a failure. */
+    /** The task of an already dispatched run (`context.runId`). The run goes on: a failed read must not cost the client its id. */
     async create(params: CreateTaskParams): Promise<Task> {
         const runId = String(params.context?.runId);
-        const run = await this.find(runId);
 
-        if (!run) {
-            throw new RunNotFoundError(runId);
+        try {
+            const run = await this.find(runId);
+
+            if (run) {
+                return await toDetailedTask(this.ctx, run, this.principal);
+            }
+        } catch (error) {
+            this.ctx.onError(error);
+
+            return toStartedTask(runId, new Date(this.ctx.clock.now()));
         }
 
-        return toDetailedTask(this.ctx, run, this.principal);
+        throw new RunNotFoundError(runId);
     }
 
     async get(taskId: string): Promise<DetailedTask | undefined> {

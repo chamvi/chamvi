@@ -11,7 +11,7 @@ import type { Run, Step } from '@chamvi/core-kit';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
 import { EventsError } from '@modelcontextprotocol/server/ext/events';
 import { NO_NUL } from '../constants.ts';
-import type { RunEventArgs } from './types.ts';
+import type { RunEventArgs, StepPosition } from './types.ts';
 
 export const RUN_EVENT_INPUT = fromJsonSchema<RunEventArgs>({
     type: 'object',
@@ -58,19 +58,25 @@ export function toRunCursor(payload: Record<string, unknown>): string {
     return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
-/** The step index a `run.step` cursor names (`-1`: before the first step). */
-export function parseStepCursor(cursor: string): number {
-    const index = /^(?:-1|\d+)$/.test(cursor) ? Number(cursor) : NaN;
-
-    if (!Number.isSafeInteger(index)) {
-        throw new EventsError('invalidParams', 'The run.step cursor must be a step index, or -1 for every step.');
-    }
-
-    return index;
+/** The cursor of a position: the index, and `.<count>` once more than one step of it was read (concurrent writers may share one). */
+export function toStepCursor({ index, count }: StepPosition): string {
+    return count > 1 ? `${index}.${count}` : String(index);
 }
 
-export function lastStepIndex(steps: readonly Step[]): number {
-    return steps.reduce((last, step) => Math.max(last, step.index), -1);
+export function parseStepCursor(cursor: string): StepPosition {
+    const [, index, count = '1'] = /^(-1|\d+)(?:\.(\d+))?$/.exec(cursor) ?? [];
+    const position = { index: Number(index ?? NaN), count: Number(count) };
+
+    if (!Number.isSafeInteger(position.index) || !Number.isSafeInteger(position.count)) {
+        throw new EventsError('invalidParams', 'The run.step cursor must be one a check returned, a step index, or -1 for every step.');
+    }
+
+    return position;
+}
+
+/** The position after `step` was read. */
+export function advanceStepPosition(position: StepPosition, step: Step): StepPosition {
+    return { index: step.index, count: step.index === position.index ? position.count + 1 : 1 };
 }
 
 /** What the wire carries: `Date`s and other `toJSON` values as JSON. */

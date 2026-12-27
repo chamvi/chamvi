@@ -151,7 +151,7 @@ Two extensions of MCP protocol 2026-07-28 are opt-in. Both are experimental in t
 | Event | Payload | Cursor |
 |---|---|---|
 | `run.updated` | The run, as `GET /runs/:id` without steps | The state last seen: delivers the latest state, not every one in between |
-| `run.step` | The step | The index of the last step seen; `-1` replays every step |
+| `run.step` | The step | The last step seen: its index, plus `.<n>` in the rare case that `n` steps share it; `-1` replays every step |
 
 A subscription without a cursor starts from now. Every check reads the store (each `stream.pollMs` for a push stream), so cursors work across restarts and replicas, and applies the read rule again: a run the principal may not read, or no longer may, is `Run not found`. A push stream keeps the grants of the request that opened it, a poll brings its own. Live model output is not an event; use the [run stream](#following-a-run).
 

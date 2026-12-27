@@ -381,6 +381,23 @@ describe('mcp tasks', () => {
         expect(await tasks.get(task.taskId)).toMatchObject({ taskId: task.taskId, status: 'working' });
     });
 
+    it('hands out the task of a started run also when the run cannot be read', async () => {
+        const onError = vi.fn();
+        const setup = createTaskApp({ onError });
+        const { tasks } = await connectTasks(setup.app, ADMIN_TOKEN);
+        const failure = new Error('secret dsn');
+        const findOne = vi.spyOn(setup.engine.runService, 'findOne').mockRejectedValue(failure);
+        const outcome = await tasks.callTool({ name: 'run_echo', arguments: {} });
+
+        findOne.mockRestore();
+        expect(outcome).toMatchObject({ kind: 'task', task: { status: 'working', ttlMs: null } });
+        expect(onError).toHaveBeenCalledWith(failure);
+
+        const { taskId } = (outcome as { task: { taskId: string } }).task;
+
+        expect((await setup.store.runService.findOne(taskId))?.agent).toBe('echo');
+    });
+
     it('reports a failing store to onError without its message', async () => {
         const onError = vi.fn();
         const setup = createTaskApp({ onError });

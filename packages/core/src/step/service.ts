@@ -6,14 +6,19 @@
  */
 
 import { EntityRelationError } from '@chamvi/errors';
-import { defineQuery, eq } from '@rapiq/core';
+import {
+    and,
+    defineQuery,
+    eq,
+    gte,
+} from '@rapiq/core';
 import { uuidv7 } from 'uuidv7';
 import { STEP_STORED_ORDER } from '@chamvi/core-kit';
 import type { Step } from '@chamvi/core-kit';
 import type { IStepRepository } from '@chamvi/store';
 import { RepositoryNotFoundError, RunNotFoundError } from '../errors/index.ts';
 import { readStep } from './helpers.ts';
-import type { IStepService, StepServiceContext } from './types.ts';
+import type { IStepService, StepFindOptions, StepServiceContext } from './types.ts';
 
 /** The steps of runs over an `IStepRepository`: appended, listed by index, then in the order they were stored. */
 export class StepService implements IStepService {
@@ -37,10 +42,11 @@ export class StepService implements IStepService {
         }
     }
 
-    async find(runId: string): Promise<Step[]> {
+    async find(runId: string, { fromIndex, limit }: StepFindOptions = {}): Promise<Step[]> {
         const { data } = await this.repository.findMany(defineQuery({
-            filters: eq('runId', runId),
+            filters: fromIndex === undefined ? eq('runId', runId) : and(eq('runId', runId), gte('index', fromIndex)),
             sorts: { index: 'ASC', [STEP_STORED_ORDER]: 'ASC' },
+            ...(limit !== undefined ? { pagination: { limit } } : {}),
         }));
 
         return data.map((record) => readStep(record));
