@@ -58,7 +58,7 @@
         "fflate": "0.8.4",
         "imapflow": "2.15.2",
         "nodemailer": "10.6.8",
-        "postal-mime": "4.2.1",
+        "postal-mime": "4.3.0",
         "smob": "^1.6.2",
         "unpdf": "3.1.0"
     },
@@ -70,7 +70,7 @@
         "@chamvi/http": "^0.14.1",
         "@chamvi/store-memory": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "ai": "^7.1.4"
+        "ai": "^7.1.20"
     },
     "peerDependencies": {
         "@chamvi/app": "^0.14.1",

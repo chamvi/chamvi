@@ -64,10 +64,10 @@
         "@chamvi/store-db": "^0.14.1",
         "@chamvi/store-memory": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "@swc/core": "^1.16.31",
+        "@swc/core": "^1.16.32",
         "@testcontainers/postgresql": "^12.2.3",
-        "ai": "^7.1.5",
-        "baileys": "7.2.3",
+        "ai": "^7.1.20",
+        "baileys": "7.3.0",
         "chat": "^4.49.0",
         "pg": "^8.23.1",
         "typeorm": "^1.1.4",
@@ -80,7 +80,7 @@
         "@chamvi/core": "^0.14.1",
         "@chamvi/core-kit": "^0.14.1",
         "@chamvi/errors": "^0.14.1",
-        "baileys": "7.2.3",
+        "baileys": "7.3.0",
         "chat": "^4.49.0"
     },
     "peerDependenciesMeta": {

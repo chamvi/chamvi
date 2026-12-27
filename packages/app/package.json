@@ -83,15 +83,15 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@ai-sdk/anthropic": "^4.0.120",
-        "@ai-sdk/openai-compatible": "^3.0.105",
+        "@ai-sdk/anthropic": "^4.0.128",
+        "@ai-sdk/openai-compatible": "^3.0.112",
         "@authup/core-http-kit": "^1.0.0-beta.79",
         "@authup/server-adapter-kit": "^1.0.0-beta.79",
         "@chamvi/test-kit": "^0.14.1",
         "@routup/decorators": "^5.6.0",
-        "@swc/core": "^1.16.31",
+        "@swc/core": "^1.16.32",
         "@testcontainers/postgresql": "^12.2.3",
-        "ai": "^7.1.5",
+        "ai": "^7.1.20",
         "better-sqlite3": "^13.2.0",
         "pg": "^8.23.1",
         "typeorm": "^1.1.4",
@@ -109,7 +109,7 @@
         "@authup/core-http-kit": "^1.0.0-beta.79",
         "@authup/server-adapter-kit": "^1.0.0-beta.79",
         "@routup/decorators": "^5.6.0",
-        "ai": "^7.1.5",
+        "ai": "^7.1.20",
         "pg": "^8",
         "typeorm": "^1.1.4"
     },

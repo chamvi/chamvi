@@ -57,7 +57,7 @@
         "@chamvi/sandbox": "^0.14.1",
         "@chamvi/sandbox-local": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "ai": "^7.1.4",
+        "ai": "^7.1.20",
         "zod": "^4.6.7"
     },
     "peerDependencies": {
