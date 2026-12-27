@@ -198,7 +198,7 @@ Each app caps the open SSE streams plus the MCP `run_<agent>` calls that wait (`
 
 ## Permissions
 
-A principal holds permission bindings (`bindings`: `{ permission: { name }, policies? }`, authup's `PermissionPolicyBinding` with resolved policy trees) or, from `authup()`, authup's authorization snapshot (`authorization`), checked with `can()` and `canSome()` of `@chamvi/access`: a binding grants its name when its policies pass for the resource's attributes, at the engine clock's time. Names are static; a policy narrows a grant to resources, e.g. `{ type: 'attributes', query: { name: 'triage' } }` for one agent.
+A principal holds permission bindings (`bindings`: `{ permission: { name }, policies? }`, authup's `Grant` with resolved policy trees) or, from `authup()`, authup's authorization snapshot (`authorization`), checked with `can()` and `canSome()` of `@chamvi/access`: a binding grants its name when its policies pass for the resource's attributes, at the engine clock's time. Names are static; a policy narrows a grant to resources, e.g. `{ type: 'attributes', query: { name: 'triage' } }` for one agent.
 
 | Permission | Attributes | Grants |
 |---|---|---|

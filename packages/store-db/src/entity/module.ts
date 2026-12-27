@@ -163,7 +163,6 @@ export abstract class EntityRepositoryAdapter<T extends EntityRecord, E extends 
         return entity;
     }
 
-    // Upstream: tada5hi/repoly#46 (local until repoly can clear a property on merge)
     merge(entity: T, data: Partial<T>): T {
         return Object.assign(entity, structuredClone(data));
     }
@@ -262,7 +261,6 @@ export abstract class EntityRepositoryAdapter<T extends EntityRecord, E extends 
         }, 'remove');
     }
 
-    // Upstream: tada5hi/repoly#41 (local until repoly ships removeManyBy)
     async removeManyBy(where: EntityWhere<T>): Promise<number> {
         assertWhere(this.options.entity, where, true);
 

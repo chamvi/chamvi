@@ -8,8 +8,12 @@
 export type ClientAuthenticationHookOptions = {
     /** The bearer token of the signed-in principal, if any; asked per request. */
     token: () => Promise<string | undefined>;
-    /** Asked once on a 401; `true` retries the request with the new token. */
+    /**
+     * Asked once on a 401; `true` retries the request with the new token,
+     * `false` ends the session (`onUnauthorized`), a rejection (the identity
+     * provider is unreachable) keeps it.
+     */
     refresh?: () => Promise<boolean>;
-    /** Called when a 401 stands after the refresh. */
+    /** Called when a 401 stands after the refresh; not when the refresh rejected. */
     onUnauthorized?: () => void;
 };

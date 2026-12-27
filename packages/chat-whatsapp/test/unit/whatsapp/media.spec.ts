@@ -11,13 +11,14 @@ import {
     beforeEach, 
     describe, 
     expect, 
-    it, 
+    it,
+    vi,
 } from 'vitest';
 import { getMediaKeys } from 'baileys';
 import type { WAMessage } from 'baileys';
 import { CHAT_REQUEST_ERROR_CODE } from '@chamvi/chat';
 import { downloadWhatsAppMedia, whatsAppMediaError } from '../../../src/whatsapp/helpers/media.ts';
-import type { WhatsAppMediaFetch, WhatsAppSocket  } from '../../../src/whatsapp/types.ts';
+import type { WhatsAppSocket } from '../../../src/whatsapp/types.ts';
 
 const MEDIA_KEY = randomBytes(32);
 
@@ -81,16 +82,22 @@ function bodyOf(bytes: Buffer, size: number, failure?: Error): ReadableStream<Ui
     });
 }
 
-/** A fetch answering each call with the next response, recording the calls. */
+/** Stubs the global fetch Baileys calls: each call gets the next response and is recorded. */
 function fakeFetch(...responses: (() => Response)[]) {
     const calls: {
         url: string; 
         signal: AbortSignal; 
-        headers: Record<string, string>;
-        redirect: string;
+        origin: string | null;
+        redirect: string | undefined;
     }[] = [];
-    const fetcher: WhatsAppMediaFetch = async (url, init) => {
-        calls.push({ url, ...init });
+
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        calls.push({
+            url,
+            signal: init.signal!,
+            origin: new Headers(init.headers).get('origin'),
+            redirect: init.redirect,
+        });
 
         const next = responses[calls.length - 1];
 
@@ -99,12 +106,16 @@ function fakeFetch(...responses: (() => Response)[]) {
         }
 
         return next();
-    };
+    });
 
-    return { fetcher, calls };
+    return { calls };
 }
 
 const SOCKET = {} as WhatsAppSocket;
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
 
 describe('downloadWhatsAppMedia', () => {
     const uncaught: unknown[] = [];
@@ -126,29 +137,30 @@ describe('downloadWhatsAppMedia', () => {
     it('fetches the direct path on the url host and decrypts the body, chunk boundaries anywhere', async () => {
         const plain = randomBytes(1000);
         const body = await encryptedBody(plain);
-        const { fetcher, calls } = fakeFetch(() => new Response(bodyOf(body, 7)));
+        const { calls } = fakeFetch(() => new Response(bodyOf(body, 7)));
 
-        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 4096 }, fetcher);
+        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 4096 });
 
         expect(Buffer.from(bytes).equals(plain)).toBe(true);
         expect(calls).toHaveLength(1);
         expect(calls[0]?.url).toBe('https://mmg.whatsapp.net/v/t62/secret-path');
-        expect(calls[0]?.headers.Origin).toBe('https://web.whatsapp.com');
+        expect(calls[0]?.origin).toBe('https://web.whatsapp.com');
         expect(calls[0]?.signal.aborted).toBe(true);
     });
 
     it('decrypts a body of exactly maxBytes whole', async () => {
         const plain = randomBytes(64);
         const body = await encryptedBody(plain);
-        const { fetcher } = fakeFetch(() => new Response(bodyOf(body, 64)));
 
-        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher);
+        fakeFetch(() => new Response(bodyOf(body, 64)));
+
+        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 });
 
         expect(Buffer.from(bytes).equals(plain)).toBe(true);
     });
 
     it('stops once more than maxBytes were decrypted, returns maxBytes + 1 bytes and aborts the fetch', async () => {
-        const plain = randomBytes(64 * 1024);
+        const plain = randomBytes(4 * 1024 * 1024);
         const body = await encryptedBody(plain);
         let pulled = 0;
         const stream = bodyOf(body, 1024);
@@ -167,21 +179,22 @@ describe('downloadWhatsAppMedia', () => {
                 controller.enqueue(next.value);
             },
         });
-        const { fetcher, calls } = fakeFetch(() => new Response(counted));
+        const { calls } = fakeFetch(() => new Response(counted));
 
-        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 3000 }, fetcher);
+        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 3000 });
 
         expect(bytes.byteLength).toBe(3001);
         expect(Buffer.from(bytes).equals(plain.subarray(0, 3001))).toBe(true);
-        expect(pulled).toBeLessThan(8 * 1024);
+        // the streams between the socket and the loop buffer a little ahead, never the body
+        expect(pulled).toBeLessThan(256 * 1024);
         expect(calls[0]?.signal.aborted).toBe(true);
     });
 
     it('rejects a body that errors mid-stream with the wrapped error and nothing unhandled', async () => {
         const body = await encryptedBody(randomBytes(4096));
-        const { fetcher, calls } = fakeFetch(() => new Response(bodyOf(body.subarray(0, 1024), 256, new Error('socket reset at https://mmg.whatsapp.net/secret'))));
+        const { calls } = fakeFetch(() => new Response(bodyOf(body.subarray(0, 1024), 256, new Error('socket reset at https://mmg.whatsapp.net/secret'))));
 
-        const error = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }, fetcher).catch((value: unknown) => value);
+        const error = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }).catch((value: unknown) => value);
 
         // give a stray 'error' event or rejection the chance to surface
         await new Promise((resolve) => {
@@ -196,9 +209,10 @@ describe('downloadWhatsAppMedia', () => {
 
     it.each([1000, 1024 + 10, 4096])('refuses a body cut after %i bytes instead of returning a short one', async (length) => {
         const body = await encryptedBody(randomBytes(4096));
-        const { fetcher } = fakeFetch(() => new Response(bodyOf(body.subarray(0, length), 100)));
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }, fetcher))
+        fakeFetch(() => new Response(bodyOf(body.subarray(0, length), 100)));
+
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }))
             .rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
     });
 
@@ -207,23 +221,23 @@ describe('downloadWhatsAppMedia', () => {
 
         body.writeUInt8(body.readUInt8(body.byteLength - 1) ^ 1, body.byteLength - 1);
 
-        const { fetcher } = fakeFetch(() => new Response(bodyOf(body, 100)));
+        fakeFetch(() => new Response(bodyOf(body, 100)));
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }, fetcher))
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }))
             .rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
     });
 
     it('names only the status of a failed response', async () => {
-        const { fetcher } = fakeFetch(() => new Response('denied', { status: 403 }));
+        fakeFetch(() => new Response('denied', { status: 403 }));
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }, fetcher))
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }))
             .rejects.toMatchObject({ message: 'Downloading the WhatsApp media failed (status 403).' });
     });
 
     it('renews an expired link once through updateMediaMessage', async () => {
         const plain = randomBytes(100);
         const body = await encryptedBody(plain);
-        const { fetcher, calls } = fakeFetch(
+        const { calls } = fakeFetch(
             () => new Response('gone', { status: 410 }),
             () => new Response(bodyOf(body, 50)),
         );
@@ -236,7 +250,7 @@ describe('downloadWhatsAppMedia', () => {
             },
         } as unknown as WhatsAppSocket;
 
-        const bytes = await downloadWhatsAppMedia(voiceNote(), socket, { maxBytes: 8192 }, fetcher);
+        const bytes = await downloadWhatsAppMedia(voiceNote(), socket, { maxBytes: 8192 });
 
         expect(Buffer.from(bytes).equals(plain)).toBe(true);
         expect(renewals).toHaveLength(1);
@@ -247,18 +261,18 @@ describe('downloadWhatsAppMedia', () => {
     });
 
     it('does not renew without updateMediaMessage', async () => {
-        const { fetcher, calls } = fakeFetch(() => new Response('gone', { status: 404 }));
+        const { calls } = fakeFetch(() => new Response('gone', { status: 404 }));
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }, fetcher))
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 8192 }))
             .rejects.toMatchObject({ message: 'Downloading the WhatsApp media failed (status 404).' });
         expect(calls).toHaveLength(1);
     });
 
     it('refuses a message without media', async () => {
-        const { fetcher, calls } = fakeFetch();
+        const { calls } = fakeFetch();
         const message = { key: { id: 'X' }, message: { conversation: 'hi' } } as WAMessage;
 
-        await expect(downloadWhatsAppMedia(message, SOCKET, { maxBytes: 8192 }, fetcher))
+        await expect(downloadWhatsAppMedia(message, SOCKET, { maxBytes: 8192 }))
             .rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
         expect(calls).toHaveLength(0);
     });
@@ -283,11 +297,11 @@ const FOREIGN_URLS = [
 ];
 
 describe('downloadWhatsAppMedia hosts', () => {
-    const refused = { code: CHAT_REQUEST_ERROR_CODE, message: 'Downloading the WhatsApp media failed.' };
+    const refused = { code: CHAT_REQUEST_ERROR_CODE, message: 'Downloading the WhatsApp media failed (status 400).' };
 
     it.each(FOREIGN_URLS)('refuses %s without a direct path, fetching nothing', async (url) => {
-        const { fetcher, calls } = fakeFetch();
-        const error = await downloadWhatsAppMedia(voiceNote('', url), SOCKET, { maxBytes: 64 }, fetcher).catch((value: unknown) => value);
+        const { calls } = fakeFetch();
+        const error = await downloadWhatsAppMedia(voiceNote('', url), SOCKET, { maxBytes: 64 }).catch((value: unknown) => value);
 
         expect(error).toMatchObject(refused);
         expect(JSON.stringify(error)).not.toContain('secret');
@@ -297,8 +311,8 @@ describe('downloadWhatsAppMedia hosts', () => {
     it.each(FOREIGN_URLS)('fetches the direct path from the default host when the url is %s', async (url) => {
         const plain = randomBytes(32);
         const body = await encryptedBody(plain);
-        const { fetcher, calls } = fakeFetch(() => new Response(bodyOf(body, 64)));
-        const bytes = await downloadWhatsAppMedia(voiceNote('/v/path', url), SOCKET, { maxBytes: 64 }, fetcher);
+        const { calls } = fakeFetch(() => new Response(bodyOf(body, 64)));
+        const bytes = await downloadWhatsAppMedia(voiceNote('/v/path', url), SOCKET, { maxBytes: 64 });
 
         expect(Buffer.from(bytes).equals(plain)).toBe(true);
         expect(calls.map((call) => call.url)).toEqual(['https://mmg.whatsapp.net/v/path']);
@@ -306,14 +320,14 @@ describe('downloadWhatsAppMedia hosts', () => {
 
     it('takes a WhatsApp media host of the url, with and without a direct path', async () => {
         const body = await encryptedBody(randomBytes(32));
-        const { fetcher, calls } = fakeFetch(
+        const { calls } = fakeFetch(
             () => new Response(bodyOf(body, 64)),
             () => new Response(bodyOf(body, 64)),
         );
         const url = 'https://media-fra3-1.cdn.whatsapp.net/v/url?x=1';
 
-        await downloadWhatsAppMedia(voiceNote('/v/path', url), SOCKET, { maxBytes: 64 }, fetcher);
-        await downloadWhatsAppMedia(voiceNote('', url), SOCKET, { maxBytes: 64 }, fetcher);
+        await downloadWhatsAppMedia(voiceNote('/v/path', url), SOCKET, { maxBytes: 64 });
+        await downloadWhatsAppMedia(voiceNote('', url), SOCKET, { maxBytes: 64 });
 
         expect(calls.map((call) => call.url)).toEqual(['https://media-fra3-1.cdn.whatsapp.net/v/path', url]);
     });
@@ -324,18 +338,18 @@ describe('downloadWhatsAppMedia hosts', () => {
         '//attacker.example/x',
         'https://attacker.example/x',
     ])('refuses the direct path %s', async (directPath) => {
-        const { fetcher, calls } = fakeFetch();
+        const { calls } = fakeFetch();
 
-        await expect(downloadWhatsAppMedia(voiceNote(directPath), SOCKET, { maxBytes: 64 }, fetcher))
+        await expect(downloadWhatsAppMedia(voiceNote(directPath), SOCKET, { maxBytes: 64 }))
             .rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
         expect(calls).toEqual([]);
     });
 
     it('checks the url of a renewed message too', async () => {
-        const { fetcher, calls } = fakeFetch(() => new Response('gone', { status: 410 }));
+        const { calls } = fakeFetch(() => new Response('gone', { status: 410 }));
         const socket = { updateMediaMessage: async () => voiceNote('', 'https://attacker.example/secret') } as unknown as WhatsAppSocket;
 
-        await expect(downloadWhatsAppMedia(voiceNote(), socket, { maxBytes: 64 }, fetcher)).rejects.toMatchObject(refused);
+        await expect(downloadWhatsAppMedia(voiceNote(), socket, { maxBytes: 64 })).rejects.toMatchObject(refused);
         expect(calls).toHaveLength(1);
     });
 });
@@ -353,12 +367,12 @@ describe('downloadWhatsAppMedia redirects', () => {
         const cancel = () => {
             cancelled += 1;
         };
-        const { fetcher, calls } = fakeFetch(
+        const { calls } = fakeFetch(
             redirect('https://media-fra3-1.cdn.whatsapp.net/v/1', 302, cancel),
             redirect('/v/2', 307, cancel),
             () => new Response(bodyOf(body, 64)),
         );
-        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher);
+        const bytes = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 });
 
         expect(Buffer.from(bytes).equals(plain)).toBe(true);
         expect(calls.map((call) => call.url)).toEqual([
@@ -376,8 +390,8 @@ describe('downloadWhatsAppMedia redirects', () => {
         '//attacker.example/secret',
         'https://',
     ])('refuses a redirect to %s before fetching it', async (location) => {
-        const { fetcher, calls } = fakeFetch(redirect(location));
-        const error = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher).catch((value: unknown) => value);
+        const { calls } = fakeFetch(redirect(location));
+        const error = await downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }).catch((value: unknown) => value);
 
         expect(error).toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
         expect(JSON.stringify(error)).not.toMatch(/secret|attacker/);
@@ -386,27 +400,27 @@ describe('downloadWhatsAppMedia redirects', () => {
     });
 
     it('rechecks every hop, not only the first', async () => {
-        const { fetcher, calls } = fakeFetch(
+        const { calls } = fakeFetch(
             redirect('https://media-fra3-1.cdn.whatsapp.net/v/1'),
             redirect('https://attacker.example/secret'),
         );
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher)).rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 })).rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
         expect(calls).toHaveLength(2);
     });
 
     it('gives up after five redirects', async () => {
-        const { fetcher, calls } = fakeFetch(...Array.from({ length: 10 }, () => redirect('/v/again')));
+        const { calls } = fakeFetch(...Array.from({ length: 10 }, () => redirect('/v/again')));
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher)).rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 })).rejects.toMatchObject({ code: CHAT_REQUEST_ERROR_CODE });
         expect(calls).toHaveLength(6);
     });
 
-    it.each([302, 304])('a %i without a location fails naming the status', async (status) => {
-        const { fetcher, calls } = fakeFetch(() => new Response(null, { status }));
+    it.each([302, 304])('a %i without a location fails without a status (Baileys\' error takes 400 and above only)', async (status) => {
+        const { calls } = fakeFetch(() => new Response(null, { status }));
 
-        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }, fetcher))
-            .rejects.toMatchObject({ message: `Downloading the WhatsApp media failed (status ${status}).` });
+        await expect(downloadWhatsAppMedia(voiceNote(), SOCKET, { maxBytes: 64 }))
+            .rejects.toMatchObject({ message: 'Downloading the WhatsApp media failed.' });
         expect(calls).toHaveLength(1);
     });
 });

@@ -102,7 +102,7 @@ export class AuthupModule implements IModule {
         // env is read only for what is not given, and then now
         let remote: ReturnType<typeof createAuthupRemote> | undefined;
         const server = () => {
-            remote ??= createAuthupRemote(options);
+            remote ??= createAuthupRemote(options, timeoutMs);
 
             return remote;
         };

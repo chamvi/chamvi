@@ -22,6 +22,17 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 - `client.state.getKv()` and `client.state.getDocs()` take `KvListQuery` and `DocListQuery`, what the routes accept: a page for the first, equality filters on top-level document fields and a limit for the second. A sort, another operator, `filters` on the kv listing or a query built with `defineQuery()` no longer compiles: the route answered 400 to the first three, and a built query may hold any of them, so pass its page and filters as a plain object.
 - `@chamvi/http`: `RunListQuery.waiting` is `'approval' | 'dispatch'`, what `filter[waiting]` takes.
 
+### authup `1.0.0-beta.82`
+
+`@authup/*` peers move to `1.0.0-beta.82`: bump them together. authup renamed `PermissionPolicyBinding` to `Grant` and `isPermissionPolicyBinding()` to `isGrant()`; `PermissionBinding` of `@chamvi/access` keeps its name and shape. A catalog that lists one permission namespace twice is now refused when it loads, not at each login.
+
+- `@chamvi/http-kit`: a `refresh()` of `ClientAuthenticationHook` that rejects no longer calls `onUnauthorized`; resolve `false` to end the session.
+- `@chamvi/ui-kit`: `@authup/core-http-kit` is a peer dependency, and `createSessionCookies()` stores under the names it is given, so pass `cookiePrefix: AUTHUP_STORAGE_PREFIX` to the kit next to it. If you install the kit yourself, it also writes the id token and the user to `localStorage`, whatever cookie functions you give it: to keep a session in the tab, remove the keys below that prefix after `install()` and on every `idTokenUpdated` and `userUpdated` event of its dispatcher, as the dashboard does ([authup#4215](https://github.com/authup/authup/issues/4215)).
+
+### `baileys` `7.3.0`
+
+Install `baileys` `7.3.0`, the exact peer of `@chamvi/chat-whatsapp`.
+
 ### `Engine.dispatchContext()`
 
 The protected method is removed. A subclass of `Engine` that called `this.dispatchContext()` reads the protected field `this.dispatchEngineContext`; an override has no replacement, the engine builds the context once.

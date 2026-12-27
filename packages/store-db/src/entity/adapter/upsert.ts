@@ -11,7 +11,6 @@ import { DatabaseUnavailableError } from '../../error/unavailable.ts';
 import { changedColumns, isUuidColumn } from '../helpers/index.ts';
 import { EntityRowAdapter } from './rows.ts';
 
-// Upstream: tada5hi/repoly#40 (local until repoly ships upsert and upsertMany)
 /**
  * The upsert layer of `EntityRepositoryAdapter`: `upsert` and
  * `upsertMany`, in statements within the driver's bind parameters.

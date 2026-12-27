@@ -5,14 +5,14 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { isPermissionPolicyBinding } from '@authup/access';
+import { isGrant } from '@authup/access';
 import { isObject } from 'smob';
 import { PERMISSION_NAMES } from './constants.ts';
 import type { PermissionAuthorization, PermissionBinding, PermissionHolder } from './types.ts';
 
-/** True for authup's binding shape (`isPermissionPolicyBinding` of `@authup/access`). */
+/** True for authup's binding shape (`isGrant` of `@authup/access`). */
 export function isPermissionBinding(value: unknown): value is PermissionBinding {
-    return isPermissionPolicyBinding(value);
+    return isGrant(value);
 }
 
 /**

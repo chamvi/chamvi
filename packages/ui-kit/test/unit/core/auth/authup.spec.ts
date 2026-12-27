@@ -22,6 +22,7 @@ import { MemoryStorage } from '../../../utils/storage.ts';
 // and the store's token are observed here
 const kit = vi.hoisted(() => ({
     installed: [] as Record<string, unknown>[],
+    authorized: [] as Record<string, unknown>[],
     store: {
         accessToken: undefined as string | undefined,
         resolve: async () => {},
@@ -34,7 +35,12 @@ vi.mock('@authup/client-web-kit', () => ({
         kit.installed.push(options);
     },
     injectStore: () => kit.store,
-    buildAuthorizeURL: () => 'https://auth.example.com/authorize',
+    injectStoreDispatcher: () => ({ on: () => {} }),
+    buildAuthorizeURL: (input: Record<string, unknown>) => {
+        kit.authorized.push(input);
+
+        return 'https://auth.example.com/authorize';
+    },
     clearAuthorizationRequest: () => {},
     createPKCE: async () => ({
         code_verifier: 'v',
@@ -51,29 +57,35 @@ const CONFIG = { url: 'https://auth.example.com', clientId: 'chamvi' };
 const ROOT = { render: () => null };
 
 describe('createSessionCookies', () => {
-    it('keeps values as JSON under the authup prefix and clearStorage removes them', () => {
+    it('keeps values as JSON under the given names and clearStorage removes those of a prefix', () => {
         const storage = new MemoryStorage();
         const cookies = createSessionCookies(storage);
+        const name = (key: string) => `${AUTHUP_STORAGE_PREFIX}${key}`;
         const expires = new Date('2026-10-21T12:00:00.000Z');
 
-        cookies.cookieSet('access_token', 'at');
-        cookies.cookieSet('access_token_expire_date', expires);
-        cookies.cookieSet('realm_management', { id: 'r1', name: 'master' });
+        cookies.cookieSet(name('access_token'), 'at');
+        cookies.cookieSet(name('access_token_expire_date'), expires);
+        cookies.cookieSet(name('realm_management'), { id: 'r1', name: 'master' });
         expect(storage.getItem(`${AUTHUP_STORAGE_PREFIX}access_token`)).toBe('"at"');
-        expect(cookies.cookieGet('access_token')).toBe('at');
-        expect(new Date(cookies.cookieGet('access_token_expire_date') as string)).toEqual(expires);
-        expect(cookies.cookieGet('realm_management')).toEqual({ id: 'r1', name: 'master' });
-        expect(cookies.cookieGet('missing')).toBeUndefined();
+        expect(cookies.cookieGet(name('access_token'))).toBe('at');
+        expect(new Date(cookies.cookieGet(name('access_token_expire_date')) as string)).toEqual(expires);
+        expect(cookies.cookieGet(name('realm_management'))).toEqual({ id: 'r1', name: 'master' });
+        expect(cookies.cookieGet(name('missing'))).toBeUndefined();
 
-        cookies.cookieSet('access_token', null);
-        expect(cookies.cookieGet('access_token')).toBeUndefined();
-        cookies.cookieUnset('realm_management');
-        expect(cookies.cookieGet('realm_management')).toBeUndefined();
+        cookies.cookieSet(name('access_token'), null);
+        expect(cookies.cookieGet(name('access_token'))).toBeUndefined();
+        cookies.cookieUnset(name('realm_management'));
+        expect(cookies.cookieGet(name('realm_management'))).toBeUndefined();
 
         storage.setItem(`${AUTHUP_STORAGE_PREFIX}broken`, '{');
-        expect(cookies.cookieGet('broken')).toBeUndefined();
+        expect(cookies.cookieGet(name('broken'))).toBeUndefined();
+        storage.setItem('chamvi.token', 't');
+        storage.setItem('other', 'o');
+        clearStorage(storage, AUTHUP_STORAGE_PREFIX);
+        expect(storage.length).toBe(2);
         clearStorage(storage);
-        expect(storage.length).toBe(0);
+        expect(storage.length).toBe(1);
+        expect(storage.getItem('other')).toBe('o');
     });
 
     it('ignores an unset aimed at another cookie path, so a reload keeps the tokens', () => {
@@ -116,16 +128,17 @@ describe('createAuthupAdapter', () => {
         expect(typeof options.cookieGet).toBe('function');
         expect(typeof options.cookieSet).toBe('function');
         expect(typeof options.cookieUnset).toBe('function');
-        (options.cookieSet as (key: string, value: unknown, opts: unknown) => void)('refresh_token', 'rt', { path: '/ui' });
+        (options.cookieSet as (key: string, value: unknown, opts: unknown) => void)(`${AUTHUP_STORAGE_PREFIX}refresh_token`, 'rt', { path: '/ui' });
+        expect(options.cookiePrefix).toBe(AUTHUP_STORAGE_PREFIX);
         expect(storage.getItem(`${AUTHUP_STORAGE_PREFIX}refresh_token`)).toBe('"rt"');
 
         const unset = options.cookieUnset as (key: string, opts: unknown) => void;
 
         // the kit's normalized form, the path its own unsets carry
         expect(options.cookiePath).toBe('/ui');
-        unset('refresh_token', { path: '/ui/runs' });
+        unset(`${AUTHUP_STORAGE_PREFIX}refresh_token`, { path: '/ui/runs' });
         expect(storage.getItem(`${AUTHUP_STORAGE_PREFIX}refresh_token`)).toBe('"rt"');
-        unset('refresh_token', { path: '/ui' });
+        unset(`${AUTHUP_STORAGE_PREFIX}refresh_token`, { path: '/ui' });
         expect(storage.getItem(`${AUTHUP_STORAGE_PREFIX}refresh_token`)).toBeNull();
     });
 
@@ -144,5 +157,25 @@ describe('createAuthupAdapter', () => {
             throw new Error('refresh token revoked');
         };
         expect(await adapter.refresh()).toBe(false);
+    });
+
+    it('refresh rejects while authup is unreachable, which says nothing about the session', async () => {
+        const { createAuthupAdapter } = await import('../../../../src/core/auth/authup.ts');
+        const adapter = createAuthupAdapter(createApp(ROOT), CONFIG, '/ui', new MemoryStorage());
+        const { createClient } = await import('hapic');
+        const outage = await createClient({ fetch: async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } }) } as never).get('https://auth.example.com/token').catch((error: unknown) => error);
+
+        kit.store.accessToken = 'x';
+        kit.store.resolve = async () => {
+            throw outage;
+        };
+        await expect(adapter.refresh()).rejects.toBe(outage);
+    });
+
+    it('asks authup to offer the account, so a sign-out is not undone by its lingering session', async () => {
+        const { createAuthupAdapter } = await import('../../../../src/core/auth/authup.ts');
+
+        await createAuthupAdapter(createApp(ROOT), CONFIG, '/ui', new MemoryStorage()).start();
+        expect(kit.authorized.at(-1)).toMatchObject({ prompt: 'select_account' });
     });
 });

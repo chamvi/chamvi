@@ -1,6 +1,6 @@
 # Permissions and authup
 
-A principal and a run's invoker hold their grants in one of two forms. A static token, an `oidc()` mapping or a direct dispatch carries `bindings`: a list of **permission bindings**, authup's `PermissionPolicyBinding` with its policy trees resolved. An authup login carries `authorization` instead (see [authup](#authup)), with `bindings` empty. A check passes when either form passes. A binding names one permission and the policies that must pass for it:
+A principal and a run's invoker hold their grants in one of two forms. A static token, an `oidc()` mapping or a direct dispatch carries `bindings`: a list of **permission bindings**, authup's `Grant` with its policy trees resolved. An authup login carries `authorization` instead (see [authup](#authup)), with `bindings` empty. A check passes when either form passes. A binding names one permission and the policies that must pass for it:
 
 ```json
 { "permission": { "name": "chamvi_agent_run" }, "policies": [{ "type": "attributes", "query": { "name": "triage" } }] }
