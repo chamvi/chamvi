@@ -85,6 +85,28 @@ export function withoutUndefined(record: EntityRecord): EntityRecord {
     return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
 }
 
+/** The row with each `Uint8Array` in a shared buffer: `structuredClone`, repoly's copy on every read, shares it instead of copying the bytes. */
+export function toSharedBytes(row: EntityRecord): EntityRecord {
+    return Object.fromEntries(Object.entries(row).map(([field, value]) => {
+        if (!(value instanceof Uint8Array)) {
+            return [field, value];
+        }
+
+        const shared = new Uint8Array(new SharedArrayBuffer(value.byteLength));
+
+        shared.set(value);
+
+        return [field, shared];
+    }));
+}
+
+/** The row with a plain copy of each shared `Uint8Array`: the stored bytes never reach a caller. */
+export function fromSharedBytes(row: EntityRecord): EntityRecord {
+    return Object.fromEntries(Object.entries(row).map(([field, value]) => (
+        [field, value instanceof Uint8Array ? new Uint8Array(value) : value]
+    )));
+}
+
 /**
  * Orders strings by Unicode code point, like a database's `COLLATE "C"`
  * on UTF-8 (`<` compares UTF-16 code units, which puts an astral

@@ -28,10 +28,10 @@ The memory repositories store in [`@repoly/memory`](https://www.npmjs.com/packag
 
 - `MemoryRegistry` is a `MemoryStore` of `@repoly/memory`: `begin()`, `commit()`, `rollback()`, `read()`, `rows()`, `write()`, `lockRow()` and its other methods are gone, and so are the types `MemoryReference` and the registry's `MemoryEntityDefinition`. Use the repositories, or `this.rows` in a subclass through `this.call()` (a read) and `this.change()` (a write).
 - `MemoryTransaction` holds the bound repository (`rows`), not the writes and locks: hand it to `super.bind()` and `bindChild()` only. `findOneWhere()`, `candidates()`, `keepReplacedKey()`, `assertRemovable()`, `mark()`, `assertOpen()` and `abort()` of `MemoryEntityRepository` are gone, and `write()` has another signature.
-- `MemoryRunRepository.has(id)` is removed: use `await runs.findOneById(id)`.
+- `MemoryRunRepository.has(id)` is removed: use `await runs.findOneById(id)`. `has()` saw committed runs only; a repository bound to a transaction also finds the run that transaction created, so ask the unbound one whether a run is committed.
 - A repository with `references` needs the repository of each referenced entity on the same registry before the first write that sets one (a `TypeError` otherwise), and a reference names the `id` of the referenced row.
 - Removing a row waits for an open transaction that wrote a row referencing it, as on PostgreSQL. The removal is then refused with `EntityRelationError`, where the other transaction's commit was.
-- `findMany` copies every matching row before it pages: about 7 ms for a page of an unfiltered list of 5,000 runs, under 1 ms before. A read by key takes about 0.03 ms at any size.
+- `findMany` copies every matching row before it pages: about 8 ms for a page of an unfiltered list of 5,000 runs, under 1 ms before. A read by key takes about 0.03 ms at any size.
 
 ### authup `1.0.0-beta.82`
 

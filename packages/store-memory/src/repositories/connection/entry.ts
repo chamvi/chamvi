@@ -35,8 +35,11 @@ export class MemoryConnectionEntryRepository extends MemoryEntityRepository<Conn
             limit, 
         } = page;
 
-        return (await this.findManyBy({ connectionId }))
-            .map((row) => row.key)
+        // the rows as repoly copies them: no value is copied (`toSharedBytes`)
+        const rows = await this.call((repository) => repository.findManyBy({ connectionId }));
+
+        return rows
+            .map((row) => row.key as string)
             .filter((key) => key.startsWith(prefix) && (after === undefined || compareCodePoints(key, after) > 0))
             .toSorted(compareCodePoints)
             .slice(0, limit);

@@ -26,6 +26,22 @@ function deferred(): Deferred {
     return { promise, resolve };
 }
 
+/** Whether the promise is still open once every call that can go on has done so. */
+async function isPending(promise: Promise<unknown>): Promise<boolean> {
+    let settled = false;
+
+    promise.then(() => {
+        settled = true;
+    }, () => {
+        settled = true;
+    });
+    await new Promise((resolve) => {
+        setImmediate(resolve);
+    });
+
+    return !settled;
+}
+
 describe('memory transactions', () => {
     let parents: MemoryEntityRepository<Parent>;
     let children: MemoryEntityRepository<Child>;
@@ -81,6 +97,7 @@ describe('memory transactions', () => {
 
         const removal = parents.remove((await parents.findOneById('p1'))!).catch((thrown: unknown) => thrown);
 
+        expect(await isPending(removal)).toBe(true);
         release.resolve();
         await child;
 
@@ -107,11 +124,41 @@ describe('memory transactions', () => {
 
         const child = children.save(children.create({ id: 'c1', parentId: 'p1' })).catch((thrown: unknown) => thrown);
 
+        expect(await isPending(child)).toBe(true);
         release.resolve();
         await removal;
 
         expect(await child).toMatchObject({ entity: 'child', relation: 'parent' });
         expect(await children.findOneById('c1')).toBeNull();
+    });
+
+    it('a check without a value is refused too once the transaction ended or was refused a write', async () => {
+        const checksOf = (repository: MemoryEntityRepository<Child>) => [
+            () => repository.checkUniqueness({}),
+            () => repository.validateRelations({}),
+            () => repository.upsertMany([]),
+        ];
+        let bound: MemoryEntityRepository<Child> | undefined;
+
+        await children.transaction(async (repository) => {
+            bound = repository;
+
+            for (const check of checksOf(repository)) {
+                await check();
+            }
+        });
+
+        for (const check of checksOf(bound!)) {
+            await expect(check()).rejects.toBeInstanceOf(EntityDeadlockError);
+        }
+
+        await expect(children.transaction(async (repository) => {
+            await repository.save(repository.create({ id: 'c1', parentId: 'missing' })).catch(() => undefined);
+
+            for (const check of checksOf(repository)) {
+                await expect(check()).rejects.toBeInstanceOf(EntityRelationError);
+            }
+        })).rejects.toBeInstanceOf(EntityRelationError);
     });
 
     it('two transactions writing one unique value end, one with EntityConflictError', async () => {

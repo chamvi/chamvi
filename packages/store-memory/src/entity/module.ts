@@ -33,10 +33,12 @@ import { toRowReference, toStorageError } from './errors.ts';
 import {
     applyChanges,
     assertWhere,
+    fromSharedBytes,
     matcherOf,
     sortRows,
     toCondition,
     toInstantConditions,
+    toSharedBytes,
     withoutUndefined,
 } from './helpers.ts';
 import type { MemoryEntityOptions } from './types.ts';
@@ -178,7 +180,7 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
         }
 
         if (this.created.has(entity)) {
-            return this.write(entity, (repository) => repository.insert(withoutUndefined(entity)));
+            return this.write(entity, (repository) => repository.insert(toSharedBytes(withoutUndefined(entity))));
         }
 
         const key = Object.fromEntries(this.keyFields.map((field) => [field, entity[field]]));
@@ -192,7 +194,7 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
         const row = snapshot ? applyChanges(stored, snapshot, entity) : withoutUndefined(entity);
 
         // the whole row: repoly's `save` keeps the stored value of a property that was cleared
-        return this.write(entity, (repository) => repository.upsert(row));
+        return this.write(entity, (repository) => repository.upsert(toSharedBytes(row)));
     }
 
     async upsert(entity: T): Promise<T> {
@@ -204,7 +206,7 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
 
         const row = await this.toRow(entity);
 
-        return this.write(entity, (repository) => repository.upsert(row, { by: this.upsertKey }));
+        return this.write(entity, (repository) => repository.upsert(toSharedBytes(row), { by: this.upsertKey }));
     }
 
     /** The row `upsert` stores for an entity: a subclass adds what the store generates. */
@@ -241,12 +243,15 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
     }
 
     async validateRelations(data: Partial<T>): Promise<void> {
+        await this.assertOpen();
         // a copy: repoly attaches the referenced rows
         await this.call((repository) => repository.validateRelations({ ...data }));
     }
 
     /** As a database's unique index: a group with an unset value never conflicts, unlike repoly's own check. */
     async checkUniqueness(data: Partial<T>, existing?: T): Promise<void> {
+        await this.assertOpen();
+
         for (const fields of this.uniqueGroups) {
             const unset = fields.some((field) => data[field] === undefined || data[field] === null);
 
@@ -267,6 +272,8 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
 
     async transaction<R>(fn: (repository: this) => Promise<R>): Promise<R> {
         if (this.tx) {
+            await this.assertOpen();
+
             return fn(this);
         }
 
@@ -318,6 +325,17 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
      */
     protected bindChild<R extends MemoryEntityRepository<any>>(child: R, transaction: MemoryTransaction): R {
         return child.bind(transaction);
+    }
+
+    /** Refuses a call that may reach no row once the transaction ended or was refused a write: repoly refuses only the others. */
+    protected async assertOpen(): Promise<void> {
+        if (this.tx?.ended) {
+            throw new EntityDeadlockError({ entity: this.entity });
+        }
+
+        if (this.tx) {
+            await Promise.race([this.tx.aborted.promise, Promise.resolve()]);
+        }
     }
 
     /**
@@ -381,9 +399,11 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
 
     /** The copy of a stored row, remembered as read: its `save` updates. */
     protected toEntity(row: EntityRecord): T {
-        this.snapshots.set(row, structuredClone(row));
+        const entity = fromSharedBytes(row);
 
-        return row as T;
+        this.snapshots.set(entity, structuredClone(entity));
+
+        return entity as T;
     }
 
     /**
