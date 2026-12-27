@@ -97,7 +97,8 @@ describe('createAuthupRemote', () => {
             url: `http://127.0.0.1:${port}`,
             clientSecret: 'secret',
             env: {},
-        }, 50);
+            // long enough to reach the server on a loaded runner: a request cancelled before that is never seen there
+        }, 1_000);
 
         try {
             await expect(call(remote)).rejects.toThrow();
