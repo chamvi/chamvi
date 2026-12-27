@@ -53,8 +53,8 @@ export async function runHooks(container: IContainer, phase: LifecyclePhase, ...
 }
 
 /**
- * Wraps a module so a throwing `teardown` is reported (`{ module: name }`)
- * instead of being swallowed by orkos; everything else is delegated (internal).
+ * Wraps a module so a throwing `teardown` is reported (`{ module: name }`) as it
+ * happens instead of rejecting the application's; everything else is delegated (internal).
  */
 export function reportingModule(module: IModule, report: AppContext['report']): IModule {
     const {

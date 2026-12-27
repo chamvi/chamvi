@@ -58,7 +58,7 @@
         "@chamvi/store": "^0.14.1",
         "@chamvi/store-memory": "^0.14.1",
         "@rapiq/core": "^2.12.0",
-        "hubwire": "^0.2.3",
+        "hubwire": "^0.2.4",
         "smob": "^1.6.2",
         "uuidv7": "^1.2.1"
     },
@@ -68,7 +68,7 @@
         "@chamvi/errors": "^0.14.1",
         "@chamvi/http": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "ai": "^7.1.20"
+        "ai": "^7.1.21"
     },
     "peerDependencies": {
         "@chamvi/app": "^0.14.1",

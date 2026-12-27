@@ -57,7 +57,7 @@
         "@chamvi/errors": "^0.14.1",
         "@chamvi/store-memory": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "ai": "^7.1.20",
+        "ai": "^7.1.21",
         "zod": "^4.6.7"
     },
     "peerDependencies": {
