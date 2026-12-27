@@ -23,11 +23,36 @@ describe('cron.on', () => {
             expect(() => cron.on(expression)).toThrow(InvalidAgentDefinitionError);
             expect(() => cron.on(expression)).toThrow(/LW must be the only day of the month/);
         }
+    });
 
-        // croner would fire it every day
-        for (const expression of ['0 0 LW * ?', '0 0 0 LW * ?']) {
-            expect(() => cron.on(expression)).toThrow(/use "\*" as the day of the week beside LW/);
-        }
+    // croner fires these every day, cron-parser reads `?` as `*`
+    it.each([
+        ['0 0 1 * ?', 'week'],
+        ['0 0 0 1 * ?', 'week'],
+        [' 0  0 1-5 * ? ', 'week'],
+        ['0 0 L * ?', 'week'],
+        ['0 0 LW * ?', 'week'],
+        ['0 0 */2 * ?', 'week'],
+        ['0 0 ? * 1', 'month'],
+        ['0 0 0 ? * MON-FRI', 'month'],
+        ['0 0 ? * 5L', 'month'],
+    ])('rejects "%s": "?" beside a restricted day field', (expression, field) => {
+        expect(() => cron.on(expression)).toThrow(InvalidAgentDefinitionError);
+        expect(() => cron.on(expression)).toThrow(new RegExp(`use "\\*" instead of "\\?" as the day of the ${field}\\.$`));
+    });
+
+    it.each([
+        '0 0 ? * ?',
+        '0 0 ? * *',
+        '0 0 * * ?',
+        '? ? * * *',
+        '0 ? 1 * *',
+        '0 0 1 ? *',
+        '0 0 ?/2 * 1',
+        '0 0 1 * ?/2',
+        '@monthly',
+    ])('takes "%s", which both cron libraries read alike', (expression) => {
+        expect(cron.on(expression).options.expression).toBe(expression);
     });
 
     it('rejects an invalid timezone', () => {

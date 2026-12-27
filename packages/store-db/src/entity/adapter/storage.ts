@@ -35,7 +35,6 @@ import {
     DEFAULT_BIND_PARAMETER_LIMIT,
     INVALID_CODES,
     INVALID_CODE_CLASSES,
-    RESTRICT_CODES,
     SERIALIZED_DRIVERS,
     UNKNOWN_RELATION,
 } from '../constants.ts';
@@ -79,6 +78,7 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
      */
     abstract withManager(manager: EntityManager): this;
 
+    // Upstream: tada5hi/typeorm-extension#1554 (own abort tracking until runInTransaction() covers it)
     async transaction<R>(fn: (repository: this) => Promise<R>): Promise<R> {
         if (this.tx) {
             this.assertOpen('transaction');
@@ -360,7 +360,7 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
             return new EntityConflictError({ entity: this.options.entity });
         }
 
-        if (isDatabaseForeignKeyViolationError(error) || (code && RESTRICT_CODES.includes(code))) {
+        if (isDatabaseForeignKeyViolationError(error)) {
             const constraint = errorConstraint(error);
             const foreignKey = constraint ?
                 this.dataSource.entityMetadatas

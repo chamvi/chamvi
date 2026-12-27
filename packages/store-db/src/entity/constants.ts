@@ -54,9 +54,6 @@ export const INVALID_CODES: readonly string[] = [
 /** The PostgreSQL SQLSTATE classes (first two characters) of a refused value: 22, a data exception. */
 export const INVALID_CODE_CLASSES: readonly string[] = ['22'];
 
-/** PostgreSQL's restrict violation (23001), a foreign key failure typeorm-extension's predicate does not cover. */
-export const RESTRICT_CODES: readonly string[] = ['23001'];
-
 /** Driver codes of a transaction chosen as a deadlock victim. */
 export const DEADLOCK_CODES: readonly string[] = ['40P01'];
 

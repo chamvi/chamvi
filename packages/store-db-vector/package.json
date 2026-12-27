@@ -60,7 +60,7 @@
         "ai": "^7.1.5",
         "pg": "^8.23.1",
         "typeorm": "^1.1.4",
-        "typeorm-extension": "^4.8.0",
+        "typeorm-extension": "^4.9.0",
         "unplugin-swc": "^2.0.0"
     },
     "peerDependencies": {
