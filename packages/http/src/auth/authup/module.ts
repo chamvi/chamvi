@@ -73,15 +73,15 @@ export function authup(options: AuthupOptions): Authenticator {
     const unsupported = new Set<string>();
     const catalog = createCatalogCache(async () => {
         try {
-            const document = await options.catalog();
+            // a fresh object per load: a loader that updates and returns one object
+            // must not meet the projection cached for that object's earlier content,
+            // nor change what is checked below
+            const parsed = structuredClone(await options.catalog()) as AuthorizationCatalog;
 
             // a body that is not a catalog is a failed read, forgotten like a rejection
             // (building a snapshot is upstream's one check of the whole document)
-            await buildAuthorizationSnapshot({ catalog: document as AuthorizationCatalog, grants: [] });
+            await buildAuthorizationSnapshot({ catalog: parsed, grants: [] });
 
-            // a fresh object per load: a loader that updates and returns one object
-            // must not meet the projection cached for that object's earlier content
-            const parsed = structuredClone(document) as AuthorizationCatalog;
             const unreachable = parsed.permissions
                 .filter((entry) => entry.realmId === null && entry.policies === null)
                 .map((entry) => entry.name);

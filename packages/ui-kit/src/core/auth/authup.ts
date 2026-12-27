@@ -39,7 +39,8 @@ function clearPersisted(): void {
  * tab's `storage` (`createSessionCookies`), never in `document.cookie`.
  * It writes the id token and the last known user to `localStorage`
  * whatever the cookie functions, under `cookiePrefix`: those are removed as
- * soon as they are written, so nothing of a sign-in outlives the tab.
+ * soon as they are written, so nothing of a sign-in outlives the tab (an open
+ * page of the same origin can still see the write, as it can this storage).
  */
 export function createAuthupAdapter(
     app: App,
@@ -66,6 +67,7 @@ export function createAuthupAdapter(
     const store = injectStore(pinia, app);
     const dispatcher = injectStoreDispatcher(app);
 
+    // Upstream: authup/authup#4215 (removed after the write until the kit takes no local storage)
     // registered after the kit's own writers, so each runs right behind them
     dispatcher.on('idTokenUpdated', clearPersisted);
     dispatcher.on('userUpdated', clearPersisted);

@@ -62,11 +62,30 @@ async function login(options: (url: string) => AuthupModuleOptions) {
 }
 
 describe('createAuthupRemote', () => {
-    it('cancels a request authup does not answer in time', async () => {
-        const closed = Promise.withResolvers<void>();
-        const server = createServer((request) => {
-            request.on('close', () => closed.resolve());
+    it.each<[string, string, (remote: ReturnType<typeof createAuthupRemote>) => Promise<unknown>]>([
+        ['the token', 'POST /token', (remote) => remote.catalog()],
+        ['the catalog', 'GET /authorization', (remote) => remote.catalog()],
+        ['the own realm', 'POST /token/introspect', (remote) => remote.realm()],
+        ['a client by name', 'GET /clients', (remote) => remote.client('web', 'master')],
+        ['a verification', 'POST /token/introspect', (remote) => remote.verifier().verify('a-token')],
+    ])('cancels a request for %s authup does not answer in time', async (_label, stalled, call) => {
+        const cancelled = Promise.withResolvers<void>();
+        const server = createServer((request, response) => {
             request.resume();
+
+            if (`${request.method} ${request.url?.split('?')[0]}` === stalled) {
+                // closed without an answer: the client went away
+                response.on('close', () => cancelled.resolve());
+
+                return;
+            }
+
+            response.setHeader('content-type', 'application/json');
+            response.end(JSON.stringify({
+                access_token: 'own-token', 
+                token_type: 'Bearer', 
+                expires_in: 3_600, 
+            }));
         });
 
         await new Promise<void>((resolve) => {
@@ -81,10 +100,8 @@ describe('createAuthupRemote', () => {
         }, 50);
 
         try {
-            await expect(remote.catalog()).rejects.toThrow();
-            await expect(remote.verifier().verify('a-token')).rejects.toThrow();
-            // the connection went away: cancelled, not left waiting
-            await closed.promise;
+            await expect(call(remote)).rejects.toThrow();
+            await cancelled.promise;
         } finally {
             server.closeAllConnections();
             server.close();

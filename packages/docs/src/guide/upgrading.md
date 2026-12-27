@@ -27,7 +27,7 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 `@authup/*` peers move to `1.0.0-beta.82`: bump them together. authup renamed `PermissionPolicyBinding` to `Grant` and `isPermissionPolicyBinding()` to `isGrant()`; `PermissionBinding` of `@chamvi/access` keeps its name and shape. A catalog that lists one permission namespace twice is now refused when it loads, not at each login.
 
 - `@chamvi/http-kit`: a `refresh()` of `ClientAuthenticationHook` that rejects no longer calls `onUnauthorized`; resolve `false` to end the session.
-- `@chamvi/ui-kit`: `@authup/core-http-kit` is a peer dependency, and `createSessionCookies()` stores under the names it is given, so pass `cookiePrefix: AUTHUP_STORAGE_PREFIX` to the kit next to it.
+- `@chamvi/ui-kit`: `@authup/core-http-kit` is a peer dependency, and `createSessionCookies()` stores under the names it is given, so pass `cookiePrefix: AUTHUP_STORAGE_PREFIX` to the kit next to it. If you install the kit yourself, it also writes the id token and the user to `localStorage`, whatever cookie functions you give it: to keep a session in the tab, remove the keys below that prefix after `install()` and on every `idTokenUpdated` and `userUpdated` event of its dispatcher, as the dashboard does ([authup#4215](https://github.com/authup/authup/issues/4215)).
 
 ### `baileys` `7.3.0`
 

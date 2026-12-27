@@ -97,7 +97,7 @@ export function createAuthupRemote(options: AuthupModuleOptions, timeoutMs: numb
         },
         client: async (name, realm) => {
             // a client of its own: the entity APIs take no per-request authorization header
-            const lookup = new Client({ baseURL: url });
+            const lookup = new Client({ baseURL: url, timeout: timeoutMs });
 
             lookup.setHeader('authorization', await authorizationHeader());
 
