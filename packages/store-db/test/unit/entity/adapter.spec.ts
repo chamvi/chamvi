@@ -20,7 +20,9 @@ import {
     expect,
     it,
 } from 'vitest';
-import type { EntityContractParent } from '@chamvi/test-kit';
+import type { EntityManager, Repository } from 'typeorm';
+import type { EntityContractChild, EntityContractParent } from '@chamvi/test-kit';
+import type { EntityRepositoryAdapterOptions, EntityTransaction } from '../../../src/entity/types.ts';
 import { DatabaseUnavailableError } from '../../../src/error/index.ts';
 import { postgres } from '../../utils/database.ts';
 import { openFixtureDataSource } from '../../utils/entity/data-source.ts';
@@ -28,6 +30,7 @@ import type { FixtureDataSource } from '../../utils/entity/data-source.ts';
 import { QueryLog } from '../../utils/entity/logger.ts';
 import { createFixtureRepositories } from '../../utils/entity/repositories.ts';
 import type { FixtureRepositories } from '../../utils/entity/repositories.ts';
+import { FixtureRepository } from '../../utils/entity/repository.ts';
 import type { FixtureDriver } from '../../utils/entity/schemas.ts';
 
 const MARKER = 'marker-0815-content';
@@ -64,6 +67,29 @@ async function errorOf(promise: Promise<unknown>): Promise<unknown> {
     }
 
     return expect.unreachable('expected a rejection');
+}
+
+/** A parent repository with a child repository bound to its transactions, as an aggregate has. */
+class FamilyRepository extends FixtureRepository<EntityContractParent> {
+    readonly children: FixtureRepository<EntityContractChild>;
+
+    constructor(
+        repository: Repository<EntityContractParent>,
+        options: EntityRepositoryAdapterOptions<EntityContractParent, EntityContractParent>,
+        children: FixtureRepository<EntityContractChild>,
+    ) {
+        super(repository, options);
+        this.children = children;
+    }
+
+    override withManager(manager: EntityManager): this {
+        return new FamilyRepository(manager.getRepository(this.options.target), this.options, this.children.withManager(manager)) as this;
+    }
+
+    protected override bindTo(source: FamilyRepository, transaction: EntityTransaction): void {
+        super.bindTo(source, transaction);
+        this.bindChild(this.children, source.children);
+    }
 }
 
 const drivers: { driver: FixtureDriver; skip: boolean }[] = [
@@ -420,6 +446,52 @@ describe.each(drivers)('entity repository adapter on $driver', ({ driver, skip }
             expect(error).toBeInstanceOf(EntityConflictError);
             expect(next).toBe(error);
             expect(await parents.findOneById(uuid(2))).toBeNull();
+        });
+
+        it('after a caught failure nothing but the rollback is sent', async () => {
+            const { parents } = repositories;
+
+            await parents.save(parents.create(parentOf(1)));
+            log.clear();
+
+            await errorOf(parents.transaction(async (repository) => {
+                await errorOf(repository.save(repository.create(parentOf(2, { name: 'parent-1' }))));
+                await errorOf(repository.findOneById(uuid(1)));
+            }));
+
+            expect(log.queries.map((query) => query.split(' ')[0])).toEqual([
+                driver === 'postgres' ? 'START' : 'BEGIN',
+                'INSERT',
+                'ROLLBACK',
+            ]);
+        });
+
+        it('a caught error of a child repository keeps the child\'s label', async () => {
+            const family = new FamilyRepository(
+                fixture.dataSource.getRepository(fixture.schemas.parent),
+                {
+                    entity: 'parent', 
+                    alias: 'parent', 
+                    target: fixture.schemas.parent, 
+                },
+                repositories.children,
+            );
+            const child = {
+                id: uuid(11),
+                parentId: uuid(1),
+                label: 'c',
+            };
+
+            await family.save(family.create(parentOf(1)));
+
+            const error = await errorOf(family.transaction(async ({ children }) => {
+                await children.save(children.create(child));
+                await errorOf(children.save(children.create(child)));
+            }));
+
+            expect(error).toBeInstanceOf(EntityConflictError);
+            expect((error as Error).message).toContain('child');
+            expect(await family.children.findOneById(child.id)).toBeNull();
         });
 
         it('a caught error no statement raised rolls the transaction back too', async () => {

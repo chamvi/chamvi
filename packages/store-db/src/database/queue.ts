@@ -173,7 +173,8 @@ function createRunner(queue: Queue, shared: QueryRunner): QueryRunner {
             return Reflect.get(target, key, runner);
         },
         set(target, key, value) {
-            if (OWN_STATE.includes(key)) {
+            // a method replaced on this runner (typeorm-extension's `runInTransaction` does) stays this runner's
+            if (own.has(key) || OWN_STATE.includes(key)) {
                 own.set(key, value);
 
                 return true;
