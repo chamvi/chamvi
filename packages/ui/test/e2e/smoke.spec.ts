@@ -168,7 +168,8 @@ test('fonts are self-hosted, dark mode applies and phones get no sideways scroll
         expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(390);
     }
 
-    expect(await page.evaluate(() => document.fonts.check('700 16px "Geist Variable"'))).toBe(true);
+    // with a text: the default is a space, which every subset holds, so it asks for the unused ones too
+    expect(await page.evaluate(() => document.fonts.check('700 16px "Geist Variable"', 'Agents'))).toBe(true);
     expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
     // the dark page ground of the Cobalt tokens
     expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(8, 9, 11)');
