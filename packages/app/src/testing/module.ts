@@ -13,7 +13,12 @@ import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import { Application } from 'orkos';
 import { AppToken, ModuleName } from '../module/constants.ts';
-import { createStoppedError, reportingModule, resolveConnectionConfigReader } from '../module/helpers/index.ts';
+import {
+    createStoppedError,
+    flattenModules,
+    reportingModule,
+    resolveConnectionConfigReader,
+} from '../module/helpers/index.ts';
 import { runStartSteps } from '../module/start.ts';
 import type { AppContext } from '../module/types.ts';
 import { registerMemoryRepositories } from '../modules/repository/register.ts';
@@ -66,7 +71,7 @@ export function buildModuleHarness(options: ModuleHarnessOptions = {}): ModuleHa
 
     const application = new Application({
         container,
-        modules: (options.modules ?? []).map((module) => reportingModule(withServices(module), report)),
+        modules: flattenModules(options.modules ?? []).map((module) => reportingModule(withServices(module), report)),
     });
 
     return {

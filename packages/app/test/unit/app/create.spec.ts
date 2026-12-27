@@ -40,6 +40,11 @@ function named(name: string, calls: string[] = []): IModule {
     };
 }
 
+/** Every module of `app`, as the CLI reads them. */
+function modulesOf(app: object): IModule[] {
+    return Reflect.get(app, Symbol.for('chamvi.app.modules')) as IModule[];
+}
+
 describe('createApp', () => {
     it('is branded and side-effect free', () => {
         const calls: string[] = [];
@@ -81,6 +86,35 @@ describe('createApp', () => {
             .toThrow(new InvalidAgentDefinitionError('Two modules are named "a".'));
         expect(() => createApp({ agents: [agent], modules: [named(ModuleName.STORE), named(ModuleName.STORE)] }))
             .toThrow(InvalidAgentDefinitionError);
+    });
+
+    it('lists sub-modules before the module that brings them, one instance once', () => {
+        const shared = named('shared');
+        const store = named(ModuleName.STORE);
+        const first = { ...named('first'), modules: [shared, { ...named('nested'), modules: [shared] }] };
+        const second = { ...named('second'), modules: [shared, store] };
+        const modules = modulesOf(createApp({ agents: [agent], modules: [first, second] }));
+
+        expect(modules.map((module) => module.name).slice(-4)).toEqual(['shared', 'nested', 'first', 'second']);
+        expect(modules.filter((module) => module.name === ModuleName.STORE)).toEqual([store]);
+    });
+
+    it('ends for a module that brings itself', () => {
+        const loop: IModule = { ...named('loop') };
+
+        Object.assign(loop, { modules: [loop] });
+        expect(modulesOf(createApp({ agents: [agent], modules: [loop] })).filter((module) => module === loop)).toHaveLength(1);
+    });
+
+    it('throws for a sub-module whose name another module has, and for one that is no IModule instance', () => {
+        const parent = (modules: unknown) => ({ ...named('parent'), modules }) as IModule;
+
+        expect(() => createApp({ agents: [agent], modules: [named('a'), parent([named('a')])] }))
+            .toThrow(new InvalidAgentDefinitionError('Two modules are named "a".'));
+        expect(() => createApp({ agents: [agent], modules: [named('a'), parent([named('b'), 'config'])] }))
+            .toThrow(new InvalidAgentDefinitionError('modules[1].modules[1] must be an IModule instance.'));
+        expect(() => createApp({ agents: [agent], modules: [parent('config')] }))
+            .toThrow(new InvalidAgentDefinitionError('modules[0].modules must be an array of IModule instances.'));
     });
 
     it('throws for a module that is no IModule instance', () => {

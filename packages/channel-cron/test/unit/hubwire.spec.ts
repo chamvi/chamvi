@@ -208,6 +208,29 @@ describe('hubwire scheduled component', () => {
         expect(run.mock.calls.map(([ctx]) => ctx.scheduledAt.toISOString())).toEqual(['2026-10-25T00:00:00.000Z']);
     });
 
+    it.each([
+        ['0 0 ? * 1', '2026-01-05T00:00:00.000Z'],
+        ['0 0 3 * ?', '2026-01-03T00:00:00.000Z'],
+    ])('fires "%s" on its days only: "?" reads as "*"', async (schedule, matching) => {
+        const other = '2026-01-02T00:00:00.000Z';
+
+        for (const midnight of [other, matching]) {
+            clock = new ControllableClock(new Date(Date.parse(midnight) - 30_000));
+            lock = new MemoryScheduleLock({ clock });
+            await start(defineScheduledComponent({
+                clock,
+                name: 'job',
+                schedule,
+                timezone: 'UTC',
+                lock,
+                run,
+            }));
+            await advance(clock, 60_000);
+        }
+
+        expect(run.mock.calls.map(([ctx]) => ctx.scheduledAt.toISOString())).toEqual([matching]);
+    });
+
     it('fires several times an hour through both occurrences of a repeated hour', async () => {
         clock = new ControllableClock(new Date('2026-10-24T23:59:30Z'));
         lock = new MemoryScheduleLock({ clock });

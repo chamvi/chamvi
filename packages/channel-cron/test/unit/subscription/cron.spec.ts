@@ -25,23 +25,11 @@ describe('cron.on', () => {
         }
     });
 
-    // croner fires these every day, cron-parser reads `?` as `*`
     it.each([
-        ['0 0 1 * ?', 'week'],
-        ['0 0 0 1 * ?', 'week'],
-        [' 0  0 1-5 * ? ', 'week'],
-        ['0 0 L * ?', 'week'],
-        ['0 0 LW * ?', 'week'],
-        ['0 0 */2 * ?', 'week'],
-        ['0 0 ? * 1', 'month'],
-        ['0 0 0 ? * MON-FRI', 'month'],
-        ['0 0 ? * 5L', 'month'],
-    ])('rejects "%s": "?" beside a restricted day field', (expression, field) => {
-        expect(() => cron.on(expression)).toThrow(InvalidAgentDefinitionError);
-        expect(() => cron.on(expression)).toThrow(new RegExp(`use "\\*" instead of "\\?" as the day of the ${field}\\.$`));
-    });
-
-    it.each([
+        '0 0 1 * ?',
+        '0 0 LW * ?',
+        '0 0 ? * 1',
+        '0 0 0 ? * MON-FRI',
         '0 0 ? * ?',
         '0 0 ? * *',
         '0 0 * * ?',

@@ -16,9 +16,9 @@ import type { CronSubscriber, CronSubscriptionOptions } from './types.ts';
 /**
  * A subscription of `channel` (a cron channel's name) firing on
  * `expression`. Throws InvalidAgentDefinitionError for an expression or
- * timezone cron-parser refuses, `LW` in a list of days, `?` as one day field beside a restricted other one, an
- * unknown overlap policy, an empty id, or a `conversation` without a non-blank `text` (and vice versa) or with a
- * blank field.
+ * timezone cron-parser refuses, `LW` in a list of days, an unknown overlap
+ * policy, an empty id, or a `conversation` without a non-blank `text` (and
+ * vice versa) or with a blank field.
  */
 export function createCronSubscription(
     channel: string,
@@ -35,23 +35,12 @@ export function createCronSubscription(
         );
     }
 
-    // fields count from the end: a leading seconds field is optional
-    const fields = expression.trim().split(/\s+/);
-    const dayOfMonth = fields.at(-3);
-    const dayOfWeek = fields.at(-1);
+    // counted from the end: a leading seconds field is optional
+    const dayOfMonth = expression.trim().split(/\s+/).at(-3);
 
     // cron-parser reads `1,LW`, croner (which fires the ticks) only `LW` alone
     if (dayOfMonth?.includes('LW') && dayOfMonth !== 'LW') {
         throw new InvalidAgentDefinitionError(`Invalid cron expression "${expression}": LW must be the only day of the month.`);
-    }
-
-    // cron-parser reads `?` as `*`, croner as every day beside the days of the other field: it fires daily
-    if (dayOfWeek === '?' && dayOfMonth !== '*' && dayOfMonth !== '?') {
-        throw new InvalidAgentDefinitionError(`Invalid cron expression "${expression}": use "*" instead of "?" as the day of the week.`);
-    }
-
-    if (dayOfMonth === '?' && dayOfWeek !== '*' && dayOfWeek !== '?') {
-        throw new InvalidAgentDefinitionError(`Invalid cron expression "${expression}": use "*" instead of "?" as the day of the month.`);
     }
 
     if (options.timezone !== undefined) {

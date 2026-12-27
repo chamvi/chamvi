@@ -170,11 +170,15 @@ Send seconds and an offset (`Date.toISOString()` does). PostgreSQL also compares
 
 ### `?` in a cron expression
 
-`cron.on()` refuses `?` as one day field when the other one is restricted: `0 0 1 * ?` and `0 0 ? * 1` throw `InvalidAgentDefinitionError`. They ran every day, while the dashboard announced the first of the month or the Monday. Write `*`: `0 0 1 * *` and `0 0 * * 1`. Until now such an agent ran daily, so check what its extra runs did.
+An agent with `?` as one day field beside a restricted other one, such as `0 0 1 * ?` or `0 0 ? * 1`, ran every day, while the dashboard announced the first of the month or the Monday. It now runs on the announced days only: check what its extra runs did.
 
 ### Cron at a clock change
 
 In a zone with daylight saving time, cron subscriptions follow new rules on the two days of the change ([Timezones](/guide/scheduler#timezones)): `30 2 * * *` fires at 03:00 instead of 03:30 when 02:30 is skipped, and an expression with several hours or minutes, such as `*/15 * * * *` or `0 1,2 * * *`, runs through both occurrences of the repeated hour. Use `timezone: 'UTC'` for a schedule that must not change.
+
+### Mail accounts need an address to send from
+
+An account with `smtp` whose `address` (default the `user`) is no single email address is refused with `InvalidAgentDefinitionError`. With a plain login name there, the mail went out without a From header. Set `address`; an account that only reads is not affected.
 
 ### Telegram
 

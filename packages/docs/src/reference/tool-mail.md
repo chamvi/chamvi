@@ -121,7 +121,7 @@ type MailAccount = {
     security?: 'tls' | 'starttls' | 'plain';      // default tls
     user: string;
     password: string;                             // Gmail: an app password
-    address?: string;                             // default user
+    address?: string;                             // default user; with smtp one email address
     folders?: string[];                           // the folders searched and read
     gmail?: boolean;                              // default host === 'imap.gmail.com'
 };

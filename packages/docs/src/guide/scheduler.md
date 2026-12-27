@@ -14,8 +14,6 @@ npm install @chamvi/channel-cron @chamvi/core --save
 
 `LW` as the day of the month is the last weekday (Monday to Friday) of the month: `cron.on('0 8 LW * *', { timezone: 'Europe/Berlin' })` runs a monthly report on the last business day (public holidays are not known). It stands alone: `cron.on()` refuses it in a list (`1,LW`).
 
-In the two day fields, write `*` for "any day": `cron.on()` refuses `?` in one of them beside a restricted other one (`0 0 1 * ?`, `0 0 ? * 1`), which the scheduler would fire every day.
-
 A second cron channel (`cronChannel({ name: 'cron-eu' })`) has its own `on()`: its subscriptions fire only there, and `cron.on()` ones only on the channel named `cron`.
 
 ## One dispatch per tick

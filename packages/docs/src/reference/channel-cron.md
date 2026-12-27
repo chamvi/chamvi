@@ -37,7 +37,7 @@ const cron: CronSubscriber; // cron.on(expression, options?): a subscription of 
 
 <<< ../../../channel-cron/src/subscription/types.ts{ts}
 
-Throws `InvalidAgentDefinitionError` for an expression cron-parser refuses, `?` in one day field beside a restricted other one, an unknown timezone, an unknown `overlap`, an empty `id`, or a `conversation` without a non-blank `text` (and vice versa) or with a blank field. The id defaults to `cron:<expression>`. See [Inside a conversation](/guide/scheduler#inside-a-conversation).
+Throws `InvalidAgentDefinitionError` for an expression cron-parser refuses, an unknown timezone, an unknown `overlap`, an empty `id`, or a `conversation` without a non-blank `text` (and vice versa) or with a blank field. The id defaults to `cron:<expression>`. See [Inside a conversation](/guide/scheduler#inside-a-conversation).
 
 ## runJob
 

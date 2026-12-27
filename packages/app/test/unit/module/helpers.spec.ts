@@ -174,6 +174,33 @@ describe('reportingModule', () => {
         expect(harness.reported).toEqual([{ error: boom, context: { module: 'test:broken' } }]);
     });
 
+    it('sets a sub-module up through an application and reports its teardown throw', async () => {
+        const boom = new Error('teardown failed');
+        const calls: string[] = [];
+        const harness = await createHarness({
+            modules: [{
+                name: 'test:parent',
+                dependencies: ['test:child'],
+                async setup() {
+                    calls.push('parent');
+                },
+                modules: [{
+                    name: 'test:child',
+                    async setup() {
+                        calls.push('child');
+                    },
+                    async teardown() {
+                        throw boom;
+                    },
+                }],
+            }],
+        });
+
+        await harness.stop();
+        expect(calls).toEqual(['child', 'parent']);
+        expect(harness.reported).toEqual([{ error: boom, context: { module: 'test:child' } }]);
+    });
+
     it('keeps name and dependencies', () => {
         const module: IModule = {
             name: 'test:dep',

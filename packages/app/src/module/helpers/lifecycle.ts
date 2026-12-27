@@ -55,6 +55,8 @@ export async function runHooks(container: IContainer, phase: LifecyclePhase, ...
 /**
  * Wraps a module so a throwing `teardown` is reported (`{ module: name }`) as it
  * happens instead of rejecting the application's; everything else is delegated (internal).
+ * Its `modules` are left out: `flattenModules()` listed them, and orkos would
+ * register them again unwrapped.
  */
 export function reportingModule(module: IModule, report: AppContext['report']): IModule {
     const {
