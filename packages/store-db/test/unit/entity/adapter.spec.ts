@@ -405,6 +405,45 @@ describe.each(drivers)('entity repository adapter on $driver', ({ driver, skip }
             }
         });
 
+        it('a caught storage error still rolls the transaction back, and later calls rethrow it', async () => {
+            const { parents } = repositories;
+
+            await parents.save(parents.create(parentOf(1)));
+
+            let next: unknown;
+            const error = await errorOf(parents.transaction(async (repository) => {
+                await repository.save(repository.create(parentOf(2)));
+                await errorOf(repository.save(repository.create(parentOf(3, { name: 'parent-1' }))));
+                next = await errorOf(repository.findOneById(uuid(1)));
+            }));
+
+            expect(error).toBeInstanceOf(EntityConflictError);
+            expect(next).toBe(error);
+            expect(await parents.findOneById(uuid(2))).toBeNull();
+        });
+
+        it('a caught error no statement raised rolls the transaction back too', async () => {
+            const { parents, children } = repositories;
+
+            await parents.save(parents.create(parentOf(1)));
+
+            const error = await errorOf(children.transaction(async (repository) => {
+                await repository.save(repository.create({
+                    id: uuid(11),
+                    parentId: uuid(1),
+                    label: 'c',
+                }));
+                await errorOf(repository.save(repository.create({
+                    id: uuid(12),
+                    parentId: 'not-a-uuid',
+                    label: 'c',
+                })));
+            }));
+
+            expect(error).toBeInstanceOf(EntityRelationError);
+            expect(await children.findOneById(uuid(11))).toBeNull();
+        });
+
         it('a write outside a transaction waits for one in flight and never joins it', async () => {
             const { parents } = repositories;
             const failure = new Error('rejected');

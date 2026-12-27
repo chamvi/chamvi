@@ -78,6 +78,7 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
      */
     abstract withManager(manager: EntityManager): this;
 
+    // Upstream: tada5hi/typeorm-extension#1554 (own abort tracking until runInTransaction() covers it)
     async transaction<R>(fn: (repository: this) => Promise<R>): Promise<R> {
         if (this.tx) {
             this.assertOpen('transaction');
