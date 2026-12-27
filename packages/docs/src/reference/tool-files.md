@@ -58,7 +58,7 @@ Supported commands: `awk`, `base64`, `basename`, `cat`, `column`, `comm`, `cp`, 
 
 The interpreter uses the hardened execution profile, with loop, command and record budgets raised to 1,000,000 to suit the byte limit. Successful commands can return clipped diagnostics. The additive scratch reserve accommodates synthetic command/proc files alongside full selected input/output room; artifact caps remain exact. Work and scratch budgets stay finite, so arbitrarily long pipelines or intermediate expansion can exhaust them.
 
-Networking, custom commands, Python, JavaScript, SQL, archive commands and host executables are unavailable. The interpreter runs on a worker thread, ended at `timeoutMs` plus 2 seconds (exit 124) or above 512 MiB of heap (exit 137), so a stuck command cannot stall the host's event loop. A thread has no VM isolation or complete host-security boundary. Docker and Kubernetes remain the [coding workspace](/guide/workspaces) choices for Git, installing dependencies, builds, tests and servers.
+Networking, custom commands, Python, JavaScript, SQL, archive commands and host executables are unavailable. Each call runs in its own process, killed at `timeoutMs` plus 2 seconds (exit 124) or above 512 MiB of heap (exit 137), so a stuck command cannot stall the host and one out of memory cannot end it. A process is no complete host-security boundary. Docker and Kubernetes remain the [coding workspace](/guide/workspaces) choices for Git, installing dependencies, builds, tests and servers.
 
 ## Errors and cancellation
 

@@ -7,7 +7,7 @@
 
 import type { BashOptions, CommandName } from 'just-bash';
 
-/** Everything the interpreter thread needs; structured-cloned into it. */
+/** Everything the interpreter process needs; sent to it as a structured clone. */
 export type InterpreterJob = {
     command: string;
     files: Record<string, Uint8Array>;
