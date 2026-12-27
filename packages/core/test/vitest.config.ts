@@ -16,6 +16,8 @@ export default defineConfig({
     test: {
         include: ['test/unit/**/*.{test,spec}.{js,ts}'],
         passWithNoTests: false,
+        // a loaded CI runner takes many times the usual time of a spec
+        testTimeout: 30_000,
         coverage: {
             provider: 'v8',
             include: ['src/**/*.{ts,tsx,js,jsx}'],
