@@ -6,16 +6,22 @@
  */
 
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { ClientExtension } from '@modelcontextprotocol/client';
 import type { App } from 'routup';
 
 export type ConnectMcpOptions = {
     /** Applied to `tools/call` requests only, so the handshake is never aborted. */
     signal?: AbortSignal;
+    /** Client extensions; with any, the client negotiates protocol 2026-07-28 instead of the legacy handshake. */
+    extensions?: ClientExtension[];
 };
 
 /** An MCP client talking to `app.fetch` in-process, as the bearer `token`. */
 export async function connectMcp(app: App, token: string | undefined, options: ConnectMcpOptions = {}): Promise<Client> {
-    const client = new Client({ name: 'test', version: '0.0.0' });
+    const client = new Client({ name: 'test', version: '0.0.0' }, options.extensions ? {
+        extensions: options.extensions,
+        versionNegotiation: { mode: 'auto' },
+    } : {});
     const transport = new StreamableHTTPClientTransport(new URL('http://test/mcp'), {
         fetch: (url, init) => {
             const isCall = typeof init?.body === 'string' && init.body.includes('"tools/call"');

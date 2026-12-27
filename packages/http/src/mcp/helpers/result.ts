@@ -32,7 +32,7 @@ export function toolError(message: string): ToolErrorResult {
  * unmapped or retryable, or an @ebec/http error below 500. A storage error
  * never is: its message names an entity, an operation or a column.
  */
-function isToolRefusal(error: unknown): error is Error {
+export function isToolRefusal(error: unknown): error is Error {
     if (isStorageError(error)) {
         return false;
     }

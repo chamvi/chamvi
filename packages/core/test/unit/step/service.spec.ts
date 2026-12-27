@@ -10,6 +10,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import { defineQuery } from '@rapiq/core';
 import { RunStatus, STEP_STORED_ORDER } from '@chamvi/core-kit';
@@ -85,6 +86,20 @@ describe('StepService', () => {
 
         expect(await service.find(RUN_ID)).toEqual([steps[1], steps[0], steps[2]]);
         expect(await service.findOrFail(RUN_ID)).toEqual([steps[1], steps[0], steps[2]]);
+    });
+
+    it('find reads at most `limit` steps from an index on', async () => {
+        for (const step of [stepOf(0), stepOf(1, { name: 'a' }), stepOf(1, { name: 'b' }), stepOf(2)]) {
+            await service.create(step);
+        }
+
+        const findMany = vi.spyOn(MemoryStepRepository.prototype, 'findMany');
+
+        expect(await service.find(RUN_ID, { fromIndex: 1, limit: 2 })).toEqual([stepOf(1, { name: 'a' }), stepOf(1, { name: 'b' })]);
+        expect((await findMany.mock.results[0]!.value).data).toHaveLength(2);
+        expect(await service.find(RUN_ID, { fromIndex: 1 })).toHaveLength(3);
+        expect(await service.find(RUN_ID, { fromIndex: 3 })).toEqual([]);
+        findMany.mockRestore();
     });
 
     it('stores each step under a distinct uuid v7 row id in append order, and never returns it', async () => {

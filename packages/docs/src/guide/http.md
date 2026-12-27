@@ -78,7 +78,7 @@ To resume, send `Last-Event-ID` with the last step id you saw, or the query `?af
 
 The stream takes bearer tokens only, and browser `EventSource` cannot send an `Authorization` header. In a browser, read the stream with a fetch-based SSE reader (`fetch` plus an SSE parser over the response body) that sends `Authorization` and, on reconnect, `Last-Event-ID` (or `?after=`).
 
-An app holds at most `stream.maxOpen` (1000) open streams plus waiting MCP `run_<agent>` calls, on one counter. Over the cap a stream answers 503 with `Retry-After: 5`; retry after that many seconds.
+An app holds at most `stream.maxOpen` (1000) open streams, waiting MCP `run_<agent>` calls and [MCP event streams](#tasks-and-events), on one counter. Over the cap a stream answers 503 with `Retry-After: 5`; retry after that many seconds.
 
 ## Authentication and permissions
 
@@ -133,6 +133,33 @@ The invoker is a snapshot: a run keeps the grants it was started with, even when
 - Tool arguments and results are never recorded. Error messages and resource URIs can be.
 - Leave it off when another instrumentation already covers the MCP SDK, or every call is recorded twice.
 - The SDK adds trace context to what it sends to the client. Register a trace-context-only propagator (`W3CTraceContextPropagator`) when baggage must not reach it.
+
+### Tasks and events
+
+Two extensions of MCP protocol 2026-07-28 are opt-in. Both are experimental in the MCP SDK and may change with it; a client that does not declare one sees no difference.
+
+`createHttpApp({ mcp: { tasks: true } })` answers a `run_<agent>` call of a client that declares the Tasks extension with a task handle, so the client follows a long run with `tasks/get` and `tasks/cancel` instead of holding a request:
+
+- The task id is the run id, and the task's state is the run's. It answers after a restart and on every replica, and never expires.
+- `waitSeconds` still waits first. A run that settled by then is answered as an ordinary result.
+- A completed or failed run is a `completed` task with the result `run_<agent>` gives for it (`status` tells them apart, `deduplicated` is always `false`), a cancelled run a `cancelled` task, any other `working`.
+- A pending approval stays `working`: its `statusMessage` names the run id and approval id to answer with `approve_run`. A task never asks for input itself.
+- Only the principal that started the run over MCP (same `kind` and `id`) reaches its task; anyone else gets `Task not found`. The [read rule](#permissions) decides whether it carries content, and a cancel needs `chamvi_run_cancel`.
+
+`createHttpApp({ mcp: { events: true } })` serves two event types of the Events extension, by poll and push (no webhooks), with the argument `{ runId }`:
+
+| Event | Payload | Cursor |
+|---|---|---|
+| `run.updated` | The run, as `GET /runs/:id` without steps | The state last seen: delivers the latest state, not every one in between |
+| `run.step` | The step | The last step seen: its index, plus `.<n>` in the rare case that `n` steps share it; `-1` replays every step |
+
+A subscription without a cursor starts from now. Every check reads the store (each `stream.pollMs` for a push stream), so cursors work across restarts and replicas, and applies the read rule again: a run the principal may not read, or no longer may, is `Run not found`. A push stream keeps the grants of the request that opened it, a poll brings its own. Live model output is not an event; use the [run stream](#following-a-run).
+
+A push stream ends once the run settled and every event was sent, with an `unsupported` error (`The run settled (completed), no event follows.`): it carries no result the last event did not. So does one opened on a settled run without a cursor, which gets no event at all: read the run with `get_run`. A poll of a settled run is empty; stop polling when `run.updated` reports `completed`, `failed` or `cancelled`.
+
+A push stream takes a `stream.maxOpen` slot until it ends. One principal holds at most `stream.maxOpen` subscriptions, polled runs of the last 30 seconds included, and an app four times as many. Over a limit a subscription is refused (`resourceExhausted`).
+
+### Idempotency and clients
 
 An MCP start dedupes its `idempotencyKey` under `<agent>:mcp:<kind>:<id>`, a REST start under `<agent>:http:<kind>:<id>` (the principal's `kind` and `id`, URI-encoded): one key used over both transports, or by two principals, creates two runs. A client registers the endpoint like any HTTP MCP server:
 

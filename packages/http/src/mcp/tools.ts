@@ -9,10 +9,17 @@ import { InvalidAgentDefinitionError, canReadAgentContent, canRunAgent } from '@
 import {
     RunStatus,
 } from '@chamvi/core-kit';
-import type { RunStatusLiteral } from '@chamvi/core-kit';
+import type { Run, RunStatusLiteral } from '@chamvi/core-kit';
 import type { Agent } from '@chamvi/core';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
-import type { McpServer, StandardSchemaWithJSON, ToolCallback } from '@modelcontextprotocol/server';
+import type {
+    McpServer,
+    StandardSchemaWithJSON,
+    ToolCallback,
+    ToolResultWithStructuredContent,
+} from '@modelcontextprotocol/server';
+import { declaresTasksExtension } from '@modelcontextprotocol/server/ext/tasks';
+import type { TaskToolResult, TasksExtension } from '@modelcontextprotocol/server/ext/tasks';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT } from '../app/constants.ts';
 import { acquireStreamSlot } from '../app/helpers/index.ts';
@@ -21,6 +28,7 @@ import { buildActorContext } from '../auth/helpers/index.ts';
 import type { Principal } from '../auth/types.ts';
 import { MCP_CHANNEL_NAME } from '../channels/constants.ts';
 import { findHttpSubscription, serializeRun } from '../runs/helpers/index.ts';
+import { isSettled } from '../runs/stream/helpers.ts';
 import {
     DEFAULT_MCP_MAX_WAIT_SECONDS,
     DEFAULT_MCP_NAME,
@@ -216,6 +224,8 @@ export function assertMcpRunTool(agent: Agent): void {
         version: DEFAULT_MCP_VERSION,
         maxWaitSeconds: DEFAULT_MCP_MAX_WAIT_SECONDS,
         openTelemetry: false,
+        tasks: false,
+        events: false,
     });
 }
 
@@ -272,6 +282,7 @@ async function registerRunTool(
     tool: McpRunTool,
     extra: McpRequestExtra,
     options: McpEndpointOptions,
+    tasks: TasksExtension | undefined,
 ): Promise<void> {
     const { agent, subscription } = tool;
 
@@ -291,11 +302,34 @@ async function registerRunTool(
             ...(args.address !== undefined ? { address: args.address } : {}),
         }, extra.principal);
 
+        const answer = async (run: Run, approval?: Run) => {
+            // the result carries content of the run and of a descendant waiting on an approval
+            const actor = buildActorContext(extra.principal, ctx.clock);
+            const readable = await canReadAgentContent(actor, run.agent, ctx.agents) &&
+                (!approval || await canReadAgentContent(actor, approval.agent, ctx.agents));
+
+            return toolResult(toRunToolResult(run, deduplicated, readable, approval));
+        };
+        // a client that declares the Tasks extension follows an unsettled run as a task
+        const extension = tasks && declaresTasksExtension(toolCtx) ? tasks : undefined;
+        const answerTask = async (task: TasksExtension, run: Run | undefined) => {
+            if (run && isSettled(run)) {
+                return answer(run);
+            }
+
+            // the SDK passes a handle (`resultType: 'task'`) on without the output schema
+            return await task.create(toolCtx, { context: { runId } }) as TaskToolResult & ToolResultWithStructuredContent<RunToolResult>;
+        };
         const waitSeconds = Math.min(args.waitSeconds ?? 0, options.maxWaitSeconds);
         // a wait holds one stream.maxOpen slot; over the cap the dispatched run is answered at once
         const release = waitSeconds > 0 ? acquireStreamSlot(ctx) : undefined;
 
         if (!release) {
+            if (extension) {
+                // a run started just now has not settled
+                return answerTask(extension, deduplicated ? await ctx.runService.findOne(runId) : undefined);
+            }
+
             const status = deduplicated ? (await ctx.runService.findOne(runId))?.status ?? RunStatus.QUEUED : RunStatus.QUEUED;
 
             return toolResult({
@@ -315,12 +349,7 @@ async function registerRunTool(
                 signal,
             });
 
-            // the result carries content of the run and of a descendant waiting on an approval
-            const actor = buildActorContext(extra.principal, ctx.clock);
-            const readable = await canReadAgentContent(actor, run.agent, ctx.agents) &&
-                (!approval || await canReadAgentContent(actor, approval.agent, ctx.agents));
-
-            return toolResult(toRunToolResult(run, deduplicated, readable, approval));
+            return extension ? await answerTask(extension, run) : await answer(run, approval);
         } finally {
             release();
         }
@@ -351,10 +380,11 @@ export async function registerTools(
     runTools: McpRunTool[],
     extra: McpRequestExtra,
     options: McpEndpointOptions,
+    tasks: TasksExtension | undefined,
 ): Promise<void> {
     // in definition order, so the tool list keeps the agents' order
     for (const tool of runTools) {
-        await registerRunTool(server, ctx, services, tool, extra, options);
+        await registerRunTool(server, ctx, services, tool, extra, options, tasks);
     }
 
     registerReadTools(server, ctx, services, extra.principal);
