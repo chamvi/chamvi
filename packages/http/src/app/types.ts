@@ -56,6 +56,21 @@ export type McpOptions = {
      * Default: false.
      */
     openTelemetry?: boolean;
+    /**
+     * Answers a `run_<agent>` call of a client that declares the MCP Tasks
+     * extension (protocol 2026-07-28) with a task handle whose id is the run
+     * id, followed with `tasks/get` and `tasks/cancel`; every other client
+     * keeps the ordinary result. The extension is experimental in the MCP
+     * SDK. Default: false.
+     */
+    tasks?: boolean;
+    /**
+     * Serves `run.updated` and `run.step` as events of the MCP Events
+     * extension (protocol 2026-07-28), by poll and push, for the runs the
+     * principal may read. A push stream takes a `stream.maxOpen` slot. The
+     * extension is experimental in the MCP SDK. Default: false.
+     */
+    events?: boolean;
 };
 
 export type HttpAppOptions = {
@@ -100,7 +115,7 @@ export type HttpAppOptions = {
         /** How often a stream polls the store for runs executing elsewhere. Default: 2 s. */
         pollMs?: number;
         /**
-         * Open SSE run streams plus waiting MCP `run_<agent>` calls, per app
+         * Open SSE run streams, waiting MCP `run_<agent>` calls and MCP event streams, per app
          * (a positive integer). Over it a stream answers 503 with
          * `Retry-After`, an MCP call answers without waiting. Default: 1000.
          */
@@ -279,7 +294,7 @@ export type HttpContext = {
     streamPollMs: number;
     /** Cap on `openStreams`. */
     maxOpenStreams: number;
-    /** Open SSE run streams plus waiting MCP `run_<agent>` calls. */
+    /** Open SSE run streams, waiting MCP `run_<agent>` calls and MCP event streams. */
     openStreams: number;
     readyTimeoutMs: number;
     clock: IClock;

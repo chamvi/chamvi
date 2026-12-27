@@ -21,7 +21,9 @@ import {
     DEFAULT_MCP_VERSION,
     MCP_PATH,
 } from './constants.ts';
+import { RunEvents } from './events/index.ts';
 import { readRequestExtra, toSdkLogger } from './helpers/index.ts';
+import { createRunTasks } from './tasks/index.ts';
 import { createRunToolSource, registerTools } from './tools.ts';
 import type { McpEndpointOptions, McpRequestExtra, McpServices } from './types.ts';
 
@@ -44,7 +46,10 @@ export function createMcpEndpoint(ctx: HttpContext, services: McpServices, optio
     // absent, the SDK's default (console) stays
     const logger = ctx.logger && toSdkLogger(ctx.logger);
 
-    return createMcpHandler(async ({ authInfo }) => {
+    // shared by the requests: it holds the open event streams
+    const events = options.events ? new RunEvents(ctx, services.runs) : undefined;
+
+    const handler = createMcpHandler(async ({ authInfo }) => {
         const extra = readRequestExtra(authInfo?.extra);
 
         // the route always passes them; a request without them cannot reach here
@@ -52,15 +57,32 @@ export function createMcpEndpoint(ctx: HttpContext, services: McpServices, optio
             throw new UnauthorizedError({ message: 'Authentication required.' });
         }
 
+        const tasks = options.tasks ? createRunTasks(ctx, services.runs, extra.principal) : undefined;
+        const extensions = [tasks, events?.extension].filter((extension) => extension !== undefined);
+
         const server = new McpServer({ name: options.name, version: options.version }, {
             openTelemetry: options.openTelemetry,
             ...(logger && { logger }),
+            ...(extensions.length > 0 && { extensions }),
         });
 
-        await registerTools(server, ctx, services, runTools(), extra, options);
+        await registerTools(server, ctx, services, runTools(), extra, options, tasks);
 
         return server;
     }, { maxRequestBodySize: ctx.bodyLimit, ...(logger && { logger }) });
+
+    if (!events) {
+        return handler;
+    }
+
+    return {
+        ...handler,
+        fetch: (request, init) => {
+            const extra = readRequestExtra(init?.authInfo?.extra);
+
+            return extra ? events.run(extra.principal, () => handler.fetch(request, init)) : handler.fetch(request, init);
+        },
+    };
 }
 
 /** Mounts the MCP endpoint at `/mcp` (authenticated); the app's shutdown hook ends open waits and closes it. */
@@ -70,6 +92,8 @@ export function registerMcpRoutes(app: App, ctx: HttpContext, services: McpServi
         version: options.version ?? DEFAULT_MCP_VERSION,
         maxWaitSeconds: options.maxWaitSeconds ?? DEFAULT_MCP_MAX_WAIT_SECONDS,
         openTelemetry: options.openTelemetry ?? false,
+        tasks: options.tasks ?? false,
+        events: options.events ?? false,
     });
 
     // ends run_<agent> waits on shutdown: the legacy stateless path is not torn down by handler.close()
