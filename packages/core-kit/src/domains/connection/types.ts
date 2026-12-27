@@ -212,8 +212,17 @@ export type ConnectionSecretValues = Record<string, string | null>;
  * a reset or a delete and create since then answers 409 `connection_changed`.
  */
 export type ConnectionSaveBody = {
+    /**
+     * @isInt
+     * @minimum 0
+     */
     revision: number;
-    /** Absent when the view had none (no row yet). */
+    /**
+     * Absent when the view had none (no row yet).
+     *
+     * @minLength 1
+     * @maxLength 64
+     */
     generation?: string;
     /** The complete settings: replaces the stored ones. Absent keeps them. */
     settings?: Record<string, unknown>;
@@ -231,6 +240,10 @@ export type ConnectionResetBody = Pick<ConnectionSaveBody, 'revision' | 'generat
 
 /** `POST /connection-types/{type}/connections`; `secrets` by field name. */
 export type ConnectionCreateBody = {
+    /**
+     * @minLength 1
+     * @maxLength 64
+     */
     account: string;
     settings: Record<string, unknown>;
     secrets?: ConnectionSecretValues;

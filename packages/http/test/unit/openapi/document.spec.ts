@@ -340,13 +340,16 @@ function collectRefs(doc: Document, value: unknown, out: Set<string>): void {
     }
 }
 
-// Upstream: tada5hi/trapi#985 (the limits stay out until trapi reads them from a property)
+/** The limits a JSDoc tag of a body type states. */
+const LIMITS = ['minLength', 'maxLength', 'minItems', 'maxItems', 'minimum', 'maximum'];
+
 /**
  * Every difference between a documented schema and what the validator
- * describes: properties, `required` and the type (an integer is documented
- * as a `number`), not the limits.
+ * describes: properties, `required`, the type and the limits. The limits
+ * of an array's items have no tag in trapi and patterns are not tagged: both
+ * stay out.
  */
-function diffContract(doc: Document, documented: Schema, described: Schema, label: string): string[] {
+function diffContract(doc: Document, documented: Schema, described: Schema, label: string, isItem = false): string[] {
     const schema = resolve(doc, documented);
     const output: string[] = [];
     const compare = (what: string, actual: unknown, expected: unknown) => {
@@ -356,7 +359,13 @@ function diffContract(doc: Document, documented: Schema, described: Schema, labe
     };
 
     if (described.type) {
-        compare('type', schema.type, described.type === 'integer' ? 'number' : described.type);
+        compare('type', schema.type, described.type);
+    }
+
+    if (!isItem) {
+        for (const limit of LIMITS) {
+            compare(limit, schema[limit], described[limit]);
+        }
     }
 
     if (isObject(described.properties)) {
@@ -369,7 +378,7 @@ function diffContract(doc: Document, documented: Schema, described: Schema, labe
     }
 
     if (isObject(described.items)) {
-        output.push(...diffContract(doc, schema.items ?? {}, described.items, `${label}[]`));
+        output.push(...diffContract(doc, schema.items ?? {}, described.items, `${label}[]`, true));
     }
 
     return output;

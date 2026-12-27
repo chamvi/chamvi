@@ -47,6 +47,10 @@ export type ArtifactInput = {
 export type AttachmentRequestBody = {
     /** `type/subtype`, e.g. `image/png`. */
     mediaType: string;
+    /**
+     * @minLength 1
+     * @maxLength 255
+     */
     filename?: string;
     /** The bytes in base64. */
     data: string;

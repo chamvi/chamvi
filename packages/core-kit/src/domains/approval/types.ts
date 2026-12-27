@@ -20,10 +20,20 @@ export type ApprovalOption = {
 
 /** `POST /runs/{id}/approve`. */
 export type ApproveBody = {
-    /** The wait point being answered. */
+    /**
+     * The wait point being answered.
+     *
+     * @minLength 1
+     * @maxLength 255
+     */
     approvalId: string;
     approved: boolean;
+    /** @maxLength 1000 */
     reason?: string;
-    /** The chosen option ids of a wait point with options; none on a denial. */
+    /**
+     * The chosen option ids of a wait point with options; none on a denial.
+     *
+     * @maxItems 20
+     */
     selected?: string[];
 };

@@ -16,5 +16,6 @@ export type AuthorizationCheckView = {
 
 /** `POST /authorization/check`: the permission names to check, all of them when absent. */
 export type AuthorizationCheckBody = {
+    /** @maxItems 64 */
     names?: string[];
 };

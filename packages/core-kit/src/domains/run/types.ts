@@ -130,7 +130,7 @@ export type Run = {
     /**
      * The run that dispatched this one (`trigger.parent.runId` of a
      * `dispatch` parent; a peer parent names another app's run and sets
-     * none); set by the run service at create, never from the caller.
+     * none); set when the run is created, never from the caller.
      */
     parentRunId?: string;
     waiting?: WaitPoint;

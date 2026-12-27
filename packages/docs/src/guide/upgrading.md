@@ -33,6 +33,10 @@ The memory repositories store in [`@repoly/memory`](https://www.npmjs.com/packag
 - Removing a row waits for an open transaction that wrote a row referencing it, as on PostgreSQL. The removal is then refused with `EntityRelationError`, where the other transaction's commit was.
 - `findMany` copies every matching row before it pages: about 8 ms for a page of an unfiltered list of 5,000 runs, under 1 ms before. A read by key takes about 0.03 ms at any size.
 
+### `@routup/decorators` 5.7
+
+`@chamvi/app` and `@chamvi/http` need `@routup/decorators` `^5.7.0`. An app that generates an OpenAPI document of its controllers can move to `@trapi/cli` 3, which needs TypeScript 7.1.2; `@trapi/cli` 2 with TypeScript 6 keeps working.
+
 ### `readConfig()` errors
 
 `readConfig()` of `@chamvi/app` reports every invalid variable at once, one line each (`- PORT / "http.port": is invalid (value_invalid).`), instead of the first one with its rule. A value of only whitespace is refused for every variable; `AGENTS='  '` was unset before. An empty value stays unset.

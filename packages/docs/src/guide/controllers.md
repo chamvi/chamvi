@@ -65,7 +65,7 @@ A class-level middleware (`@DController('/notes', [ForceLoggedInMiddleware])`) r
 
 ## OpenAPI document
 
-chamvi's `/openapi.json` and `/docs` describe its own routes. An app adds its controllers to them with a document of its own, generated with [trapi](https://www.npmjs.com/package/@trapi/cli) (`npm install @trapi/cli@2 --save-dev`; version 3 cannot load the preset yet) and the `@routup/decorators/preset`, with paths relative to `basePath` like chamvi's:
+chamvi's `/openapi.json` and `/docs` describe its own routes. An app adds its controllers to them with a document of its own, generated with [trapi](https://www.npmjs.com/package/@trapi/cli) (`npm install @trapi/cli@3 --save-dev`, which needs TypeScript 7.1.2 or newer; an app on TypeScript 6 installs `@trapi/cli@2`) and the `@routup/decorators/preset`, with paths relative to `basePath` like chamvi's:
 
 <<< @/snippets/controllers/trapi.config.ts#trapi
 
