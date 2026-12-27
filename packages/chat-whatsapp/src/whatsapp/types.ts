@@ -161,16 +161,8 @@ export type WhatsAppMediaDownloadOptions = {
     maxBytes: number;
 };
 
-/** Downloads a media message's bytes, bounded; default downloadWhatsAppMedia (Baileys' keys, chamvi's own fetch and decrypt). */
+/** Downloads a media message's bytes, bounded; default downloadWhatsAppMedia (Baileys' stream mode, cut at the bound). */
 export type WhatsAppMediaDownload = (message: WAMessage, socket: WhatsAppSocket, options: WhatsAppMediaDownloadOptions) => Promise<Uint8Array>;
-
-/** The fetch the download uses (internal; global fetch, tests pass a fake). */
-export type WhatsAppMediaFetch = (url: string, init: {
-    headers: Record<string, string>;
-    /** the download follows redirects itself, checking each target */
-    redirect: 'manual';
-    signal: AbortSignal;
-}) => Promise<Response>;
 
 /** Makes a socket; default Baileys' makeWASocket. */
 export type WhatsAppSocketFactory = (config: UserFacingSocketConfig) => WhatsAppSocket;
