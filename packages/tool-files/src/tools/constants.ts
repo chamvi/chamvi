@@ -14,7 +14,7 @@ export const FILES_TIMEOUT_MS = 30_000;
 export const FILES_MAX_COMMAND_BYTES = 16_384;
 export const FILES_MAX_DIAGNOSTIC_BYTES = 65_536;
 export const FILES_FILESYSTEM_OVERHEAD_BYTES = 65_536;
-/** Headroom after the interpreter's own deadline, covering thread startup, before the thread is terminated. */
+/** Headroom after the interpreter's own deadline, covering process startup, before the process is killed. */
 export const FILES_WORKER_GRACE_MS = 2_000;
 export const FILES_WORKER_HEAP_MB = 512;
 

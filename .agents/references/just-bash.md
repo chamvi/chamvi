@@ -4,7 +4,7 @@ Pinned dependency: **`just-bash@3.6.0`**, exact in `packages/tool-files/package.
 
 | Published 3.6.0 interface/source | chamvi consumer | Contract to preserve |
 |---|---|---|
-| `dist/Bash.d.ts`: `BashOptions`, `Bash`, `ExecOptions`; bundled `dist/bundle/index.js` | `packages/tool-files/src/runner/worker.ts` | New `Bash` per call on its own thread, cwd `/workspace`, selected `InitialFiles` byte buffers only; `exec(command)`, cancellation terminates the thread |
+| `dist/Bash.d.ts`: `BashOptions`, `Bash`, `ExecOptions`; bundled `dist/bundle/index.js` | `packages/tool-files/src/runner/worker.ts` | New `Bash` per call in its own process, cwd `/workspace`, selected `InitialFiles` byte buffers only; `exec(command)`, cancellation kills the process |
 | `dist/limits.d.ts`: `ExecutionLimits`, `ExecutionLimitProfile`, `resolveLimits()` | `tools/process.ts`, `options/module.ts` | Explicit `hardened` profile; execution/source limits; cumulative work output `max(65_536, maxBytes * 4)` and filesystem `65_536 + maxBytes * 2`; count budgets raised by `FILES_RECORD_BUDGETS`, other hardened budgets remain active |
 | `dist/commands/registry.d.ts`: `CommandName` | `tools/constants.ts`: `FILES_COMMANDS` | Fixed data-command allowlist; no automatic expansion when upstream adds commands |
 | `dist/fs/in-memory-fs/in-memory-fs.d.ts`, `dist/fs/interface.d.ts`: `lstat()`, `readFileBuffer()` | `runner/worker.ts`: output preflight/staging | Regular-file and byte-size checks before raw reads/publication; byte-preserving output buffers |

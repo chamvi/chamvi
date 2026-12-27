@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { parentPort, workerData } from 'node:worker_threads';
+import { Worker } from 'node:worker_threads';
 import { Bash, decodeBytesToUtf8, stdoutAsBytes } from 'just-bash';
 import { aggregateLimitMessage } from './helpers.ts';
 import type { InterpreterJob, InterpreterOutcome } from './types.ts';
@@ -93,4 +93,20 @@ async function run(job: InterpreterJob): Promise<InterpreterOutcome> {
     return completed;
 }
 
-parentPort!.postMessage(await run(workerData as InterpreterJob));
+// a signal to the process group ends the host's runs through its drain, not this one before them
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => undefined);
+}
+
+process.once('disconnect', () => process.exit());
+
+// A long operation never lets this thread see the disconnect: another one watches for the end of the host,
+// whose pid is an argument, since the host may be gone before the thread starts.
+new Worker(`
+    const { workerData: host } = require('node:worker_threads');
+    setInterval(() => process.ppid === host || process.kill(process.pid, 'SIGKILL'), 500);
+`, { eval: true, workerData: Number(process.argv[2]) }).unref();
+
+process.once('message', async (job) => {
+    process.send!(await run(job as InterpreterJob));
+});
