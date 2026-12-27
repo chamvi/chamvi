@@ -155,7 +155,9 @@ Two extensions of MCP protocol 2026-07-28 are opt-in. Both are experimental in t
 
 A subscription without a cursor starts from now. Every check reads the store (each `stream.pollMs` for a push stream), so cursors work across restarts and replicas, and applies the read rule again: a run the principal may not read, or no longer may, is `Run not found`. A push stream keeps the grants of the request that opened it, a poll brings its own. Live model output is not an event; use the [run stream](#following-a-run).
 
-A settled run sends nothing more, but the subscription stays open: end it when `run.updated` reports `completed`, `failed` or `cancelled`. A push stream takes a `stream.maxOpen` slot until then, and one principal holds at most a quarter of `stream.maxOpen` subscriptions; over either limit a subscription is refused (`resourceExhausted`).
+A push stream ends once the run settled and every event was sent, with an `unsupported` error (`The run settled (completed), no event follows.`): it carries no result the last event did not. So does one opened on a settled run without a cursor, which gets no event at all: read the run with `get_run`. A poll of a settled run is empty; stop polling when `run.updated` reports `completed`, `failed` or `cancelled`.
+
+A push stream takes a `stream.maxOpen` slot until it ends. One principal holds at most `stream.maxOpen` subscriptions, polled runs of the last 30 seconds included, and an app four times as many. Over a limit a subscription is refused (`resourceExhausted`).
 
 ### Idempotency and clients
 

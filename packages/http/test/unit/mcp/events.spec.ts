@@ -358,6 +358,84 @@ describe('mcp events', () => {
         await vi.waitFor(() => expect(setup.ctx.openStreams).toBe(0));
     });
 
+    it('ends a push stream once the run settled, and frees its slot', async () => {
+        const setup = createContextApp({ stream: { maxOpen: 1 } });
+        const runId = await dispatchRun(setup);
+        const { events } = await connectEvents(setup.app, 'a');
+
+        for (const name of ['run.updated', 'run.step']) {
+            const subscription = await events.subscribe({
+                name,
+                arguments: { runId },
+                delivery: 'push',
+            });
+
+            // the second subscription opens on the settled run
+            await setup.engine.start();
+            await setup.engine.idle();
+
+            const seen: Record<string, unknown>[] = [];
+
+            await expect((async () => {
+                for await (const event of subscription) {
+                    seen.push(event.data);
+                }
+            })()).rejects.toMatchObject({ kind: 'unsupported', message: 'The run settled (completed), no event follows.' });
+
+            if (name === 'run.updated') {
+                expect(seen.at(-1)).toMatchObject({ status: 'completed' });
+            }
+
+            await vi.waitFor(() => expect(setup.ctx.openStreams).toBe(0));
+        }
+    });
+
+    it('delivers every step to a stream that replays a settled run before it ends', async () => {
+        const setup = createEventApp();
+        const runId = await completedRun(setup);
+        const steps = await setup.store.stepService.find(runId);
+        const { events } = await connectEvents(setup.app, ADMIN_TOKEN);
+        const subscription = await events.subscribe({
+            name: 'run.step',
+            arguments: { runId },
+            delivery: 'push',
+            cursor: '-1',
+        });
+        const seen: unknown[] = [];
+
+        await expect((async () => {
+            for await (const event of subscription) {
+                seen.push(event.data.index);
+            }
+        })()).rejects.toMatchObject({ kind: 'unsupported' });
+        expect(steps.length).toBeGreaterThan(0);
+        expect(seen).toEqual(steps.map((step) => step.index));
+    });
+
+    it('polls take no room from push streams', async () => {
+        const setup = createContextApp({ stream: { maxOpen: 2 } });
+        const { events } = await connectEvents(setup.app, 'a');
+
+        for (let i = 0; i < 2; i++) {
+            const polled = await events.subscribe({
+                name: 'run.updated',
+                arguments: { runId: await dispatchRun(setup) },
+                delivery: 'poll',
+            });
+
+            await polled.cancel();
+        }
+
+        const b = await connectEvents(setup.app, 'b');
+
+        await b.events.subscribe({
+            name: 'run.updated',
+            arguments: { runId: await dispatchRun(setup) },
+            delivery: 'push',
+        });
+        expect(setup.ctx.openStreams).toBe(1);
+    });
+
     it('is refused while a run stream or wait holds the last slot', async () => {
         const setup = createContextApp({ stream: { maxOpen: 1 } });
         const runId = await dispatchRun(setup);

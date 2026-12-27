@@ -47,6 +47,11 @@ export function unknownRun(): EventsError {
     return new EventsError('notFound', 'Run not found');
 }
 
+/** Ends a push stream; not `notFound`, which says the run can not be read. */
+export function settledRun(run: Run): EventsError {
+    return new EventsError('unsupported', `The run settled (${run.status}), no event follows.`);
+}
+
 /** The state `run.updated` compares: usage too, since two steps within one millisecond leave `updatedAt` equal. */
 export function toRunCursor(run: Run): string {
     return [run.updatedAt.getTime(), run.status, run.usage.inputTokens, run.usage.outputTokens].join(':');

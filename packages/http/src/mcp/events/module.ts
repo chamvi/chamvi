@@ -15,15 +15,23 @@ import { acquireStreamSlot } from '../../app/helpers/index.ts';
 import type { HttpContext } from '../../app/types.ts';
 import type { Principal } from '../../auth/types.ts';
 import { serializeRun, serializeStep } from '../../runs/helpers/index.ts';
+import { isSettled } from '../../runs/stream/helpers.ts';
 import type { IRunHttpService } from '../../runs/types.ts';
 import { readRequestExtra, toPrincipalKey, toProtocolError } from '../helpers/index.ts';
-import { RUN_STEP_EVENT, RUN_STEP_PAGE, RUN_UPDATED_EVENT } from './constants.ts';
+import {
+    POLL_LEASE_MS,
+    RUN_STEP_EVENT,
+    RUN_STEP_PAGE,
+    RUN_UPDATED_EVENT,
+    SUBSCRIPTIONS_PER_STREAM,
+} from './constants.ts';
 import {
     RUN_EVENT_INPUT,
     RUN_PAYLOAD,
     STEP_PAYLOAD,
     lastStepIndex,
     parseStepCursor,
+    settledRun,
     toPayload,
     toRunCursor,
     unknownRun,
@@ -59,7 +67,9 @@ export class RunEvents {
 
                 return extra ? toPrincipalKey(extra.principal) : null;
             },
-            maxSubscriptions: ctx.maxOpenStreams,
+            maxSubscriptions: ctx.maxOpenStreams * SUBSCRIPTIONS_PER_STREAM,
+            // the SDK asks a client to poll at least twice within it
+            pollSubscriptionTtlMs: Math.max(POLL_LEASE_MS, ctx.streamPollMs * 2),
             checkIntervalMs: ctx.streamPollMs,
             onerror: ctx.onError,
         });
@@ -74,7 +84,7 @@ export class RunEvents {
         this.extension.registerEvent(RUN_UPDATED_EVENT, {
             ...definition,
             payloadSchema: RUN_PAYLOAD,
-            description: 'A run changed: its latest state, not every state in between. A completed, failed or cancelled run changes no more: end the subscription then.',
+            description: 'A run changed: its latest state, not every state in between. A push stream ends after the completed, failed or cancelled state; stop polling then.',
             check: (event, args, cursor) => this.guard(() => this.checkRun(event, args, cursor)),
         });
         this.extension.registerEvent(RUN_STEP_EVENT, {
@@ -119,6 +129,10 @@ export class RunEvents {
         const run = await this.readRun(event, args);
         const current = toRunCursor(run);
 
+        if (cursor === current) {
+            this.assertOpen(event, run);
+        }
+
         return {
             events: cursor === current ? [] : [{
                 eventId: `${run.id}:${current}`,
@@ -147,6 +161,11 @@ export class RunEvents {
         const waiting = steps
             .filter((step) => step.index > after)
             .toSorted((a, b) => a.index - b.index);
+
+        if (waiting.length === 0) {
+            this.assertOpen(event, run);
+        }
+
         const page = waiting.slice(0, event.maxEvents ?? RUN_STEP_PAGE);
 
         return {
@@ -159,6 +178,16 @@ export class RunEvents {
             hasMore: page.length < waiting.length,
             nextPollMs,
         };
+    }
+
+    /**
+     * Ends a push stream that delivered all a settled run has: it would hold
+     * its slot for nothing. A poll holds none and is just empty.
+     */
+    protected assertOpen(event: EventContext, run: Run): void {
+        if (event.mode === 'push' && isSettled(run)) {
+            throw settledRun(run);
+        }
     }
 
     /** The run, checked for the subscription's principal on every call; a missing and an unreadable run alike are unknown. */
