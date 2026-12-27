@@ -67,7 +67,8 @@ export function createAuthupAdapter(
     const store = injectStore(pinia, app);
     const dispatcher = injectStoreDispatcher(app);
 
-    // Upstream: authup/authup#4215 (removed after the write until the kit takes no local storage)
+    // the kit always writes to local storage and offers no way to turn it off, by decision (authup/authup#4215):
+    // a session confined to the tab removes the entries itself
     // registered after the kit's own writers, so each runs right behind them
     dispatcher.on('idTokenUpdated', clearPersisted);
     dispatcher.on('userUpdated', clearPersisted);
