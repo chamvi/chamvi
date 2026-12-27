@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { EntityConflictError, EntityDeadlockError } from '@chamvi/errors';
+import { EntityConflictError } from '@chamvi/errors';
 import { describe, expect, it } from 'vitest';
 import { MemoryEntityRepository, MemoryRegistry } from '@chamvi/store-memory';
 
@@ -215,36 +215,6 @@ describe('an aborted memory transaction', () => {
 
         expect(await parents.findOneById('free')).toBeNull();
     }, 2000);
-
-    it('a lock request of an aborted transaction is refused and takes nothing', async () => {
-        const registry = new MemoryRegistry();
-        const owner = registry.begin();
-        const victim = registry.begin();
-        const other = registry.begin();
-
-        await registry.lockRow('e', 'L', owner);
-        await registry.lockRow('e', 'M', victim);
-
-        const ownerOnM = registry.lockRow('e', 'M', owner);
-
-        // victim -> owner -> victim
-        await expect(registry.lockRow('e', 'L', victim)).rejects.toBeInstanceOf(EntityDeadlockError);
-
-        // a free lock and a held one: neither is taken or queued for
-        await expect(registry.lockRow('e', 'free', victim)).rejects.toBeInstanceOf(EntityDeadlockError);
-        await expect(registry.lockRow('e', 'L', victim)).rejects.toBeInstanceOf(EntityDeadlockError);
-        expect(() => registry.write('e', 'M', { id: 'M' }, victim)).toThrow(EntityDeadlockError);
-
-        // nothing waits for the victim's requests: the free lock is free, L has no line
-        await expect(registry.lockRow('e', 'free', other)).resolves.toBeUndefined();
-
-        registry.rollback(victim);
-        await ownerOnM;
-        registry.commit(owner);
-
-        await expect(registry.lockRow('e', 'L', other)).resolves.toBeUndefined();
-        registry.commit(other);
-    });
 
     /*
      * The transaction removes a row and saves a new one under its key

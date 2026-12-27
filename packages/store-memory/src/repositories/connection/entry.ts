@@ -29,18 +29,15 @@ export class MemoryConnectionEntryRepository extends MemoryEntityRepository<Conn
     }
 
     async findKeys(connectionId: string, page: ConnectionEntryKeyPage): Promise<string[]> {
-        this.assertOpen();
-
         const {
             prefix, 
             after, 
             limit, 
         } = page;
 
-        return this.registry.rows(this.entity, this.tx)
-            .filter((row) => row.connectionId === connectionId && row.key.startsWith(prefix))
-            .map((row): string => row.key)
-            .filter((key) => after === undefined || compareCodePoints(key, after) > 0)
+        return (await this.findManyBy({ connectionId }))
+            .map((row) => row.key)
+            .filter((key) => key.startsWith(prefix) && (after === undefined || compareCodePoints(key, after) > 0))
             .toSorted(compareCodePoints)
             .slice(0, limit);
     }

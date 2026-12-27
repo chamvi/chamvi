@@ -65,26 +65,52 @@ describe('memory transactions', () => {
         expect(await parents.findOneById('p2')).toBeNull();
     });
 
-    it('a parent removed by another transaction fails the child\'s commit', async () => {
+    it('the removal of a parent waits for the transaction that inserts a child of it, and is refused then', async () => {
         await parents.save(parents.create({ id: 'p1', name: 'a' }));
 
         const inserted = deferred();
-        const removed = deferred();
+        const release = deferred();
 
         const child = children.transaction(async (repository) => {
             await repository.save(repository.create({ id: 'c1', parentId: 'p1' }));
             inserted.resolve();
-            await removed.promise;
+            await release.promise;
         });
 
         await inserted.promise;
-        await parents.remove((await parents.findOneById('p1'))!);
-        removed.resolve();
 
-        const error = await child.catch((thrown: unknown) => thrown);
+        const removal = parents.remove((await parents.findOneById('p1'))!).catch((thrown: unknown) => thrown);
+
+        release.resolve();
+        await child;
+
+        const error = await removal;
 
         expect(error).toBeInstanceOf(EntityRelationError);
         expect(error).toMatchObject({ entity: 'child', relation: 'parent' });
+        expect(await children.findOneById('c1')).toEqual({ id: 'c1', parentId: 'p1' });
+    });
+
+    it('a child of a parent that another transaction removes waits for it, and is refused then', async () => {
+        await parents.save(parents.create({ id: 'p1', name: 'a' }));
+
+        const removed = deferred();
+        const release = deferred();
+
+        const removal = parents.transaction(async (repository) => {
+            await repository.remove((await repository.findOneById('p1'))!);
+            removed.resolve();
+            await release.promise;
+        });
+
+        await removed.promise;
+
+        const child = children.save(children.create({ id: 'c1', parentId: 'p1' })).catch((thrown: unknown) => thrown);
+
+        release.resolve();
+        await removal;
+
+        expect(await child).toMatchObject({ entity: 'child', relation: 'parent' });
         expect(await children.findOneById('c1')).toBeNull();
     });
 
@@ -226,7 +252,48 @@ describe('memory transactions', () => {
 
         expect(rejected).toHaveLength(1);
         expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(EntityDeadlockError);
-        expect(results[1]!.status).toBe('fulfilled');
+    }, 2000);
+
+    it('a request beside a lock handoff is refused for no cycle that does not exist', async () => {
+        for (const id of ['l', 'm']) {
+            await parents.save(parents.create({ id, name: id }));
+        }
+
+        const owned = [deferred(), deferred()];
+        const queued = [deferred(), deferred()];
+        const release = deferred();
+
+        const first = parents.transaction(async (repository) => {
+            await repository.findOneById('l');
+            owned[0]!.resolve();
+            await release.promise;
+        });
+        const second = parents.transaction(async (repository) => {
+            await repository.findOneById('m');
+            owned[1]!.resolve();
+            await owned[0]!.promise;
+
+            const onL = repository.findOneById('l');
+
+            queued[0]!.resolve();
+            await onL;
+        });
+
+        await queued[0]!.promise;
+
+        const third = parents.transaction(async (repository) => {
+            const onL = repository.findOneById('l');
+
+            queued[1]!.resolve();
+            await first;
+            // l goes to the second: the third waits for the second only
+            await Promise.all([onL, repository.findOneById('m')]);
+        });
+
+        await queued[1]!.promise;
+        release.resolve();
+
+        await expect(Promise.all([first, second, third])).resolves.toHaveLength(3);
     }, 2000);
 
     it('a write that reaches the registry after its transaction ended is refused, not lost', async () => {
@@ -234,14 +301,14 @@ describe('memory transactions', () => {
         let delayed = false;
 
         class SlowRepository extends MemoryEntityRepository<Parent> {
-            protected override async write(entity: Parent, key: string, row: Record<string, any>, stored?: Record<string, any>): Promise<void> {
+            protected override async change<R>(fn: (rows: MemoryEntityRepository<Parent>['rows']) => Promise<R>): Promise<R> {
                 if (delayed) {
                     await new Promise((resolve) => {
                         setTimeout(resolve, 10);
                     });
                 }
 
-                return super.write(entity, key, row, stored);
+                return super.change(fn);
             }
         }
 

@@ -22,6 +22,17 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 - `client.state.getKv()` and `client.state.getDocs()` take `KvListQuery` and `DocListQuery`, what the routes accept: a page for the first, equality filters on top-level document fields and a limit for the second. A sort, another operator, `filters` on the kv listing or a query built with `defineQuery()` no longer compiles: the route answered 400 to the first three, and a built query may hold any of them, so pass its page and filters as a plain object.
 - `@chamvi/http`: `RunListQuery.waiting` is `'approval' | 'dispatch'`, what `filter[waiting]` takes.
 
+### `@chamvi/store-memory` on `@repoly/memory`
+
+The memory repositories store in [`@repoly/memory`](https://www.npmjs.com/package/@repoly/memory). Their constructors and the port are unchanged; a subclass or a direct user of the registry changes:
+
+- `MemoryRegistry` is a `MemoryStore` of `@repoly/memory`: `begin()`, `commit()`, `rollback()`, `read()`, `rows()`, `write()`, `lockRow()` and its other methods are gone, and so are the types `MemoryReference` and the registry's `MemoryEntityDefinition`. Use the repositories, or `this.rows` in a subclass through `this.call()` (a read) and `this.change()` (a write).
+- `MemoryTransaction` holds the bound repository (`rows`), not the writes and locks: hand it to `super.bind()` and `bindChild()` only. `findOneWhere()`, `candidates()`, `keepReplacedKey()`, `assertRemovable()`, `mark()`, `assertOpen()` and `abort()` of `MemoryEntityRepository` are gone, and `write()` has another signature.
+- `MemoryRunRepository.has(id)` is removed: use `await runs.findOneById(id)`.
+- A repository with `references` needs the repository of each referenced entity on the same registry before the first write that sets one (a `TypeError` otherwise), and a reference names the `id` of the referenced row.
+- Removing a row waits for an open transaction that wrote a row referencing it, as on PostgreSQL. The removal is then refused with `EntityRelationError`, where the other transaction's commit was.
+- `findMany` copies every matching row before it pages: about 7 ms for a page of an unfiltered list of 5,000 runs, under 1 ms before. A read by key takes about 0.03 ms at any size.
+
 ### authup `1.0.0-beta.82`
 
 `@authup/*` peers move to `1.0.0-beta.82`: bump them together. authup renamed `PermissionPolicyBinding` to `Grant` and `isPermissionPolicyBinding()` to `isGrant()`; `PermissionBinding` of `@chamvi/access` keeps its name and shape. A catalog that lists one permission namespace twice is now refused when it loads, not at each login.

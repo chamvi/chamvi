@@ -47,16 +47,34 @@ export class MemoryConversationItemRepository extends MemoryEntityRepository<Con
         return super.save(entity);
     }
 
-    /** The replaced row's sequence for a stored item, the next one for a new item. */
-    protected override async keepReplacedKey(row: EntityRecord, group: string[]): Promise<boolean> {
-        const replacing = await super.keepReplacedKey(row, group);
-        const stored = replacing ?
-            this.registry.read(this.entity, this.registry.keyOf(this.entity, row), this.tx) :
-            undefined;
+    /**
+     * The replaced row's sequence for a stored item, the next one for a new
+     * item. A new one is inserted in a savepoint first: that waits for a
+     * concurrent insert of the same item, whose sequence is then the stored
+     * one. What else refuses the insert refuses the upsert after it.
+     */
+    protected override async toRow(entity: ConversationItemRecord): Promise<EntityRecord> {
+        const row = await super.toRow(entity);
+        const where = {
+            scopeId: entity.scopeId,
+            generation: entity.generation,
+            key: entity.key,
+        };
+        let stored: EntityRecord | null = await this.findOneBy(where);
 
-        row[CONVERSATION_ITEM_STORED_ORDER] = stored ? stored[CONVERSATION_ITEM_STORED_ORDER] : this.nextSequence();
+        if (!stored) {
+            row[CONVERSATION_ITEM_STORED_ORDER] = this.nextSequence();
 
-        return replacing;
+            try {
+                await this.rows.transaction((rows) => rows.insert({ ...row }), { join: false });
+            } catch {
+                // taken meanwhile, or refused again below
+            }
+
+            stored = await this.findOneBy(where);
+        }
+
+        return stored ? { ...row, [CONVERSATION_ITEM_STORED_ORDER]: stored[CONVERSATION_ITEM_STORED_ORDER] } : row;
     }
 
     protected nextSequence(): number {

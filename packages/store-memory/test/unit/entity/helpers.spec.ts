@@ -6,7 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { matcherOf, matches } from '../../../src/entity/helpers.ts';
+import { compileFilters } from '@rapiq/adapter-memory';
+import { defineFilters } from '@rapiq/core';
+import { matcherOf, toCondition } from '../../../src/entity/helpers.ts';
 
 describe('matcherOf', () => {
     it('matches any value of a list of plain values, keeping types apart', () => {
@@ -33,7 +35,7 @@ describe('matcherOf', () => {
         expect(match({ at: new Date(2000) })).toBe(false);
     });
 
-    it('agrees with matches for every condition of the where', () => {
+    it('agrees with the rapiq condition of the where', () => {
         const where = {
             id: ['a'], 
             kind: 'x', 
@@ -45,7 +47,7 @@ describe('matcherOf', () => {
             kind: 'x', 
             deletedAt: 1, 
         }]) {
-            expect(matcherOf(where)(row)).toBe(matches(row, where));
+            expect(matcherOf(where)(row)).toBe(compileFilters(defineFilters(toCondition(where)))(row));
         }
     });
 

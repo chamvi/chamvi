@@ -7,51 +7,51 @@
 
 import {
     EntityConflictError,
+    EntityDeadlockError,
     EntityNotFoundError,
     EntityQueryError,
-    EntityRelationError,
 } from '@chamvi/errors';
-import { applyQuery } from '@rapiq/adapter-memory';
-import { Query, Sorts } from '@rapiq/core';
-import type { IFilters, IQuery } from '@rapiq/core';
-import { isEqual } from 'smob';
 import type {
     EntityFindManyResult,
     EntityRecord,
     EntityWhere,
     IEntityRepository,
 } from '@chamvi/store';
+import { applyQuery } from '@rapiq/adapter-memory';
+import {
+    FilterCompoundOperator,
+    Filters,
+    Query,
+    Sorts,
+} from '@rapiq/core';
+import type { IFilters, IQuery } from '@rapiq/core';
+import { MemoryEntityRepository as MemoryRows } from '@repoly/memory';
+import { isEqual } from 'smob';
 import type { MemoryRegistry } from '../registry/module.ts';
 import type { MemoryTransaction } from '../registry/types.ts';
+import { toRowReference, toStorageError } from './errors.ts';
 import {
     applyChanges,
     assertWhere,
     matcherOf,
-    matches,
     sortRows,
+    toCondition,
     toInstantConditions,
+    withoutUndefined,
 } from './helpers.ts';
 import type { MemoryEntityOptions } from './types.ts';
 
 /**
- * The base of every memory repository: stores copies of the rows in the
- * shared `MemoryRegistry`, runs rapiq queries through
- * `@rapiq/adapter-memory` (case sensitive; strings sort by code point, as
- * a database's `COLLATE "C"`) and decides nothing.
- *
- * Outside `transaction()` a read sees the committed rows and a write runs
- * as a transaction of its own. Inside, a single-row read (`findOneById`,
- * `findOneBy`) and every write lock the row until the transaction ends; a
- * storage error of a write (`EntityConflictError`, `EntityRelationError`,
- * `EntityDeadlockError`) aborts the transaction, as a database does: it
- * rolls back and rethrows that error even when `fn` caught it.
+ * The base of every memory repository: repoly's memory repository on the
+ * shared `MemoryRegistry` with the rules of `@chamvi/store`'s port over it,
+ * so memory and the database repositories behave alike: `save` decides by
+ * object identity, errors are those of `@chamvi/errors`, and strings sort
+ * by code point, as a database's `COLLATE "C"`.
  */
 export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRepository<T> {
     protected entity: string;
 
     protected registry: MemoryRegistry;
-
-    protected keyField: string;
 
     protected keyFields: string[];
 
@@ -59,6 +59,12 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
 
     /** The unique group `upsert` replaces by, if not the key. */
     protected upsertKey: string[] | undefined;
+
+    /** The fields a filter compares as an instant. */
+    protected dates: string[];
+
+    /** The stored rows, bound to `tx` inside a transaction. */
+    protected rows: MemoryRows<EntityRecord>;
 
     protected tx: MemoryTransaction | undefined;
 
@@ -71,31 +77,25 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
     /** Entity objects read with a field selection: `upsert` and `upsertMany` refuse them. */
     protected partial: WeakSet<object>;
 
-    /** The fields a filter compares as an instant. */
-    protected dates: string[];
-
     constructor(options: MemoryEntityOptions<T>) {
-        const key = options.key.map(String);
+        const unique = (options.unique ?? []).map((fields) => fields.map(String));
 
         this.entity = options.entity;
         this.registry = options.registry;
-        this.keyField = key[0]!;
-        this.keyFields = key;
-        this.uniqueGroups = [key, ...(options.unique ?? []).map((fields) => fields.map(String))];
+        this.keyFields = options.key.map(String);
+        this.uniqueGroups = [this.keyFields, ...unique];
         this.upsertKey = options.upsertKey?.map(String);
         this.dates = (options.dates ?? []).map(String);
         this.created = new WeakSet();
         this.snapshots = new WeakMap();
         this.partial = new WeakSet();
-
-        this.registry.define({
+        this.rows = new MemoryRows<EntityRecord>({
+            store: options.registry,
             entity: options.entity,
-            key,
-            unique: (options.unique ?? []).map((fields) => fields.map(String)),
-            references: (options.references ?? []).map((reference) => ({
-                field: String(reference.field),
-                entity: reference.entity,
-            })),
+            primaryProperties: this.keyFields,
+            uniqueProperties: unique,
+            references: (options.references ?? []).map((reference) => toRowReference(options.entity, reference)),
+            isId: () => true,
         });
     }
 
@@ -108,21 +108,17 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
      * subclass's finder for a condition rapiq cannot express on every
      * driver.
      */
-    protected async findManyWhere(query: IQuery, filter?: (row: EntityRecord) => boolean): Promise<EntityFindManyResult<T>> {
-        this.assertOpen();
-
-        const rows = this.registry.rows(this.entity, this.tx);
-        const kept = filter ? rows.filter(filter) : rows;
-        // sorted here by code point (rapiq's memory adapter compares UTF-16 units), filtered and paged by rapiq
-        const sorted = query.sorts.value.length > 0 ? sortRows(kept, query.sorts.value) : kept;
+    protected async findManyWhere(query: IQuery, filter: (row: EntityRecord) => boolean = () => true): Promise<EntityFindManyResult<T>> {
+        const filters = toInstantConditions(query.filters, this.dates, this.entity) as IFilters;
+        const rows = await this.call((repository) => repository.findManyBy(filters));
+        // sorted here by code point (rapiq's memory adapter compares UTF-16 units), paged by rapiq
         const output = applyQuery(new Query({
             fields: query.fields,
-            filters: this.dates.length > 0 ? toInstantConditions(query.filters, this.dates, this.entity) as IFilters : query.filters,
+            filters: new Filters(FilterCompoundOperator.AND, []),
             relations: query.relations,
             pagination: query.pagination,
             sorts: new Sorts(),
-        }), sorted, { caseSensitive: true });
-
+        }), sortRows(rows.filter(filter), query.sorts.value), { caseSensitive: true });
         const data = output.data.map((row) => this.toEntity(row));
 
         // a row of some fields only: an upsert of it would clear the others
@@ -132,13 +128,7 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
             }
         }
 
-        return {
-            data,
-            meta: {
-                total: output.total,
-                ...output.pagination,
-            },
-        };
+        return { data, meta: { total: output.total, ...output.pagination } };
     }
 
     async findOneById(id: string): Promise<T | null> {
@@ -147,53 +137,27 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
             throw new EntityQueryError({ entity: this.entity });
         }
 
-        return this.findOneWhere({ [this.keyField]: id });
+        return this.findOneBy({ [this.keyFields[0]!]: id } as EntityWhere<T>);
     }
 
     async findOneBy(where: EntityWhere<T>): Promise<T | null> {
         assertWhere(this.entity, where);
 
-        return this.findOneWhere(where);
-    }
+        const row = await this.call((repository) => repository.findOneBy(toCondition(where)));
 
-    /** The single-row read of `findOneBy`, after the where's check (a key read needs none). */
-    protected async findOneWhere(where: EntityRecord): Promise<T | null> {
-        this.assertOpen();
-
-        for (;;) {
-            const found = this.candidates(where).find(matcherOf(where));
-
-            if (!found) {
-                return null;
-            }
-
-            if (!this.tx) {
-                return this.toEntity(found);
-            }
-
-            const key = this.registry.keyOf(this.entity, found);
-
-            await this.registry.lockRow(this.entity, key, this.tx);
-            this.assertOpen();
-
-            // read again after the wait: the row may have changed or gone meanwhile
-            const current = this.registry.read(this.entity, key, this.tx);
-
-            if (current && matches(current, where)) {
-                return this.toEntity(current);
-            }
-        }
+        return row && this.toEntity(row);
     }
 
     async findManyBy(where: EntityWhere<T>): Promise<T[]> {
         assertWhere(this.entity, where);
-        this.assertOpen();
 
-        const match = matcherOf(where);
+        // rapiq compares a list value by value, for each row: a long one is looked up here
+        const [lists, values] = [true, false].map((isList) => (
+            Object.fromEntries(Object.entries(where).filter(([, value]) => Array.isArray(value) === isList))
+        ));
+        const rows = await this.call((repository) => repository.findManyBy(toCondition(values!)));
 
-        return this.registry.rows(this.entity, this.tx)
-            .filter((row) => match(row))
-            .map((row) => this.toEntity(row));
+        return rows.filter(matcherOf(lists!)).map((row) => this.toEntity(row));
     }
 
     create(data: Partial<T>): T {
@@ -213,32 +177,22 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
             return this.transaction((repository) => repository.save(entity));
         }
 
-        this.assertOpen();
-
-        const key = this.registry.keyOf(this.entity, entity);
-
-        await this.registry.lockRow(this.entity, key, this.tx);
-        this.assertOpen();
-
-        const stored = this.registry.read(this.entity, key, this.tx);
-        const created = this.created.has(entity);
-
-        if (created && stored) {
-            this.abort(new EntityConflictError({ entity: this.entity }));
+        if (this.created.has(entity)) {
+            return this.write(entity, (repository) => repository.insert(withoutUndefined(entity)));
         }
 
-        if (!created && !stored) {
+        const key = Object.fromEntries(this.keyFields.map((field) => [field, entity[field]]));
+        const stored = await this.call((repository) => repository.findOneBy(toCondition(key)));
+
+        if (!stored) {
             throw new EntityNotFoundError({ entity: this.entity });
         }
 
         const snapshot = this.snapshots.get(entity);
-        const next = stored && snapshot ?
-            applyChanges(stored, snapshot, entity) :
-            structuredClone(entity) as EntityRecord;
+        const row = snapshot ? applyChanges(stored, snapshot, entity) : withoutUndefined(entity);
 
-        await this.write(entity, key, next, stored);
-
-        return this.toEntity(next);
+        // the whole row: repoly's `save` keeps the stored value of a property that was cleared
+        return this.write(entity, (repository) => repository.upsert(row));
     }
 
     async upsert(entity: T): Promise<T> {
@@ -248,182 +202,66 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
             return this.transaction((repository) => repository.upsert(entity));
         }
 
-        this.assertOpen();
+        const row = await this.toRow(entity);
 
-        const row = structuredClone(entity) as EntityRecord;
-        const replacing = this.upsertKey ? await this.keepReplacedKey(row, this.upsertKey) : true;
-        const key = this.registry.keyOf(this.entity, row);
-
-        await this.registry.lockRow(this.entity, key, this.tx);
-        this.assertOpen();
-
-        const stored = this.registry.read(this.entity, key, this.tx);
-
-        // a stored key under other upsert key values is no row this upsert replaces, as a database's insert reports it
-        if (!replacing && stored) {
-            this.abort(new EntityConflictError({ entity: this.entity }));
-        }
-
-        await this.write(entity, key, row, stored);
-
-        return this.toEntity(row);
+        return this.write(entity, (repository) => repository.upsert(row, { by: this.upsertKey }));
     }
 
-    /**
-     * `upsert` of each entity in turn, in the caller's transaction or one
-     * of its own: the same row and value locks, so the registry's lock
-     * rules hold as for single upserts.
-     */
+    /** The row `upsert` stores for an entity: a subclass adds what the store generates. */
+    protected async toRow(entity: T): Promise<EntityRecord> {
+        return withoutUndefined(entity);
+    }
+
     async upsertMany(entities: T[]): Promise<T[]> {
         this.assertWhole(entities);
 
-        if (!this.tx) {
-            return this.transaction((repository) => repository.upsertMany(entities));
-        }
+        return this.transaction(async (repository) => {
+            const stored: T[] = [];
 
-        const stored: T[] = [];
-
-        for (const entity of entities) {
-            stored.push(await this.upsert(entity));
-        }
-
-        return stored;
-    }
-
-    /**
-     * Refuses an entity read with a field selection (`EntityQueryError`):
-     * an upsert writes the whole row, so it would clear the unselected
-     * fields.
-     */
-    protected assertWhole(entities: T[]): void {
-        const partial = entities.some((entity) => this.partial.has(entity));
-
-        if (partial) {
-            throw new EntityQueryError({ entity: this.entity });
-        }
-    }
-
-    /**
-     * Give `row` the key of the stored row holding its values of the unique
-     * group, if any: that row is the one `upsert` replaces. The group's
-     * value lock, held until the transaction ends, keeps another writer of
-     * the same values waiting. Resolves whether a stored row holds them.
-     */
-    protected async keepReplacedKey(row: EntityRecord, group: string[]): Promise<boolean> {
-        await this.registry.lockValue(this.entity, group, row, this.tx!);
-        this.assertOpen();
-
-        const [replaced] = this.registry.findUnique(this.entity, group, row, this.tx).map(([, stored]) => stored);
-
-        if (replaced) {
-            for (const field of this.keyFields) {
-                row[field] = replaced[field];
+            for (const entity of entities) {
+                stored.push(await repository.upsert(entity));
             }
-        }
 
-        return !!replaced;
+            return stored;
+        });
     }
 
     async remove(entity: T): Promise<void> {
-        await this.removeMany([entity]);
+        await this.change((repository) => repository.remove(entity));
     }
 
     async removeMany(entities: T[]): Promise<void> {
-        if (!this.tx) {
-            await this.transaction((repository) => repository.removeMany(entities));
-
-            return;
-        }
-
-        this.assertOpen();
-
-        const removed: EntityRecord[] = [];
-
-        for (const entity of entities) {
-            const key = this.registry.keyOf(this.entity, entity);
-
-            await this.registry.lockRow(this.entity, key, this.tx);
-            this.assertOpen();
-
-            const stored = this.registry.read(this.entity, key, this.tx);
-
-            if (stored) {
-                removed.push(stored);
-                this.registry.write(this.entity, key, null, this.tx);
-            }
-        }
-
-        this.assertRemovable(removed);
+        await this.change((repository) => repository.removeMany(entities));
     }
 
-    /**
-     * The rows matching the where as the transaction sees them, each
-     * locked, read again and deleted if it still matches: a row lock per
-     * row, as `removeMany` takes them, so the registry's lock rules hold.
-     */
     async removeManyBy(where: EntityWhere<T>): Promise<number> {
         assertWhere(this.entity, where, true);
 
-        if (!this.tx) {
-            return this.transaction((repository) => repository.removeManyBy(where));
-        }
-
-        this.assertOpen();
-
-        const match = matcherOf(where);
-        const keys = this.registry.rows(this.entity, this.tx)
-            .filter((row) => match(row))
-            .map((row) => this.registry.keyOf(this.entity, row));
-        const removed: EntityRecord[] = [];
-
-        for (const key of keys) {
-            await this.registry.lockRow(this.entity, key, this.tx);
-            this.assertOpen();
-
-            const stored = this.registry.read(this.entity, key, this.tx);
-
-            if (stored && match(stored)) {
-                removed.push(stored);
-                this.registry.write(this.entity, key, null, this.tx);
-            }
-        }
-
-        this.assertRemovable(removed);
-
-        return removed.length;
-    }
-
-    /**
-     * Like a database's foreign key, checked once the statement removed
-     * every row: a removed row another row still references aborts the
-     * transaction.
-     */
-    protected assertRemovable(removed: EntityRecord[]): void {
-        const referencing = this.registry.findReferencingAny(this.entity, removed, this.tx);
-
-        if (referencing) {
-            this.abort(new EntityRelationError({ entity: referencing, relation: this.entity }));
-        }
+        return this.change((repository) => repository.removeManyBy(toCondition(where)));
     }
 
     async validateRelations(data: Partial<T>): Promise<void> {
-        this.assertOpen();
-
-        const missing = this.registry.findMissingReference(this.entity, data, this.tx);
-
-        if (missing) {
-            throw new EntityRelationError({ entity: this.entity, relation: missing.entity });
-        }
+        // a copy: repoly attaches the referenced rows
+        await this.call((repository) => repository.validateRelations({ ...data }));
     }
 
+    /** As a database's unique index: a group with an unset value never conflicts, unlike repoly's own check. */
     async checkUniqueness(data: Partial<T>, existing?: T): Promise<void> {
-        this.assertOpen();
+        for (const fields of this.uniqueGroups) {
+            const unset = fields.some((field) => data[field] === undefined || data[field] === null);
 
-        const groups = this.uniqueGroups.filter((fields) => fields.every((field) => data[field] !== undefined && data[field] !== null));
-        const ownKey = existing ? this.registry.keyOf(this.entity, existing) : undefined;
+            if (unset) {
+                continue;
+            }
 
-        if (this.registry.hasConflict(this.entity, groups, data, this.tx, ownKey)) {
-            throw new EntityConflictError({ entity: this.entity });
+            const where = toCondition(Object.fromEntries(fields.map((field) => [field, data[field]])));
+            const rows = await this.call((repository) => repository.findManyBy(where));
+
+            const taken = rows.some((row) => !existing || this.keyFields.some((field) => !isEqual(row[field], existing[field])));
+
+            if (taken) {
+                throw new EntityConflictError({ entity: this.entity });
+            }
         }
     }
 
@@ -432,45 +270,34 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
             return fn(this);
         }
 
-        const transaction = this.registry.begin();
-        let result: R;
+        let transaction: MemoryTransaction | undefined;
 
         try {
-            result = await fn(this.bind(transaction));
+            // the lock of a read holds off no insert of a row referencing it, as `FOR NO KEY UPDATE`
+            return await this.rows.transaction(async (rows) => {
+                transaction = {
+                    rows,
+                    undo: [],
+                    aborted: Promise.withResolvers<never>(),
+                };
+                transaction.aborted.promise.catch(() => undefined);
+
+                try {
+                    return await fn(this.bind(transaction));
+                } finally {
+                    // before repoly ends it: what the end refuses is recognized by this
+                    transaction.ended = true;
+                }
+            }, { lock: 'write-non-key' });
         } catch (error) {
-            this.registry.rollback(transaction, error);
+            for (const step of transaction?.undo.toReversed() ?? []) {
+                step();
+            }
 
-            throw error;
+            transaction!.rolledBack = true;
+
+            throw toStorageError(error, this.entity);
         }
-
-        if (transaction.aborted) {
-            this.registry.rollback(transaction, transaction.aborted);
-
-            throw transaction.aborted;
-        }
-
-        this.registry.commit(transaction);
-
-        return result;
-    }
-
-    /**
-     * The rows a single-row read looks at: those holding the where's
-     * values of the key or a unique group, when it names one completely
-     * with plain values (an index lookup), else every row.
-     */
-    protected candidates(where: EntityRecord): EntityRecord[] {
-        const group = this.uniqueGroups.find((fields) => fields.every((field) => {
-            const value = where[field];
-
-            return value !== undefined && value !== null && !Array.isArray(value);
-        }));
-
-        if (!group) {
-            return this.registry.rows(this.entity, this.tx);
-        }
-
-        return this.registry.findUnique(this.entity, group, where, this.tx).map(([, row]) => row);
     }
 
     /**
@@ -480,9 +307,7 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
     protected bind(transaction: MemoryTransaction): this {
         const bound = Object.create(Object.getPrototypeOf(this)) as this;
 
-        Object.assign(bound, this, { tx: transaction });
-
-        return bound;
+        return Object.assign(bound, this, { tx: transaction, rows: this.rows.withTransaction(transaction.rows) });
     }
 
     /**
@@ -496,93 +321,81 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
     }
 
     /**
-     * Mark a written entity as read with its current values; a rollback of
-     * the transaction restores its marks, so a retry behaves as the first
-     * attempt (a created entity inserts, a read entity writes its change).
-     * Called in the step that keeps the write, so the transaction is open.
+     * Run a call of repoly's repository; its errors become the storage
+     * errors, also the refusal of a call that outlived its transaction.
      */
-    protected mark(entity: T): void {
-        const created = this.created.has(entity);
-        const snapshot = this.snapshots.get(entity);
-
-        this.tx!.undo.push(() => {
-            if (created) {
-                this.created.add(entity);
-            }
-
-            if (snapshot) {
-                this.snapshots.set(entity, snapshot);
-            } else {
-                this.snapshots.delete(entity);
-            }
-        });
-
-        this.created.delete(entity);
-        this.snapshots.set(entity, structuredClone(entity));
+    protected async call<R>(fn: (rows: MemoryRows<EntityRecord>) => Promise<R>): Promise<R> {
+        try {
+            return await (this.tx ? Promise.race([fn(this.rows), this.tx.aborted.promise]) : fn(this.rows));
+        } catch (error) {
+            throw this.tx?.ended && error instanceof TypeError ?
+                new EntityDeadlockError({ entity: this.entity }) :
+                toStorageError(error, this.entity);
+        }
     }
 
     /**
-     * A copy of a stored row, remembered as read: its `save` updates.
+     * `call` for a write: a refused one ends the transaction in repoly, and
+     * here also the calls of it that still wait for a lock, which repoly
+     * leaves waiting until `fn` settles.
      */
+    protected async change<R>(fn: (rows: MemoryRows<EntityRecord>) => Promise<R>): Promise<R> {
+        try {
+            return await this.call(fn);
+        } catch (error) {
+            this.tx?.aborted.reject(error);
+
+            throw error;
+        }
+    }
+
+    /**
+     * Run a write of the entity and mark it as read with its current
+     * values; a rollback of the transaction restores its marks, so a retry
+     * behaves as the first attempt (a created entity inserts, a read entity
+     * writes its change).
+     */
+    protected async write(entity: T, fn: (rows: MemoryRows<EntityRecord>) => Promise<EntityRecord>): Promise<T> {
+        const row = await this.change(fn);
+
+        if (!this.tx?.rolledBack) {
+            const created = this.created.delete(entity);
+            const snapshot = this.snapshots.get(entity);
+
+            this.snapshots.set(entity, structuredClone(entity));
+            this.tx?.undo.push(() => {
+                if (created) {
+                    this.created.add(entity);
+                }
+
+                if (snapshot) {
+                    this.snapshots.set(entity, snapshot);
+                } else {
+                    this.snapshots.delete(entity);
+                }
+            });
+        }
+
+        return this.toEntity(row);
+    }
+
+    /** The copy of a stored row, remembered as read: its `save` updates. */
     protected toEntity(row: EntityRecord): T {
-        const entity = structuredClone(row) as T;
+        this.snapshots.set(row, structuredClone(row));
 
-        this.snapshots.set(entity, structuredClone(row));
-
-        return entity;
+        return row as T;
     }
 
     /**
-     * Check references and unique values of a row about to be written, then
-     * keep the write in the transaction and mark the entity as read, both in
-     * one step: a rollback never lands between them. Only a unique value
-     * the write sets (new, or changed against `stored`) is locked and
-     * checked, as a database's unique index only checks the entries a write
-     * adds.
+     * Refuses an entity read with a field selection (`EntityQueryError`):
+     * an upsert writes the whole row, so it would clear the unselected
+     * fields.
      */
-    protected async write(entity: T, key: string, row: EntityRecord, stored?: EntityRecord): Promise<void> {
-        const transaction = this.tx!;
-        const missing = this.registry.findMissingReference(this.entity, row, transaction);
+    protected assertWhole(entities: T[]): void {
+        const partial = entities.some((entity) => this.partial.has(entity));
 
-        if (missing) {
-            this.abort(new EntityRelationError({ entity: this.entity, relation: missing.entity }));
+        if (partial) {
+            throw new EntityQueryError({ entity: this.entity });
         }
-
-        const groups = this.registry.uniqueGroupsOf(this.entity, row)
-            .filter((fields) => !stored || fields.some((field) => !isEqual(stored[field], row[field])));
-
-        for (const fields of groups) {
-            await this.registry.lockValue(this.entity, fields, row, transaction);
-            this.assertOpen();
-        }
-
-        if (this.registry.hasConflict(this.entity, groups, row, transaction, key)) {
-            this.abort(new EntityConflictError({ entity: this.entity }));
-        }
-
-        this.registry.write(this.entity, key, row, transaction);
-        this.mark(entity);
-    }
-
-    /**
-     * A transaction a storage error aborted, or one that ended (a call that
-     * was not awaited before it settled), refuses every further call. A
-     * parallel call may abort the transaction, and `fn` may settle, while a
-     * call awaits: every step after an `await` starts with this check.
-     */
-    protected assertOpen(): void {
-        if (this.tx) {
-            this.registry.assertOpen(this.entity, this.tx);
-        }
-    }
-
-    /**
-     * Abort the transaction with a storage error of a write: its waiting
-     * requests fail and it takes no further lock.
-     */
-    protected abort(error: Error): never {
-        this.registry.abort(this.tx!, error);
-
-        throw error;
     }
 }

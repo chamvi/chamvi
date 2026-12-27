@@ -26,9 +26,8 @@ export class MemoryArtifactRepository extends MemoryEntityRepository<ArtifactRec
     }
 
     async readData(id: string): Promise<Uint8Array | null> {
-        this.assertOpen();
-
-        const row = this.registry.read(this.entity, this.registry.keyOf(this.entity, { id }), this.tx);
+        // a list read: it locks nothing
+        const [row] = await this.call((rows) => rows.findManyBy({ id }));
 
         // a copy into a plain Uint8Array
         return row?.data instanceof Uint8Array ? new Uint8Array(row.data) : null;
