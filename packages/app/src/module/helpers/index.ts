@@ -10,6 +10,7 @@ export * from './connection-config.ts';
 export * from './connection.ts';
 export * from './credential-field.ts';
 export * from './destination.ts';
+export * from './flatten.ts';
 export * from './lifecycle.ts';
 export * from './schema.ts';
 export * from './ui-auth.ts';

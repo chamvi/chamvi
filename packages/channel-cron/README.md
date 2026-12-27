@@ -119,8 +119,6 @@ export async function startScheduling(model: LanguageModel) {
 
 `LW` as the day of the month is the last weekday (Monday to Friday) of the month, for a monthly report on the last business day (public holidays are not known): `cron.on('0 8 LW * *', { timezone: 'Europe/Berlin' })` fires on Friday, 29 May 2026, since the 31st is a Sunday. It stands alone: `cron.on()` refuses it in a list (`1,LW`).
 
-In the two day fields, write `*` for "any day": `cron.on()` refuses `?` in one of them beside a restricted other one (`0 0 1 * ?`, `0 0 ? * 1`), which the scheduler would fire every day.
-
 A second cron channel (e.g. one per region) needs its own name; its `on()` makes subscriptions only it fires:
 
 ```ts

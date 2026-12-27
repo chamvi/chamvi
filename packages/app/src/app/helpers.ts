@@ -13,6 +13,7 @@ import { ApplicationError, ApplicationErrorCode } from 'orkos';
 import type { IModule } from 'orkos';
 import { isObject } from 'smob';
 import { APP_ERROR_CODE, AppToken } from '../module/constants.ts';
+import { flattenModules } from '../module/helpers/index.ts';
 import { agentsModule } from '../modules/agents/module.ts';
 import { componentsModule } from '../modules/components/module.ts';
 import { connectionsModule } from '../modules/connections/module.ts';
@@ -29,38 +30,15 @@ export function isModelRef(value: unknown): value is ModelRef {
     return (typeof value === 'string' && value.length > 0) || isObject(value);
 }
 
-function isModule(value: unknown): value is IModule {
-    return isObject(value) &&
-        typeof value.name === 'string' &&
-        value.name.length > 0 &&
-        typeof value.setup === 'function';
-}
-
 /**
  * The modules of an app: the built-ins in their order, each replaced in place
  * by a user module of the same name, then the other user modules in their
- * order. Throws InvalidAgentDefinitionError for a non-module or a name used
- * twice among `modules`.
+ * order; a sub-module (`IModule.modules`) counts as a user module. Throws
+ * InvalidAgentDefinitionError for a non-module or a name used twice among them.
  */
 export function buildModules(modules: AppOptions['modules'] = []): IModule[] {
-    if (!Array.isArray(modules)) {
-        throw new InvalidAgentDefinitionError('modules must be an array of IModule instances.');
-    }
-
-    const byName = new Map<string, IModule>();
-
-    modules.forEach((module: unknown, index) => {
-        // orkos would import() a string, and config or store are real npm packages
-        if (!isModule(module)) {
-            throw new InvalidAgentDefinitionError(`modules[${index}] must be an IModule instance.`);
-        }
-
-        if (byName.has(module.name)) {
-            throw new InvalidAgentDefinitionError(`Two modules are named "${module.name}".`);
-        }
-
-        byName.set(module.name, module);
-    });
+    const custom = flattenModules(modules);
+    const byName = new Map(custom.map((module) => [module.name, module]));
 
     const builtins = [
         configModule(),
@@ -77,7 +55,7 @@ export function buildModules(modules: AppOptions['modules'] = []): IModule[] {
 
     return [
         ...builtins.map((module) => byName.get(module.name) ?? module),
-        ...modules.filter((module) => !builtinNames.has(module.name)),
+        ...custom.filter((module) => !builtinNames.has(module.name)),
     ];
 }
 

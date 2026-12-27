@@ -47,7 +47,7 @@ An agent's `model` is optional: without one it uses the app's default (`MODEL`, 
 
 ## Modules
 
-Modules are [orkos](https://github.com/tada5hi/orkos) `IModule`s on an [eldin](https://github.com/tada5hi/eldin) container, unwrapped. Nine built-in modules are always there; listing a module with a built-in's name (`ModuleName`) replaces it, which is also how you configure one (`storeModule({ dataSource })`, `httpModule({ cors })`). Two modules of one name, a built-in's included, throw `InvalidAgentDefinitionError` from `createApp`.
+Modules are [orkos](https://github.com/tada5hi/orkos) `IModule`s on an [eldin](https://github.com/tada5hi/eldin) container, unwrapped. Nine built-in modules are always there; listing a module with a built-in's name (`ModuleName`) replaces it, which is also how you configure one (`storeModule({ dataSource })`, `httpModule({ cors })`). A module can bring sub-modules in `modules`: each is a module of the app like any other, so list it in `dependencies` when the module needs it first. Two modules of one name, a built-in's included, throw `InvalidAgentDefinitionError` from `createApp`.
 
 | Module | Does |
 |---|---|

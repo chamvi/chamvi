@@ -7,9 +7,10 @@
 
 import type { IClock } from '@chamvi/core';
 import { InvalidAgentDefinitionError, systemClock } from '@chamvi/core';
+import addressparser from 'nodemailer/lib/addressparser';
 import { isObject } from 'smob';
 import { MAIL_TIMEOUT_MS } from '../client/constants.ts';
-import type { MailAccount } from '../client/types.ts';
+import type { MailWriteAccount } from '../write-client/types.ts';
 import { ACCOUNT_ID_PATTERN, TIMER_MAX_MS } from './constants.ts';
 import type { MailAccountNormalized } from './types.ts';
 
@@ -19,13 +20,20 @@ function nonEmpty(value: unknown): value is string {
     return typeof value === 'string' && value.length > 0;
 }
 
+/** Whether nodemailer reads `value` as one mailbox; it refuses to send from anything else. */
+function isSender(value: string): boolean {
+    const entries = addressparser(value);
+
+    return entries.length === 1 && nonEmpty(entries[0]?.address);
+}
+
 /** One account checked (never echoing a value: the password must not reach an error), with its defaults. */
 export function normalizeAccount(account: unknown, field: string): MailAccountNormalized {
     if (!isObject(account)) {
         throw new InvalidAgentDefinitionError(`${field} must be an object.`);
     }
 
-    const value = account as Partial<MailAccount>;
+    const value = account as Partial<MailWriteAccount>;
 
     if (!nonEmpty(value.id) || !ACCOUNT_ID_PATTERN.test(value.id)) {
         throw new InvalidAgentDefinitionError(`${field}.id must match ${ACCOUNT_ID_PATTERN.source}.`);
@@ -51,6 +59,10 @@ export function normalizeAccount(account: unknown, field: string): MailAccountNo
 
     if (value.address !== undefined && !nonEmpty(value.address)) {
         throw new InvalidAgentDefinitionError(`${field}.address must be a non-empty string.`);
+    }
+
+    if (value.smtp !== undefined && !isSender(value.address ?? value.user!)) {
+        throw new InvalidAgentDefinitionError(`${field}.address must be one email address to send from (default the user).`);
     }
 
     const folders = Array.isArray(value.folders) && value.folders.length > 0 && value.folders.every(nonEmpty);
