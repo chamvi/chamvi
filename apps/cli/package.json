@@ -37,7 +37,7 @@
         "build:types": "tsc --noEmit -p tsconfig.json",
         "build:js": "tsdown",
         "build": "npm run build:types && npm run build:js",
-        "dev": "node --loader ts-node/esm src/cli.ts",
+        "dev": "node src/cli.ts",
         "test": "vitest --config test/vitest.config.ts --run",
         "test:coverage": "vitest --config test/vitest.config.ts --run --coverage"
     },
