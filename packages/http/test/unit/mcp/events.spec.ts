@@ -135,6 +135,22 @@ describe.each(['push', 'poll'] as const)('mcp events by %s', (delivery) => {
         expect(seen.at(-1)).toBe('completed');
     });
 
+    it('run.updated delivers a change that keeps updatedAt', async () => {
+        const setup = createEventApp();
+        const runId = await dispatchRun(setup);
+        const { events } = await connectEvents(setup.app, ADMIN_TOKEN);
+        const subscription = await events.subscribe({
+            name: 'run.updated',
+            arguments: { runId },
+            delivery,
+        });
+
+        // as an approval a remote run asks for, or the usage of a child
+        await setup.store.runService.update(runId, { subtreeUsage: { inputTokens: 7, outputTokens: 1 } }, { keepUpdatedAt: true });
+
+        expect(await take(subscription, 1)).toMatchObject([{ subtreeUsage: { inputTokens: 7 } }]);
+    });
+
     it('run.step replays from a cursor, on another app over the same store', async () => {
         const setup = createEventApp();
         const runId = await dispatchRun(setup, 'gate');

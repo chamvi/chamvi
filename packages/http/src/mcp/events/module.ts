@@ -127,7 +127,8 @@ export class RunEvents {
 
     protected async checkRun(event: CheckContext, args: RunEventArgs, cursor: string | null): Promise<EventResult> {
         const run = await this.readRun(event, args);
-        const current = toRunCursor(run);
+        const data = toPayload(serializeRun(run, this.ctx.agents));
+        const current = toRunCursor(data);
 
         if (cursor === current) {
             this.assertOpen(event, run);
@@ -137,7 +138,7 @@ export class RunEvents {
             events: cursor === current ? [] : [{
                 eventId: `${run.id}:${current}`,
                 timestamp: run.updatedAt.toISOString(),
-                data: toPayload(serializeRun(run, this.ctx.agents)),
+                data,
             }],
             cursor: current,
             nextPollMs: this.ctx.streamPollMs,

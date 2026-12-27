@@ -28,7 +28,7 @@ type Lock = {
     queue: LockWaiter[];
 };
 
-// Upstream: tada5hi/repoly#57, tada5hi/repoly#58, tada5hi/repoly#59 (local until repoly aborts, indexes and nests as this does)
+// Upstream: tada5hi/repoly#61 (local until repoly reads a key without a scan)
 /**
  * The rows, row locks and declared references shared by the memory
  * repositories of one process: one view of every entity's rows, so a

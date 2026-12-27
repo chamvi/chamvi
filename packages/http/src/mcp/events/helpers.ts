@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createHash } from 'node:crypto';
 import { RunStatus } from '@chamvi/core-kit';
 import type { Run, Step } from '@chamvi/core-kit';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
@@ -52,9 +53,9 @@ export function settledRun(run: Run): EventsError {
     return new EventsError('unsupported', `The run settled (${run.status}), no event follows.`);
 }
 
-/** The state `run.updated` compares: usage too, since two steps within one millisecond leave `updatedAt` equal. */
-export function toRunCursor(run: Run): string {
-    return [run.updatedAt.getTime(), run.status, run.usage.inputTokens, run.usage.outputTokens].join(':');
+/** The state `run.updated` compares: all of the payload, since some changes (an approval of a remote run) keep `updatedAt`. */
+export function toRunCursor(payload: Record<string, unknown>): string {
+    return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
 /** The step index a `run.step` cursor names (`-1`: before the first step). */
