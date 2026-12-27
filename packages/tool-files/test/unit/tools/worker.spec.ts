@@ -5,7 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, fork, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
@@ -108,13 +110,45 @@ describe('interpreter isolation', () => {
         }, { timeout: 5_000, interval: 50 });
 
         // in its loop by then
-        await new Promise((resolve) => {
-            setTimeout(resolve, 500);
-        });
+        await sleep(500);
         expect(() => process.kill(child, 0)).not.toThrow();
         host.kill('SIGKILL');
 
         await vi.waitFor(() => expect(() => process.kill(child, 0)).toThrow('ESRCH'), { timeout: 5_000, interval: 50 });
+    }, 15_000);
+
+    it('ends itself when its host died before it could watch it', async () => {
+        const worker = fileURLToPath(new URL('../../../src/runner/worker.ts', import.meta.url));
+        // the pid of no parent it has: as after it was adopted
+        const child = fork(worker, ['0'], {
+            env: {}, 
+            serialization: 'advanced', 
+            stdio: ['ignore', 'ignore', 'ignore', 'ipc'], 
+        });
+        const ended = once(child, 'exit');
+
+        try {
+            child.send(ENDLESS);
+
+            expect(await Promise.race([ended, sleep(5_000, 'still running', { ref: false })])).toEqual([null, 'SIGKILL']);
+        } finally {
+            child.kill('SIGKILL');
+        }
+    }, 15_000);
+
+    it('reports a process that cannot start as a failure of the runner', async () => {
+        const runner = fileURLToPath(new URL('../../../src/runner/module.ts', import.meta.url));
+        // the host has no file descriptor left
+        const { stdout } = await promisify(execFile)('sh', ['-c', 'ulimit -n 256; exec "$0" --input-type=module -e "$1"', process.execPath, `
+            import { openSync } from 'node:fs';
+            const { runInterpreter } = await import(${JSON.stringify(runner)});
+            console.log('');
+            try { for (;;) openSync('/dev/null'); } catch {}
+            const outcome = await runInterpreter(${JSON.stringify(ENDLESS)}, { timeoutMs: 1_000, signal: new AbortController().signal });
+            console.log(JSON.stringify(outcome));
+        `]);
+
+        expect(JSON.parse(stdout)).toMatchObject({ type: 'failed', cause: expect.stringContaining('EMFILE') });
     }, 15_000);
 
     it('reports heap exhaustion as a failed command instead of taking the host down', async () => {

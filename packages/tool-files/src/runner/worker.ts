@@ -100,11 +100,12 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
 
 process.once('disconnect', () => process.exit());
 
-// A long operation never lets this thread see the disconnect: another one watches for the end of the host.
+// A long operation never lets this thread see the disconnect: another one watches for the end of the host,
+// whose pid is an argument, since the host may be gone before the thread starts.
 new Worker(`
-    const { ppid } = process;
-    setInterval(() => process.ppid === ppid || process.kill(process.pid, 'SIGKILL'), 500);
-`, { eval: true }).unref();
+    const { workerData: host } = require('node:worker_threads');
+    setInterval(() => process.ppid === host || process.kill(process.pid, 'SIGKILL'), 500);
+`, { eval: true, workerData: Number(process.argv[2]) }).unref();
 
 process.once('message', async (job) => {
     process.send!(await run(job as InterpreterJob));

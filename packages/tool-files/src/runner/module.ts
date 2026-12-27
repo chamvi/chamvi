@@ -42,7 +42,7 @@ export function runInterpreter(job: InterpreterJob, { timeoutMs, signal }: Inter
     return new Promise((resolve, reject) => {
         signal.throwIfAborted();
 
-        const child = fork(WORKER_PATH, {
+        const child = fork(WORKER_PATH, [String(process.pid)], {
             env: {},
             execArgv: [`--max-old-space-size=${FILES_WORKER_HEAP_MB}`],
             serialization: 'advanced',
@@ -90,6 +90,7 @@ export function runInterpreter(job: InterpreterJob, { timeoutMs, signal }: Inter
         });
         // also a job that could not be sent, and a process that could not start
         child.on('error', (cause) => fail(String(cause)));
-        child.send(job);
+        // a process that could not start may have no channel
+        child.once('spawn', () => child.send(job));
     });
 }
