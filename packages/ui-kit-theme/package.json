@@ -69,7 +69,7 @@
         "@vuecs/theme-tailwind": "^6.12.0",
         "happy-dom": "^21.0.4",
         "tailwindcss": "^4.3.5",
-        "vue": "^3.5.47"
+        "vue": "^3.5.48"
     },
     "peerDependencies": {
         "@vuecs/button": "^1.6.0",

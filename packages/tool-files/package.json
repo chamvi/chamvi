@@ -65,7 +65,7 @@
         "@chamvi/core-kit": "^0.14.1",
         "@chamvi/errors": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "ai": "^7.1.4"
+        "ai": "^7.1.20"
     },
     "peerDependencies": {
         "@chamvi/core": "^0.14.1",
