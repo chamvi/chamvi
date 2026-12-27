@@ -5,7 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { PolicyDefaultValidators, authorizationCatalogSchema, isAuthorizationCatalogStaleError } from '@authup/access';
+import { PolicyDefaultValidators, buildAuthorizationSnapshot, isAuthorizationCatalogStaleError } from '@authup/access';
+import type { AuthorizationCatalog } from '@authup/access';
 import type { TokenVerificationData } from '@authup/server-adapter-kit';
 import { verifyRequest } from '@authup/server-adapter-web';
 import type { PermissionAuthorization, PermissionIdentity } from '@chamvi/access';
@@ -75,7 +76,12 @@ export function authup(options: AuthupOptions): Authenticator {
             const document = await options.catalog();
 
             // a body that is not a catalog is a failed read, forgotten like a rejection
-            const parsed = authorizationCatalogSchema.parse(document);
+            // (building a snapshot is upstream's one check of the whole document)
+            await buildAuthorizationSnapshot({ catalog: document as AuthorizationCatalog, grants: [] });
+
+            // a fresh object per load: a loader that updates and returns one object
+            // must not meet the projection cached for that object's earlier content
+            const parsed = structuredClone(document) as AuthorizationCatalog;
             const unreachable = parsed.permissions
                 .filter((entry) => entry.realmId === null && entry.policies === null)
                 .map((entry) => entry.name);
@@ -99,8 +105,6 @@ export function authup(options: AuthupOptions): Authenticator {
                 ));
             }
 
-            // a fresh snapshot per load: a loader that updates and returns one object
-            // must not meet the projection cached for that object's earlier content
             return parsed;
         } catch (error) {
             // once per failed fetch: concurrent callers share the rejected load

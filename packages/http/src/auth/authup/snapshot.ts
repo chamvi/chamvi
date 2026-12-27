@@ -10,7 +10,7 @@ import type {
     AuthorizationCatalogView,
     AuthorizationGrant,
     AuthorizationSnapshot,
-    PermissionPolicyBinding,
+    Grant,
 } from '@authup/access';
 import { buildPermissionKey } from '@authup/access';
 import { PERMISSION_NAMES } from '@chamvi/access';
@@ -38,7 +38,7 @@ type PrincipalSnapshot = {
     missing: string[];
 };
 
-const keyOf = (binding: PermissionPolicyBinding): string => buildPermissionKey({
+const keyOf = (binding: Grant): string => buildPermissionKey({
     name: binding.permission.name,
     realmId: binding.permission.realmId ?? null,
     clientId: binding.permission.clientId ?? null,
@@ -117,7 +117,7 @@ export async function buildPrincipalSnapshot(input: SnapshotInput): Promise<Prin
         grant.permission.clientId === tokenClient);
     const granted = new Set(grants.map(keyOf));
     const names: readonly string[] = PERMISSION_NAMES;
-    const reachable = (binding: PermissionPolicyBinding) => {
+    const reachable = (binding: Grant) => {
         const realmId = binding.permission.realmId ?? null;
         const clientId = binding.permission.clientId ?? null;
 

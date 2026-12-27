@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { IPermissionEvaluator, PermissionPolicyBinding } from '@authup/access';
+import type { Grant, IPermissionEvaluator } from '@authup/access';
 import type { Invoker } from '@chamvi/core-kit';
 
 /**
@@ -18,5 +18,5 @@ export type ActorContext<TIdentity = Invoker> = {
     permissionEvaluator: IPermissionEvaluator;
     identity?: TIdentity;
     /** The actor's own grants (authup's shape); chamvi delegates no grants and leaves it unset. */
-    grants?: () => Promise<PermissionPolicyBinding[]>;
+    grants?: () => Promise<Grant[]>;
 };

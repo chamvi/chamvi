@@ -91,10 +91,8 @@ describe('ClientAuthenticationHook', () => {
         expect(onUnauthorized).toHaveBeenCalledTimes(1);
     });
 
-    it('calls onUnauthorized when refresh answers false, throws or is missing', async () => {
-        for (const refresh of [async () => false, async () => {
-            throw new Error('refresh failed');
-        }, undefined]) {
+    it('calls onUnauthorized when refresh answers false or is missing', async () => {
+        for (const refresh of [async () => false, undefined]) {
             const onUnauthorized = vi.fn();
             const { api, requests } = setup([unauthorized()], { refresh, onUnauthorized });
 
@@ -102,6 +100,18 @@ describe('ClientAuthenticationHook', () => {
             expect(requests).toHaveLength(1);
             expect(onUnauthorized).toHaveBeenCalledTimes(1);
         }
+    });
+
+    it('rethrows the 401 alone when refresh rejects: the session may still stand', async () => {
+        const onUnauthorized = vi.fn();
+        const refresh = async () => {
+            throw new Error('identity provider unreachable');
+        };
+        const { api, requests } = setup([unauthorized()], { refresh, onUnauthorized });
+
+        await expect(api.get('/runs')).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
+        expect(requests).toHaveLength(1);
+        expect(onUnauthorized).not.toHaveBeenCalled();
     });
 
     it('leaves a fixed token alone: no refresh, no onUnauthorized', async () => {

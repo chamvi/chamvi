@@ -19,8 +19,9 @@ type AttachedClient = IBaseClient & { [HOOK_SYMBOL]?: HookIds };
  * to that goes to the origin of the client's (absolute) `baseURL`, unless
  * the call fixed its own token (`bearerToken`) or carries an Authorization
  * header. A 401 asks `refresh()` once and retries (the token read again);
- * a 401 that stands (no refresh, a refused or failed one, or a second 401)
- * calls `onUnauthorized()` and rethrows. A fixed token is never refreshed.
+ * a 401 that stands (no refresh, a refused one, or a second 401) calls
+ * `onUnauthorized()` and rethrows. A `refresh()` that rejects says nothing
+ * about the session: the 401 is rethrown alone. A fixed token is never refreshed.
  */
 export class ClientAuthenticationHook {
     protected options: ClientAuthenticationHookOptions;
@@ -50,11 +51,19 @@ export class ClientAuthenticationHook {
                 throw err;
             }
 
-            if (!(RETRIED_SYMBOL in config) && await this.refresh()) {
+            let refreshed: boolean | undefined = false;
+
+            if (!(RETRIED_SYMBOL in config)) {
+                refreshed = await this.refresh();
+            }
+
+            if (refreshed) {
                 return client.request({ ...config, [RETRIED_SYMBOL]: true } as RequestOptions);
             }
 
-            this.options.onUnauthorized?.();
+            if (refreshed === false) {
+                this.options.onUnauthorized?.();
+            }
 
             throw err;
         });
@@ -74,7 +83,8 @@ export class ClientAuthenticationHook {
         delete (client as AttachedClient)[HOOK_SYMBOL];
     }
 
-    protected async refresh(): Promise<boolean> {
+    /** `undefined` when the refresh rejected: whether the session still stands is unknown. */
+    protected async refresh(): Promise<boolean | undefined> {
         if (!this.options.refresh) {
             return false;
         }
@@ -82,7 +92,7 @@ export class ClientAuthenticationHook {
         try {
             return await this.options.refresh();
         } catch {
-            return false;
+            return undefined;
         }
     }
 }

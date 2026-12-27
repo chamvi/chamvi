@@ -34,7 +34,7 @@ ESM only, Node.js `>=26.0.0` or a browser. It depends on no other `@chamvi/*` pa
 
 ## Usage
 
-A holder (a principal, a run's invoker) carries `bindings`: authup's `PermissionPolicyBinding`s, each a permission name with the policies that must pass for it. A binding without policies is unrestricted; a policy restricts it to some resources.
+A holder (a principal, a run's invoker) carries `bindings`: authup's `Grant`s, each a permission name with the policies that must pass for it. A binding without policies is unrestricted; a policy restricts it to some resources.
 
 ```typescript
 import type { PermissionHolder } from '@chamvi/access';
@@ -86,7 +86,7 @@ Any name is checkable (an app may check its own, such as `release_manage`). Thes
 | `chamvi_knowledge_write` | `name` (the collection) |
 | `chamvi_component_read` | none |
 
-`allPermissions()` returns one unrestricted binding per name, `permissionNames(holder)` the distinct names of the holder's bindings and of its snapshot's grants (for display; a grant may still be restricted) and `isPermissionBinding(value)` tells a binding from anything else (upstream's `isPermissionPolicyBinding`) and `isPermissionAuthorization(value)` checks the shape of an `authorization` (shallow: the evaluator validates the trees).
+`allPermissions()` returns one unrestricted binding per name, `permissionNames(holder)` the distinct names of the holder's bindings and of its snapshot's grants (for display; a grant may still be restricted) and `isPermissionBinding(value)` tells a binding from anything else (upstream's `isGrant`) and `isPermissionAuthorization(value)` checks the shape of an `authorization` (shallow: the evaluator validates the trees).
 
 ## can and canSome
 

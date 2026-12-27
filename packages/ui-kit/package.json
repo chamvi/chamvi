@@ -63,6 +63,7 @@
     },
     "devDependencies": {
         "@authup/client-web-kit": "1.0.0-beta.82",
+        "@authup/core-http-kit": "1.0.0-beta.82",
         "@chamvi/access": "^0.14.1",
         "@chamvi/core-kit": "^0.14.1",
         "@chamvi/http-kit": "^0.14.1",
@@ -103,6 +104,7 @@
     },
     "peerDependencies": {
         "@authup/client-web-kit": "1.0.0-beta.82",
+        "@authup/core-http-kit": "1.0.0-beta.82",
         "@chamvi/access": "^0.14.1",
         "@chamvi/core-kit": "^0.14.1",
         "@chamvi/http-kit": "^0.14.1",

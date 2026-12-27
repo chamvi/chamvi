@@ -14,7 +14,6 @@ import { registerEntityUpsertCases } from './upserts.ts';
 import { registerEntityWhereCases } from './wheres.ts';
 import type { EntityContractRepositories, EntityRepositoryContractInput } from './types.ts';
 
-// Upstream: tada5hi/repoly#44 (local until repoly publishes its contract suite)
 /**
  * The storage contract of an `IEntityRepository` driver, asserted through
  * the port only. `create()` returns fresh, empty repositories of the two

@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import {
     afterEach,
@@ -15,6 +17,7 @@ import {
 import { AppToken, configModule } from '@chamvi/app';
 import { authupModule } from '@chamvi/app/authup';
 import type { AuthupModuleOptions } from '@chamvi/app/authup';
+import { createAuthupRemote } from '../../../src/authup/remote.ts';
 import { CATALOG, createFakeAuthup, userTokenData } from '../../utils/authup.ts';
 import type { FakeAuthup } from '../../utils/authup.ts';
 import { buildHarness } from '../../utils/harness.ts';
@@ -57,6 +60,37 @@ async function login(options: (url: string) => AuthupModuleOptions) {
 
     return authup.tokenRequests;
 }
+
+describe('createAuthupRemote', () => {
+    it('cancels a request authup does not answer in time', async () => {
+        const closed = Promise.withResolvers<void>();
+        const server = createServer((request) => {
+            request.on('close', () => closed.resolve());
+            request.resume();
+        });
+
+        await new Promise<void>((resolve) => {
+            server.listen(0, '127.0.0.1', resolve);
+        });
+
+        const { port } = server.address() as AddressInfo;
+        const remote = createAuthupRemote({
+            url: `http://127.0.0.1:${port}`,
+            clientSecret: 'secret',
+            env: {},
+        }, 50);
+
+        try {
+            await expect(remote.catalog()).rejects.toThrow();
+            await expect(remote.verifier().verify('a-token')).rejects.toThrow();
+            // the connection went away: cancelled, not left waiting
+            await closed.promise;
+        } finally {
+            server.closeAllConnections();
+            server.close();
+        }
+    });
+});
 
 describe('authupModule client credentials', () => {
     it('defaults the client to chamvi-server in the realm master', async () => {

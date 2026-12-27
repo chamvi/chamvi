@@ -15,7 +15,7 @@ export interface IAuthupAdapter {
     /** Exchanges the callback's code (state checked against the saved one). */
     complete(code: string, state: string): Promise<void>;
     token(): Promise<string | undefined>;
-    /** `true` when a new access token is in place. */
+    /** `true` when an access token is in place, `false` when the session ended; rejects while authup is unreachable. */
     refresh(): Promise<boolean>;
     signOut(): Promise<void>;
 }

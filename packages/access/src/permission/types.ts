@@ -5,13 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { AuthorizationSnapshot, PermissionPolicyBinding } from '@authup/access';
+import type { AuthorizationSnapshot, Grant } from '@authup/access';
 
 /**
  * One grant: a permission name and the policies that must pass for it,
- * authup's own binding shape with resolved policy trees (plain data).
+ * authup's own `Grant` with resolved policy trees (plain data).
  */
-export type PermissionBinding = PermissionPolicyBinding;
+export type PermissionBinding = Grant;
 
 /** What an `identity` policy needs; set by authup(), absent for tokens. */
 export type PermissionIdentity = {

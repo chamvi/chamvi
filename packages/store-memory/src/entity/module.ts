@@ -204,7 +204,6 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
         return entity;
     }
 
-    // Upstream: tada5hi/repoly#46 (local until repoly can clear a property on merge)
     merge(entity: T, data: Partial<T>): T {
         return Object.assign(entity, structuredClone(data));
     }
@@ -270,7 +269,6 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
         return this.toEntity(row);
     }
 
-    // Upstream: tada5hi/repoly#40 (local until repoly ships upsert and upsertMany)
     /**
      * `upsert` of each entity in turn, in the caller's transaction or one
      * of its own: the same row and value locks, so the registry's lock
@@ -358,7 +356,6 @@ export class MemoryEntityRepository<T extends EntityRecord> implements IEntityRe
         this.assertRemovable(removed);
     }
 
-    // Upstream: tada5hi/repoly#41 (local until repoly ships removeManyBy)
     /**
      * The rows matching the where as the transaction sees them, each
      * locked, read again and deleted if it still matches: a row lock per

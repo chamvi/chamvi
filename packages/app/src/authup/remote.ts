@@ -47,9 +47,9 @@ export function once<T>(load: () => Promise<T>): () => Promise<T> {
  * (default `master`) with `AUTHUP_SERVER_CLIENT_SECRET`: the remote token verifier,
  * the permission catalog, the client's own realm and the id of a client by name.
  * The catalog is read fresh on every call (the authenticator caches it); the
- * realm is introspected once.
+ * realm is introspected once. Every request is cancelled after `timeoutMs`.
  */
-export function createAuthupRemote(options: AuthupModuleOptions): {
+export function createAuthupRemote(options: AuthupModuleOptions, timeoutMs: number): {
     verifier: () => ITokenVerifier;
     catalog: () => Promise<unknown>;
     /** The realm of the configured client, from the introspection of its own token: one lookup per call. */
@@ -63,19 +63,24 @@ export function createAuthupRemote(options: AuthupModuleOptions): {
     const secret = options.clientSecret ?? envString(env, 'AUTHUP_SERVER_CLIENT_SECRET', { required: true });
     const realm = options.clientRealm ?? readAuthupRealm(env);
 
-    const client = new Client({ baseURL: url });
+    const client = new Client({ baseURL: url, timeout: timeoutMs });
     const creator = createClientTokenCreator(
         {
             id,
             secret,
             ...(isEntityId(realm) ? { realmId: realm } : { realmName: realm }),
         },
-        { client: { baseURL: url } },
+        { client: { baseURL: url, timeout: timeoutMs } },
     );
     const authorizationHeader = async () => `Bearer ${(await creator()).access_token}`;
 
     return {
-        verifier: () => new TokenVerifier({ baseURL: url, creator }),
+        verifier: () => new TokenVerifier({
+            baseURL: url,
+            creator,
+            // seconds
+            timeout: timeoutMs / 1_000,
+        }),
         catalog: async () => client.authorization.get({ authorizationHeader: await authorizationHeader() }),
         realm: async () => {
             const header = await authorizationHeader();

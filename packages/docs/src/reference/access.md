@@ -38,7 +38,7 @@ const Permission: {
 };
 const PERMISSION_NAMES: readonly string[];                     // the fourteen, in this order
 
-function isPermissionBinding(value: unknown): value is PermissionBinding;            // upstream's isPermissionPolicyBinding
+function isPermissionBinding(value: unknown): value is PermissionBinding;            // upstream's isGrant
 function isPermissionAuthorization(value: unknown): value is PermissionAuthorization; // shallow shape check
 function allPermissions(): PermissionBinding[];                // one unrestricted binding per name
 function permissionNames(holder: PermissionHolder): string[];  // names of the bindings and of the snapshot's grants

@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AUTHUP_STORAGE_PREFIX, STORAGE_PREFIX } from './constants.ts';
+import { STORAGE_PREFIX } from './constants.ts';
 import type { SessionCookies } from './types.ts';
 
 function isSafePageSegment(segment: string): boolean {
@@ -61,14 +61,14 @@ export function safeReturnPath(path: unknown, fallback = '/', uiBase?: string): 
     return path;
 }
 
-/** Removes every `chamvi.` key (the token, the return path, the authup session). */
-export function clearStorage(storage: Storage): void {
+/** Removes every key of `prefix`, by default every `chamvi.` key (the token, the return path, the authup session). */
+export function clearStorage(storage: Storage, prefix = STORAGE_PREFIX): void {
     const keys: string[] = [];
 
     for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i);
 
-        if (key?.startsWith(STORAGE_PREFIX)) {
+        if (key?.startsWith(prefix)) {
             keys.push(key);
         }
     }
@@ -80,7 +80,8 @@ export function clearStorage(storage: Storage): void {
 
 /**
  * Cookie functions for `@authup/client-web-kit` over the tab's storage
- * (`chamvi.authup.<name>`, JSON like the kit's cookie library): the tokens
+ * (JSON like the kit's cookie library), under the names the kit passes, its
+ * `cookiePrefix` included: the tokens
  * never reach `document.cookie`, so no other tab, no browser restart and
  * no request to the server sees them, and sign-out's `clearStorage`
  * removes them. A `null` or `undefined` value unsets.
@@ -92,12 +93,9 @@ export function clearStorage(storage: Storage): void {
  * form (leading `/`, no trailing `/`), the path its own unsets carry.
  */
 export function createSessionCookies(storage: Storage, cookiePath?: string): SessionCookies {
-    const keyOf = (key: string) => `${AUTHUP_STORAGE_PREFIX}${key}`;
-    const remove = (key: string) => storage.removeItem(keyOf(key));
-
     return {
         cookieGet(key) {
-            const raw = storage.getItem(keyOf(key));
+            const raw = storage.getItem(key);
 
             if (raw === null) {
                 return undefined;
@@ -111,9 +109,9 @@ export function createSessionCookies(storage: Storage, cookiePath?: string): Ses
         },
         cookieSet(key, value) {
             if (value === null || value === undefined) {
-                remove(key);
+                storage.removeItem(key);
             } else {
-                storage.setItem(keyOf(key), JSON.stringify(value));
+                storage.setItem(key, JSON.stringify(value));
             }
         },
         cookieUnset(key, options) {
@@ -121,7 +119,7 @@ export function createSessionCookies(storage: Storage, cookiePath?: string): Ses
                 return;
             }
 
-            remove(key);
+            storage.removeItem(key);
         },
     };
 }

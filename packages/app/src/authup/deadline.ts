@@ -11,7 +11,8 @@ import type { IClock } from '@chamvi/core';
 
 /**
  * `run()`, or a `TimeoutError` once `timeoutMs` passed on `clock`. The call
- * is abandoned, not aborted (nothing upstream takes a signal); its late
+ * is abandoned, not aborted: it may be a given loader, and one deadline spans
+ * several requests (the remote's own are cancelled by their client); its late
  * outcome is swallowed and the timer is cleared as soon as it settles.
  */
 export function withDeadline<T>(clock: IClock, timeoutMs: number, label: string, run: () => Promise<T>): Promise<T> {
