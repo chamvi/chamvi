@@ -5,7 +5,7 @@
 | Tool | Purpose |
 |------|---------|
 | ESLint 10 (`@tada5hi/eslint-config`) | Linting (`npm run lint`, `npm run lint:fix`) |
-| TypeScript 6 (`@tada5hi/tsconfig`) | Types (inside `npm run build`) |
+| TypeScript 7 (`@tada5hi/tsconfig`) | Types; 6 for ESLint and `vue-tsc` |
 | tsdown | Build each entry (`index`, `testing`) to `dist/<entry>.mjs` + `.d.mts` |
 | nx | Runs `build`, `test` across packages |
 | commitlint + husky | Conventional Commits enforcement (`.husky/commit-msg`) |

@@ -37,7 +37,7 @@
         "build:types": "tsc --noEmit -p tsconfig.json",
         "build:js": "tsdown",
         "build": "npm run build:types && npm run build:js",
-        "dev": "node --loader ts-node/esm src/cli.ts",
+        "dev": "node src/cli.ts",
         "test": "vitest --config test/vitest.config.ts --run",
         "test:coverage": "vitest --config test/vitest.config.ts --run --coverage"
     },
@@ -68,7 +68,7 @@
         "@chamvi/app": "^0.14.1",
         "@chamvi/github": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
-        "@routup/decorators": "^5.6.0",
+        "@routup/decorators": "^5.7.0",
         "@swc/core": "^1.16.32",
         "@testcontainers/postgresql": "^12.2.3",
         "ai": "^7.1.20",

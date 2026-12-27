@@ -6,7 +6,7 @@ An app adds REST routes of its own with [`@routup/decorators`](https://www.npmjs
 npm install @routup/decorators
 ```
 
-`@routup/decorators` (`^5.3.0`) is a peer dependency of `@chamvi/http` and `@chamvi/app`: the app's decorators write the metadata chamvi reads, so npm must resolve one copy. npm 7 and later and pnpm 8 and later install it by themselves; a package manager that does not install peers (npm with `--legacy-peer-deps`, Yarn Berry, pnpm before 8) needs it in the app's `package.json`, otherwise the app fails at startup with a module-not-found error. Decorators need `experimentalDecorators: true` in the app's `tsconfig.json`.
+`@routup/decorators` (`^5.7.0`) is a peer dependency of `@chamvi/http` and `@chamvi/app`: the app's decorators write the metadata chamvi reads, so npm must resolve one copy. npm 7 and later and pnpm 8 and later install it by themselves; a package manager that does not install peers (npm with `--legacy-peer-deps`, Yarn Berry, pnpm before 8) needs it in the app's `package.json`, otherwise the app fails at startup with a module-not-found error. Decorators need `experimentalDecorators: true` in the app's `tsconfig.json`.
 
 ## A controller over a service
 
@@ -65,7 +65,7 @@ A class-level middleware (`@DController('/notes', [ForceLoggedInMiddleware])`) r
 
 ## OpenAPI document
 
-chamvi's `/openapi.json` and `/docs` describe its own routes. An app adds its controllers to them with a document of its own, generated with [trapi](https://www.npmjs.com/package/@trapi/cli) (`npm install @trapi/cli@2 --save-dev`; version 3 cannot load the preset yet) and the `@routup/decorators/preset`, with paths relative to `basePath` like chamvi's:
+chamvi's `/openapi.json` and `/docs` describe its own routes. An app adds its controllers to them with a document of its own, generated with [trapi](https://www.npmjs.com/package/@trapi/cli) (`npm install @trapi/cli@3 --save-dev`, which needs TypeScript 7.1.2 or newer; an app on TypeScript 6 installs `@trapi/cli@2`) and the `@routup/decorators/preset`, with paths relative to `basePath` like chamvi's:
 
 <<< @/snippets/controllers/trapi.config.ts#trapi
 

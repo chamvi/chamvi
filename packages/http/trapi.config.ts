@@ -25,7 +25,13 @@ import type {
     Type,
 } from '@trapi/core';
 import { defineConfig } from '@trapi/cli';
-import { method, readString, requireArgument } from '@trapi/core';
+import {
+    NumericKind,
+    method,
+    parameterJsDoc,
+    readString,
+    requireArgument,
+} from '@trapi/core';
 import { DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT } from './src/app/constants.ts';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string };
@@ -235,6 +241,12 @@ export default defineConfig({
         preset: {
             name: 'chamvi',
             extends: ['@routup/decorators/preset'],
+            // `@isInt` on a body property documents an `integer`
+            parameterJsDoc: [parameterJsDoc({
+                match: { tag: 'isInt' }, 
+                marker: { numeric: NumericKind.Int }, 
+                apply: () => {}, 
+            })],
             methods: [querySchemaHandler],
         },
         tsconfig: 'tsconfig.json',
