@@ -180,6 +180,25 @@ describe('a guarded better-sqlite3 data source', () => {
         expect(await names()).toEqual(['a']);
     });
 
+    it('a method replaced on a query runner is replaced for that runner only', async () => {
+        const runner = fixture.dataSource.createQueryRunner();
+        const { query } = runner;
+        const seen: string[] = [];
+
+        runner.query = async (sql: string, ...args: any[]) => {
+            seen.push(sql);
+
+            return query.call(runner, sql, ...args);
+        };
+
+        await runner.query('SELECT 1');
+        await fixture.dataSource.query('SELECT 2');
+
+        expect(seen).toEqual(['SELECT 1']);
+
+        await runner.release();
+    });
+
     it('every way into the data source works, alone and inside a transaction', async () => {
         const { dataSource, schemas } = fixture;
 

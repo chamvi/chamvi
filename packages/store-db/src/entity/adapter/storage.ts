@@ -21,10 +21,12 @@ import type {
     Repository,
 } from 'typeorm';
 import {
+    DriverError,
     isDatabaseForeignKeyViolationError,
     isDatabaseUniqueViolationError,
     isRowLockSupported,
     readDatabaseErrorCode,
+    runInTransaction,
 } from 'typeorm-extension';
 import type { EntityRecord } from '@chamvi/store';
 import { DatabaseUnavailableError } from '../../error/unavailable.ts';
@@ -45,6 +47,9 @@ import type {
     EntityRepositoryAdapterOptions,
     EntityTransaction,
 } from '../types.ts';
+
+/** The storage error a driver error was mapped to first, so it keeps the label of the repository whose statement raised it. */
+const REPORTED = new WeakMap<object, Error>();
 
 // Upstream: tada5hi/repoly#42, tada5hi/repoly#47 (local until repoly labels relations and maps driver errors)
 /**
@@ -78,7 +83,6 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
      */
     abstract withManager(manager: EntityManager): this;
 
-    // Upstream: tada5hi/typeorm-extension#1554 (own abort tracking until runInTransaction() covers it)
     async transaction<R>(fn: (repository: this) => Promise<R>): Promise<R> {
         if (this.tx) {
             this.assertOpen('transaction');
@@ -90,19 +94,15 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
         const transaction: EntityTransaction = { undo: [], ended: false };
         let failure: { error: unknown } | undefined;
 
-        const run = () => dataSource.transaction(async (manager) => {
+        const run = () => runInTransaction(dataSource, async (manager, { abort }) => {
+            transaction.abort = abort;
+
             const bound = this.withManager(manager);
 
             bound.bindTo(this, transaction);
 
             try {
-                const result = await fn(bound);
-
-                if (transaction.aborted) {
-                    throw transaction.aborted;
-                }
-
-                return result;
+                return await fn(bound);
             } catch (error) {
                 failure = { error };
 
@@ -110,7 +110,7 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
             } finally {
                 transaction.ended = true;
             }
-        });
+        }, { abortOnFailure: true, serialized: true });
 
         try {
             return await (this.serialized ? serialize(dataSource, run) : run());
@@ -152,9 +152,11 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
         } catch (error) {
             const mapped = this.toStorageError(error, operation);
 
-            if (this.tx && !this.tx.aborted) {
-                this.tx.aborted = mapped;
+            if (this.tx && Error.isError(error) && !REPORTED.has(error)) {
+                REPORTED.set(error, mapped);
             }
+
+            this.tx?.abort?.(mapped);
 
             throw mapped;
         }
@@ -214,10 +216,6 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
     protected assertOpen(operation: string): void {
         if (!this.tx) {
             return;
-        }
-
-        if (this.tx.aborted) {
-            throw this.tx.aborted;
         }
 
         if (this.tx.ended) {
@@ -352,6 +350,11 @@ export abstract class EntityStorageAdapter<T extends EntityRecord, E extends Obj
             error instanceof DatabaseUnavailableError
         ) {
             return error;
+        }
+
+        // the transaction was aborted: its cause is the first failure
+        if (error instanceof DriverError && Error.isError(error.cause)) {
+            return REPORTED.get(error.cause) ?? this.toStorageError(error.cause, operation);
         }
 
         const code = readDatabaseErrorCode(error);

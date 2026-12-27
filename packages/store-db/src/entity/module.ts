@@ -33,7 +33,7 @@ import { EntityUpsertAdapter } from './adapter/upsert.ts';
  *   nested call joins. Inside, `findOneById`/`findOneBy` lock the row
  *   (the `lock` mode), `findMany`/`findManyBy` lock nothing. A storage
  *   error inside aborts the transaction (as PostgreSQL does): every later
- *   call rethrows it, and it is rethrown when `fn` resolved anyway.
+ *   statement is refused with it, and it is rethrown when `fn` resolved anyway.
  * - `save` decides by object identity: an object from `create()` is an
  *   INSERT (never TypeORM's `save`), an object from a read an UPDATE of
  *   the columns that changed since the read. A rolled back transaction

@@ -84,12 +84,12 @@ export type EntityMarks = {
 };
 
 /**
- * One open `transaction()`: the undo of the marks it changed, the storage
- * error that aborted it, and whether it ended.
+ * One open `transaction()`: the undo of the marks it changed, how to abort
+ * it for a failure no statement raised, and whether it ended.
  */
 export type EntityTransaction = {
     undo: (() => void)[];
-    aborted?: Error;
+    abort?: (error: unknown) => void;
     ended: boolean;
 };
 
