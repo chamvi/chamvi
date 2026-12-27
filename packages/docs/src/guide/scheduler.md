@@ -57,7 +57,7 @@ The run is dispatched through that channel's trusted conversation intake (`dispa
 
 ## Timezones
 
-`cron.on(expression, { timezone })` takes an IANA zone; without one, the process's local zone applies. A local time that occurs twice at the fall-back change fires once, at its first occurrence. A local time the spring-forward change skips fires once, an hour later in local time.
+`cron.on(expression, { timezone })` takes an IANA zone; without one, the process's local zone applies. At a clock change, an expression with one hour and one minute fires once: at the first occurrence of a repeated local time, and at the first valid time after the gap when its local time is skipped (`30 2 * * *` fires at 03:00). An expression with several hours or minutes (`*/15 * * * *`, `0 1,2 * * *`) fires at both occurrences of a repeated local time and not at all for a skipped one. `GET /schedules` can announce another time for a run on the day of the change. Use `timezone: 'UTC'` to avoid clock changes.
 
 ## Shutdown
 

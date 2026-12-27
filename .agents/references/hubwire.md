@@ -1,6 +1,6 @@
 # hubwire
 
-[tada5hi/hubwire](https://github.com/tada5hi/hubwire), package `hubwire`. Pinned to **0.2.3** (tag `hubwire-v0.2.3`, commit `8d72996`); `@hubwire/test` 0.1.3 is a devDependency of `@chamvi/channel-cron`. `@chamvi/core` and `@chamvi/http` never depend on hubwire: they type what they read structurally.
+[tada5hi/hubwire](https://github.com/tada5hi/hubwire), package `hubwire`. Pinned to **0.2.4** (tag `hubwire-v0.2.4`, commit `2f081ff`); `@hubwire/test` 0.1.4 is a devDependency of `@chamvi/channel-cron`. `@chamvi/core` and `@chamvi/http` never depend on hubwire: they type what they read structurally.
 
 ## Map
 
@@ -13,6 +13,8 @@
 | `group/module.ts` `defineComponentGroup` | `packages/app/src/modules/components/module.ts` | Start in add order, rollback of a failed start, the reverse stop sweep and `status()` are hubwire's; chamvi bounds the group's `stop()` by `DRAIN_TIMEOUT_MS`. |
 | `component/types.ts` `ComponentStatus` | core `ChannelStatus` (`channel/types.ts`), http `HttpComponent` (`components/types.ts`) | Structural: epoch ms `lastSuccessAt`, `lastErrorAt`, `lastRunAt`, `runningSince`. |
 
-## Known gap (0.2.3)
+## Clock changes (croner 11, inside 0.2.4)
 
-`defineIntervalComponent` (`component/interval.ts`): a `start()` that lands after a pass's promise `finally` cleared the pass and before `follow()` ran sees no pass in flight, so `requested` stays false, while `looping` is still true, so it begins nothing; a `follow({ done: true })` then halts the loop and that start is lost. Unreachable in chamvi: the packages poller adds a retry only in `boot()` (before the start) or inside a pass (seen by the pass's own result). Raise it upstream before a caller can call `start()` from outside a pass while the loop may end.
+croner fires a fixed-time expression (one hour, one minute) skipped by the gap at the first valid time after it, cron-parser (behind `GET /schedules`) an hour later; an expression with several hours or minutes runs at both occurrences of a repeated hour and not in the gap. Both rules are checked in `packages/channel-cron/test/unit/hubwire.spec.ts`.
+
+`trigger()` of `defineIntervalComponent` does not replace `createWake()` of `@chamvi/knowledge`: its loop needs the reason of a pass (a wake or the interval) and a backoff a wake does not cut.

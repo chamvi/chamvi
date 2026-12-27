@@ -48,9 +48,9 @@ The memory repositories store in [`@repoly/memory`](https://www.npmjs.com/packag
 - `@chamvi/http-kit`: a `refresh()` of `ClientAuthenticationHook` that rejects no longer calls `onUnauthorized`; resolve `false` to end the session.
 - `@chamvi/ui-kit`: `@authup/core-http-kit` is a peer dependency, and `createSessionCookies()` stores under the names it is given, so pass `cookiePrefix: AUTHUP_STORAGE_PREFIX` to the kit next to it. If you install the kit yourself, it also writes the id token and the user to `localStorage`, whatever cookie functions you give it: to keep a session in the tab, remove the keys below that prefix after `install()` and on every `idTokenUpdated` and `userUpdated` event of its dispatcher, as the dashboard does ([authup#4215](https://github.com/authup/authup/issues/4215)).
 
-### `baileys` `7.3.0`
+### `baileys` `7.3.1`
 
-Install `baileys` `7.3.0`, the exact peer of `@chamvi/chat-whatsapp`.
+Install `baileys` `7.3.1`, the exact peer of `@chamvi/chat-whatsapp`.
 
 ### `Engine.dispatchContext()`
 
@@ -171,6 +171,10 @@ Send seconds and an offset (`Date.toISOString()` does). PostgreSQL also compares
 ### `?` in a cron expression
 
 `cron.on()` refuses `?` as one day field when the other one is restricted: `0 0 1 * ?` and `0 0 ? * 1` throw `InvalidAgentDefinitionError`. They ran every day, while the dashboard announced the first of the month or the Monday. Write `*`: `0 0 1 * *` and `0 0 * * 1`. Until now such an agent ran daily, so check what its extra runs did.
+
+### Cron at a clock change
+
+In a zone with daylight saving time, cron subscriptions follow new rules on the two days of the change ([Timezones](/guide/scheduler#timezones)): `30 2 * * *` fires at 03:00 instead of 03:30 when 02:30 is skipped, and an expression with several hours or minutes, such as `*/15 * * * *` or `0 1,2 * * *`, runs through both occurrences of the repeated hour. Use `timezone: 'UTC'` for a schedule that must not change.
 
 ### Telegram
 

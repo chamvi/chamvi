@@ -43,7 +43,7 @@
         "husky": "^9.1.7",
         "lint-staged": "^17.7.1",
         "nx": "^24.2.1",
-        "tsdown": "^0.23.12",
+        "tsdown": "^0.23.13",
         "typescript": "^7.1.2",
         "typescript-eslint": "^8.77.0",
         "typescript6": "npm:typescript@^6.0.3",
@@ -60,6 +60,9 @@
         },
         "typescript-eslint": {
             "typescript": "$typescript"
+        },
+        "vue-tsc": {
+            "typescript": "^6.0.3"
         },
         "baileys": {
             "better-sqlite3": "^13.2.0"

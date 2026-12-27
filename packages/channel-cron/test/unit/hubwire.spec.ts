@@ -208,7 +208,29 @@ describe('hubwire scheduled component', () => {
         expect(run.mock.calls.map(([ctx]) => ctx.scheduledAt.toISOString())).toEqual(['2026-10-25T00:00:00.000Z']);
     });
 
-    it('fires a skipped local time an hour later', async () => {
+    it('fires several times an hour through both occurrences of a repeated hour', async () => {
+        clock = new ControllableClock(new Date('2026-10-24T23:59:30Z'));
+        lock = new MemoryScheduleLock({ clock });
+        await start(defineScheduledComponent({
+            clock,
+            name: 'job',
+            schedule: '*/30 2 * * *',
+            timezone: 'Europe/Berlin',
+            lock,
+            run,
+        }));
+
+        await advance(clock, 2 * 3_600_000);
+
+        expect(run.mock.calls.map(([ctx]) => ctx.scheduledAt.toISOString())).toEqual([
+            '2026-10-25T00:00:00.000Z',
+            '2026-10-25T00:30:00.000Z',
+            '2026-10-25T01:00:00.000Z',
+            '2026-10-25T01:30:00.000Z',
+        ]);
+    });
+
+    it('fires a skipped local time at the first valid time after the gap', async () => {
         clock = new ControllableClock(new Date('2026-03-28T23:59:30Z'));
         lock = new MemoryScheduleLock({ clock });
         await start(defineScheduledComponent({
@@ -222,7 +244,7 @@ describe('hubwire scheduled component', () => {
 
         await advance(clock, 2 * 3_600_000);
 
-        expect(run.mock.calls.map(([ctx]) => ctx.scheduledAt.toISOString())).toEqual(['2026-03-29T01:30:00.000Z']);
+        expect(run.mock.calls.map(([ctx]) => ctx.scheduledAt.toISOString())).toEqual(['2026-03-29T01:00:00.000Z']);
     });
 });
 

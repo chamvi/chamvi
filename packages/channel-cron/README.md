@@ -155,8 +155,9 @@ A `concurrencyKey()` on the subscription wins over the default. The default key 
 
 `cron.on(expression, { timezone: 'Europe/Berlin' })` takes an IANA zone; without one, the process's local zone applies. At DST changes:
 
-- A local time that occurs twice (fall-back) fires once, at its first occurrence.
-- A local time the spring-forward change skips fires once, an hour later in local time (`30 2 * * *` fires at 03:30).
+- An expression with one hour and one minute fires once: at the first occurrence of a local time that occurs twice (fall-back), and at the first valid time after the gap when the spring-forward change skips it (`30 2 * * *` fires at 03:00).
+- An expression with several hours or minutes (`*/15 * * * *`, `0 1,2 * * *`) fires at both occurrences of a repeated local time and not at all for a skipped one.
+- `GET /schedules` can announce another time for a run on the day of the change.
 
 ## Shutdown
 
