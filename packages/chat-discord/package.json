@@ -64,9 +64,9 @@
         "@chamvi/store-memory": "^0.14.1",
         "@chamvi/test-kit": "^0.14.1",
         "@chat-adapter/discord": "4.49.0",
-        "ai": "^7.1.5",
+        "ai": "^7.1.20",
         "chat": "^4.49.0",
-        "discord.js": "^14.28.1",
+        "discord.js": "^14.29.0",
         "zod": "^4.6.7"
     },
     "peerDependencies": {
@@ -77,7 +77,7 @@
         "@chamvi/errors": "^0.14.1",
         "@chat-adapter/discord": "4.49.0",
         "chat": "^4.49.0",
-        "discord.js": "^14.28.1"
+        "discord.js": "^14.29.0"
     },
     "peerDependenciesMeta": {
         "@chamvi/app": {
