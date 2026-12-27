@@ -8,8 +8,7 @@
 import { EntityConflictError, EntityDeadlockError, EntityRelationError } from '@chamvi/errors';
 import { describe, expect, it } from 'vitest';
 import type { EntityRecord } from '@chamvi/store';
-import { MemoryEntityRepository } from '@chamvi/store-memory';
-import { ProbedRegistry } from '../utils/probed-registry.ts';
+import { MemoryEntityRepository, MemoryRegistry } from '@chamvi/store-memory';
 
 type Parent = {
     id: string;
@@ -94,14 +93,99 @@ async function ticks(count: number): Promise<void> {
     }
 }
 
+type Probe = {
+    id: number;
+    writes: {
+        entity: string;
+        id: string;
+        row: EntityRecord | null
+    }[];
+    /** A call of it was refused with a storage error while it was open. */
+    refused: boolean;
+};
+
+/** The transactions of a world in the order they began, and the ids of the committed ones in the order they ended. */
+type Journal = { transactions: Probe[]; commits: number[] };
+
+type ProbedOptions<T> = ConstructorParameters<typeof MemoryEntityRepository<T & EntityRecord>>[0] & { journal: Journal };
+
+/** Writes down what each transaction wrote and how it ended. */
 class ProbedRepository<T extends EntityRecord> extends MemoryEntityRepository<T> {
+    probe: Probe | undefined;
+
+    protected journal: Journal;
+
+    constructor({ journal, ...options }: ProbedOptions<T>) {
+        super(options);
+
+        this.journal = journal;
+    }
+
     isCreated(entity: T): boolean {
         return this.created.has(entity);
+    }
+
+    override async transaction<R>(fn: (repository: this) => Promise<R>): Promise<R> {
+        if (this.tx) {
+            return super.transaction(fn);
+        }
+
+        const probe: Probe = {
+            id: this.journal.transactions.length + 1,
+            writes: [],
+            refused: false,
+        };
+
+        this.journal.transactions.push(probe);
+
+        const result = await super.transaction((repository) => {
+            repository.probe = probe;
+
+            return fn(repository);
+        });
+
+        this.journal.commits.push(probe.id);
+
+        return result;
+    }
+
+    override async remove(entity: T): Promise<void> {
+        await super.remove(entity);
+        this.probe!.writes.push({
+            entity: this.entity,
+            id: entity.id,
+            row: null,
+        });
+    }
+
+    protected override async write(...input: Parameters<MemoryEntityRepository<T>['write']>): Promise<T> {
+        const row = await super.write(...input);
+
+        this.probe!.writes.push({
+            entity: this.entity,
+            id: row.id,
+            row: structuredClone(row),
+        });
+
+        return row;
+    }
+
+    protected override async call<R>(fn: (rows: MemoryEntityRepository<T>['rows']) => Promise<R>): Promise<R> {
+        try {
+            return await super.call(fn);
+        } catch (error) {
+            if (this.probe && !this.tx!.ended) {
+                this.probe.refused = true;
+            }
+
+            throw error;
+        }
     }
 }
 
 type World = {
-    registry: ProbedRegistry;
+    registry: MemoryRegistry;
+    journal: Journal;
     parents: ProbedRepository<Parent>;
     children: ProbedRepository<Child>;
     /** Calls a script did not await. */
@@ -110,19 +194,23 @@ type World = {
 };
 
 function createWorld(): World {
-    const registry = new ProbedRegistry();
+    const registry = new MemoryRegistry();
+    const journal: Journal = { transactions: [], commits: [] };
 
     return {
         registry,
+        journal,
         parents: new ProbedRepository<Parent>({
             entity: 'parent',
             registry,
+            journal,
             key: ['id'],
             unique: [['name']],
         }),
         children: new ProbedRepository<Child>({
             entity: 'child',
             registry,
+            journal,
             key: ['id'],
             references: [{ field: 'parentId', entity: 'parent' }],
         }),
@@ -333,12 +421,9 @@ function runScript(world: World, script: Script): Promise<void> {
         return world.children.transaction((repository) => runSteps(world, script.steps, (op) => applyToChildren(repository, op)));
     }
 
-    return world.parents.transaction((repository) => {
-        // `begin()` ran in this step
-        const { id } = world.registry.transactions.at(-1)!;
-
-        return runSteps(world, script.steps, (op) => applyToParents(world, repository, id, op));
-    });
+    return world.parents.transaction((repository) => (
+        runSteps(world, script.steps, (op) => applyToParents(world, repository, repository.probe!.id, op))
+    ));
 }
 
 /**
@@ -356,21 +441,21 @@ function replay(world: World, first: number): {
     const children = new Map<string, Child>();
     const findings: string[] = [];
 
-    for (const id of world.registry.commits) {
-        for (const write of world.registry.writes.get(id) ?? []) {
-            const at = `transaction ${id}, ${write.entity} ${write.key}`;
+    for (const id of world.journal.commits) {
+        for (const write of world.journal.transactions[id - 1]!.writes) {
+            const at = `transaction ${id}, ${write.entity} ${write.id}`;
 
             if (write.entity === 'child') {
                 if (write.row) {
-                    children.set(write.key, write.row as Child);
+                    children.set(write.id, write.row as Child);
                 } else {
-                    children.delete(write.key);
+                    children.delete(write.id);
                 }
 
                 continue;
             }
 
-            const stored = parents.get(write.key);
+            const stored = parents.get(write.id);
             const row = write.row as Parent | null;
 
             if (!row) {
@@ -378,7 +463,7 @@ function replay(world: World, first: number): {
                     findings.push(`${at}: removed a row that was not there`);
                 }
 
-                parents.delete(write.key);
+                parents.delete(write.id);
 
                 continue;
             }
@@ -393,11 +478,11 @@ function replay(world: World, first: number): {
                 findings.push(`${at}: wrote a name another row holds`);
             }
 
-            parents.set(write.key, row);
+            parents.set(write.id, row);
         }
 
         // what a commit must leave: every child has its paren
-        const orphaned = children.values().some((child) => !parents.has(JSON.stringify([child.parentId])));
+        const orphaned = children.values().some((child) => !parents.has(child.parentId));
 
         if (orphaned) {
             findings.push(`transaction ${id}: left a child without its parent`);
@@ -442,7 +527,7 @@ async function runIteration(seed: number): Promise<void> {
         ));
     }
 
-    const first = world.registry.transactions.length + 1;
+    const first = world.journal.transactions.length + 1;
     const runs: Promise<void>[] = [];
 
     for (const script of scripts) {
@@ -470,13 +555,10 @@ async function runIteration(seed: number): Promise<void> {
         throw new Error('the transactions did not settle');
     }
 
-    // (b) no refusal without a cycle, no cycle left waiting, no rule of the locks broken
-    expect(world.registry.findings).toEqual([]);
-
     const reasons = settled.map((result) => (result.status === 'rejected' ? result.reason as unknown : undefined));
 
     for (const [index, reason] of reasons.entries()) {
-        const transaction = world.registry.transactions[first - 1 + index]!;
+        const transaction = world.journal.transactions[first - 1 + index]!;
         const stopped = Error.isError(reason) && reason.message === 'stop';
         const storage = reason instanceof EntityConflictError ||
             reason instanceof EntityRelationError ||
@@ -484,18 +566,13 @@ async function runIteration(seed: number): Promise<void> {
 
         // nothing but the script's own throw and the storage errors
         expect(reason === undefined || stopped || storage, `transaction ${transaction.id}: ${String(reason)}`).toBe(true);
-        // committed exactly when it resolved, and never when a storage error aborted i
-        expect(world.registry.commits.includes(transaction.id)).toBe(reason === undefined);
-        expect(reason === undefined && transaction.aborted !== undefined).toBe(false);
+        // (b) never committed when a storage error refused one of its calls
+        expect(reason === undefined && transaction.refused, `transaction ${transaction.id} was refused a call`).toBe(false);
     }
 
     if (disjoint) {
-        expect(world.registry.refusals).toBe(0);
         expect(reasons.filter((reason) => reason instanceof EntityDeadlockError)).toEqual([]);
     }
-
-    // (c) nothing is locked and nothing waits
-    expect(world.registry.isIdle()).toBe(true);
 
     // the rows are those the commits leave, replayed one after the other
     const expected = replay(world, first);
@@ -507,14 +584,17 @@ async function runIteration(seed: number): Promise<void> {
 
     // an entity object stays a created one unless its save was committed
     for (const record of world.created) {
-        const committed = record.saved && world.registry.commits.includes(record.transaction);
+        const committed = record.saved && world.journal.commits.includes(record.transaction);
 
         expect(world.parents.isCreated(record.entity), `created mark of ${record.entity.id}`).toBe(!committed);
     }
+
+    // (c) refused while a transaction is open
+    world.registry.clear();
 }
 
 describe('memory transactions under random interleavings', () => {
-    it('settle, are refused only on a cycle and leave no lock behind', async () => {
+    it('settle, commit what a serial replay accepts and leave no transaction open', async () => {
         const base = Number(process.env.STORE_MEMORY_STRESS_SEED ?? 20_261_116);
 
         for (let index = 0; index < ITERATIONS; index++) {

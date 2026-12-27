@@ -7,7 +7,7 @@
 
 import type { IIdempotencyRepository } from '@chamvi/store';
 import type { IdempotencyKey } from '@chamvi/core-kit';
-import { removeRowsExpiredBy } from '../../entity/helpers.ts';
+import { lte } from '@rapiq/core';
 import { MemoryEntityRepository } from '../../entity/module.ts';
 import type { MemoryRepositoryOptions } from '../../entity/types.ts';
 
@@ -27,6 +27,6 @@ export class MemoryIdempotencyRepository extends MemoryEntityRepository<Idempote
     }
 
     async removeExpiredBy(time: Date): Promise<number> {
-        return removeRowsExpiredBy<IdempotencyKey>(this, time);
+        return this.change((rows) => rows.removeManyBy(lte('expiresAt', time)));
     }
 }

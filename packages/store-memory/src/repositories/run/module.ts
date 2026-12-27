@@ -35,12 +35,4 @@ export class MemoryRunRepository extends MemoryEntityRepository<Run> implements 
     async findByWaitKind(kind: WaitPoint['kind'], query: IQuery): Promise<EntityFindManyResult<Run>> {
         return this.findManyWhere(query, (row) => isObject(row.waiting) && row.waiting.kind === kind);
     }
-
-    /**
-     * Whether a committed run has this id; synchronous, for the memory
-     * repositories outside the registry that refuse rows of an unknown run.
-     */
-    has(id: string): boolean {
-        return this.registry.read(this.entity, this.registry.keyOf(this.entity, { id })) !== undefined;
-    }
 }

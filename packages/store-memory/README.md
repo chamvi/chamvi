@@ -34,7 +34,7 @@ ESM only, Node.js `>=26.0.0`.
 
 ## Usage
 
-`MemoryEntityRepository<T>` implements `IEntityRepository<T>` of `@chamvi/store`. Every repository of one process shares a `MemoryRegistry`: it holds the rows, the row locks and the declared references, so a reference is checked against the rows of the referenced entity's repository.
+`MemoryEntityRepository<T>` implements `IEntityRepository<T>` of `@chamvi/store`. Every repository of one process shares a `MemoryRegistry`: it is the store of [`@repoly/memory`](https://www.npmjs.com/package/@repoly/memory) and holds the rows, the locks and the declared references, so a reference is checked against the rows of the referenced entity's repository. A reference names the `id` of the referenced row; create the repository of every referenced entity on the registry before you write.
 
 ```ts
 import { MemoryEntityRepository, MemoryRegistry } from '@chamvi/store-memory';
@@ -69,7 +69,7 @@ await children.save(children.create({ id: 'c1', parentId: 'p1' }));
 
 ## The aggregate repositories
 
-`MemoryRunRepository`, `MemoryStepRepository`, `MemoryCheckpointRepository`, `MemoryEffectRepository`, `MemoryArtifactRepository`, `MemoryStateRepository`, `MemoryStateDocumentRepository`, `MemoryLockRepository`, `MemoryIdempotencyRepository`, `MemoryAgentRevisionRepository`, `MemoryConnectionRepository` (with `MemoryConnectionEntryRepository` and `MemoryConnectionSecretRepository` as its `entries` and `secrets`) and `MemoryConversationRepository` (with `MemoryConversationItemRepository`, `MemoryConversationNoteRepository` and `MemoryConversationOperationRepository` as its `items`, `notes` and `operations`; an item saved without an `id` gets the next storage key, in the order items are saved) implement the ports of `@chamvi/store` on one registry (a checkpoint references its run; effects, state and agent revision markers `upsert` by their natural key, keeping the stored id; an artifact row holds its key and bytes, which reads leave out): runs keyed by `id` with `parentRunId` referencing another run and `conversation.scope.id` a conversation, steps referencing their run and keyed by a storage `id` in creation order that reads leave out. A reference may name a nested field (`conversation.scope.id`, `source.runId`): the registry enforces it as a database's foreign key does, both ways (a conversation's items, notes, operations and active run reference runs; runs and checkpoints reference a conversation). `runs.has(id)` is a synchronous presence check of a committed run. The connection fence (`connections.findFence(lock)`) reads the `lock` rows of the same registry: inside a transaction it locks the row, so it waits for a lock transaction in flight; a connection repository fences with the leases of the lock repositories on its registry only. The services of `@chamvi/core` (`RunService`, `StepService`, `CheckpointService`, ...) hold the rules on them.
+`MemoryRunRepository`, `MemoryStepRepository`, `MemoryCheckpointRepository`, `MemoryEffectRepository`, `MemoryArtifactRepository`, `MemoryStateRepository`, `MemoryStateDocumentRepository`, `MemoryLockRepository`, `MemoryIdempotencyRepository`, `MemoryAgentRevisionRepository`, `MemoryConnectionRepository` (with `MemoryConnectionEntryRepository` and `MemoryConnectionSecretRepository` as its `entries` and `secrets`) and `MemoryConversationRepository` (with `MemoryConversationItemRepository`, `MemoryConversationNoteRepository` and `MemoryConversationOperationRepository` as its `items`, `notes` and `operations`; an item saved without an `id` gets the next storage key, in the order items are saved) implement the ports of `@chamvi/store` on one registry (a checkpoint references its run; effects, state and agent revision markers `upsert` by their natural key, keeping the stored id; an artifact row holds its key and bytes, which reads leave out): runs keyed by `id` with `parentRunId` referencing another run and `conversation.scope.id` a conversation, steps referencing their run and keyed by a storage `id` in creation order that reads leave out. A reference may name a nested field (`conversation.scope.id`, `source.runId`): the registry enforces it as a database's foreign key does, both ways (a conversation's items, notes, operations and active run reference runs; runs and checkpoints reference a conversation). The connection fence (`connections.findFence(lock)`) reads the `lock` rows of the same registry: inside a transaction it locks the row, so it waits for a lock transaction in flight; a connection repository fences with the leases of the lock repositories on its registry only. The services of `@chamvi/core` (`RunService`, `StepService`, `CheckpointService`, ...) hold the rules on them.
 
 ```ts
 import { RunService, StepService, systemClock } from '@chamvi/core';
@@ -89,13 +89,16 @@ const stepService = new StepService({ repository: new MemoryStepRepository({ reg
 - its writes stay invisible to other callers until `fn` resolves, and a rejected `fn` drops them all;
 - a single-row read (`findOneById`, `findOneBy`) and every write lock the row until the transaction ends, so a second transaction on that row waits;
 - a list read (`findMany`, `findManyBy`) locks nothing: a service that changes a row reads it with a single-row read first;
+- a row that references another holds off the removal of that row until its transaction ends, never a locked read or an update of it;
 - a lock request that would close a cycle of waiting transactions fails at once with `EntityDeadlockError`;
 - a storage error of a write aborts the transaction: it rolls back and rethrows that error, even when `fn` caught it; from then on it takes no lock and writes nothing, its waiting requests and every further call fail with that error;
 - a rollback also restores the marks of the entity objects saved in it, so a retry inserts a created object again and writes a read object's change again;
 - parallel calls of one transaction may wait for the same row; a transaction that ends drops its waiting requests;
 - every call on the handed-in repository must be awaited before `fn` settles: a call that runs after the transaction ended is refused with `EntityDeadlockError`, never applied or lost silently;
 - a nested `transaction()` joins the outer one;
-- `upsertMany` and `removeManyBy` are the single-row operations in turn, inside the caller's transaction or one of their own: the same row and value locks, so a batch holds or waits for its rows as single writes do, and a rejected transaction restores them all.
+- `upsertMany` and `removeManyBy` run inside the caller's transaction or one of their own: a batch holds or waits for its rows as single writes do, and a rejected transaction restores them all.
+
+A write finds its row, its unique values and its references by an index. So does a read whose condition names every field of the key or of a unique group. Any other read, also every `findMany`, scans the rows of its entity, so its time grows with them.
 
 ## License
 

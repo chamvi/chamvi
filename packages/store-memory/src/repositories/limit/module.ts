@@ -7,7 +7,7 @@
 
 import type { ILimitRepository } from '@chamvi/store';
 import type { LimitUse } from '@chamvi/core-kit';
-import { removeRowsDatedBy } from '../../entity/helpers.ts';
+import { lte } from '@rapiq/core';
 import { MemoryEntityRepository } from '../../entity/module.ts';
 import type { MemoryRepositoryOptions } from '../../entity/types.ts';
 
@@ -35,8 +35,8 @@ export class MemoryLimitRepository extends MemoryEntityRepository<LimitUse> impl
             .reduce((sum, row) => sum + row.weight, 0);
     }
 
-    /** One transaction; a use a transaction in flight moves past `time` stays. */
+    /** A use a transaction in flight moves past `time` stays. */
     async removeCreatedBefore(time: Date): Promise<number> {
-        return removeRowsDatedBy<'createdAt', LimitUse>(this, 'createdAt', time);
+        return this.change((rows) => rows.removeManyBy(lte('createdAt', time)));
     }
 }

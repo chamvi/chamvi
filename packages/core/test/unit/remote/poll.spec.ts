@@ -469,6 +469,8 @@ describe('the stand-in run: poll, wake, timeout and cancel', () => {
 
         await engine.tick();
         await engine.recover();
+        // the poll runs detached: tick() did not wait for its lock and read
+        await flush();
 
         expect(peers.calls.read).toHaveLength(1);
 

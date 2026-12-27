@@ -9,13 +9,17 @@ import { EntityQueryError } from '@chamvi/errors';
 import {
     Filter,
     Filters,
+    and,
+    eq,
+    inArray,
     isFilter,
     isFilters,
+    or,
     toDate,
 } from '@rapiq/core';
 import type { ICondition, IFilter, IFilters } from '@rapiq/core';
 import { isEqual } from 'smob';
-import type { EntityRecord, IEntityRepository } from '@chamvi/store';
+import type { EntityRecord } from '@chamvi/store';
 
 function isPlain(value: unknown): value is string | number | boolean | bigint {
     const type = typeof value;
@@ -63,9 +67,44 @@ export function matcherOf(where: EntityRecord): (row: EntityRecord) => boolean {
     return (row) => conditions.every(([field, test]) => test(row[field]));
 }
 
-/** Whether the row matches the where (`matcherOf` for a single row). */
-export function matches(row: EntityRecord, where: EntityRecord): boolean {
-    return matcherOf(where)(row);
+/** The where as the rapiq condition `matcherOf` tests: a `null` in a list matches a missing value. */
+export function toCondition(where: EntityRecord): ICondition {
+    return and(...Object.entries(where).map(([field, value]) => {
+        if (!Array.isArray(value)) {
+            return eq(field, value);
+        }
+
+        const list = inArray(field, value.filter((item) => item !== null));
+
+        return value.includes(null) ? or(eq(field, null), list) : list;
+    }));
+}
+
+/** A copy of the record without its `undefined` properties: a stored row has none. */
+export function withoutUndefined(record: EntityRecord): EntityRecord {
+    return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined));
+}
+
+/** The row with each `Uint8Array` in a shared buffer: `structuredClone`, repoly's copy on every read, shares it instead of copying the bytes. */
+export function toSharedBytes(row: EntityRecord): EntityRecord {
+    return Object.fromEntries(Object.entries(row).map(([field, value]) => {
+        if (!(value instanceof Uint8Array)) {
+            return [field, value];
+        }
+
+        const shared = new Uint8Array(new SharedArrayBuffer(value.byteLength));
+
+        shared.set(value);
+
+        return [field, shared];
+    }));
+}
+
+/** The row with a plain copy of each shared `Uint8Array`: the stored bytes never reach a caller. */
+export function fromSharedBytes(row: EntityRecord): EntityRecord {
+    return Object.fromEntries(Object.entries(row).map(([field, value]) => (
+        [field, value instanceof Uint8Array ? new Uint8Array(value) : value]
+    )));
 }
 
 /**
@@ -186,47 +225,6 @@ export function applyChanges(stored: EntityRecord, snapshot: EntityRecord, entit
     }
 
     return next;
-}
-
-/**
- * Remove every row whose `expiresAt` is at or before `time`, in one
- * transaction, and resolve how many were removed. Each candidate is read
- * again with a single-row read (locking it), so a row a transaction in
- * flight renews past `time` stays.
- */
-export async function removeRowsExpiredBy<T extends EntityRecord & { id: string; expiresAt: Date }>(
-    repository: IEntityRepository<T>,
-    time: Date,
-): Promise<number> {
-    return removeRowsDatedBy(repository, 'expiresAt', time);
-}
-
-/**
- * Remove every row whose date `field` is at or before `time`, in one
- * transaction, and resolve how many were removed; a row a transaction in
- * flight moves past `time` stays (see removeRowsExpiredBy()).
- */
-export async function removeRowsDatedBy<K extends string, T extends EntityRecord & { id: string } & Record<K, Date>>(
-    repository: IEntityRepository<T>,
-    field: K,
-    time: Date,
-): Promise<number> {
-    const isExpired = (row: T) => row[field].getTime() <= time.getTime();
-
-    return repository.transaction(async (bound) => {
-        let removed = 0;
-
-        for (const candidate of (await bound.findManyBy({})).filter(isExpired)) {
-            const row = await bound.findOneById(candidate.id);
-
-            if (row && isExpired(row)) {
-                await bound.remove(row);
-                removed += 1;
-            }
-        }
-
-        return removed;
-    });
 }
 
 /**

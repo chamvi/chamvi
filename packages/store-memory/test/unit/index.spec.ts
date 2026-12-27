@@ -7,7 +7,12 @@
 
 import { EntityConflictError } from '@chamvi/errors';
 import { defineQuery } from '@rapiq/core';
-import { describe, expect, it } from 'vitest';
+import {
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest';
 import { MemoryEntityRepository, MemoryRegistry } from '@chamvi/store-memory';
 
 type Item = {
@@ -149,34 +154,34 @@ describe('memory unique-value index', () => {
         await expect(insert(items, { id: '3', big: 11n })).resolves.toEqual({ id: '3', big: 11n });
     });
 
-    it('finds a row by its key without scanning the transaction\'s writes', async () => {
-        const registry = new MemoryRegistry();
-        const items = new MemoryEntityRepository<Item>({
-            entity: 'item',
-            registry,
-            key: ['id'],
-        });
+    it('finds a row by its key without a scan, also in a transaction', async () => {
+        const items = repositoryOf();
 
         await insert(items, { id: '1', code: 'a' });
         await insert(items, { id: '2', code: 'b' });
 
-        const transaction = registry.begin();
+        // repoly's rows, `all()` is its scan
+        const { rows } = (items as unknown as { rows: { rows: { all(): unknown[] } } }).rows;
+        const scan = vi.spyOn(Object.getPrototypeOf(rows) as typeof rows, 'all');
 
-        registry.write('item', '["3"]', { id: '3', code: 'c' }, transaction);
-        registry.write('item', '["2"]', null, transaction);
+        try {
+            await items.findMany(defineQuery({}));
+            expect(scan).toHaveBeenCalled();
+            scan.mockClear();
 
-        class Unscannable extends Map<string, unknown> {
-            override [Symbol.iterator](): MapIterator<[string, unknown]> {
-                throw new Error('scanned');
-            }
+            expect(await items.findOneById('1')).toEqual({ id: '1', code: 'a' });
+            expect(await items.findOneBy({ code: 'b' })).toEqual({ id: '2', code: 'b' });
+            await items.transaction(async (repository) => {
+                await repository.save(repository.create({ id: '3', code: 'c' }));
+                await repository.remove((await repository.findOneById('2'))!);
+
+                expect(await repository.findOneById('2')).toBeNull();
+                expect(await repository.findOneById('3')).toEqual({ id: '3', code: 'c' });
+                expect(await repository.findOneBy({ code: 'a' })).toEqual({ id: '1', code: 'a' });
+            });
+            expect(scan).not.toHaveBeenCalled();
+        } finally {
+            scan.mockRestore();
         }
-
-        transaction.writes.set('item', new Unscannable(transaction.writes.get('item')!) as never);
-
-        expect(registry.findUnique('item', ['id'], { id: '1' }, transaction)).toEqual([['["1"]', { id: '1', code: 'a' }]]);
-        expect(registry.findUnique('item', ['id'], { id: '2' }, transaction)).toEqual([]);
-        expect(registry.findUnique('item', ['id'], { id: '3' }, transaction)).toEqual([['["3"]', { id: '3', code: 'c' }]]);
-        expect(registry.findUnique('item', ['id'], { id: '4' }, transaction)).toEqual([]);
-        registry.rollback(transaction);
     });
 });

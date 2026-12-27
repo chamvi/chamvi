@@ -7,7 +7,7 @@
 
 import type { ILockRepository } from '@chamvi/store';
 import type { Lock } from '@chamvi/core-kit';
-import { removeRowsExpiredBy } from '../../entity/helpers.ts';
+import { lte } from '@rapiq/core';
 import { MemoryEntityRepository } from '../../entity/module.ts';
 import type { MemoryRepositoryOptions } from '../../entity/types.ts';
 
@@ -31,7 +31,7 @@ export class MemoryLockRepository extends MemoryEntityRepository<Lock> implement
     }
 
     async removeExpiredBy(time: Date): Promise<number> {
-        return removeRowsExpiredBy<Lock>(this, time);
+        return this.change((rows) => rows.removeManyBy(lte('expiresAt', time)));
     }
 
     async nextToken(): Promise<number> {

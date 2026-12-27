@@ -82,7 +82,8 @@ async function indexOnce(setup: IndexerSetup, root: string): Promise<string[]> {
     await waitForCollection(
         setup.service,
         'docs',
-        (found) => found.updatedAt.getTime() === setup.clock.now() && found.status === 'ready',
+        // set at the end of a pass: a served collection is `ready` from its start
+        (found) => found.syncedAt?.getTime() === setup.clock.now(),
     );
     await knowledge.stop();
 
