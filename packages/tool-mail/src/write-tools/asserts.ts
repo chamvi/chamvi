@@ -6,6 +6,7 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
+import { isMailbox } from '../options/module.ts';
 import { inputObject, optionalString, requireString } from '../tools/asserts/index.ts';
 import {
     MAIL_ADDRESS_PATTERN,
@@ -35,7 +36,13 @@ function addressesOf(value: unknown, name: string, required: boolean): string[] 
     }
 
     return value.map((address, index) => {
-        if (typeof address !== 'string' || !PRINTABLE_ASCII.test(address) || !MAIL_ADDRESS_PATTERN.test(address)) {
+        // nodemailer drops a recipient it cannot read: refused here, before the approval
+        if (
+            typeof address !== 'string' ||
+            !PRINTABLE_ASCII.test(address) ||
+            !MAIL_ADDRESS_PATTERN.test(address) ||
+            !isMailbox(address)
+        ) {
             throw new ValidationError(`${name}[${index}] must be one bare address such as alice@example.com: no display name, no list.`);
         }
 
