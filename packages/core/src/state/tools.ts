@@ -6,7 +6,8 @@
  */
 
 import { jsonSchema } from 'ai';
-import type { ToolSet } from 'ai';
+import type { JSONSchema7, ToolSet } from 'ai';
+import { rebaseJsonSchemaRefs } from '../dispatch/schema.ts';
 import { defineEffectTool } from '../effect/define.ts';
 import { defineTool } from '../tool/define.ts';
 import { docJsonSchema, perCallKey } from './helpers.ts';
@@ -23,7 +24,7 @@ export function createStateTools<S extends StateSchema>(schema: S): ToolSet {
     const tools: ToolSet = {};
 
     for (const coll of Object.keys(schema) as Array<keyof S & string>) {
-        const doc = docJsonSchema(schema[coll] as StateSchema[string]);
+        const doc = rebaseJsonSchemaRefs(docJsonSchema(schema[coll] as StateSchema[string]), '#/properties/doc') as JSONSchema7;
 
         tools[`state_${coll}_list`] = defineTool({
             description: `List documents of the "${coll}" state collection, optionally filtered by top-level field equality.`,

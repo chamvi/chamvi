@@ -1,5 +1,7 @@
 import { tool } from 'ai';
 import type { LanguageModel } from 'ai';
+import { createValidator } from '@validup/zod';
+import { defineSchema } from 'validup';
 import { z } from 'zod';
 import { ValidationError } from '@chamvi/errors';
 import { StateService, createAgentState, defineModelAgent } from '@chamvi/core';
@@ -12,6 +14,14 @@ const loop = z.object({
     due: z.string().optional(),
 });
 // #endregion schema
+
+// #region container
+export const loopContainer = defineSchema()
+    .mount('title', createValidator(z.string()))
+    .mount('status', createValidator(z.enum(['open', 'resolved'])))
+    .mount('due', { optional: true }, createValidator(z.string()))
+    .build();
+// #endregion container
 
 export function createDigest(model: LanguageModel) {
     // #region agent

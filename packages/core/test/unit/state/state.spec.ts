@@ -6,14 +6,17 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import { tool } from 'ai';
+import { asSchema, tool } from 'ai';
 import type { ToolSet } from 'ai';
 import {
     afterEach,
     describe,
     expect,
+    expectTypeOf,
     it,
 } from 'vitest';
+import { createValidator } from '@validup/standard-schema';
+import { arrayOf, defineSchema } from 'validup';
 import { z } from 'zod';
 import { defineModelAgent } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
@@ -258,5 +261,86 @@ describe('agent state', () => {
         expect(await store.stateService.findDocuments('todo', 'items')).toEqual([]);
         // the other generated tools are still there
         expect(await store.stateService.findDocuments('todo', 'notes')).toEqual([{ id: 'n', doc: { body: 'hi' } }]);
+    });
+});
+
+describe('state collections declared as validup containers', () => {
+    const containers = {
+        items: defineSchema()
+            .mount('title', createValidator(z.string()))
+            .mount('done', { optional: true }, createValidator(z.boolean()))
+            .mount('tags', { optional: true }, arrayOf(createValidator(z.string())))
+            .build(),
+        notes: defineSchema()
+            .mount('body', { optional: true }, createValidator(z.string()))
+            .build(),
+    };
+
+    it('stores the validated document without unknown keys and types it', async () => {
+        const store = createTestServices();
+        const state = createAgentState('alpha', containers, store.stateService);
+
+        await state.collection('items').upsert('a', { title: 'x', extra: 1 } as { title: string });
+
+        const items = await state.collection('items').list();
+
+        expect(items).toEqual([{ id: 'a', title: 'x' }]);
+        expectTypeOf(items).toEqualTypeOf<Array<{ id: string } & {
+            title: string; 
+            done?: boolean; 
+            tags?: string[] 
+        }>>();
+    });
+
+    it('refuses an invalid document with the issue paths and stores nothing', async () => {
+        const store = createTestServices();
+        const state = createAgentState('alpha', containers, store.stateService);
+        const error = await state.collection('items')
+            .upsert('a', { title: 'x', tags: ['ok', 1] } as never)
+            .catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(ValidationError);
+        expect((error as ValidationError).issues.map((issue) => issue.path)).toEqual([['tags', 1]]);
+        expect(await state.collection('items').list()).toEqual([]);
+    });
+
+    it.each([['str'], [null], [[1]]])('refuses the non-object %j for a collection of optional fields', async (doc) => {
+        const store = createTestServices();
+        const state = createAgentState('alpha', containers, store.stateService);
+
+        await expect(state.collection('notes').upsert('a', doc as never)).rejects.toBeInstanceOf(ValidationError);
+        expect(await state.collection('notes').list()).toEqual([]);
+    });
+
+    it('gives the model the document fields in the upsert tool', async () => {
+        const tools = createStateTools(containers);
+
+        expect(await asSchema(tools.state_items_upsert!.inputSchema).jsonSchema).toMatchObject({
+            properties: {
+                doc: {
+                    type: 'object',
+                    properties: {
+                        title: { type: 'string' },
+                        done: { type: 'boolean' },
+                        tags: { type: 'array', items: { type: 'string' } },
+                    },
+                    required: ['title'],
+                },
+            },
+        });
+    });
+});
+
+describe('the upsert tool of a recursive collection schema', () => {
+    it('keeps local refs resolvable below doc', async () => {
+        const Tree = z.object({
+            name: z.string(),
+            get children() {
+                return z.array(Tree);
+            },
+        });
+        const tools = createStateTools({ trees: Tree });
+
+        expect(await asSchema(tools.state_trees_upsert!.inputSchema).jsonSchema).toMatchObject({ properties: { doc: { properties: { children: { items: { $ref: '#/properties/doc' } } } } } });
     });
 });
