@@ -144,4 +144,31 @@ describe('toRoleToolInput()', () => {
             fixed: { const: { $ref: '#' }, enum: [{ $ref: '#' }] },
         });
     });
+    it('rebaseJsonSchemaRefs leaves a schema with its own $id alone, its refs resolve inside it', () => {
+        const tree = { $id: 'https://example.com/tree', properties: { children: { items: { $ref: '#' } } } };
+
+        expect(rebaseJsonSchemaRefs(tree, '#/properties/doc')).toEqual(tree);
+        expect(rebaseJsonSchemaRefs({ properties: { tree, self: { $ref: '#' } } }, '#/properties/doc')).toEqual({ properties: { tree, self: { $ref: '#/properties/doc' } } });
+    });
+    it('rebaseJsonSchemaRefs re-roots refs below a $id that is empty, only a fragment or a property name', () => {
+        expect(rebaseJsonSchemaRefs({ $id: '', items: { $ref: '#' } }, '#/properties/doc')).toEqual({ $id: '', items: { $ref: '#/properties/doc' } });
+        expect(rebaseJsonSchemaRefs({ $id: '#tree', items: { $ref: '#' } }, '#/properties/doc')).toEqual({ $id: '#tree', items: { $ref: '#/properties/doc' } });
+        expect(rebaseJsonSchemaRefs({ properties: { $id: { $ref: '#' } } }, '#/properties/doc')).toEqual({ properties: { $id: { $ref: '#/properties/doc' } } });
+    });
+    it('rebaseJsonSchemaRefs leaves a ref to a named anchor alone', () => {
+        const schema = { definitions: { text: { $id: '#text', type: 'string' } }, properties: { title: { $ref: '#text' } } };
+
+        expect(rebaseJsonSchemaRefs(schema, '#/properties/doc')).toEqual(schema);
+    });
+    it('rebaseJsonSchemaRefs re-roots the refs of fields named like a keyword', () => {
+        const fields = (ref: string) => ({
+            default: { $ref: ref },
+            enum: { items: { $ref: ref } },
+            properties: { default: { $ref: '#' } },
+        });
+
+        for (const map of ['properties', 'patternProperties', 'definitions', '$defs']) {
+            expect(rebaseJsonSchemaRefs({ [map]: fields('#') }, '#/properties/doc')).toEqual({ [map]: fields('#/properties/doc') });
+        }
+    });
 });

@@ -8,6 +8,12 @@ Declare collections with any [Standard Schema](https://standardschema.dev), such
 
 <<< @/snippets/state.ts#schema
 
+A [validup](https://validup.tada5hi.net) container is a Standard Schema too, so it declares a collection the same way:
+
+<<< @/snippets/state.ts#container
+
+A container drops keys it does not mount. Its mounts are validated without a group. It has no JSON Schema of its output, so the [HTTP API](/guide/http#routes) reads a filter value by what it looks like: put a text such as `42` in double quotes (`filter[title]="42"`).
+
 <<< @/snippets/state.ts#agent
 
 A `tools` factory receives `state`, typed by the declared schema. A tool built with `defineTool()` reads it as `context.state` (`defineTool<Input, Output, typeof schema>` types it).

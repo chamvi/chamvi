@@ -7,6 +7,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { Permission } from '@chamvi/access';
+import { createValidator } from '@validup/standard-schema';
+import { defineSchema } from 'validup';
 import { z } from 'zod';
 import { defineModelAgent } from '@chamvi/core';
 import { http } from '@chamvi/http';
@@ -271,6 +273,31 @@ describe('state collections', () => {
         expect(await ids('filter[tag]="true"')).toEqual(['a']);
         expect(await ids('filter[tag]="null"')).toEqual(['b']);
         expect(await ids('filter[tag]=""x""')).toEqual(['c']);
+    });
+
+    it('filters a collection declared as a validup container, whose strings need the quotes', async () => {
+        const { app, store } = createTestApp({
+            agents: [defineModelAgent({
+                name: 'contained',
+                model: textModel(),
+                instructions: 'Contained.',
+                channels: [http.on()],
+                state: { issues: defineSchema().mount('issue', createValidator(z.string())).build() },
+            })],
+        });
+
+        await store.stateService.upsertDocument('contained', 'issues', 'a', { issue: '42' });
+
+        const ids = async (query: string) => {
+            const response = await call(app, 'GET', `/agents/contained/state/collections/issues?${query}`, { token: ADMIN_TOKEN });
+
+            expect(response.status).toBe(200);
+
+            return (await response.json()).data.map((d: { id: string }) => d.id);
+        };
+
+        expect(await ids('filter[issue]="42"')).toEqual(['a']);
+        expect(await ids('filter[issue]=42')).toEqual([]);
     });
 
     it('limits the page', async () => {
