@@ -5,6 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-// The package entry composes the folder barrels.
+// The package entry composes the folder barrels: the pod client and the sandbox provider.
 export * from './client/index.ts';
 export * from './provider/index.ts';
