@@ -31,7 +31,7 @@ export function rebaseJsonSchemaRefs(node: unknown, pointer: string): unknown {
         return node;
     }
 
-    if (typeof node.$id === 'string' && !node.$id.startsWith('#')) {
+    if (typeof node.$id === 'string' && node.$id !== '' && !node.$id.startsWith('#')) {
         return node;
     }
 
