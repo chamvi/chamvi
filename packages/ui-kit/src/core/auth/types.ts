@@ -15,7 +15,7 @@ export interface IAuthupAdapter {
     /** Exchanges the callback's code (state checked against the saved one). */
     complete(code: string, state: string): Promise<void>;
     token(): Promise<string | undefined>;
-    /** `true` when an access token is in place, `false` when the session ended; rejects while authup is unreachable. */
+    /** `true` when an access token is in place, `false` when the session ended; rejects on any other failure (authup unreachable, a proxy's 403). */
     refresh(): Promise<boolean>;
     signOut(): Promise<void>;
 }
@@ -54,12 +54,8 @@ export type SessionDeps = {
     timers?: { set: typeof setInterval; clear: typeof clearInterval };
 };
 
-export type SessionCookieOptions = {
-    path?: string;
-};
-
 export type SessionCookies = {
     cookieGet: (key: string) => unknown;
     cookieSet: (key: string, value: unknown) => void;
-    cookieUnset: (key: string, options?: SessionCookieOptions) => void;
+    cookieUnset: (key: string) => void;
 };

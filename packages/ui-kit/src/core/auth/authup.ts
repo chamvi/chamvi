@@ -16,7 +16,7 @@ import {
     loadAuthorizationRequest,
     saveAuthorizationRequest,
 } from '@authup/client-web-kit';
-import { isClientErrorDueOutage } from '@authup/core-http-kit';
+import { isClientErrorEndingSession } from '@authup/core-http-kit';
 import { createPinia } from 'pinia';
 import type { App } from 'vue';
 import type { UiAuthupConfig } from '../config/types.ts';
@@ -49,9 +49,6 @@ export function createAuthupAdapter(
     storage: Storage = window.sessionStorage,
 ): IAuthupAdapter {
     const pinia = createPinia();
-    // no trailing slash: the kit normalizes the path to this form, so its
-    // own unsets carry exactly this value before and after authup#3799
-    const cookiePath = uiBase || '/';
 
     app.use(pinia);
     install(app, {
@@ -59,9 +56,9 @@ export function createAuthupAdapter(
         pinia,
         realtime: false,
         cookiePrefix: AUTHUP_STORAGE_PREFIX,
-        cookiePath,
+        cookiePath: uiBase || '/',
         cookieSecure: window.location.protocol === 'https:',
-        ...createSessionCookies(storage, cookiePath),
+        ...createSessionCookies(storage),
     });
 
     const store = injectStore(pinia, app);
@@ -123,13 +120,13 @@ export function createAuthupAdapter(
         },
         // true while a token is in place after resolve(), rotated or not: a
         // 401 that raced another refresh retries once with the current token,
-        // and only a 401 on that retry signs out. Rejects while authup is
-        // unreachable: the session may still stand
+        // and only a 401 on that retry signs out. Rejects unless the grant itself
+        // was refused: an outage or a proxy's 403 leaves the session standing
         async refresh() {
             try {
                 await store.resolve();
             } catch (error) {
-                if (isClientErrorDueOutage(error)) {
+                if (!isClientErrorEndingSession(error)) {
                     throw error;
                 }
 

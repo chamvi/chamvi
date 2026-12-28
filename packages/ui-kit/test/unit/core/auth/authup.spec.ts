@@ -87,22 +87,6 @@ describe('createSessionCookies', () => {
         expect(storage.length).toBe(1);
         expect(storage.getItem('other')).toBe('o');
     });
-
-    it('ignores an unset aimed at another cookie path, so a reload keeps the tokens', () => {
-        const storage = new MemoryStorage();
-        const cookies = createSessionCookies(storage, '/ui');
-
-        cookies.cookieSet('access_token', 'at');
-
-        // the kit drops cookies shadowing the pinned path on install, for
-        // each prefix of the page's path other than the pinned one
-        cookies.cookieUnset('access_token', { path: '/' });
-        cookies.cookieUnset('access_token', { path: '/ui/runs' });
-        expect(cookies.cookieGet('access_token')).toBe('at');
-
-        cookies.cookieUnset('access_token', { path: '/ui' });
-        expect(cookies.cookieGet('access_token')).toBeUndefined();
-    });
 });
 
 describe('createAuthupAdapter', () => {
@@ -134,10 +118,7 @@ describe('createAuthupAdapter', () => {
 
         const unset = options.cookieUnset as (key: string, opts: unknown) => void;
 
-        // the kit's normalized form, the path its own unsets carry
         expect(options.cookiePath).toBe('/ui');
-        unset(`${AUTHUP_STORAGE_PREFIX}refresh_token`, { path: '/ui/runs' });
-        expect(storage.getItem(`${AUTHUP_STORAGE_PREFIX}refresh_token`)).toBe('"rt"');
         unset(`${AUTHUP_STORAGE_PREFIX}refresh_token`, { path: '/ui' });
         expect(storage.getItem(`${AUTHUP_STORAGE_PREFIX}refresh_token`)).toBeNull();
     });
@@ -162,8 +143,11 @@ describe('createAuthupAdapter', () => {
     it('refresh rejects while authup is unreachable, which says nothing about the session', async () => {
         const { createAuthupAdapter } = await import('../../../../src/core/auth/authup.ts');
         const adapter = createAuthupAdapter(createApp(ROOT), CONFIG, '/ui', new MemoryStorage());
-        const { createClient } = await import('hapic');
-        const outage = await createClient({ fetch: async () => new Response('{}', { status: 503, headers: { 'content-type': 'application/json' } }) } as never).get('https://auth.example.com/token').catch((error: unknown) => error);
+        const { createClient, FetchTransport } = await import('hapic');
+        const transport = new FetchTransport({ fetch: async () => new Response('{}', { status: 503 }) });
+        const outage = await createClient({ transport }).get('https://auth.example.com/token').catch((error: unknown) => error);
+
+        expect(outage).toMatchObject({ response: { status: 503 } });
 
         kit.store.accessToken = 'x';
         kit.store.resolve = async () => {

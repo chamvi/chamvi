@@ -41,12 +41,14 @@ The memory repositories store in [`@repoly/memory`](https://www.npmjs.com/packag
 
 `readConfig()` of `@chamvi/app` reports every invalid variable at once, one line each (`- PORT / "http.port": is invalid (value_invalid).`), instead of the first one with its rule. A value of only whitespace is refused for every variable; `AGENTS='  '` was unset before. An empty value stays unset.
 
-### authup `1.0.0-beta.82`
+### authup `1.0.0-beta.83`
 
-`@authup/*` peers move to `1.0.0-beta.82`: bump them together. authup renamed `PermissionPolicyBinding` to `Grant` and `isPermissionPolicyBinding()` to `isGrant()`; `PermissionBinding` of `@chamvi/access` keeps its name and shape. A catalog that lists one permission namespace twice is now refused when it loads, not at each login.
+`@authup/*` peers move to `1.0.0-beta.83`: bump them together, and read [authup's upgrade guide](https://github.com/authup/authup/blob/v1.0.0-beta.83/docs/src/guide/deployment/upgrading.md) before you upgrade the server (replace all its replicas at once). authup renamed `PermissionPolicyBinding` to `Grant` and `isPermissionPolicyBinding()` to `isGrant()`; `PermissionBinding` of `@chamvi/access` keeps its name and shape. A catalog that lists one permission namespace twice is now refused when it loads, not at each login.
 
 - `@chamvi/http-kit`: a `refresh()` of `ClientAuthenticationHook` that rejects no longer calls `onUnauthorized`; resolve `false` to end the session.
-- `@chamvi/ui-kit`: `@authup/core-http-kit` is a peer dependency, and `createSessionCookies()` stores under the names it is given, so pass `cookiePrefix: AUTHUP_STORAGE_PREFIX` to the kit next to it. If you install the kit yourself, it also writes the id token and the user to `localStorage`, whatever cookie functions you give it: to keep a session in the tab, remove the keys below that prefix after `install()` and on every `idTokenUpdated` and `userUpdated` event of its dispatcher, as the dashboard does ([authup#4215](https://github.com/authup/authup/issues/4215)).
+- `@chamvi/ui-kit`: `@authup/core-http-kit` is a peer dependency, and `createSessionCookies()` stores under the names it is given, so pass `cookiePrefix: AUTHUP_STORAGE_PREFIX` to the kit next to it. It takes no `cookiePath`, and the type `SessionCookieOptions` is gone. If you install the kit yourself, it also writes the id token and the user to `localStorage`, whatever cookie functions you give it: to keep a session in the tab, remove the keys below that prefix after `install()` and on every `idTokenUpdated` and `userUpdated` event of its dispatcher, as the dashboard does ([authup#4215](https://github.com/authup/authup/issues/4215)).
+- The dashboard signs out only when authup refuses the refresh itself (a 401, or a 400 with `invalid_grant`, `invalid_client` or `unauthorized_client`). Any other answer, such as a proxy's 403 or 404, keeps the session: the request fails and the next one tries again.
+- An inverted `composite` policy over an `attributeNames` policy passes a check with an empty `attributes` object, which it refused before. Review such a policy if a permission of your own uses one.
 
 ### `baileys` `7.3.1`
 
