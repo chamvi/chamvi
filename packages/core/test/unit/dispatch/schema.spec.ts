@@ -144,4 +144,14 @@ describe('toRoleToolInput()', () => {
             fixed: { const: { $ref: '#' }, enum: [{ $ref: '#' }] },
         });
     });
+    it('rebaseJsonSchemaRefs leaves a schema with its own $id alone, its refs resolve inside it', () => {
+        const tree = { $id: 'https://example.com/tree', properties: { children: { items: { $ref: '#' } } } };
+
+        expect(rebaseJsonSchemaRefs(tree, '#/properties/doc')).toEqual(tree);
+        expect(rebaseJsonSchemaRefs({ properties: { tree, self: { $ref: '#' } } }, '#/properties/doc')).toEqual({ properties: { tree, self: { $ref: '#/properties/doc' } } });
+    });
+    it('rebaseJsonSchemaRefs re-roots refs below a $id that is only a fragment or a property name', () => {
+        expect(rebaseJsonSchemaRefs({ $id: '#tree', items: { $ref: '#' } }, '#/properties/doc')).toEqual({ $id: '#tree', items: { $ref: '#/properties/doc' } });
+        expect(rebaseJsonSchemaRefs({ properties: { $id: { $ref: '#' } } }, '#/properties/doc')).toEqual({ properties: { $id: { $ref: '#/properties/doc' } } });
+    });
 });

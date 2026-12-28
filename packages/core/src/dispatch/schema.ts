@@ -17,7 +17,8 @@ const PAYLOAD_POINTER = '#/properties/payload';
 
 /**
  * `node` with every local `$ref` (`#`, `#/definitions/...`) re-rooted at
- * `pointer`, so a schema nested there still resolves its own definitions.
+ * `pointer`, so a schema nested there still resolves its own definitions. A
+ * schema with its own `$id` is a resource of its own: its refs stay.
  * The one implementation: the generated dispatch tools and the MCP run
  * tools of `@chamvi/http` wrap a role schema the same way.
  */
@@ -27,6 +28,10 @@ export function rebaseJsonSchemaRefs(node: unknown, pointer: string): unknown {
     }
 
     if (!isObject(node)) {
+        return node;
+    }
+
+    if (typeof node.$id === 'string' && !node.$id.startsWith('#')) {
         return node;
     }
 
