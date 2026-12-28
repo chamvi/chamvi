@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* adopt features of hubwire, orkos and nodemailer ([#442](https://github.com/chamvi/chamvi/issues/442))
+* **deps:** bump all dependencies, baileys 7.3.1 and nodemailer 11 ([#438](https://github.com/chamvi/chamvi/issues/438))
+* refuse cron "?" that fires daily, bump imapflow and typeorm-extension ([#425](https://github.com/chamvi/chamvi/issues/425))
+* adopt playwright, imapflow, skills, rapiq and cron-parser features ([#424](https://github.com/chamvi/chamvi/issues/424))
+
+### Features
+
+* adopt playwright, imapflow, skills, rapiq and cron-parser features ([#424](https://github.com/chamvi/chamvi/issues/424)) ([6380e37](https://github.com/chamvi/chamvi/commit/6380e37fc5b96cfb077eba2d873e3d9cea613584))
+
+
+### Bug Fixes
+
+* adopt features of hubwire, orkos and nodemailer ([#442](https://github.com/chamvi/chamvi/issues/442)) ([8ce2387](https://github.com/chamvi/chamvi/commit/8ce2387561d9f41f907e192dc6423fa74f730d0f))
+* **deps:** bump all dependencies, baileys 7.3.1 and nodemailer 11 ([#438](https://github.com/chamvi/chamvi/issues/438)) ([4b61d65](https://github.com/chamvi/chamvi/commit/4b61d65a873c7ea8f75411024e8d583f3ab40247))
+* **deps:** bump cron-parser from 5.11.0 to 5.12.0 in the minorandpatch group across 1 directory ([#432](https://github.com/chamvi/chamvi/issues/432)) ([c963d79](https://github.com/chamvi/chamvi/commit/c963d79fca7721bc0fec1dae83b8e56e86fdde5c))
+* **deps:** bump the minorandpatch group across 1 directory with 24 updates ([#426](https://github.com/chamvi/chamvi/issues/426)) ([5792d83](https://github.com/chamvi/chamvi/commit/5792d8300bc3025dd5087ff811a347ac8a24cc5c))
+* **deps:** bump the minorandpatch group with 2 updates ([#393](https://github.com/chamvi/chamvi/issues/393)) ([02d5a54](https://github.com/chamvi/chamvi/commit/02d5a5449f25b9aa65563c87f6c3486ac1ff016d))
+* refuse cron "?" that fires daily, bump imapflow and typeorm-extension ([#425](https://github.com/chamvi/chamvi/issues/425)) ([a2ace0d](https://github.com/chamvi/chamvi/commit/a2ace0d9dcab1017263ec1c6570c3c316300b798))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/store-memory bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/test-kit bumped from ^0.14.1 to ^0.15.0
+  * peerDependencies
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.15.0
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 
