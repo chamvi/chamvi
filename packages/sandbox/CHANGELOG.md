@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **deps:** bump all dependencies, baileys 7.3.1 and nodemailer 11 ([#438](https://github.com/chamvi/chamvi/issues/438))
+
+### Features
+
+* apply stored connection changes to mail, calendar and GitHub without a restart ([#398](https://github.com/chamvi/chamvi/issues/398)) ([d19d88e](https://github.com/chamvi/chamvi/commit/d19d88e8603a84db0bc2bcb70035aac74a918b4d))
+
+
+### Bug Fixes
+
+* **deps:** bump all dependencies, baileys 7.3.1 and nodemailer 11 ([#438](https://github.com/chamvi/chamvi/issues/438)) ([4b61d65](https://github.com/chamvi/chamvi/commit/4b61d65a873c7ea8f75411024e8d583f3ab40247))
+* **deps:** bump the minorandpatch group across 1 directory with 24 updates ([#426](https://github.com/chamvi/chamvi/issues/426)) ([5792d83](https://github.com/chamvi/chamvi/commit/5792d8300bc3025dd5087ff811a347ac8a24cc5c))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/store-memory bumped from ^0.14.1 to ^0.15.0
+  * peerDependencies
+    * @chamvi/app bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/core-kit bumped from ^0.14.1 to ^0.15.0
+    * @chamvi/errors bumped from ^0.14.1 to ^0.15.0
+
 ## [0.14.1](https://github.com/chamvi/chamvi/compare/v0.14.0...v0.14.1) (2026-12-16)
 
 
