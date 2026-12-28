@@ -10,7 +10,7 @@ import { TypeValidationError, asSchema, jsonSchema } from 'ai';
 import type { JSONSchema7 } from 'ai';
 import { isObject } from 'smob';
 import { InvalidAgentDefinitionError } from '../errors/index.ts';
-import { JSON_SCHEMA_DATA_KEYWORDS } from './constants.ts';
+import { JSON_SCHEMA_DATA_KEYWORDS, JSON_SCHEMA_MAP_KEYWORDS } from './constants.ts';
 import type { RoleToolInput } from './types.ts';
 
 const PAYLOAD_POINTER = '#/properties/payload';
@@ -18,7 +18,8 @@ const PAYLOAD_POINTER = '#/properties/payload';
 /**
  * `node` with every local `$ref` (`#`, `#/definitions/...`) re-rooted at
  * `pointer`, so a schema nested there still resolves its own definitions. A
- * schema with its own `$id` is a resource of its own: its refs stay.
+ * schema with its own `$id` is a resource of its own: its refs stay, as does
+ * a ref to a named anchor (`#text`), which is no path.
  * The one implementation: the generated dispatch tools and the MCP run
  * tools of `@chamvi/http` wrap a role schema the same way.
  */
@@ -38,10 +39,12 @@ export function rebaseJsonSchemaRefs(node: unknown, pointer: string): unknown {
     const out: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(node)) {
-        if (key === '$ref' && typeof value === 'string' && value.startsWith('#')) {
+        if (key === '$ref' && typeof value === 'string' && (value === '#' || value.startsWith('#/'))) {
             out[key] = `${pointer}${value.slice(1)}`;
         } else if (JSON_SCHEMA_DATA_KEYWORDS.has(key)) {
             out[key] = value;
+        } else if (JSON_SCHEMA_MAP_KEYWORDS.has(key) && isObject(value)) {
+            out[key] = Object.fromEntries(Object.entries(value).map(([name, schema]) => [name, rebaseJsonSchemaRefs(schema, pointer)]));
         } else {
             out[key] = rebaseJsonSchemaRefs(value, pointer);
         }

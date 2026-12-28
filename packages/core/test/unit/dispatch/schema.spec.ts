@@ -155,4 +155,20 @@ describe('toRoleToolInput()', () => {
         expect(rebaseJsonSchemaRefs({ $id: '#tree', items: { $ref: '#' } }, '#/properties/doc')).toEqual({ $id: '#tree', items: { $ref: '#/properties/doc' } });
         expect(rebaseJsonSchemaRefs({ properties: { $id: { $ref: '#' } } }, '#/properties/doc')).toEqual({ properties: { $id: { $ref: '#/properties/doc' } } });
     });
+    it('rebaseJsonSchemaRefs leaves a ref to a named anchor alone', () => {
+        const schema = { definitions: { text: { $id: '#text', type: 'string' } }, properties: { title: { $ref: '#text' } } };
+
+        expect(rebaseJsonSchemaRefs(schema, '#/properties/doc')).toEqual(schema);
+    });
+    it('rebaseJsonSchemaRefs re-roots the refs of fields named like a keyword', () => {
+        const fields = (ref: string) => ({
+            default: { $ref: ref },
+            enum: { items: { $ref: ref } },
+            properties: { default: { $ref: '#' } },
+        });
+
+        for (const map of ['properties', 'patternProperties', 'definitions', '$defs']) {
+            expect(rebaseJsonSchemaRefs({ [map]: fields('#') }, '#/properties/doc')).toEqual({ [map]: fields('#/properties/doc') });
+        }
+    });
 });
