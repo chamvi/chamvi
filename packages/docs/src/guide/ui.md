@@ -161,7 +161,7 @@ The credentials of a saved calendar URL go only to the same origin or, over http
 
 <<< @/snippets/ui.ts#authup
 
-A revoked token or an expired authup session answers 401: the dashboard refreshes the authup session once, else signs out and returns to the sign-in page with the page it was on as the way back. While authup itself is unreachable the session stays: the request fails and the next one tries again.
+A revoked token or an expired authup session answers 401: the dashboard refreshes the authup session once, else signs out and returns to the sign-in page with the page it was on as the way back. While authup itself is unreachable, or something in front of it answers (a proxy's 403), the session stays: the request fails and the next one tries again.
 
 ## Approval links
 

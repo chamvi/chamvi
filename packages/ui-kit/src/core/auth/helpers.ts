@@ -85,14 +85,8 @@ export function clearStorage(storage: Storage, prefix = STORAGE_PREFIX): void {
  * never reach `document.cookie`, so no other tab, no browser restart and
  * no request to the server sees them, and sign-out's `clearStorage`
  * removes them. A `null` or `undefined` value unsets.
- *
- * Storage has no cookie paths, so an unset aimed at a path other than
- * `cookiePath` is ignored: a kit that drops the cookies shadowing its
- * pinned path on install (each prefix of the page's path) must not remove
- * the tab's own tokens. `cookiePath` must be given in the kit's normalized
- * form (leading `/`, no trailing `/`), the path its own unsets carry.
  */
-export function createSessionCookies(storage: Storage, cookiePath?: string): SessionCookies {
+export function createSessionCookies(storage: Storage): SessionCookies {
     return {
         cookieGet(key) {
             const raw = storage.getItem(key);
@@ -114,11 +108,7 @@ export function createSessionCookies(storage: Storage, cookiePath?: string): Ses
                 storage.setItem(key, JSON.stringify(value));
             }
         },
-        cookieUnset(key, options) {
-            if (options?.path !== undefined && options.path !== cookiePath) {
-                return;
-            }
-
+        cookieUnset(key) {
             storage.removeItem(key);
         },
     };
