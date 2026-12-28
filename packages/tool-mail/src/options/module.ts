@@ -20,8 +20,8 @@ function nonEmpty(value: unknown): value is string {
     return typeof value === 'string' && value.length > 0;
 }
 
-/** Whether nodemailer reads `value` as one mailbox; it refuses to send from anything else. */
-function isSender(value: string): boolean {
+/** Whether nodemailer reads `value` as one mailbox: it sends neither from nor to anything else. */
+export function isMailbox(value: string): boolean {
     const entries = addressparser(value);
 
     return entries.length === 1 && nonEmpty(entries[0]?.address);
@@ -61,7 +61,7 @@ export function normalizeAccount(account: unknown, field: string): MailAccountNo
         throw new InvalidAgentDefinitionError(`${field}.address must be a non-empty string.`);
     }
 
-    if (value.smtp !== undefined && !isSender(value.address ?? value.user!)) {
+    if (value.smtp !== undefined && !isMailbox(value.address ?? value.user!)) {
         throw new InvalidAgentDefinitionError(`${field}.address must be one email address to send from (default the user).`);
     }
 
