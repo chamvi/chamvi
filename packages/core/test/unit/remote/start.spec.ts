@@ -534,6 +534,30 @@ describe('the stand-in run: start', () => {
         expect((await readRun(store, runId)).waiting).toMatchObject({ kind: 'remote', remoteRunId: 'r1' });
     });
 
+    it('cancels the remote run of a stand-in that ends at the crash limit', async () => {
+        const {
+            engine,
+            store,
+            clock,
+            peers,
+        } = setup({ engine: { recoveryMaxCrashes: 1 } });
+        const update = store.runService.update.bind(store.runService);
+
+        store.runService.update = (id, patch, expect) => (patch.status === RunStatus.WAITING ?
+            Promise.reject(new Error('store down')) :
+            update(id, patch, expect));
+        peers.script('start', { runId: 'r1' });
+
+        const runId = await startStandIn(engine);
+
+        clock.advance(120_000);
+        await engine.recover();
+        await engine.idle();
+
+        expect((await readRun(store, runId)).error?.code).toBe('crash_limit');
+        expect(peers.calls.cancel).toHaveLength(1);
+    });
+
     it('cancels the remote run once when a cancel arrives while the start is in flight', async () => {
         const {
             engine,

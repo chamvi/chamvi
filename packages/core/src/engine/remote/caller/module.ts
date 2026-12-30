@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { ValidationError } from '@chamvi/errors';
+import { ErrorCode, ValidationError } from '@chamvi/errors';
 import { randomUUID } from 'node:crypto';
 import { RunStatus } from '@chamvi/core-kit';
 import type {
@@ -205,8 +205,8 @@ export class EngineRemote implements IEngineRemote {
     }
 
     /**
-     * A stand-in that settled `cancelled` here passes the cancel on to its
-     * remote run (detached, best effort: a failure reaches onError only),
+     * A stand-in that settled `cancelled` or at the crash limit here cancels
+     * its remote run too (detached, best effort: a failure reaches onError only),
      * unless it never started one or its remote run already ended (a
      * recorded outcome; a timeout sent its own cancel). A start without a
      * recorded answer (an ambiguous failure) is resent once under the same
@@ -214,8 +214,11 @@ export class EngineRemote implements IEngineRemote {
      * in-flight start finishes detached (handOffStart()) sends nothing here.
      */
     cancelSettled(run: Run): void {
+        const ended = run.status === RunStatus.CANCELLED ||
+            (run.status === RunStatus.FAILED && run.error?.code === ErrorCode.CRASH_LIMIT);
+
         // a handed-off start finishes detached and cancels the remote run it learns of
-        if (run.status !== RunStatus.CANCELLED || this.handedOff.delete(run.id)) {
+        if (!ended || this.handedOff.delete(run.id)) {
             return;
         }
 

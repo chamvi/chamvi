@@ -532,6 +532,7 @@ export class Engine implements IEngine {
      * Settles a `running` run this engine holds the claim of. A run aborted by
      * drain() is marked `interrupted` (claim released, not finished) instead of
      * `cancelled`; after a lost lease nothing is written and undefined resolves.
+     * `patch` may be a function of the locked row (the crash limit settles so).
      */
     protected async finish(id: string, patch: RunPatch): Promise<Run | undefined> {
         return this.runner.settleRun(id, patch);
