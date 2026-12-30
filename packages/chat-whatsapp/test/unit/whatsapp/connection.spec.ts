@@ -245,17 +245,23 @@ describe('WhatsApp connection: held elsewhere, reset, status', () => {
         expect(fixture.setup.status()).toBe('stopped');
     });
 
-    it('a failed acquire sets failed and retries until the attempts run out', async () => {
+    it('a failed acquire sets failed and is retried, slowly after the fast attempts, until the store is back', async () => {
         const clock = new ControllableClock();
+        const auth = createRecordingAuth();
         let attempts = 0;
+        let down = true;
         const fixture = createWhatsAppFixture({
             patch: {
                 clock,
                 auth: {
-                    acquire: async () => {
+                    acquire: async (signal, options) => {
                         attempts += 1;
 
-                        throw new Error('the store is down');
+                        if (down) {
+                            throw new Error('the store is down');
+                        }
+
+                        return auth.provider.acquire(signal, options);
                     },
                 },
             },
@@ -277,6 +283,21 @@ describe('WhatsApp connection: held elsewhere, reset, status', () => {
             ...Array.from({ length: WHATSAPP_RECONNECT.maxAttempts + 1 }, () => WHATSAPP_AUTH_ERROR_CODE),
             WHATSAPP_CONNECTION_ERROR_CODE,
         ]);
+
+        const slowMax = WHATSAPP_RECONNECT.slowMs * (1 + WHATSAPP_RECONNECT.jitter);
+        const reported = fixture.errors.length;
+
+        clock.advance(slowMax);
+        await settle();
+        expect(attempts).toBe(WHATSAPP_RECONNECT.maxAttempts + 2);
+        // a slow attempt that fails is not reported again
+        expect(fixture.errors).toHaveLength(reported);
+
+        down = false;
+        clock.advance(slowMax);
+        await settle();
+        expect(fixture.sockets.sockets).toHaveLength(1);
+        expect(fixture.setup.status()).toBe('connecting');
     });
 
     it('logged out, then reset: the session is cleared and a new QR arrives through onPairing', async () => {
@@ -679,11 +700,14 @@ describe('WhatsApp connection: the retry budget of a reset, a reentrant close', 
         expect(world.sockets.sockets).toHaveLength(2);
     });
 
-    it('keeps the retry budget while saving the fresh creds keeps failing', async () => {
+    it('drops a reset whose fresh creds cannot be saved after the fast attempts: a slow one never clears a session', async () => {
         const auth = createRecordingAuth();
+        const resets: (boolean | undefined)[] = [];
         const provider: IWhatsAppAuthProvider = {
             supportsReset: true,
             async acquire(signal, options) {
+                resets.push(options?.reset);
+
                 const lease = await auth.provider.acquire(signal, options);
 
                 return {
@@ -707,7 +731,61 @@ describe('WhatsApp connection: the retry budget of a reset, a reentrant close', 
 
         // the connect, the reset's own, then one per attempt of the budget
         expect(acquires()).toBe(2 + WHATSAPP_RECONNECT.maxAttempts);
-        expect(world.errors.filter((error) => (error as Error).message.includes('times in a row'))).toHaveLength(1);
+
+        const exhausted = world.errors.filter((error) => (error as Error).message.includes('times in a row'));
+
+        expect(exhausted).toHaveLength(1);
+        expect((exhausted[0] as Error).message).toContain('reset again');
+
+        world.clock.advance(WHATSAPP_RECONNECT.slowMs * (1 + WHATSAPP_RECONNECT.jitter));
+        await settle();
+
+        // another process may have saved a session meanwhile
+        expect(resets.slice(1, -1).every((reset) => reset === true)).toBe(true);
+        expect(resets.at(-1)).toBe(false);
+        expect(world.sockets.sockets).toHaveLength(2);
+    });
+
+    it('keeps a reset requested from the report that the fast attempts ran out', async () => {
+        const auth = createRecordingAuth();
+        const clock = new ControllableClock();
+        const resets: (boolean | undefined)[] = [];
+        let again: Promise<void> | undefined;
+        const connection = createWhatsAppConnection({
+            auth: {
+                supportsReset: true,
+                async acquire(signal, options) {
+                    resets.push(options?.reset);
+
+                    if (!again) {
+                        throw new Error('the store is down');
+                    }
+
+                    return auth.provider.acquire(signal, options);
+                },
+            },
+            socketFactory: createFakeSockets().factory,
+            onPairing: () => undefined,
+            onError: (error) => {
+                if ((error as Error).message.includes('times in a row')) {
+                    again = connection.reset();
+                }
+            },
+            onMessages: () => undefined,
+        });
+
+        await connection.connect({ signal: new AbortController().signal, clock });
+
+        for (let n = 0; n < WHATSAPP_RECONNECT.maxAttempts; n++) {
+            clock.advance(upperDelay(n));
+            await settle();
+        }
+
+        await again;
+
+        expect(resets).toHaveLength(WHATSAPP_RECONNECT.maxAttempts + 2);
+        expect(resets.at(-1)).toBe(true);
+        await connection.close();
     });
 
     it('builds no lease and no socket after an onStatus closed the connection', async () => {
