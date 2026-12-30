@@ -6,7 +6,7 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 ### A run that keeps crashing fails
 
-A run found `running` with an expired claim for the fifth time fails with `crash_limit` instead of being requeued. `recoveryMaxCrashes` on the engine changes the limit, `false` keeps the old behaviour. The count is a new nullable column of the runs table: [migrate the store](/guide/persistence) as for every upgrade. See [Crash limit](/guide/recovery#crash-limit).
+A run found `running` with an expired claim for the fifth time fails with `crash_limit` instead of being requeued. `recoveryMaxCrashes` on the engine changes the limit, `false` keeps the old behaviour. One store migration, `RunCrashes1798641139804`, adds a nullable column to the runs table and runs like any other (`MIGRATE`, or `chamvi migrate`). See [Crash limit](/guide/recovery#crash-limit).
 
 ### A silent model call fails the run
 
