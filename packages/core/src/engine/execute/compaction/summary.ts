@@ -13,6 +13,7 @@ import { untilAborted } from '../../../run/helpers.ts';
 import { stepTokens } from '../../budget.ts';
 import { isOutputAsk } from '../output-ask/message.ts';
 import {
+    COMPACTION_CHARS_PER_TOKEN,
     COMPACTION_SUMMARY_INSTRUCTIONS,
     COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
     COMPACTION_SUMMARY_OPTIONS,
@@ -87,7 +88,7 @@ export function renderCompactionTranscript(messages: readonly ModelMessage[]): s
 }
 
 /** The transcript to summarize, after the task it belongs to. */
-function renderSummaryPrompt({ messages, task }: Pick<CompactionSummaryInput, 'messages' | 'task'>): string {
+function renderSummaryTask({ messages, task }: Pick<CompactionSummaryInput, 'messages' | 'task'>): string {
     const transcript = renderCompactionTranscript(messages);
 
     if (!task) {
@@ -102,6 +103,19 @@ function renderSummaryPrompt({ messages, task }: Pick<CompactionSummaryInput, 'm
     });
 
     return `${COMPACTION_SUMMARY_TASK_LABEL}\n${cut ?? text}\n\n${COMPACTION_SUMMARY_TRANSCRIPT_LABEL}\n${transcript}`;
+}
+
+/** The prompt of the summary call, its middle cut out above `maxTokens`. */
+function renderSummaryPrompt({ maxTokens = Infinity, ...input }: Pick<CompactionSummaryInput, 'messages' | 'task' | 'maxTokens'>): string {
+    const prompt = renderSummaryTask(input);
+    const max = maxTokens * COMPACTION_CHARS_PER_TOKEN;
+    const half = Math.floor(max / 2);
+
+    return trimText(prompt, {
+        max,
+        head: half,
+        tail: half,
+    }) ?? prompt;
 }
 
 /** One tool-less model call. Rejects on a model error, an abort, an empty text or finish reason `length`. */

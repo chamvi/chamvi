@@ -202,8 +202,9 @@ export type ModelAgentDefinition<S extends StateSchema = StateSchema> = {
     };
 
     /**
-     * Compaction of a run's history: on by default when the model's context
-     * window is known (here or through IModelResolver.contextWindow()); false turns it off.
+     * Compaction of a run's history, on by default: near the model's context
+     * window when it is known (here or through IModelResolver.contextWindow()),
+     * and once a call overflowed it; false turns both off.
      */
     context?: AgentContextOptions | false;
 

@@ -97,11 +97,11 @@ describe('context window warning', () => {
 
     it('names the config file setting and the agent option, or the agent option alone without a model string', () => {
         expect(unknownContextWindowMessage('ops', 'anthropic/m')).toBe(
-            'Agent "ops": no context window is known for its model, so its runs are not compacted. ' +
+            'Agent "ops": no context window is known for its model, so its runs are compacted only after a call overflowed it. ' +
             'Set modelSettings["anthropic/m"].contextWindow in chamvi.json or context.contextWindow on the agent.',
         );
         expect(unknownContextWindowMessage('ops')).toBe(
-            'Agent "ops": no context window is known for its model, so its runs are not compacted. ' +
+            'Agent "ops": no context window is known for its model, so its runs are compacted only after a call overflowed it. ' +
             'Set context.contextWindow on the agent.',
         );
     });

@@ -19,10 +19,10 @@ Neither the AI SDK nor chamvi knows how large a model's window is, so you set it
 
 The key is the model string an agent uses. `context.contextWindow` on an agent overrides it, and is the only way for an agent whose `model` is a `LanguageModel` object. An engine without `@chamvi/app` supplies the number through the optional `contextWindow?(ref)` of its `IModelResolver`.
 
-**Without a known window an agent is not compacted.** An app logs one warning per such agent name when it starts (or when the agent is added later):
+**Without a known window an agent is compacted only after a call [overflowed it](#when-a-call-overflows-the-window).** An app logs one warning per such agent name when it starts (or when the agent is added later):
 
 ```
-Agent "maintainer": no context window is known for its model, so its runs are not compacted. Set modelSettings["anthropic/claude-sonnet-5-5"].contextWindow in chamvi.json or context.contextWindow on the agent.
+Agent "maintainer": no context window is known for its model, so its runs are compacted only after a call overflowed it. Set modelSettings["anthropic/claude-sonnet-5-5"].contextWindow in chamvi.json or context.contextWindow on the agent.
 ```
 
 `context: false` turns compaction off for the agent, and the warning with it. `chamvi start --check` and `run-job` do not log it.
@@ -68,6 +68,14 @@ A compaction never touches:
 
 A tool call and its result always stay or go together, so the kept tail can start a little earlier than `keepRecent`.
 
+### When a call overflows the window
+
+A provider refuses an input above the window ("prompt is too long"), which can happen without a known window or when the estimate was too low. chamvi then runs both stages at once, whatever the estimate says, and repeats the call. The refused call counts neither for `maxSteps` nor as a step of the history; its `llm` step may still show in the timeline. The summary call gets at most half of the estimated history, its middle cut out, because it has to fit the same window.
+
+The call is repeated once. When it overflows again, or the compaction shortened nothing, the run fails with the provider's error; after a call that succeeded, the next overflow is answered again. An overflow of the run's first call always fails: there is nothing to compact yet. Compaction also changes nothing while the whole history is within `keepRecent`.
+
+chamvi recognizes the overflow messages of the providers in [Models](/guide/models), of Amazon Bedrock, and of vLLM, llama.cpp and Ollama behind `openai-compatible`. Any other error fails the run as it is, and `context: false` turns this off too.
+
 ### Keep a tool's results
 
 Set `retain` on a tool whose result the run needs until its end. The `load_skill` tool of [`@chamvi/skills`](/guide/skills) sets it.
@@ -100,7 +108,7 @@ Each compaction is a step of kind `compaction`, shown in the dashboard's run tim
     stage: 'summary',
     messages: { before: 64, after: 13 },
     tokens: { before: 181_000, after: 32_000 }, // estimates
-    contextWindow: 200_000, // the window it compacted for
+    contextWindow: 200_000, // the window it compacted for, absent when unknown
     usage: { inputTokens: 96_000, outputTokens: 1_900 }, // the summary call
 }
 ```
@@ -112,7 +120,7 @@ Each compaction is a step of kind `compaction`, shown in the dashboard's run tim
 - **Tokens.** The summary call counts for `run.usage` and [`maxTokens`](/guide/budgets). A compaction step does not count for `maxSteps`.
 - **A failed summary does not fail the run.** An error, an empty answer, one cut at the output limit or one that is not smaller than what it replaces leaves the run on the trimmed history. The step is then a `trim` with an `error`, and what the call spent still counts if the model reported it.
 - **No compaction per call.** The next one waits until the estimate grew by 10 % of the window, also after a failed summary and in a run that resumed. A run that resumes with a smaller window does not wait.
-- **The rest can still be too large.** When the parts that are never touched exceed the window, the provider's error fails the run.
+- **The rest can still be too large.** When the parts that are never touched exceed the window, the provider's error fails the run, after the one retry.
 - **Detail is lost.** The model continues on the summary, not on the original messages. Raise `keepRecent` or `retain` a tool when it needs more.
 - **Trust.** A summary of untrusted content is untrusted: the run's [taint](/guide/tools#untrusted-content-and-outbound-tools) stays as it is.
 - **Prompt cache.** A compaction changes the prefix, so the next call misses the cache once.

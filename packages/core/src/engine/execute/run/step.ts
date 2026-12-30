@@ -8,10 +8,18 @@
 import type { ModelMessage, StepResult, ToolSet } from 'ai';
 import { FatalToolError, IncompleteResponseError } from '../../../errors/index.ts';
 import { assertTranscriptMessages } from '../../../message/helpers.ts';
+import { isContextOverflow } from '../../../model/overflow.ts';
 import { assertTrust } from '../../../trust/module.ts';
 import { stepTokens } from '../../budget.ts';
 import { refusedCallError, toRunError, withoutResults } from '../helpers/index.ts';
 import type { RunExecution } from './module.ts';
+
+/** Whether the step is only the provider's report of a context overflow: no tool ran in it. */
+function isRefusedStep({ modelError }: RunExecution, step: StepResult<ToolSet>): boolean {
+    return step.finishReason === 'error' &&
+        isContextOverflow(modelError?.error) &&
+        step.content.every((part) => part.type !== 'tool-result' && part.type !== 'tool-error');
+}
 
 /**
  * Appends a finished model step (its llm step, then a tool step per call that
@@ -96,21 +104,26 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
                 .sort((a, b) => order.indexOf(a.toolCallId) - order.indexOf(b.toolCallId))[0] ?? suspended[0];
         }
 
-        execution.responseMessages.push(...messages);
-        execution.lastFinishReason = step.finishReason;
+        // a refused call is no step of the transcript: a retry must not build on it
+        if (!isRefusedStep(execution, step)) {
+            execution.responseMessages.push(...messages);
+            execution.lastFinishReason = step.finishReason;
 
-        const saved = await execution.saveCheckpoint({
-            stepIndex: execution.stepIndex,
-            messages: [...execution.initial, ...execution.responseMessages],
-            finishReason: step.finishReason,
-            createdAt: finishedAt,
-        });
+            const saved = await execution.saveCheckpoint({
+                stepIndex: execution.stepIndex,
+                messages: [...execution.initial, ...execution.responseMessages],
+                finishReason: step.finishReason,
+                createdAt: finishedAt,
+            });
 
-        if (!saved) {
-            return;
+            if (!saved) {
+                return;
+            }
+
+            execution.stepIndex++;
+            // what it failed with belongs to a step that stays, so nothing repeats the call
+            execution.modelError = undefined;
         }
-
-        execution.stepIndex++;
 
         const { usage } = execution;
 

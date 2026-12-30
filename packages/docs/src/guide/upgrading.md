@@ -12,6 +12,12 @@ A model call that sends no output for 5 minutes, or for 2 minutes after its last
 
 An agent with `output` asks its model for a corrected answer, at most twice per run, before the run fails with `validation_error`. The asks count for `maxSteps`, `maxTokens` and `timeoutMs`. See [Structured output](/guide/agents#structured-output).
 
+### A context overflow is compacted and the call repeated
+
+When a provider refuses a call because the input exceeds the context window, the run is compacted and the call repeated once, also for an agent without a known window. The summary is a model call that counts for `run.usage` and `maxTokens`. `context: false` keeps the old behaviour. See [When a call overflows the window](/guide/context-management#when-a-call-overflows-the-window).
+
+A `CompactionStepOutput` has no `contextWindow` when none was known.
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types

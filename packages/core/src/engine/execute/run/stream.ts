@@ -9,6 +9,7 @@ import { ToolLoopAgent, isStepCount } from 'ai';
 import type { StopCondition, ToolSet } from 'ai';
 import { RunStatus } from '@chamvi/core-kit';
 import { hydrateMessages } from '../../../artifact/helpers.ts';
+import { isContextOverflow } from '../../../model/overflow.ts';
 import { untilAborted } from '../../../run/helpers.ts';
 import { assertTrust } from '../../../trust/module.ts';
 import { isOutOfTokens } from '../../budget.ts';
@@ -121,10 +122,11 @@ async function readExecutionStream(
 /**
  * Builds the tool loop and consumes its stream; on an abort, a fatal error or
  * a stream error it settles the run once the step-end writes in flight
- * landed. The stream's result, or undefined once the run settled. The
- * execution stays open after a result: another round may follow.
+ * landed. The stream's result, 'overflow' when the call is to be repeated on
+ * a compacted history, or undefined once the run settled. The execution
+ * stays open unless it settled: another round may follow.
  */
-export async function consumeExecutionStream(execution: RunExecution): Promise<ExecutionStreamResult | undefined> {
+export async function consumeExecutionStream(execution: RunExecution): Promise<ExecutionStreamResult | 'overflow' | undefined> {
     const {
         ctx,
         timeout,
@@ -143,6 +145,15 @@ export async function consumeExecutionStream(execution: RunExecution): Promise<E
 
         return await untilAborted(work, execution.signal);
     } catch (error) {
+        if (
+            !execution.signal.aborted &&
+            !execution.fatal &&
+            isContextOverflow(execution.modelError?.error) &&
+            execution.compaction?.answerOverflow(error)
+        ) {
+            return 'overflow';
+        }
+
         // stop the model work right away; the cause is read from ctx.signal, timeout and fatal
         execution.close();
 

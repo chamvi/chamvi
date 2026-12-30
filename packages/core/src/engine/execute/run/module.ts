@@ -65,7 +65,7 @@ import type { AssembledTools, ConfiguredInstructions } from './types.ts';
  * One execution of a claimed, `running` run (internal). The locals its phases
  * share are fields: prepare the checkpoint and messages, build the tools,
  * replay the pending calls, consume the model stream (appending steps and
- * checkpoints), in another round when the answer needs one, settle the run.
+ * checkpoints), in another round after an overflow or a refused answer, settle the run.
  */
 export class RunExecution {
     readonly ctx: ExecuteContext;
@@ -130,7 +130,7 @@ export class RunExecution {
     /** The compactions of earlier executions the checkpoint holds, in order. */
     compactions: Step[] = [];
 
-    /** Undefined when the agent turned it off or no context window is known. */
+    /** Undefined when the agent turned it off. */
     compaction: ExecutionCompaction | undefined;
 
     /** Undefined when the model gets no cache breakpoints. */
@@ -199,7 +199,7 @@ export class RunExecution {
             return false;
         }
 
-        if (await askForOutput(this, result)) {
+        if (result === 'overflow' || await askForOutput(this, result)) {
             return true;
         }
 

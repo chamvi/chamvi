@@ -18,6 +18,9 @@ export const COMPACTION_RESULT_TAIL_CHARS = 1500;
 /** The fraction of the window the estimate grows by before an execution compacts again. */
 export const COMPACTION_GROWTH_PERCENT = 0.1;
 
+/** After an overflow the summary call gets this fraction of what overflowed: it is a call to a window of unknown size too. */
+export const COMPACTION_OVERFLOW_SUMMARY_PERCENT = 0.5;
+
 /** The marker between head and tail; `{count}` is the removed length in characters. */
 export const COMPACTION_TRIM_MARKER = '\n[chamvi: {count} characters removed by compaction]\n';
 
