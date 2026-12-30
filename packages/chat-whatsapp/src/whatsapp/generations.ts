@@ -22,6 +22,7 @@ import {
     backoff,
     failure,
     guardKeys,
+    jittered,
     lookupWhatsAppVersion,
     noop,
     statusCodeOf,
@@ -136,7 +137,7 @@ export class WhatsAppGenerations {
             return;
         }
 
-        this.scheduleReconnect(generation);
+        this.scheduleReconnect(generation, code);
     }
 
     /**
@@ -237,14 +238,19 @@ export class WhatsAppGenerations {
         };
     }
 
-    protected scheduleReconnect(generation: WhatsAppGeneration) {
-        if (generation.failures >= WHATSAPP_RECONNECT.maxAttempts) {
-            this.report(failure(WHATSAPP_CONNECTION_ERROR_CODE, `WhatsApp did not reconnect after ${WHATSAPP_RECONNECT.maxAttempts} attempts; restart the channel to try again.`));
+    /** Never gives up: nothing else would bring the connection back. `code` is the status code of the close, if one led here. */
+    protected scheduleReconnect(generation: WhatsAppGeneration, code?: number) {
+        const { maxAttempts, slowMs } = WHATSAPP_RECONNECT;
 
-            return;
+        if (generation.failures === maxAttempts) {
+            this.report(failure(
+                WHATSAPP_CONNECTION_ERROR_CODE,
+                `WhatsApp did not reconnect after ${maxAttempts} attempts${code === undefined ? '' : ` (last status ${code})`}; ` +
+                `retrying about every ${slowMs / 60_000} minutes.`,
+            ));
         }
 
-        const delay = backoff(generation.failures);
+        const delay = generation.failures < maxAttempts ? backoff(generation.failures) : jittered(slowMs);
 
         generation.failures += 1;
         generation.timer = generation.run.clock.setTimeout(() => {

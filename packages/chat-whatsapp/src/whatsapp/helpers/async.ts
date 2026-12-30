@@ -11,9 +11,13 @@ import { WHATSAPP_RECONNECT } from '../constants.ts';
 /** The wait before reconnect attempt `n` (0-based), see WHATSAPP_RECONNECT. */
 export function backoff(n: number): number {
     const base = Math.min(WHATSAPP_RECONNECT.maxMs, WHATSAPP_RECONNECT.initialMs * WHATSAPP_RECONNECT.factor ** n);
-    const scaled = base * (1 + WHATSAPP_RECONNECT.jitter * (2 * Math.random() - 1));
 
-    return Math.max(1, Math.min(WHATSAPP_RECONNECT.maxMs, Math.round(scaled)));
+    return Math.max(1, Math.min(WHATSAPP_RECONNECT.maxMs, jittered(base)));
+}
+
+/** `ms` scaled by a random factor in `1 ± jitter`. */
+export function jittered(ms: number): number {
+    return Math.round(ms * (1 + WHATSAPP_RECONNECT.jitter * (2 * Math.random() - 1)));
 }
 
 /** `promise`, or the signal's reason once it aborts first. */

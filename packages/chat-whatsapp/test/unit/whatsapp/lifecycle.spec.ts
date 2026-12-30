@@ -64,6 +64,27 @@ function lowerDelay(n: number): number {
     return Math.floor(base * (1 - WHATSAPP_RECONNECT.jitter));
 }
 
+/** Opens the first socket, then fails it and every fast reconnect with `code`: the next wait is the slow one. */
+async function exhaustReconnects({
+    engine, 
+    sockets, 
+    clock, 
+}: WhatsAppFixture, code: number) {
+    await engine.start();
+    sockets.last().open();
+
+    for (let attempt = 0; attempt < WHATSAPP_RECONNECT.maxAttempts; attempt++) {
+        sockets.last().close(code);
+        // in steps: each reconnect's version lookup settles before its deadline could fire
+        await elapse(clock, upperDelay(attempt));
+    }
+
+    sockets.last().close(code);
+}
+
+const SLOW_MIN_MS = WHATSAPP_RECONNECT.slowMs * (1 - WHATSAPP_RECONNECT.jitter);
+const SLOW_MAX_MS = WHATSAPP_RECONNECT.slowMs * (1 + WHATSAPP_RECONNECT.jitter);
+
 describe('WhatsApp connection lifecycle', () => {
     it('pins the reconnect and shutdown values', () => {
         expect(WHATSAPP_RECONNECT).toEqual({
@@ -72,6 +93,7 @@ describe('WhatsApp connection lifecycle', () => {
             maxMs: 30_000,
             jitter: 0.25,
             maxAttempts: 12,
+            slowMs: 300_000,
         });
         expect(WHATSAPP_SHUTDOWN_TIMEOUT_MS).toBe(30_000);
     });
@@ -424,42 +446,75 @@ describe('WhatsApp connection lifecycle', () => {
         expect(setup.status()).toBe('stopped');
     });
 
-    it('gives up after the last reconnect attempt and resets the count once open', async () => {
+    it('keeps reconnecting slowly after the fast attempts, reporting that once with the last status code', async () => {
+        const value = fixture();
+        const {
+            sockets,
+            clock,
+            setup,
+            errors,
+        } = value;
+
+        await exhaustReconnects(value, DisconnectReason.connectionLost);
+
+        const count = 1 + WHATSAPP_RECONNECT.maxAttempts;
+
+        expect(sockets.sockets).toHaveLength(count);
+        expect(setup.status()).toBe('disconnected');
+        expect(codesOf(errors)).toEqual([WHATSAPP_CONNECTION_ERROR_CODE]);
+        expect((errors[0] as Error).message).toContain('status 408');
+
+        await elapse(clock, SLOW_MIN_MS - 1000);
+        expect(sockets.sockets).toHaveLength(count);
+
+        // no last slow attempt, and no report for each
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            await elapse(clock, SLOW_MAX_MS);
+            expect(sockets.sockets).toHaveLength(count + attempt);
+            sockets.last().close(DisconnectReason.badSession);
+            expect(setup.status()).toBe('disconnected');
+        }
+
+        expect(errors).toHaveLength(1);
+    });
+
+    it('starts the fast backoff over once a slow attempt opened', async () => {
+        const value = fixture();
+        const {
+            sockets, 
+            clock, 
+            setup, 
+        } = value;
+
+        await exhaustReconnects(value, DisconnectReason.connectionLost);
+        await elapse(clock, SLOW_MAX_MS);
+        sockets.last().open();
+        expect(setup.status()).toBe('connected');
+
+        const count = sockets.sockets.length;
+
+        sockets.last().close(DisconnectReason.connectionLost);
+        await elapse(clock, upperDelay(0));
+        expect(sockets.sockets).toHaveLength(count + 1);
+    });
+
+    it.each(['stop', 'reset'] as const)('a %s cancels a pending slow attempt', async (action) => {
+        const value = fixture();
         const {
             engine,
             sockets,
             clock,
             setup,
-            errors,
-        } = fixture();
+        } = value;
 
-        await engine.start();
-        sockets.last().open();
-        sockets.last().close(DisconnectReason.connectionClosed);
-
-        clock.advance(upperDelay(0));
+        await exhaustReconnects(value, DisconnectReason.connectionLost);
+        await (action === 'stop' ? engine.stop() : setup.reset());
         await settle();
-        // open again: the next failure starts the backoff over
-        sockets.last().open();
-        sockets.last().close(DisconnectReason.connectionClosed);
-        clock.advance(upperDelay(0));
-        await settle();
-        expect(sockets.sockets).toHaveLength(3);
 
-        for (let attempt = 1; attempt < WHATSAPP_RECONNECT.maxAttempts; attempt++) {
-            sockets.last().close(DisconnectReason.connectionLost);
-            // in steps: each reconnect's version lookup settles before its deadline could fire
-            await elapse(clock, upperDelay(attempt));
-        }
+        const count = sockets.sockets.length;
 
-        expect(sockets.sockets).toHaveLength(2 + WHATSAPP_RECONNECT.maxAttempts);
-
-        sockets.last().close(DisconnectReason.connectionLost);
-        await elapse(clock, 10 * WHATSAPP_RECONNECT.maxMs);
-
-        expect(sockets.sockets).toHaveLength(2 + WHATSAPP_RECONNECT.maxAttempts);
-        expect(setup.status()).toBe('disconnected');
-        expect(codesOf(errors)).toEqual([WHATSAPP_CONNECTION_ERROR_CODE]);
+        await elapse(clock, SLOW_MAX_MS);
+        expect(sockets.sockets).toHaveLength(count);
     });
 
     it('logout_requires_pairing_not_retry_loop', async () => {

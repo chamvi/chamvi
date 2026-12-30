@@ -65,7 +65,7 @@ The [Reset connection](/guide/ui#when-stored-secrets-cannot-be-read) of other co
 | Event | What happens |
 |---|---|
 | WhatsApp Web version | Before every socket (each connect and reconnect) the current version is looked up at web.whatsapp.com (`lookupVersion`), bounded by `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and the stop. A failure, a timeout or no version uses Baileys' built-in one, reported once (`whatsapp_connection`) until a lookup succeeds; when WhatsApp rejects an outdated version (a close with status 405), the next reconnect announces the current one. `socketOptions.version` turns the lookup off |
-| Unexpected close (network, server restart) | Reconnects with backoff on the clock: 2 s growing by 1.8 to 30 s, ±25 %, 12 attempts in a row, then `whatsapp_connection` and it stays disconnected until the channel restarts |
+| Unexpected close (network, server restart) | Reconnects with backoff on the clock: 2 s growing by 1.8 to 30 s, ±25 %, 12 attempts in a row, then one `whatsapp_connection` report with the last status code and an attempt about every 5 minutes, without an end; an open starts over |
 | Logout (401: the device was removed on the phone) | Status `logged-out`, `whatsapp_logged_out`, no reconnect. Reset the session (dashboard or `reset()`) and pair again; the lease stays held meanwhile |
 | Session held at start (another process, or a crashed one within its lease TTL) | Status `held-elsewhere`; the start does not fail: it retries with the reconnect backoff, without a cap, until the lease is free or the channel stops (reported once per hold, `whatsapp_auth`) |
 | Session store failing (the database, a wrong key) | Status `failed`, `whatsapp_auth` with the cause; retried with the backoff up to 12 times, then `whatsapp_connection` and it stays failed until a reset or restart |
@@ -86,7 +86,7 @@ function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSetup; //
 //   setPolicy(policy): void, conversation(input): ConversationRef }
 
 const WHATSAPP_ADAPTER_NAME: 'whatsapp';
-const WHATSAPP_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12 };
+const WHATSAPP_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12; slowMs: 300_000 };
 const WHATSAPP_SHUTDOWN_TIMEOUT_MS: 30_000;
 const WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS: 5000;
 // error codes: 'whatsapp_auth', 'whatsapp_connection', 'whatsapp_logged_out' (WHATSAPP_*_ERROR_CODE)
@@ -155,7 +155,7 @@ const WHATSAPP_CONNECTION_TYPE: 'whatsapp';
 
 ### Connection
 
-`status()`: `stopped`, `connecting`, `pairing` (a QR is out), `connected` (an `open` event), `disconnected`, `logged-out`, `held-elsewhere` (the session is held by another process), `failed` (the session store failed). `reset()` clears the session and pairs again without restarting the channel (`InvalidRunStateError` while it is not started, while it is `held-elsewhere`, or when its acquire finds the session held: nothing is cleared then, and nothing later). Sends go out only while `connected`. An unexpected close reconnects after `min(30 s, 2 s * 1.8^n)` ±25 % on the clock, at most 12 times in a row (reset by an open), then reports `whatsapp_connection` and stays disconnected. A logout (401) reports `whatsapp_logged_out` and a replacing session (440) `whatsapp_connection`; neither reconnects.
+`status()`: `stopped`, `connecting`, `pairing` (a QR is out), `connected` (an `open` event), `disconnected`, `logged-out`, `held-elsewhere` (the session is held by another process), `failed` (the session store failed). `reset()` clears the session and pairs again without restarting the channel (`InvalidRunStateError` while it is not started, while it is `held-elsewhere`, or when its acquire finds the session held: nothing is cleared then, and nothing later). Sends go out only while `connected`. An unexpected close reconnects after `min(30 s, 2 s * 1.8^n)` ±25 % on the clock, 12 times in a row (reset by an open), then reports `whatsapp_connection` once, with the last status code, and goes on about every 5 minutes (`slowMs` ±25 %). A logout (401) reports `whatsapp_logged_out` and a replacing session (440) `whatsapp_connection`; neither reconnects.
 
 ### Cron runs in a conversation
 
