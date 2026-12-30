@@ -4,6 +4,10 @@ chamvi is pre-1.0: a minor release may break the API. Each section lists what ch
 
 ## Upgrading to 0.16
 
+### A run that keeps crashing fails
+
+A run found `running` with an expired claim for the fifth time fails with `crash_limit` instead of being requeued. `recoveryMaxCrashes` on the engine changes the limit, `false` keeps the old behaviour. The count is a new nullable column of the runs table: [migrate the store](/guide/persistence) as for every upgrade. See [Crash limit](/guide/recovery#crash-limit).
+
 ### A silent model call fails the run
 
 A model call that sends no output for 5 minutes, or for 2 minutes after its last output, fails the run with `model_stalled`. Raise the limits with [`modelTimeout`](/guide/budgets) on an agent whose model is silent for longer, or set it to `false` for the old behaviour: the run then waits until its `timeoutMs`.

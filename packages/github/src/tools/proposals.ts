@@ -15,6 +15,7 @@ import {
     assertHead,
     branchMarker,
     checkDiff,
+    defuseProposalText,
     findPulls,
     hasProposalFooter,
     headOf,
@@ -31,7 +32,7 @@ import {
     validateProposal,
     withOctokit,
 } from './helpers/index.ts';
-import { MAX_HISTORY_COMMITS } from './constants.ts';
+import { MAX_HISTORY_COMMITS, PULL_REQUEST_BODY_MAX_LENGTH } from './constants.ts';
 import { createPullRequest, toCreated } from './pull-operation.ts';
 import type { GithubCreatedPullRequest, GithubProposeChangeInput } from './types.ts';
 
@@ -134,7 +135,13 @@ export function createProposalTools(app: IGithubApp, policy: GithubProposalsOpti
                     const branch = selectBranch(root, pulls);
                     const pull = pulls.find((item) => item.head.ref === branch && item.state === 'open');
                     const marker = branchMarker(branch);
-                    const body = `${input.reason}\n\n${marker}\n${effect}`;
+                    const body = `${defuseProposalText(input.reason)}\n\n${marker}\n${effect}`;
+
+                    // before any write: GitHub would refuse the pull request after the branch moved
+                    if (body.length > PULL_REQUEST_BODY_MAX_LENGTH) {
+                        throw new ValidationError('The reason is too long for a pull request body.');
+                    }
+
                     const { data: repository } = await octokit.request('GET /repos/{owner}/{repo}', target);
                     const base = pull?.base.ref ?? repository.default_branch;
                     const baseSha = await headOf(octokit, target, base);

@@ -10,6 +10,7 @@ import type { Run } from '@chamvi/core-kit';
 import type { ModelAgent, RemoteAgent, SimpleAgent } from '../../agent/types.ts';
 import { conversationKey } from '../../agent/asserts.ts';
 import { InvalidRunStateError, LeaseLostError } from '../../errors/index.ts';
+import type { RunUpdateOptions } from '../../run/types.ts';
 import type { SkillContribution } from '../../skill/types.ts';
 import { toRunError } from '../execute/helpers/index.ts';
 import { executeRun } from '../execute/module.ts';
@@ -17,7 +18,7 @@ import { executeRemoteRun } from '../execute/remote/module.ts';
 import { executeSimpleRun } from '../execute/simple.ts';
 import type { ExecuteContext, RemoteExecuteContext } from '../execute/types.ts';
 import { agentCancelReason } from '../registry/helpers.ts';
-import type { EngineRunnerContext, IEngineRunner } from './types.ts';
+import type { EngineRunnerContext, IEngineRunner, RunPatch } from './types.ts';
 
 export class EngineRunner implements IEngineRunner {
     protected readonly ctx: EngineRunnerContext;
@@ -252,7 +253,7 @@ export class EngineRunner implements IEngineRunner {
      * drain() is marked `interrupted` (claim released, not finished) instead of
      * `cancelled`; after a lost lease nothing is written and undefined resolves.
      */
-    async settleRun(id: string, patch: Partial<Run>): Promise<Run | undefined> {
+    async settleRun(id: string, patch: RunPatch): Promise<Run | undefined> {
         // Another replica may repair a terminal owner immediately after this write.
         await this.ctx.conversations?.idle(id);
 
@@ -264,31 +265,35 @@ export class EngineRunner implements IEngineRunner {
         }
 
         const now = new Date(this.ctx.clock.now());
-        const settled: Partial<Run> = stop === 'drain' && patch.status === RunStatus.CANCELLED ?
-            {
-                status: RunStatus.INTERRUPTED,
-                usage: patch.usage,
-                claim: undefined,
-                updatedAt: now,
-            } :
-            {
-                claim: undefined,
-                // a run resumed after a crash may still carry its answered wait point
-                waiting: undefined,
-                finishedAt: now,
-                updatedAt: now,
-                // a registry cancel's reason; a remote one is already stored and kept
-                ...(patch.status === RunStatus.CANCELLED && execution?.cancelReason && { error: execution.cancelReason }),
-                // completed despite a cancel request: the stored reason no longer applies
-                ...(patch.status === RunStatus.COMPLETED && { error: undefined }),
-                ...patch,
-            };
+        const settle = (outcome: Partial<Run>): Partial<Run> => {
+            const settled: Partial<Run> = stop === 'drain' && outcome.status === RunStatus.CANCELLED ?
+                {
+                    status: RunStatus.INTERRUPTED,
+                    usage: outcome.usage,
+                    claim: undefined,
+                    updatedAt: now,
+                } :
+                {
+                    claim: undefined,
+                    // a run resumed after a crash may still carry its answered wait point
+                    waiting: undefined,
+                    finishedAt: now,
+                    updatedAt: now,
+                    // a registry cancel's reason; a remote one is already stored and kept
+                    ...(outcome.status === RunStatus.CANCELLED && execution?.cancelReason && { error: execution.cancelReason }),
+                    // completed despite a cancel request: the stored reason no longer applies
+                    ...(outcome.status === RunStatus.COMPLETED && { error: undefined }),
+                    ...outcome,
+                };
 
-        if (settled.usage === undefined) {
-            delete settled.usage;
-        }
+            if (settled.usage === undefined) {
+                delete settled.usage;
+            }
 
-        const updated = await this.ownedUpdate(id, settled);
+            return settled;
+        };
+
+        const updated = await this.ownedUpdate(id, typeof patch === 'function' ? (run) => settle(patch(run)) : settle(patch));
 
         if (updated) {
             await this.ctx.settlement.publish(updated);
@@ -301,9 +306,13 @@ export class EngineRunner implements IEngineRunner {
      * Updates a `running` run only while this engine holds its claim. Resolves
      * undefined (and aborts the execution) when another owner took it over.
      */
-    async ownedUpdate(id: string, patch: Partial<Run>): Promise<Run | undefined> {
+    async ownedUpdate(id: string, patch: RunPatch): Promise<Run | undefined> {
         try {
-            return await this.ctx.runService.update(id, patch, { expectStatus: [RunStatus.RUNNING], expectOwner: this.ctx.owner });
+            const expect: RunUpdateOptions = { expectStatus: [RunStatus.RUNNING], expectOwner: this.ctx.owner };
+
+            return await (typeof patch === 'function' ?
+                this.ctx.runService.updateWith(id, patch, expect) :
+                this.ctx.runService.update(id, patch, expect));
         } catch (error) {
             if (error instanceof InvalidRunStateError && !await this.ownsRun(id)) {
                 return undefined;

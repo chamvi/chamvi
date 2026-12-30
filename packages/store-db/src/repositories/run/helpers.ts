@@ -39,6 +39,7 @@ export function toRunEntity(value: Partial<Run>): DeepPartial<RunEntity> {
         claimExpiresAt: claim?.expiresAt,
         agentRevision: value.agentRevision,
         cancelRequested: value.cancelRequested,
+        crashes: value.crashes,
         conversationScopeId: conversation?.scope.id,
         conversationGeneration: conversation?.scope.generation,
         conversationAgent: conversation?.scope.identity.agent,
@@ -132,6 +133,7 @@ export function fromRunEntity(entity: RunEntity): Run {
         ['parentRunId', entity.parentRunId],
         ['agentRevision', entity.agentRevision],
         ['cancelRequested', entity.cancelRequested],
+        ['crashes', entity.crashes],
         ['startedAt', entity.startedAt],
         ['finishedAt', entity.finishedAt],
     ];

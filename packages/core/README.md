@@ -447,6 +447,7 @@ A missing value throws `ContextNotProvidedError` (`context_not_provided`, naming
 | `model` | `ModelRef` | none | The model of agents without one; a string is checked through `models` at construction |
 | `models` | `IModelResolver` | none | Resolves `'<provider>/<model id>'` strings; registration checks every string ref through it; without it a string ref is an `InvalidAgentDefinitionError` (pass a `LanguageModel` object) |
 | `claimTtlMs` | `number` | `60_000` | Lease on a running run, renewed every `claimTtlMs / 3`; the poll for new work, expired approvals and abandoned runs uses the same interval |
+| `recoveryMaxCrashes` | `number \| false` | `5` | The crash (a process that died or lost its lease while executing the run) at which recovery fails a run with `crash_limit` instead of requeueing it; `false` for no limit |
 | `owner` | `string` | `` `${hostname}-${pid}` `` | Identity of this replica in claims |
 | `clock` | `IClock` | `systemClock` | Time source, replaceable in tests |
 | `onError` | `(error, run?) => void` | `console.error` | Errors with no caller to throw to, such as a lost lease |
@@ -519,7 +520,7 @@ See the [instructions guide](https://chamvi.dev/guide/agents#instructions) for t
 | `artifactFilePart` | function | The file item a tool's `toModelOutput` returns for an artifact: the marker in steps and checkpoints, the bytes for the model |
 | `ChamviError` | class | Base class of every error below |
 | `InvalidAgentDefinitionError`, `InvalidRunStateError`, `RunNotFoundError`, `ArtifactNotFoundError` | class | Rejections of definitions and engine calls |
-| `BudgetExceededError`, `FatalToolError`, `IncompleteResponseError`, `ModelStalledError`, `LeaseLostError`, `TimeoutError`, `ValidationError` | class | Run failures and reported conditions; `ValidationError.issues` holds the validup issues |
+| `BudgetExceededError`, `CrashLimitError`, `FatalToolError`, `IncompleteResponseError`, `ModelStalledError`, `LeaseLostError`, `TimeoutError`, `ValidationError` | class | Run failures and reported conditions; `ValidationError.issues` holds the validup issues |
 | `ContextNotProvidedError` | class | `inject()` found no value for the key (`context_not_provided`) |
 | `ChannelNotFoundError` | class | `ctx.channels.findOneOrFail()` named a channel the engine does not have or one without `out` (`channel_not_found`) |
 | `ToolNotAllowedError` | class | The tool error recorded for a call to a tool the `toolPolicy` refuses |

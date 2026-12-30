@@ -399,6 +399,7 @@ describe('domain records', () => {
             waiting?: kit.WaitPoint;
             claim?: { owner: string; expiresAt: Date };
             cancelRequested?: boolean;
+            crashes?: number;
             agentRevision?: string;
             conversation?: kit.ConversationBinding;
             createdAt: Date;

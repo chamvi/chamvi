@@ -50,10 +50,20 @@ Only the drain deadline keeps the event loop alive; the engine's other timers ne
 
 The next execution continues from the latest checkpoint. A step whose checkpoint never landed runs again; [effect tools](/guide/effect-tools) keep its side effects from repeating. A checkpoint whose transcript is malformed (a tool result without its call, a call answered twice) fails the run with `validation_error` before any tool or model call. `recover()` resolves the number of runs it requeued.
 
+### Crash limit
+
+A run that kills its process before the next checkpoint (out of memory, a native crash) would start again from the same checkpoint after every restart, pay for the model call again and take the other runs of the process down with it. So `recover()` counts each time it finds a run `running` with an expired claim, in `run.crashes`, and the fifth crash fails the run with `crash_limit` instead of requeueing it. A run whose cancel was requested settles `cancelled` instead.
+
+- A crash counts for every run the process executed, also the healthy ones, and so does a lease lost to a store outage. A drain never counts.
+- The count is never reset, not by a checkpoint either.
+- The stand-in of a [remote agent](/guide/remote-agents) that waits to send its start again does not count: its own deadline ends it.
+
+`recoveryMaxCrashes` on the engine sets the limit: a positive integer (the crash that fails the run, default `5`), or `false` for none.
+
 | Cause | Status left behind | Picked up |
 |---|---|---|
 | `drain()` | `interrupted`, claim released | on the next `recover()` of any engine |
-| Crash or kill | `running`, claim expires | after the lease expires, on the next `recover()` |
+| Crash or kill | `running`, claim expires | after the lease expires, on the next `recover()`, up to the [crash limit](#crash-limit) |
 | Lost network to the store | `running` until the lease expires | as for a crash; the old owner stops writing once it notices |
 
 The memory repositories lose everything with the process, so recovery across restarts needs a durable store.

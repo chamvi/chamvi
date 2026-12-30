@@ -8,9 +8,11 @@
 import type { Agent } from '../../agent/types.ts';
 import type { IChannel } from '../../channel/types.ts';
 import { RunStatus } from '@chamvi/core-kit';
-import { InvalidRunStateError } from '../../errors/index.ts';
+import { CrashLimitError, InvalidRunStateError } from '../../errors/index.ts';
 import { untilAborted } from '../../run/helpers.ts';
 import { DEFAULT_DRAIN_TIMEOUT_MS } from '../constants.ts';
+import { toRunError } from '../execute/helpers/index.ts';
+import { readRemoteStartAttempt, remoteStartKey } from '../remote/helpers/index.ts';
 import type { EngineStartOptions } from '../types.ts';
 import type { EngineLifecycleContext, IEngineLifecycle } from './types.ts';
 
@@ -290,14 +292,9 @@ export class EngineLifecycle implements IEngineLifecycle {
             }
 
             try {
-                const queued = await this.ctx.runService.update(run.id, {
-                    status: RunStatus.QUEUED,
-                    claim: undefined,
-                    updatedAt: new Date(this.ctx.clock.now()),
-                }, { expectStatus: [RunStatus.RUNNING, RunStatus.INTERRUPTED], expectOwner: this.ctx.owner });
-
-                requeued++;
-                this.ctx.emit({ type: 'run.updated', run: queued });
+                if (await this.recoverClaimed(run.id)) {
+                    requeued++;
+                }
             } catch (error) {
                 // the run settled since it was listed: drop the claim just taken
                 await this.ctx.runService.update(run.id, { claim: undefined }, { expectOwner: this.ctx.owner })
@@ -314,6 +311,49 @@ export class EngineLifecycle implements IEngineLifecycle {
         }
 
         return requeued;
+    }
+
+    /** Requeues a run this engine just claimed, or settles it at the crash limit; true when requeued. */
+    protected async recoverClaimed(id: string): Promise<boolean> {
+        const { runService, recoveryMaxCrashes } = this.ctx;
+        const retrying = await this.isRetryingRemoteStart(id);
+        // read under the claim: the listed row may be stale (drained since)
+        const run = await runService.findOneOrFail(id);
+        const crashes = run.status === RunStatus.RUNNING && !retrying ? (run.crashes ?? 0) + 1 : undefined;
+
+        if (crashes !== undefined && recoveryMaxCrashes !== false && crashes >= recoveryMaxCrashes) {
+            // decided on the locked row: a cancel can land until the write
+            await this.ctx.finish(id, ({ cancelRequested }) => ({
+                ...(cancelRequested ?
+                    { status: RunStatus.CANCELLED } :
+                    { status: RunStatus.FAILED, error: toRunError(new CrashLimitError(crashes)) }),
+                crashes,
+            }));
+
+            return false;
+        }
+
+        const queued = await runService.update(id, {
+            status: RunStatus.QUEUED,
+            claim: undefined,
+            ...(crashes !== undefined && { crashes }),
+            updatedAt: new Date(this.ctx.clock.now()),
+        }, { expectStatus: [RunStatus.RUNNING, RunStatus.INTERRUPTED], expectOwner: this.ctx.owner });
+
+        this.ctx.emit({ type: 'run.updated', run: queued });
+
+        return true;
+    }
+
+    /**
+     * Whether the run is a remote stand-in whose start was not answered yet:
+     * between its retries it stays `running` with an expiring claim, up to
+     * the remote deadline, and that is no crash.
+     */
+    protected async isRetryingRemoteStart(id: string): Promise<boolean> {
+        const effect = await this.ctx.effectService.findOne(remoteStartKey(id));
+
+        return readRemoteStartAttempt(effect?.result) !== undefined;
     }
 
     /**

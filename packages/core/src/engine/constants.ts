@@ -8,6 +8,8 @@
 /** How long an idempotency claim (`IIdempotencyService.claim`) holds its key: 7 days. */
 export const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const DEFAULT_DRAIN_TIMEOUT_MS = 30_000;
+/** The crash at which recovery fails a run instead of requeueing it. */
+export const DEFAULT_RECOVERY_MAX_CRASHES = 5;
 export const APPROVAL_TIMED_OUT = 'approval timed out';
 /** TTL of the registry lock `agents:<name>`; also how long putAgent/removeAgent wait for it. */
 export const AGENT_LOCK_TTL_MS = 300_000;

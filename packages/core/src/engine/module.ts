@@ -55,7 +55,7 @@ import type { IEngineRemote } from './remote/caller/types.ts';
 import type { IEnginePeerReceiver } from './remote/receiver/types.ts';
 import type { RunQueue } from './queue/module.ts';
 import type { CancelReason, IEngineRegistry, PutAgentOptions } from './registry/types.ts';
-import type { IEngineRunner } from './runner/types.ts';
+import type { IEngineRunner, RunPatch } from './runner/types.ts';
 import type { IEngineSettlement } from './settlement/types.ts';
 import type {
     ApprovalAnswer,
@@ -437,7 +437,8 @@ export class Engine implements IEngine {
 
     /**
      * Requeues every `running` or `interrupted` run whose claim expired (or was
-     * released), so its next execution resumes from the latest checkpoint.
+     * released), so its next execution resumes from the latest checkpoint; a
+     * run at its crash limit (`recoveryMaxCrashes`) is settled instead.
      * Runs executing here and runs with a live claim are left alone. Also runs
      * on every poll. Resolves the number of runs requeued.
      */
@@ -531,8 +532,9 @@ export class Engine implements IEngine {
      * Settles a `running` run this engine holds the claim of. A run aborted by
      * drain() is marked `interrupted` (claim released, not finished) instead of
      * `cancelled`; after a lost lease nothing is written and undefined resolves.
+     * `patch` may be a function of the locked row (the crash limit settles so).
      */
-    protected async finish(id: string, patch: Partial<Run>): Promise<Run | undefined> {
+    protected async finish(id: string, patch: RunPatch): Promise<Run | undefined> {
         return this.runner.settleRun(id, patch);
     }
 
