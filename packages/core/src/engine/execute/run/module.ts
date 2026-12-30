@@ -265,6 +265,13 @@ export class RunExecution {
 
         const steps = await ctx.stepService.find(run.id);
 
+        // a cancel or drain that arrived during the reads comes before anything the checkpoint settles
+        if (ctx.signal.aborted) {
+            await ctx.finish({ status: RunStatus.CANCELLED });
+
+            return false;
+        }
+
         this.stepSeq = steps.length;
         this.compactions = storedCompactions(steps, checkpoint);
         this.initial = markStoredSummary(this.initial, this.compactions);

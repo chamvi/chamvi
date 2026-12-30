@@ -556,16 +556,21 @@ describe('executeRun', () => {
         expect(model.doStreamCalls).toHaveLength(calls);
     });
 
-    it('cancels a run whose cancel arrives while the stored answer is read', async () => {
+    it.each([
+        ['stop', 10],
+        ['stop', 1],
+        ['error', 1],
+        ['tool-calls', 1],
+    ])('cancels a run whose cancel arrives while its %s checkpoint is read (maxSteps %i)', async (finishReason, maxSteps) => {
         const store = createTestServices();
-        const { engine } = make({ model: mockModel([]) }, { store });
+        const { engine } = make({ model: mockModel([]), budget: budget({ maxSteps }) }, { store });
         const { runId } = await engine.dispatch(env);
 
         await store.checkpointService.save({
             runId,
             stepIndex: 0,
             messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'final answer' }],
-            finishReason: 'stop',
+            finishReason,
             createdAt: new Date(),
         });
 

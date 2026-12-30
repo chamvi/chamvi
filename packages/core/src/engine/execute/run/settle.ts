@@ -38,13 +38,6 @@ export async function settleStoredAnswer(execution: RunExecution, checkpoint: Ch
     const { output } = ctx.agent.definition;
     const text = lastAssistantText(checkpoint.messages);
 
-    // a cancel or drain that arrived while the checkpoint was read
-    if (ctx.signal.aborted) {
-        await ctx.finish({ status: RunStatus.CANCELLED });
-
-        return true;
-    }
-
     if (!output) {
         await ctx.finish({ status: RunStatus.COMPLETED, output: text });
 
