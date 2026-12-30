@@ -40,22 +40,27 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
         const finishedAt = new Date(clock.now());
         const tokens = stepTokens(step);
 
-        await execution.append({
-            kind: 'llm',
-            name: step.model.modelId,
-            output: {
-                text: step.text,
-                toolCalls: step.toolCalls.map((call) => ({
-                    toolCallId: call.toolCallId,
-                    toolName: call.toolName,
-                    input: call.input,
-                })),
-                finishReason: step.finishReason,
-                usage: tokens,
-            },
-            startedAt: execution.stepStartedAt,
-            finishedAt,
-        });
+        // a refused call is no step of the run: deltas are numbered by the llm steps before them, and a retry must not build on it
+        const refused = isRefusedStep(execution, step);
+
+        if (!refused) {
+            await execution.append({
+                kind: 'llm',
+                name: step.model.modelId,
+                output: {
+                    text: step.text,
+                    toolCalls: step.toolCalls.map((call) => ({
+                        toolCallId: call.toolCallId,
+                        toolName: call.toolName,
+                        input: call.input,
+                    })),
+                    finishReason: step.finishReason,
+                    usage: tokens,
+                },
+                startedAt: execution.stepStartedAt,
+                finishedAt,
+            });
+        }
 
         // the suspended calls stay pending: no tool step, no result in the checkpoint
         const { suspended } = execution;
@@ -104,8 +109,7 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
                 .sort((a, b) => order.indexOf(a.toolCallId) - order.indexOf(b.toolCallId))[0] ?? suspended[0];
         }
 
-        // a refused call is no step of the transcript: a retry must not build on it
-        if (!isRefusedStep(execution, step)) {
+        if (!refused) {
             execution.responseMessages.push(...messages);
             execution.lastFinishReason = step.finishReason;
 

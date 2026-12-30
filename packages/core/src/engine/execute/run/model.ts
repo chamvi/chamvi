@@ -118,17 +118,22 @@ async function streamWatched(
 
     execution.modelError = undefined;
 
+    // a call that throws at once rejects like any other
+    const request = Promise.try(() => model.doStream({
+        ...params,
+        abortSignal: abortSignal ? AbortSignal.any([abortSignal, stalled]) : stalled,
+    }));
     let result: ModelStreamResult;
 
     try {
-        result = await watch.wait(model.doStream({
-            ...params,
-            abortSignal: abortSignal ? AbortSignal.any([abortSignal, stalled]) : stalled,
-        }));
+        result = await watch.wait(request);
     } catch (error) {
         execution.modelError = { error };
 
         if (stalled.aborted) {
+            // the provider may ignore its signal and answer later: nobody would read that stream
+            request.then((late) => late.stream.cancel(error)).catch(() => {});
+
             return { stream: failedStream(error) };
         }
 

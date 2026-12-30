@@ -157,7 +157,8 @@ describe('context overflow', () => {
         expect(calls[3]!.prompt.map((message) => message.role)).toEqual(['system', 'user', 'user', 'assistant', 'tool']);
         expect(JSON.stringify(calls[3]!.prompt)).toContain(COMPACTION_SUMMARY_PREFIX.trim());
 
-        // nothing of the refused call: no message and no step index
+        // nothing of the refused call: no message, no step index, and no llm step (a dashboard counts them to place the deltas)
+        expect(steps.filter((step) => step.kind === 'llm')).toHaveLength(3);
         expect(checkpoint).toMatchObject({ stepIndex: 2, finishReason: 'stop' });
         expect(checkpoint?.messages.map((message) => message.role)).toEqual(['user', 'user', 'assistant', 'tool', 'assistant']);
         expect(steps.map((step) => step.index)).toEqual(steps.map((_step, index) => index));

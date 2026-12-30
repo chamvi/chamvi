@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart } from '@ai-sdk/provider';
+import type { LanguageModelV4CallOptions, LanguageModelV4StreamPart, LanguageModelV4StreamResult } from '@ai-sdk/provider';
 import { APICallError, simulateReadableStream } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
 import {
@@ -426,6 +426,21 @@ describe('watchExecutionModel', () => {
         expect((await read).value).toMatchObject({ type: 'error', error: { code: 'model_stalled' } });
         expect((await reader.read()).done).toBe(true);
         expect(clock.pending).toBe(0);
+    });
+
+    it('cancels a stream the provider opens after the limit passed', async () => {
+        const cancelled = vi.fn();
+        const answer = Promise.withResolvers<LanguageModelV4StreamResult>();
+        const { clock, watched } = watch(new MockLanguageModelV4({ doStream: () => answer.promise }));
+        const call = watched.doStream({ prompt: [] });
+
+        await flush();
+        clock.advance(FIRST);
+        await call;
+        answer.resolve({ stream: new ReadableStream({ cancel: cancelled }) });
+        await flush();
+
+        expect(cancelled).toHaveBeenCalledOnce();
     });
 
     it('stops the timer and the provider when the reader cancels', async () => {

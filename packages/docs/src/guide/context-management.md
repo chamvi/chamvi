@@ -70,7 +70,7 @@ A tool call and its result always stay or go together, so the kept tail can star
 
 ### When a call overflows the window
 
-A provider refuses an input above the window ("prompt is too long"), which can happen without a known window or when the estimate was too low. chamvi then runs both stages at once, whatever the estimate says, and repeats the call. This pass keeps at most the last 4 messages, or `keepRecent` when that is smaller, so a run of a few large steps is shortened too. The refused call counts neither for `maxSteps` nor as a step of the history; its `llm` step may still show in the timeline. The summary call gets at most half of the estimated history, its middle cut out, because it has to fit the same window.
+A provider refuses an input above the window ("prompt is too long"), which can happen without a known window or when the estimate was too low. chamvi then runs both stages at once, whatever the estimate says, and repeats the call. This pass keeps at most the last 4 messages, or `keepRecent` when that is smaller, so a run of a few large steps is shortened too. The refused call counts neither for `maxSteps` nor as a step of the run. The summary call gets at most half of the estimated history, its middle cut out, because it has to fit the same window.
 
 The call is repeated once. When it overflows again, or the compaction shortened nothing, the run fails with the provider's error; after a call that succeeded, the next overflow is answered again. An overflow of the run's first call always fails: there is nothing to compact yet. It also fails when what is never touched, such as those last messages, exceeds the window on its own.
 
