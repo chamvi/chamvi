@@ -14,22 +14,26 @@ const REFERENCE = `(?:<?https?://\\S+/(?:issues|pull)/|(?:[a-z\\d][\\w.-]*/[\\w.
 /** What Markdown, HTML or character references put between a keyword and its reference: no word. */
 const GAP = '(?:<(?!https?:)[^<>]*>|&#?\\w+;|[^\\p{L}\\p{N}<&])*';
 
+/**
+ * A URL with a path, as GitHub links it: nothing in it acts, and a joiner
+ * would change where it goes. It ends before anything that could end the link.
+ */
+const URL_SPAN = '(?<=^|[\\s(<])https?://[a-z\\d-]+(?:\\.[a-z\\d-]+)+/(?:[\\w.%+@/?=:;,#-]|~(?!~)|&(?!#?\\w+;))*';
+
 /** A character reference that can stand for a part of a mention or reference; only a numeric one also counts without its semicolon. */
-const CHARACTER_REFERENCE = /&(?!(?:num|amp|lt|gt|quot|apos|nbsp);|#0*35(?!\d)|#x0*23(?![\da-f]))(?:#(?:\d+|x[\da-f]+);?|[a-z][a-z\d]*;)/gi;
+const CHARACTER_REFERENCE = '(&(?!(?:num|amp|lt|gt|quot|apos|nbsp);|#0*35(?!\\d)|#x0*23(?![\\da-f]))(?:#(?:\\d+|x[\\da-f]+);?|[a-z][a-z\\d]*;))';
 
 /**
  * An `@`, unless it follows an ASCII letter or digit (an email address,
- * `checkout@v4`) that is not the end of a character reference (`&nbsp@login`),
- * or starts a path segment of a URL (`https://www.npmjs.com/package/@scope/name`),
- * which GitHub renders as a link.
+ * `checkout@v4`) that is not the end of a character reference (`&nbsp@login`).
  */
-const MENTION = /@(?<!(?:^|[^\w&#])\w*[a-z\d]@)(?<!(?:^|[\s(<])https?:\/\/[a-z\d-]+(?:\.[a-z\d-]+)+\/(?:[\w.~%+@/-]{0,300}\/)?@)/gi;
+const MENTION = '(@)(?<!(?:^|[^\\w&#])\\w*[a-z\\d]@)';
 
 /** A closing keyword before a reference, as a whole word (`&nbspcloses` holds one). */
-const CLOSING_KEYWORD = new RegExp(
-    `(c|f|r)(lose[sd]?|ix(?:es|ed)?|esolve[sd]?)(?![a-z])(?<!(?:^|[^a-z&])[a-z]+\\1\\2)(?=${GAP}${REFERENCE})`,
-    'giu',
-);
+const CLOSING_KEYWORD = `(c|f|r)(lose[sd]?|ix(?:es|ed)?|esolve[sd]?)(?![a-z])(?<!(?:^|[^a-z&])[a-z]+\\1\\2)(?=${GAP}${REFERENCE})`;
+
+/** What gets a joiner after its first group; a URL matches first, without a group, and stays. */
+const ACTING = [CHARACTER_REFERENCE, MENTION, CLOSING_KEYWORD].map((pattern) => new RegExp(`${URL_SPAN}|${pattern}`, 'giu'));
 
 /**
  * Model text for a proposal's pull request body that notifies nobody,
@@ -41,9 +45,13 @@ const CLOSING_KEYWORD = new RegExp(
  * joiner is invisible there, and telling code apart needs a Markdown parser.
  */
 export function defuseProposalText(text: string): string {
-    return text
-        .replace(CHARACTER_REFERENCE, '$&\u200D')
-        .replace(MENTION, '$&\u200D')
-        .replace(CLOSING_KEYWORD, '$1\u200D$2')
-        .replace(/<(?=!--)/g, '$&\u200D');
+    let output = text;
+
+    for (const pattern of ACTING) {
+        output = output.replace(pattern, (match: string, head?: string) => (
+            head === undefined ? match : `${head}\u200D${match.slice(head.length)}`
+        ));
+    }
+
+    return output.replace(/<(?=!--)/g, '$&\u200D');
 }

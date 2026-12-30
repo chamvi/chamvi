@@ -8,12 +8,11 @@
 import type { Agent } from '../../agent/types.ts';
 import type { IChannel } from '../../channel/types.ts';
 import { RunStatus } from '@chamvi/core-kit';
-import type { Run } from '@chamvi/core-kit';
 import { CrashLimitError, InvalidRunStateError } from '../../errors/index.ts';
 import { untilAborted } from '../../run/helpers.ts';
 import { DEFAULT_DRAIN_TIMEOUT_MS } from '../constants.ts';
 import { toRunError } from '../execute/helpers/index.ts';
-import { remoteStartKey } from '../remote/helpers/index.ts';
+import { remoteStartKey, remoteWaitKey } from '../remote/helpers/index.ts';
 import type { EngineStartOptions } from '../types.ts';
 import type { EngineLifecycleContext, IEngineLifecycle } from './types.ts';
 
@@ -317,9 +316,10 @@ export class EngineLifecycle implements IEngineLifecycle {
     /** Requeues a run this engine just claimed, or settles it at the crash limit; true when requeued. */
     protected async recoverClaimed(id: string): Promise<boolean> {
         const { runService, recoveryMaxCrashes } = this.ctx;
-        // read under the claim: the listed row may be stale (drained since)
+        const retrying = await this.isRetryingRemoteStart(id);
+        // read last and under the claim: the listed row may be stale (drained or cancelled since)
         const run = await runService.findOneOrFail(id);
-        const crashes = await this.isCrashed(run) ? (run.crashes ?? 0) + 1 : undefined;
+        const crashes = run.status === RunStatus.RUNNING && !retrying ? (run.crashes ?? 0) + 1 : undefined;
 
         if (crashes !== undefined && recoveryMaxCrashes !== false && crashes >= recoveryMaxCrashes) {
             await this.ctx.finish(id, {
@@ -345,14 +345,15 @@ export class EngineLifecycle implements IEngineLifecycle {
     }
 
     /**
-     * Whether a run whose claim expired died with its process. A drained run
-     * did not; neither did a remote stand-in with a recorded start
-     * (attempt): it stays `running` between its start retries, bounded by the
-     * remote deadline.
+     * Whether the run is a remote stand-in between its start retries, which
+     * keep it `running` with an expiring claim up to the remote deadline: no
+     * crash. Once the outcome is stored nothing retries any more.
      */
-    protected async isCrashed(run: Run): Promise<boolean> {
-        return run.status === RunStatus.RUNNING &&
-            await this.ctx.effectService.findOne(remoteStartKey(run.id)) === undefined;
+    protected async isRetryingRemoteStart(id: string): Promise<boolean> {
+        const { effectService } = this.ctx;
+
+        return await effectService.findOne(remoteStartKey(id)) !== undefined &&
+            await effectService.findOne(remoteWaitKey(id)) === undefined;
     }
 
     /**

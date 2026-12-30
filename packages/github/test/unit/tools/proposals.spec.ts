@@ -553,6 +553,14 @@ describe('github_propose_change', () => {
         expect(fixture.current()).toMatchObject({ posts: 1, patches: 1 });
     });
 
+    it('refuses a reason too long for a pull request body before it writes anything', async () => {
+        const fixture = setup();
+
+        // three characters each, four once defused
+        await expect(fixture.call({ ...INPUT, reason: '@x '.repeat(17_000) })).rejects.toThrow(/too long/);
+        expect(fixture.fake.requests.filter((request) => request.method !== 'GET' && request.path.startsWith('/repos/'))).toEqual([]);
+    });
+
     it('owns a PR only by its final footer, not by a marker quoted earlier in the body', async () => {
         const fixture = setup();
         const result = await fixture.call();
