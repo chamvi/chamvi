@@ -22,6 +22,7 @@ import type { Checkpoint } from '@chamvi/core-kit';
 import { CheckpointService } from '../../../src/checkpoint/index.ts';
 import type { CheckpointServiceContext } from '../../../src/checkpoint/index.ts';
 import { COMPACTION_SUMMARY_PREFIX } from '../../../src/engine/execute/compaction/index.ts';
+import { toOutputAsk } from '../../../src/engine/execute/output-ask/message.ts';
 import { approvalWait } from '../../utils/approvals.ts';
 import {
     SUMMARY_CONTEXT,
@@ -537,6 +538,61 @@ describe('an ask and the run lifecycle', () => {
             'user',
             'assistant',
         ]);
+    });
+
+    it('answers an ask within the extra step of an approval also after a drain', async () => {
+        const gated = defineTool({
+            inputSchema: z.object({}),
+            execute: async (_input, { context }) => ((await approve(context, { title: 'Go on?' })).approved ? 'approved' : 'denied'),
+        });
+        const definition = { tools: { gated }, budget: { maxSteps: 2 } };
+        const model = hangingAfter([callTurn('gated', 10), textTurn(INVALID)]);
+        const { engine, services } = make({ model, ...definition }, { owner: 'A' });
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await engine.idle();
+
+        const wait = approvalWait(await services.runService.findOneOrFail(runId))!;
+
+        await engine.approve(runId, { approvalId: wait.approvalId, approved: true });
+        await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(3));
+        await engine.drain({ timeoutMs: 20 });
+
+        // one more answer, and no step beyond it
+        const secondModel = mockModel([textTurn(INVALID), textTurn(VALID)]);
+        const second = make({ model: secondModel, ...definition }, { services, owner: 'B' });
+
+        await second.engine.start();
+        await second.engine.idle();
+
+        expect(userTexts(secondModel.doStreamCalls[0]!).at(-1)).toMatch(ASK);
+        expect(secondModel.doStreamCalls).toHaveLength(1);
+        expect((await stateOf(services, runId)).run).toMatchObject({ status: 'failed', error: { code: 'validation_error' } });
+    });
+
+    it('names the choices, bounds and format the schema expects', () => {
+        const schema = z.object({
+            label: z.enum(['bug', 'feature']),
+            count: z.number().min(3),
+            share: z.number().lt(1),
+            mail: z.email(),
+        });
+        const { error } = schema.safeParse({
+            label: 'secret',
+            count: 1,
+            share: 7,
+            mail: 'secret',
+        });
+        const { content } = toOutputAsk({ cause: error });
+
+        expect(content).toContain('- label: expected one of "bug", "feature"\n');
+        expect(content).toContain('- count: expected at least 3\n');
+        expect(content).toContain('- share: expected less than 1\n');
+        expect(content).toContain('- mail: expected format email\n');
+        expect(content).not.toContain('secret');
     });
 
     it('sends the bytes of an attachment again and marks one cache breakpoint in the messages', async () => {

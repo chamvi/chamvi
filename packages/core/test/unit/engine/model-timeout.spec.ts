@@ -443,6 +443,22 @@ describe('watchExecutionModel', () => {
         expect(cancelled).toHaveBeenCalledOnce();
     });
 
+    it('runs no timer after the finish part, though the provider keeps its stream open', async () => {
+        const provider = handModel();
+        const { clock, watched } = watch(provider.model);
+        const reader = (await watched.doStream({ prompt: [] })).stream.getReader();
+
+        await provider.send(FINISH);
+        await reader.read();
+
+        const read = reader.read();
+
+        await flush();
+        expect(clock.pending).toBe(0);
+        await provider.close();
+        expect((await read).done).toBe(true);
+    });
+
     it('stops the timer and the provider when the reader cancels', async () => {
         const cancelled = vi.fn();
         const { clock, watched } = watch(new MockLanguageModelV4({ doStream: async () => ({ stream: new ReadableStream({ cancel: cancelled }) }) }));

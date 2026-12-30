@@ -83,6 +83,13 @@ class ModelCallWatch {
             return;
         }
 
+        // the answer is complete: a tool may run while the provider still holds its stream open
+        if (part.type === 'finish') {
+            this.left = false;
+
+            return;
+        }
+
         this.limit = part.type === 'reasoning-start' ? 'firstChunkMs' : 'chunkMs';
         this.left = this.limitMs();
     }

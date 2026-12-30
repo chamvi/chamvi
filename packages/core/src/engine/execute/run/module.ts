@@ -46,7 +46,7 @@ import {
     persistTaint,
     toRunError,
 } from '../helpers/index.ts';
-import { askForOutput } from '../output-ask/index.ts';
+import { askForOutput, isOutputAsk } from '../output-ask/index.ts';
 import { ExecutionPromptCache, resolveCacheBreakpoint } from '../prompt-cache/index.ts';
 import type {
     CallSuspendRequest,
@@ -270,6 +270,11 @@ export class RunExecution {
         const extraSteps = this.pending.length > 0 ? 1 : 0;
 
         this.stepLimit = this.budget.maxSteps + extraSteps;
+
+        // an ask was saved with a step left to answer it, which may have been an approval's extra one
+        if (isOutputAsk(this.initial.at(-1)!)) {
+            this.stepLimit = Math.max(this.stepLimit, this.stepIndex + 1);
+        }
 
         if (this.remainingSteps <= 0) {
             await settleStepLimit(this);

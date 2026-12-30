@@ -14,9 +14,15 @@ import { stepTokens } from '../../budget.ts';
 import { refusedCallError, toRunError, withoutResults } from '../helpers/index.ts';
 import type { RunExecution } from './module.ts';
 
-/** Whether the step is only the provider's report of a context overflow: no tool ran in it. */
-function isRefusedStep({ modelError }: RunExecution, step: StepResult<ToolSet>): boolean {
-    return step.finishReason === 'error' &&
+/** Whether the step is only the provider's report of a context overflow a compaction may answer: no tool ran in it. */
+function isRefusedStep({
+    compaction, 
+    modelError, 
+    stepIndex, 
+}: RunExecution, step: StepResult<ToolSet>): boolean {
+    return compaction !== undefined &&
+        stepIndex > 0 &&
+        step.finishReason === 'error' &&
         isContextOverflow(modelError?.error) &&
         step.content.every((part) => part.type !== 'tool-result' && part.type !== 'tool-error');
 }

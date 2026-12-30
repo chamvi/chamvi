@@ -349,6 +349,25 @@ describe('no compaction of an overflow', () => {
         expect(compactionSteps(steps)).toEqual([]);
     });
 
+    it('keeps the failed step with context: false, like any other stream error', async () => {
+        const parts: LanguageModelV4StreamPart[] = [
+            { type: 'text-start', id: 't' },
+            {
+                type: 'text-delta',
+                id: 't',
+                delta: 'partial',
+            },
+        ];
+        const { steps, checkpoint } = await runOnce([...HISTORY, {
+            refuse: 'stream',
+            message: OVERFLOW,
+            parts,
+        }], { context: false });
+
+        expect(steps.at(-1)).toMatchObject({ kind: 'llm', output: { text: 'partial', finishReason: 'error' } });
+        expect(checkpoint).toMatchObject({ stepIndex: 2, finishReason: 'error' });
+    });
+
     it.each(['call', 'stream'] as const)('fails before the first step (refused %s)', async (refuse) => {
         const { calls, run } = await runOnce([{ refuse, message: OVERFLOW }, textTurn('never')], { context: { summaryModel: summarized() } });
 

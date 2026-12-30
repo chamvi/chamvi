@@ -43,7 +43,7 @@ defineModelAgent({
 });
 ```
 
-`false` turns one limit off, `modelTimeout: false` both. The response headers are no output. Only the wait for the provider counts, never the time your tools run; a tool the provider runs itself (its web search, for example) is part of the wait. A call the AI SDK retries starts over with its own limits, but a silent call is never retried. The summary call of a [compaction](/guide/context-management) and model calls inside tools have no such limit; `timeoutMs` covers the summary call.
+`false` turns one limit off, `modelTimeout: false` both. The response headers are no output. Only the wait for the provider counts, never the time your tools run; a tool the provider runs itself (its web search, for example) is part of the wait. A call the AI SDK retries starts over with its own limits, but a silent call is never retried. The summary call of a [compaction](/guide/context-management) and model calls inside tools have no such limit; `timeoutMs` covers the summary call. The limits need a model object: a custom resolver that returns a plain model id hands the call to the AI SDK's own provider, which chamvi can not watch.
 
 ## One step beyond the limit after an approval
 
