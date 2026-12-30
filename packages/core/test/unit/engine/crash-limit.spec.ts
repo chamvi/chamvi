@@ -219,9 +219,9 @@ describe('crash limit', () => {
         }
 
         const {
-            clock, 
-            store, 
-            replica, 
+            clock,
+            store,
+            replica,
         } = setup({ runService: (ctx) => new DrainingService(ctx) });
 
         await crashedRun(store, clock);
@@ -236,9 +236,9 @@ describe('crash limit', () => {
 
     it('two replicas recovering at once count one crash once', async () => {
         const {
-            clock, 
-            store, 
-            replica, 
+            clock,
+            store,
+            replica,
         } = setup();
 
         await crashedRun(store, clock);
@@ -259,25 +259,25 @@ describe('crash limit', () => {
         const error = { code: 'agent_removed', message: 'removed' };
 
         await crashedRun(store, clock, {
-            cancelRequested: true, 
-            crashes: 4, 
-            error, 
+            cancelRequested: true,
+            crashes: 4,
+            error,
         });
 
         expect(await replica().engine.recover()).toBe(0);
         expect(await store.runService.findOne('r1')).toMatchObject({
-            status: 'cancelled', 
-            crashes: 5, 
-            error, 
+            status: 'cancelled',
+            crashes: 5,
+            error,
         });
         expect(hanging.calls.count).toBe(0);
     });
 
     it('fails a run of an agent the recovering replica does not hold', async () => {
         const {
-            clock, 
-            store, 
-            replica, 
+            clock,
+            store,
+            replica,
         } = setup();
 
         await crashedRun(store, clock, { agent: 'elsewhere', crashes: 4 });
@@ -291,9 +291,9 @@ describe('crash limit', () => {
 
     it('answers a parent waiting on a run that hits the limit', async () => {
         const {
-            clock, 
-            store, 
-            replica, 
+            clock,
+            store,
+            replica,
         } = setup();
         const parent = await crashedRun(store, clock, {
             id: 'parent',
@@ -339,9 +339,9 @@ describe('crash limit', () => {
 
     it('requeues without a limit when it is false, and still counts', async () => {
         const {
-            clock, 
-            store, 
-            replica, 
+            clock,
+            store,
+            replica,
         } = setup();
 
         await crashedRun(store, clock, { crashes: 99 });

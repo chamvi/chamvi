@@ -28,6 +28,10 @@ describe('defuseProposalText', () => {
         ['&nbsp@octocat', '&nbsp@|octocat'],
         ['&#32@octocat', '&#32|@|octocat'],
         ['@&#111;ctocat', '@|&#111;|ctocat'],
+        ['http://x/@octocat', 'http://x/@|octocat'],
+        ['xhttps://example.com/@octocat', 'xhttps://example.com/@|octocat'],
+        ['[x](https://example.com/)@octocat', '[x](https://example.com/)@|octocat'],
+        ['https://example.com/ /@octocat', 'https://example.com/ /@|octocat'],
     ])('defuses the mention in %j', (text, expected) => {
         expect(shown(text)).toBe(expected);
     });
@@ -80,6 +84,9 @@ describe('defuseProposalText', () => {
         'The prefix #1 and the fixture #2 stay.',
         'Write to jane.doe+ci@example.com or <mailto:ops@example.com>.',
         'Uses actions/checkout@v4.',
+        'https://www.npmjs.com/package/@chamvi/core',
+        '[core](https://www.npmjs.com/package/@chamvi/core) and <https://unpkg.com/@scope/pkg@1.0.0/x.js>',
+        'https://example.com/?a=1&amp;b=2, a &lt; b, `a &amp;&amp; b`',
         'See [the guide](https://example.com/?a=1&b=2#3), R&D and `npm run lint -- --fix`.',
         '- **Bold**, _italic_ and `code`\n\n> quoted\n\n```yaml\nenabled: true\n```',
     ])('leaves %j as it is', (text) => {
@@ -93,7 +100,7 @@ describe('defuseProposalText', () => {
     it('stays fast on long hostile text', () => {
         const start = performance.now();
 
-        for (const part of ['a', 'fix', 'fixes ', '<', '&', '@', '_', '-', '&#', 'a@', 'fixes <!--', 'fixes -', '[', 'fixes o/']) {
+        for (const part of ['a', 'fix', 'fixes ', '<', '&', '@', '_', '-', '&#', 'a@', 'fixes <!--', 'fixes -', '[', 'fixes o/', '/@', 'https://a.b/@']) {
             defuseProposalText(part.repeat(100_000));
             defuseProposalText(`fixes ${part.repeat(100_000)}`);
         }

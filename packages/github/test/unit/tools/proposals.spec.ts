@@ -539,15 +539,15 @@ describe('github_propose_change', () => {
         // a replay without the recorded effect finds the proposal by its markers
         expect(await replay(fixture, 'r1', { ...INPUT, reason })).toEqual(created);
         expect(fixture.current()).toMatchObject({
-            commits: 1, 
-            posts: 1, 
-            patches: 0, 
+            commits: 1,
+            posts: 1,
+            patches: 0,
         });
 
         await fixture.call({
-            ...INPUT, 
-            content: 'later', 
-            reason, 
+            ...INPUT,
+            content: 'later',
+            reason,
         }, 'r2');
         expect(fixture.current().pull!.body).toBe(`${defused}\n\n${footer('r2', 'later')}`);
         expect(fixture.current()).toMatchObject({ posts: 1, patches: 1 });
