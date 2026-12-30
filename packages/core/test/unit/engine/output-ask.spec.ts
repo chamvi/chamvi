@@ -18,7 +18,9 @@ import {
 import { z } from 'zod';
 import { approve, defineTool } from '@chamvi/core';
 import type { IEngine, ModelAgentDefinition, RunDelta } from '@chamvi/core';
+import type { Checkpoint } from '@chamvi/core-kit';
 import { CheckpointService } from '../../../src/checkpoint/index.ts';
+import type { CheckpointServiceContext } from '../../../src/checkpoint/index.ts';
 import { COMPACTION_SUMMARY_PREFIX } from '../../../src/engine/execute/compaction/index.ts';
 import { approvalWait } from '../../utils/approvals.ts';
 import {
@@ -104,6 +106,22 @@ function userTexts({ prompt }: Call): string[] {
 
 function asksOf(messages: ModelMessage[] | undefined): ModelMessage[] {
     return messages?.filter((message) => message.providerOptions?.chamvi?.outputAsk === true) ?? [];
+}
+
+/** Hands the save of a checkpoint that holds an ask to `onAsk`. */
+class AskCheckpointService extends CheckpointService {
+    protected readonly onAsk: (save: () => Promise<Checkpoint>) => Promise<Checkpoint>;
+
+    constructor(ctx: CheckpointServiceContext, onAsk: (save: () => Promise<Checkpoint>) => Promise<Checkpoint>) {
+        super(ctx);
+        this.onAsk = onAsk;
+    }
+
+    override async save(...args: Parameters<CheckpointService['save']>): Promise<Checkpoint> {
+        const save = () => super.save(...args);
+
+        return asksOf(args[0].messages).length > 0 ? this.onAsk(save) : save();
+    }
 }
 
 describe('asking again for a structured output', () => {
@@ -376,19 +394,88 @@ describe('an ask and the run lifecycle', () => {
         expect(asksOf(checkpoint?.messages)).toHaveLength(2);
     });
 
-    it('fails the run when the ask cannot be stored', async () => {
-        class FailingCheckpointService extends CheckpointService {
-            override async save(...args: Parameters<CheckpointService['save']>) {
-                if (asksOf(args[0].messages).length > 0) {
-                    throw new Error('store down');
-                }
+    it('keeps the ask and the count over a crash before the answer', async () => {
+        // the crashed engine keeps a clock of its own: it renews no claim
+        const clock = new ControllableClock(Date.UTC(2026, 0, 1));
+        const services = createTestServices({ clock });
+        const model = hangingAfter([textTurn(INVALID)]);
+        const first = make({ model }, {
+            services,
+            clock: new ControllableClock(clock.now()),
+            owner: 'A',
+        });
 
-                return super.save(...args);
-            }
-        }
+        await first.engine.start();
 
+        const { runId } = await first.engine.dispatch(compactionEnvelope);
+
+        await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(2));
+
+        const crashed = await stateOf(services, runId);
+
+        expect(crashed.run).toMatchObject({ status: 'running', claim: { owner: 'A' } });
+        expect(asksOf(crashed.checkpoint?.messages)).toHaveLength(1);
+
+        clock.advance(60 * 60_000);
+
+        const secondModel = mockModel([textTurn(INVALID), textTurn(INVALID), textTurn(VALID)]);
+        const second = make({ model: secondModel }, {
+            services,
+            clock,
+            owner: 'B',
+        });
+
+        await second.engine.start();
+        await second.engine.idle();
+
+        const { run, checkpoint } = await stateOf(services, runId);
+
+        expect(secondModel.doStreamCalls[0]!.prompt).toEqual(model.doStreamCalls[1]!.prompt);
+        expect(secondModel.doStreamCalls).toHaveLength(2);
+        expect(run).toMatchObject({
+            status: 'failed',
+            error: { code: 'validation_error' },
+            usage: { inputTokens: 300, outputTokens: 30 },
+        });
+        expect(asksOf(checkpoint?.messages)).toHaveLength(2);
+    });
+
+    it('starts no model call after a cancel between two rounds', async () => {
         const model = mockModel([textTurn(INVALID), textTurn(VALID)]);
-        const services = createTestServices({ checkpointService: (ctx) => new FailingCheckpointService(ctx) });
+        let cancel: (() => Promise<unknown>) | undefined;
+        const services = createTestServices({
+            checkpointService: (ctx) => new AskCheckpointService(ctx, async (save) => {
+                const checkpoint = await save();
+
+                // it waits for the execution, so only its abort is awaited here
+                cancel?.();
+                await new Promise<void>((resolve) => {
+                    setImmediate(resolve);
+                });
+
+                return checkpoint;
+            }),
+        });
+        const { engine } = make({ model }, { services });
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        cancel = () => engine.cancel(runId);
+        await engine.idle();
+
+        const { run, checkpoint } = await stateOf(services, runId);
+
+        expect(run).toMatchObject({ status: 'cancelled', usage: { inputTokens: 100, outputTokens: 10 } });
+        expect(run.error).toBeUndefined();
+        expect(asksOf(checkpoint?.messages)).toHaveLength(1);
+        expect(model.doStreamCalls).toHaveLength(1);
+    });
+
+    it('fails the run when the ask cannot be stored', async () => {
+        const model = mockModel([textTurn(INVALID), textTurn(VALID)]);
+        const services = createTestServices({ checkpointService: (ctx) => new AskCheckpointService(ctx, () => Promise.reject(new Error('store down'))) });
         const { engine } = make({ model }, { services });
 
         await engine.start();

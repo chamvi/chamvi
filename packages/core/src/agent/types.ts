@@ -95,7 +95,7 @@ export type AgentContextOptions = {
     /** Fraction of the window at which a compaction starts; default 0.9. */
     thresholdPercent?: number;
 
-    /** Trailing messages no stage touches; default 10. */
+    /** Trailing messages no stage touches; default 10, at most 4 after a call overflowed the window. */
     keepRecent?: number;
 
     /** The model of the summary call; default the agent's model. */

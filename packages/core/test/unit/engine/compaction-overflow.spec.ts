@@ -18,6 +18,7 @@ import {
 import { z } from 'zod';
 import { approve, defineTool } from '@chamvi/core';
 import type { IEngine, ModelAgentDefinition } from '@chamvi/core';
+import { CheckpointService } from '../../../src/checkpoint/index.ts';
 import { COMPACTION_SUMMARY_PREFIX } from '../../../src/engine/execute/compaction/index.ts';
 import { approvalWait } from '../../utils/approvals.ts';
 import {
@@ -34,6 +35,7 @@ import {
     textTurn,
 } from '../../utils/compaction.ts';
 import { ControllableClock } from '../../utils/clock.ts';
+import { createTestServices } from '../../utils/engine.ts';
 import { mockModel } from '../../utils/mock-model.ts';
 import type { MockResponse } from '../../utils/mock-model.ts';
 
@@ -49,14 +51,18 @@ type Refusal = {
 
 const overflow: Refusal = { refuse: 'call', message: OVERFLOW };
 
-function refusedModel(script: (MockResponse | Refusal)[], settings: { provider?: string; modelId?: string } = {}) {
-    const answers = mockModel(script.filter((entry) => 'parts' in entry && !('refuse' in entry)) as MockResponse[]);
+function refusedModel(script: (MockResponse | Refusal | 'hang')[], settings: { provider?: string; modelId?: string } = {}) {
+    const answers = mockModel(script.filter((entry): entry is MockResponse => entry !== 'hang' && !('refuse' in entry)));
     let turn = 0;
 
     return new MockLanguageModelV4({
         ...settings,
         doStream: async (options) => {
             const entry = script[turn++];
+
+            if (entry === 'hang') {
+                return new Promise(() => {});
+            }
 
             if (!entry || !('refuse' in entry)) {
                 return answers.doStream(options);
@@ -155,6 +161,64 @@ describe('context overflow', () => {
         expect(checkpoint).toMatchObject({ stepIndex: 2, finishReason: 'stop' });
         expect(checkpoint?.messages.map((message) => message.role)).toEqual(['user', 'user', 'assistant', 'tool', 'assistant']);
         expect(steps.map((step) => step.index)).toEqual(steps.map((_step, index) => index));
+    });
+
+    it('rescues a run whose whole history is within keepRecent', async () => {
+        const summaryModel = summarized();
+        const turns = Array.from({ length: 4 }, () => longCallTurn('big', 100));
+        // trigger, then 4 calls with their results: 9 messages, below the default of 10
+        const {
+            calls,
+            run,
+            steps,
+        } = await runOnce([...turns, overflow, textTurn('done')], { context: { summaryModel } });
+
+        expect(run).toMatchObject({ status: 'completed', output: 'done' });
+        expect(compactionSteps(steps)).toMatchObject([{ name: 'summary', output: { messages: { before: 9, after: 6 } } }]);
+        expect(calls[5]!.prompt.map((message) => message.role)).toEqual([
+            'system',
+            'user',
+            'user',
+            'assistant',
+            'tool',
+            'assistant',
+            'tool',
+        ]);
+    });
+
+    it('keeps a smaller keepRecent of the agent', async () => {
+        const turns = Array.from({ length: 4 }, () => longCallTurn('big', 100));
+        const { steps } = await runOnce([...turns, overflow, textTurn('done')], { context: { keepRecent: 2, summaryModel: summarized() } });
+
+        expect(compactionSteps(steps)).toMatchObject([{ output: { messages: { before: 9, after: 4 } } }]);
+    });
+
+    it('protects retained results, the trigger and asks in the shorter tail', async () => {
+        const keep = defineTool({
+            inputSchema: z.object({}),
+            retain: true,
+            execute: async () => UNTRIMMED,
+        });
+        const { calls, run } = await runOnce([
+            textTurn('{}'),
+            callTurn('keep', 100),
+            longCallTurn('big', 100),
+            callTurn('small', 100),
+            callTurn('small', 100),
+            overflow,
+            textTurn('{"ok":true}'),
+        ], {
+            tools: { ...compactionTools, keep },
+            output: Output.object({ schema: z.object({ ok: z.boolean() }) }),
+            context: { summaryModel: summarized() },
+        } as Partial<ModelAgentDefinition>);
+        const prompt = JSON.stringify(calls[6]!.prompt);
+
+        expect(run.status).toBe('completed');
+        expect(prompt).toContain(UNTRIMMED);
+        expect(prompt).toContain('\\"task\\": \\"go\\"');
+        expect(prompt).toContain('Your last answer was refused');
+        expect(prompt).not.toContain(LONG);
     });
 
     it('compacts below the threshold of a known window', async () => {
@@ -400,6 +464,99 @@ describe('an overflow and the run lifecycle', () => {
         expect(checkpoint?.stepIndex).toBe(1);
         expect(compactionSteps(steps)).toEqual([]);
         expect(model.doStreamCalls).toHaveLength(3);
+    });
+
+    it('goes on from the compacted checkpoint after a crash before the repeated call answered', async () => {
+        // the crashed engine keeps a clock of its own: it renews no claim
+        const clock = new ControllableClock(Date.UTC(2026, 0, 1));
+        const services = createTestServices({ clock });
+        const summaryModel = summarized();
+        const context = { keepRecent: 2, summaryModel };
+        const model = refusedModel([...HISTORY, overflow, 'hang']);
+        const { state } = await start(model, { context }, {
+            services,
+            clock: new ControllableClock(clock.now()),
+            owner: 'A',
+        });
+
+        await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(4));
+
+        const crashed = await state();
+
+        expect(crashed.run).toMatchObject({ status: 'running', claim: { owner: 'A' } });
+        expect(crashed.checkpoint).toMatchObject({ stepIndex: 1, finishReason: 'tool-calls' });
+        expect(JSON.stringify(crashed.checkpoint?.messages)).toContain(COMPACTION_SUMMARY_PREFIX.trim());
+
+        clock.advance(60 * 60_000);
+
+        const second = refusedModel([textTurn('done')]);
+        const { engine } = compactionEngine({ model: second, context }, {
+            services,
+            clock,
+            owner: 'B',
+        });
+
+        engines.push(engine);
+        await engine.start();
+        await engine.idle();
+
+        const {
+            run,
+            steps,
+            checkpoint,
+        } = await state();
+
+        expect(run).toMatchObject({
+            status: 'completed',
+            output: 'done',
+            usage: { inputTokens: 350, outputTokens: 35 },
+        });
+        expect(second.doStreamCalls).toHaveLength(1);
+        expect(second.doStreamCalls[0]!.prompt).toEqual(model.doStreamCalls[3]!.prompt);
+        expect(compactionSteps(steps)).toHaveLength(1);
+        expect(summaryModel.doGenerateCalls).toHaveLength(1);
+        expect(checkpoint?.stepIndex).toBe(2);
+    });
+
+    it('settles a cancel that lands while the compaction is stored, before the call is repeated', async () => {
+        const saved: { cancel?: () => Promise<unknown> } = {};
+
+        class CancellingCheckpointService extends CheckpointService {
+            override async save(...args: Parameters<CheckpointService['save']>) {
+                const checkpoint = await super.save(...args);
+
+                if (JSON.stringify(checkpoint.messages).includes(COMPACTION_SUMMARY_PREFIX.trim())) {
+                    // it waits for the execution, so only its abort is awaited here
+                    saved.cancel?.();
+                    await new Promise<void>((resolve) => {
+                        setImmediate(resolve);
+                    });
+                }
+
+                return checkpoint;
+            }
+        }
+
+        const services = createTestServices({ checkpointService: (ctx) => new CancellingCheckpointService(ctx) });
+        const model = refusedModel([...HISTORY, overflow, textTurn('never')]);
+        const {
+            engine,
+            runId,
+            state,
+        } = await start(model, { context: { keepRecent: 2, summaryModel: summarized() } }, { services });
+
+        saved.cancel = () => engine.cancel(runId);
+        await engine.idle();
+
+        const {
+            run,
+            checkpoint,
+            steps,
+        } = await state();
+
+        expect(run).toMatchObject({ status: 'cancelled', usage: { inputTokens: 250, outputTokens: 25 } });
+        expect(compactionSteps(steps)).toHaveLength(1);
+        expect(checkpoint?.stepIndex).toBe(1);
     });
 
     it('compacts in the execution that resumed an approval', async () => {

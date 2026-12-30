@@ -44,7 +44,7 @@ defineModelAgent({
 |---|---|---|
 | `contextWindow` | the model's setting | The window in tokens |
 | `thresholdPercent` | `0.9` | The fraction of the window at which a compaction starts, above 0 and at most 1 |
-| `keepRecent` | `10` | The trailing messages no compaction touches |
+| `keepRecent` | `10` | The trailing messages no compaction touches; at most 4 after an [overflow](#when-a-call-overflows-the-window) |
 | `summaryModel` | the agent's model | The model that writes the summary, a [model reference](/guide/models#model-references) |
 
 Only model agents take `context` and `promptCache`; a simple or a remote agent refuses them.
@@ -64,15 +64,15 @@ A compaction never touches:
 - the message that triggered the run, with its attachments,
 - a tool call that has no result yet, such as one waiting for an approval,
 - the results of tools defined with `retain: true`,
-- the last `keepRecent` messages.
+- the last `keepRecent` messages (at most 4 after an [overflow](#when-a-call-overflows-the-window)).
 
 A tool call and its result always stay or go together, so the kept tail can start a little earlier than `keepRecent`.
 
 ### When a call overflows the window
 
-A provider refuses an input above the window ("prompt is too long"), which can happen without a known window or when the estimate was too low. chamvi then runs both stages at once, whatever the estimate says, and repeats the call. The refused call counts neither for `maxSteps` nor as a step of the history; its `llm` step may still show in the timeline. The summary call gets at most half of the estimated history, its middle cut out, because it has to fit the same window.
+A provider refuses an input above the window ("prompt is too long"), which can happen without a known window or when the estimate was too low. chamvi then runs both stages at once, whatever the estimate says, and repeats the call. This pass keeps at most the last 4 messages, or `keepRecent` when that is smaller, so a run of a few large steps is shortened too. The refused call counts neither for `maxSteps` nor as a step of the history; its `llm` step may still show in the timeline. The summary call gets at most half of the estimated history, its middle cut out, because it has to fit the same window.
 
-The call is repeated once. When it overflows again, or the compaction shortened nothing, the run fails with the provider's error; after a call that succeeded, the next overflow is answered again. An overflow of the run's first call always fails: there is nothing to compact yet. Compaction also changes nothing while the whole history is within `keepRecent`.
+The call is repeated once. When it overflows again, or the compaction shortened nothing, the run fails with the provider's error; after a call that succeeded, the next overflow is answered again. An overflow of the run's first call always fails: there is nothing to compact yet. It also fails when what is never touched, such as those last messages, exceeds the window on its own.
 
 chamvi recognizes the overflow messages of the providers in [Models](/guide/models), of Amazon Bedrock, and of vLLM, llama.cpp and Ollama behind `openai-compatible`. Any other error fails the run as it is, and `context: false` turns this off too.
 

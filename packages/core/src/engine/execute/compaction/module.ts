@@ -19,6 +19,7 @@ import type { RunExecution } from '../run/module.ts';
 import { splitCompactionTranscript, triggerMessageOf } from './boundary.ts';
 import {
     COMPACTION_GROWTH_PERCENT,
+    COMPACTION_OVERFLOW_KEEP_RECENT,
     COMPACTION_OVERFLOW_SUMMARY_PERCENT,
     COMPACTION_SUMMARY_MIN_INPUT_TOKENS,
     COMPACTION_SUMMARY_MIN_WINDOW_PERCENT,
@@ -152,10 +153,14 @@ export class ExecutionCompaction {
 
     /**
      * Runs the stages without writing; undefined when they change nothing and
-     * no summary failed. `forced` runs both, for whatever a summary can save.
+     * no summary failed. `forced` runs both, for whatever a summary can save,
+     * and keeps a shorter tail.
      */
     protected async compact(before: number, forced: boolean): Promise<CompactionPass | undefined> {
-        const { execution, settings } = this;
+        const { execution } = this;
+        const settings = forced ?
+            { ...this.settings, keepRecent: Math.min(this.settings.keepRecent, COMPACTION_OVERFLOW_KEEP_RECENT) } :
+            this.settings;
         const stored = [...execution.initial, ...execution.responseMessages];
         const storedTokens = estimateMessageTokens(stored);
         const tokensWith = (tokens: number) => Math.max(0, before - storedTokens + tokens);
