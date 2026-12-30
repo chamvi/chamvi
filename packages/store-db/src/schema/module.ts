@@ -26,7 +26,8 @@ async function withStoreSchema<R>(dataSource: DataSource, queryRunner: QueryRunn
     // a session setting: TypeORM has no API for it, and SET takes no parameters
     const [{ previous }] = await queryRunner.query('SELECT current_setting(\'search_path\') AS "previous"');
 
-    await queryRunner.query('SELECT set_config(\'search_path\', quote_ident($1), false)', [schema]);
+    // pg_temp last: left out, PostgreSQL searches a temporary table of the session first
+    await queryRunner.query('SELECT set_config(\'search_path\', quote_ident($1) || \', pg_temp\', false)', [schema]);
 
     try {
         return await fn();

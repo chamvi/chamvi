@@ -806,6 +806,24 @@ describePostgres('schema', () => {
         await expect(new DatabaseLockRepository(dataSource).findOneBy({ key: 'none' })).resolves.toBeNull();
     });
 
+    it('migrates the store table, not a temporary table of the same name on the connection', async () => {
+        const dataSource = await create({
+            driverSchema: 'other',
+            migrate: false,
+            max: 1,
+        });
+
+        await dataSource.query('CREATE SCHEMA "other"');
+        await migrateStore(dataSource);
+        // back to before the last migration
+        await dataSource.query('ALTER TABLE "other"."chamvi_runs" DROP COLUMN "crashes"');
+        await dataSource.query('DELETE FROM "other"."migrations" WHERE "name" = $1', [RUN_CRASHES]);
+        await dataSource.query('CREATE TEMPORARY TABLE "chamvi_runs" ("id" uuid)');
+
+        await expect(migrateStore(dataSource)).resolves.toEqual([RUN_CRASHES]);
+        await expect(dataSource.query('SELECT "crashes" FROM "other"."chamvi_runs"')).resolves.toEqual([]);
+    });
+
     it('restores the search_path after a failed migration', async () => {
         const dataSource = await create({
             driverSchema: 'other', 

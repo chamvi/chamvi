@@ -585,7 +585,7 @@ describe('artifacts in tool results', () => {
         ]);
     });
 
-    it('reads the bytes of a tool result file once per execution, not once per model call', async () => {
+    it('does not read an earlier tool result file again on the next steps of a tool loop', async () => {
         const shoot = (name: string): MockResponse => ({
             parts: [{
                 type: 'tool-call',
