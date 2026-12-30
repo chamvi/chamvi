@@ -585,6 +585,28 @@ describe('artifacts in tool results', () => {
         ]);
     });
 
+    it('does not read an earlier tool result file again on the next steps of a tool loop', async () => {
+        const shoot = (name: string): MockResponse => ({
+            parts: [{
+                type: 'tool-call',
+                toolName: 'screenshot',
+                input: { name },
+            }],
+        });
+        const ctx = setup(
+            [shoot('1.png'), shoot('2.png'), shoot('3.png'), text('seen')],
+            { definition: { tools: { screenshot } } },
+        );
+        const read = vi.spyOn(ctx.store.artifactService, 'read');
+
+        await ctx.engine.start();
+        await ctx.engine.dispatch(env());
+        await ctx.engine.idle();
+
+        expect(toolFilesOf(ctx.model, 3).map((part) => bytesOf(part))).toEqual(Array.from({ length: 3 }, () => Array.from(PNG)));
+        expect(read).toHaveBeenCalledTimes(3);
+    });
+
     it('hydrates a tool result file from the checkpoint after an approval resume', async () => {
         const deploy = tool({
             inputSchema: z.object({ env: z.string() }),

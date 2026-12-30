@@ -782,6 +782,67 @@ describePostgres('schema', () => {
         expect(await tablesIn(ds, 'public')).toBe(0);
     });
 
+    it('migrates into the schema of the data source, whatever the search_path selects', async () => {
+        const dataSource = await create({
+            driverSchema: 'Other', 
+            migrate: false, 
+            max: 1, 
+        });
+
+        await dataSource.query('CREATE SCHEMA "Other"');
+
+        const [before] = await dataSource.query('SHOW search_path');
+
+        await expect(migrateStore(dataSource)).resolves.toEqual(STORE_MIGRATIONS.map((migration) => migration.name));
+
+        const schemas = await dataSource.query('SELECT DISTINCT schemaname FROM pg_tables WHERE tablename LIKE \'chamvi_%\' OR tablename = \'migrations\'');
+
+        expect(schemas).toEqual([{ schemaname: 'Other' }]);
+        // the pooled connection goes back as it came
+        expect(await dataSource.query('SHOW search_path')).toEqual([before]);
+
+        await expect(pendingMigrations(dataSource)).resolves.toEqual([]);
+        await expect(migrateStore(dataSource)).resolves.toEqual([]);
+        await expect(new DatabaseLockRepository(dataSource).findOneBy({ key: 'none' })).resolves.toBeNull();
+    });
+
+    it('migrates the store table, not a temporary table of the same name on the connection', async () => {
+        const dataSource = await create({
+            driverSchema: 'other',
+            migrate: false,
+            max: 1,
+        });
+
+        await dataSource.query('CREATE SCHEMA "other"');
+        await migrateStore(dataSource);
+        // back to before the last migration
+        await dataSource.query('ALTER TABLE "other"."chamvi_runs" DROP COLUMN "crashes"');
+        await dataSource.query('DELETE FROM "other"."migrations" WHERE "name" = $1', [RUN_CRASHES]);
+        await dataSource.query('CREATE TEMPORARY TABLE "chamvi_runs" ("id" uuid)');
+
+        await expect(migrateStore(dataSource)).resolves.toEqual([RUN_CRASHES]);
+        await expect(dataSource.query('SELECT "crashes" FROM "other"."chamvi_runs"')).resolves.toEqual([]);
+    });
+
+    it('restores the search_path after a failed migration', async () => {
+        const dataSource = await create({
+            driverSchema: 'other', 
+            migrate: false, 
+            max: 1, 
+        });
+
+        await dataSource.query('CREATE SCHEMA "other"');
+
+        const [before] = await dataSource.query('SHOW search_path');
+
+        dataSource.migrations[0]!.up = async (queryRunner) => {
+            await queryRunner.query('SELECT 1 / 0');
+        };
+
+        await expect(migrateStore(dataSource)).rejects.toThrow(/division by zero/);
+        expect(await dataSource.query('SHOW search_path')).toEqual([before]);
+    });
+
     it('migrateStore needs one connection per call (it migrates on the connection holding the lock)', async () => {
         const within = <T>(promise: Promise<T>) => Promise.race([
             promise,
