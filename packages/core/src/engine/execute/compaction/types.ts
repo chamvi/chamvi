@@ -55,7 +55,7 @@ export type CompactionSplit = {
     trigger: ModelMessage[];
     /** Messages before the tail that stage 2 may replace, in order. */
     compactable: ModelMessage[];
-    /** Messages before the tail that survive: retained results and open calls, each with its other half. */
+    /** Messages before the tail that survive: retained results and open calls, each with its other half, and asks. */
     kept: ModelMessage[];
     tail: ModelMessage[];
 };

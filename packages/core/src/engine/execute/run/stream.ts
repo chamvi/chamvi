@@ -11,8 +11,8 @@ import { RunStatus } from '@chamvi/core-kit';
 import { hydrateMessages } from '../../../artifact/helpers.ts';
 import { untilAborted } from '../../../run/helpers.ts';
 import { assertTrust } from '../../../trust/module.ts';
-import { tokensExceeded } from '../../budget.ts';
-import { withoutSummaryMarker } from '../compaction/index.ts';
+import { isOutOfTokens } from '../../budget.ts';
+import { withoutStoredMarkers } from '../compaction/index.ts';
 import { toRunError, withoutPartialOutput } from '../helpers/index.ts';
 import type { RunExecution } from './module.ts';
 import type { ExecutionStreamResult } from './types.ts';
@@ -22,20 +22,18 @@ function createExecutionLoop(execution: RunExecution) {
     const {
         ctx,
         budget,
+        usage,
         promptCache,
     } = execution;
-    const { run, agent } = ctx;
+    const { agent } = ctx;
     const stopWhen: StopCondition<ToolSet>[] = [
         isStepCount(execution.remainingSteps),
         () => execution.fatal !== undefined,
         // a call approve() or waitForDispatch() suspended ends the loop after its step
         () => execution.suspended.length > 0,
+        // the usage of the whole run: every step that landed, in any round or execution, and the summary calls
+        () => isOutOfTokens(budget, usage),
     ];
-    const spentTokens = run.usage.inputTokens + run.usage.outputTokens;
-
-    if (budget.maxTokens !== undefined) {
-        stopWhen.push(tokensExceeded(budget.maxTokens, () => spentTokens + execution.extraTokens));
-    }
 
     return new ToolLoopAgent({
         model: execution.model,
@@ -54,7 +52,7 @@ function createExecutionLoop(execution: RunExecution) {
 
             // a tool result's artifact marker (artifactFilePart) gets its bytes per model call, never in a stored message
             const hydrated = await hydrateMessages(
-                compacted ? [...execution.configured.messages, ...withoutSummaryMarker(execution.initial)] : messages,
+                compacted ? [...execution.configured.messages, ...withoutStoredMarkers(execution.initial)] : messages,
                 ctx.artifactService,
             );
 
@@ -123,7 +121,8 @@ async function readExecutionStream(
 /**
  * Builds the tool loop and consumes its stream; on an abort, a fatal error or
  * a stream error it settles the run once the step-end writes in flight
- * landed. The stream's result, or undefined once the run settled.
+ * landed. The stream's result, or undefined once the run settled. The
+ * execution stays open after a result: another round may follow.
  */
 export async function consumeExecutionStream(execution: RunExecution): Promise<ExecutionStreamResult | undefined> {
     const {
@@ -134,6 +133,9 @@ export async function consumeExecutionStream(execution: RunExecution): Promise<E
     const loop = createExecutionLoop(execution);
 
     try {
+        // an abort between two rounds starts no model call
+        execution.signal.throwIfAborted();
+
         const work = readExecutionStream(execution, loop);
 
         // the agent may keep running after an abort; never leak its rejection
@@ -142,7 +144,7 @@ export async function consumeExecutionStream(execution: RunExecution): Promise<E
         return await untilAborted(work, execution.signal);
     } catch (error) {
         // stop the model work right away; the cause is read from ctx.signal, timeout and fatal
-        execution.local.abort();
+        execution.close();
 
         // the step-end writes in flight land completely before the run settles, never after
         let settled: Promise<void>;
@@ -171,8 +173,5 @@ export async function consumeExecutionStream(execution: RunExecution): Promise<E
         }
 
         return undefined;
-    } finally {
-        execution.local.abort();
-        timeout?.clear();
     }
 }

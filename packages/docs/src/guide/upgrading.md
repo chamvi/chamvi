@@ -2,6 +2,16 @@
 
 chamvi is pre-1.0: a minor release may break the API. Each section lists what changed and the exact replacement.
 
+## Upgrading to 0.16
+
+### A silent model call fails the run
+
+A model call that sends no output for 5 minutes, or for 2 minutes after its last output, fails the run with `model_stalled`. Raise the limits with [`modelTimeout`](/guide/budgets) on an agent whose model is silent for longer, or set it to `false` for the old behaviour: the run then waits until its `timeoutMs`.
+
+### A refused structured output is asked for again
+
+An agent with `output` asks its model for a corrected answer, at most twice per run, before the run fails with `validation_error`. The asks count for `maxSteps`, `maxTokens` and `timeoutMs`. See [Structured output](/guide/agents#structured-output).
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types

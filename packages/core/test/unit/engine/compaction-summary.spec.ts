@@ -25,7 +25,7 @@ import {
     renderCompactionTranscript,
     summarizeTranscript,
     toSummaryMessage,
-    withoutSummaryMarker,
+    withoutStoredMarkers,
 } from '../../../src/engine/execute/compaction/index.ts';
 import { IncompleteResponseError } from '../../../src/errors/index.ts';
 import { mockModel } from '../../utils/mock-model.ts';
@@ -273,7 +273,7 @@ describe('toSummaryMessage', () => {
         });
         // what a store keeps of it
         expect(isSummaryMessage(JSON.parse(JSON.stringify(summary)))).toBe(true);
-        expect(withoutSummaryMarker([messages[0]!, summary])).toStrictEqual([messages[0], { role: 'user', content: summary.content }]);
+        expect(withoutStoredMarkers([messages[0]!, summary])).toStrictEqual([messages[0], { role: 'user', content: summary.content }]);
     });
 
     it('a user message that starts with the prefix is no summary', () => {

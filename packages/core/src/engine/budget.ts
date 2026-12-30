@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { StepResult, StopCondition, ToolSet } from 'ai';
+import type { StepResult, ToolSet } from 'ai';
 import { DEFAULT_MAX_STEPS } from '../agent/constants.ts';
 import type { ModelAgent, SimpleAgent } from '../agent/types.ts';
 import type { IClock } from '../clock/index.ts';
@@ -29,13 +29,9 @@ export function stepTokens(step: Pick<StepResult<ToolSet>, 'usage'>): Usage {
     };
 }
 
-/** True once `spent` (a function is read at each check) plus the tokens of this call's steps reach `maxTokens`. */
-export function tokensExceeded(maxTokens: number, spent: number | (() => number) = 0): StopCondition<ToolSet> {
-    return ({ steps }) => steps.reduce((sum, step) => {
-        const { inputTokens, outputTokens } = stepTokens(step);
-
-        return sum + inputTokens + outputTokens;
-    }, typeof spent === 'function' ? spent() : spent) >= maxTokens;
+/** Whether the run's usage reached its token budget. */
+export function isOutOfTokens({ maxTokens }: Budget, { inputTokens, outputTokens }: Usage): boolean {
+    return maxTokens !== undefined && inputTokens + outputTokens >= maxTokens;
 }
 
 /** Aborts after `ms` on the given clock (so tests can drive it); call `clear` when done. */

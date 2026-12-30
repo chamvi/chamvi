@@ -6,6 +6,7 @@
  */
 
 import { RunStatus } from '@chamvi/core-kit';
+import { isOutOfTokens } from '../../budget.ts';
 import {
     budgetExceeded,
     incompleteOutput,
@@ -90,10 +91,9 @@ export async function settleExecutionResult(execution: RunExecution, result: Exe
     }
 
     // the loop ended on a budget stop condition while the model still wanted tools
-    const outOfSteps = result.steps.length >= execution.remainingSteps;
-    const outOfTokens = budget.maxTokens !== undefined && usage.inputTokens + usage.outputTokens >= budget.maxTokens;
+    const outOfSteps = execution.remainingSteps <= 0;
 
-    if (result.finishReason === 'tool-calls' && (outOfSteps || outOfTokens)) {
+    if (result.finishReason === 'tool-calls' && (outOfSteps || isOutOfTokens(budget, usage))) {
         await ctx.finish({
             status: RunStatus.FAILED,
             usage,

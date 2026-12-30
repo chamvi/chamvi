@@ -11,6 +11,7 @@ import type { Step } from '@chamvi/core-kit';
 import { IncompleteResponseError } from '../../../errors/index.ts';
 import { untilAborted } from '../../../run/helpers.ts';
 import { stepTokens } from '../../budget.ts';
+import { isOutputAsk } from '../output-ask/message.ts';
 import {
     COMPACTION_SUMMARY_INSTRUCTIONS,
     COMPACTION_SUMMARY_MAX_OUTPUT_TOKENS,
@@ -149,10 +150,10 @@ export function toSummaryMessage(text: string): ModelMessage {
     };
 }
 
-/** The messages for a model call: a summary without its marker, which no provider knows. */
-export function withoutSummaryMarker(messages: ModelMessage[]): ModelMessage[] {
+/** The messages for a model call: a summary or an ask without its marker, which no provider knows. */
+export function withoutStoredMarkers(messages: ModelMessage[]): ModelMessage[] {
     return messages.map((message) => {
-        if (!isSummaryMessage(message)) {
+        if (!isSummaryMessage(message) && !isOutputAsk(message)) {
             return message;
         }
 

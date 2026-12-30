@@ -17,11 +17,12 @@ import {
     defineModelAgent,
     defineTool,
 } from '@chamvi/core';
-import { jsonSchema } from 'ai';
+import { Output, jsonSchema } from 'ai';
 import type {
     AgentDefinition,
     IClock,
     IEngine,
+    ModelAgentDefinition,
     ModelMessage,
 } from '@chamvi/core';
 import { approvalWait } from '../../utils/approvals.ts';
@@ -67,6 +68,7 @@ function setup(options: {
     authorize?: () => boolean;
     tools?: any;
     maxSteps?: number;
+    output?: ModelAgentDefinition['output'];
     agentConcurrencyMaxRuns?: number
 } = {}) {
     const store = options.store ?? createTestServices({ clock: options.clock });
@@ -81,6 +83,7 @@ function setup(options: {
         instructions: options.instructions ?? 'help',
         skills: options.skills,
         tools: options.tools,
+        output: options.output,
         budget: { maxSteps: options.maxSteps ?? 5 },
     });
     const errors: unknown[] = [];
@@ -242,6 +245,24 @@ describe('conversation execution admission', () => {
         await s.conversations.endTurn(scope, 'next-snapshot', []);
         expect(s.errors).toEqual([]);
         expect(resumed.errors).toEqual([]);
+    });
+
+    it('recalls neither a refused answer nor the ask for another one in a later run', async () => {
+        const answer = (text: string) => ({ parts: [{ type: 'text' as const, text }] });
+        const s = setup({
+            output: Output.json(),
+            model: mockModel([answer('refused answer'), answer('{}'), answer('{}')]),
+        });
+
+        await run(s, 'first input');
+        expect(JSON.stringify(s.model.doStreamCalls[1]?.prompt)).toMatch(/first input.*refused answer.*Your last answer was refused/);
+
+        const id = await run(s, 'second input');
+        const prompt = JSON.stringify(s.model.doStreamCalls[2]?.prompt);
+
+        expect(await s.store.runService.findOne(id)).toMatchObject({ status: 'completed', output: {} });
+        expect(prompt).toMatch(/first input.*second input/);
+        expect(prompt).not.toContain('refused');
     });
 
     it.each([false, true])('uses accepted conversation text as the current input, keeping attachments (%s)', async (withAttachment) => {

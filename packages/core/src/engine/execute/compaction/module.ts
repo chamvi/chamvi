@@ -256,7 +256,7 @@ export class ExecutionCompaction {
         return pass.changed;
     }
 
-    /** Adds what a summary call spent to the run's usage and to the tokens the budget check reads. */
+    /** Adds what a summary call spent to the run's usage, which the budget check reads. */
     protected writeUsage(spent: Usage): Promise<boolean> {
         const { execution } = this;
         const { ctx, usage } = execution;
@@ -264,7 +264,6 @@ export class ExecutionCompaction {
         return execution.guarded(async () => {
             usage.inputTokens += spent.inputTokens;
             usage.outputTokens += spent.outputTokens;
-            execution.extraTokens += spent.inputTokens + spent.outputTokens;
             await ctx.update({ usage: { ...usage }, updatedAt: new Date(ctx.clock.now()) });
         }, { checkOwner: false });
     }
