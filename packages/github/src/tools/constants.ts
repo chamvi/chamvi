@@ -83,3 +83,6 @@ export const COMMIT_TITLE_MAX_CHARS = 256;
 
 /** Commits of a proposal branch's history `github_propose_change` inspects at most (GitHub caps a pull request's commit list at 250). */
 export const MAX_HISTORY_COMMITS = 250;
+
+/** GitHub refuses a longer pull request body. */
+export const PULL_REQUEST_BODY_MAX_LENGTH = 65_536;

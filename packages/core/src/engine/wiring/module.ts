@@ -6,11 +6,13 @@
  */
 
 import type { Agent } from '../../agent/types.ts';
+import { assertConcurrencyMaxRuns } from '../../channel/concurrency.ts';
 import { checkDefaultModel } from '../../model/module.ts';
 import { EngineApprovals } from '../approvals/module.ts';
 import type { IEngineApprovals } from '../approvals/types.ts';
 import { EngineCancel } from '../cancel/module.ts';
 import type { IEngineCancel } from '../cancel/types.ts';
+import { DEFAULT_RECOVERY_MAX_CRASHES } from '../constants.ts';
 import {
     createDispatchEngineContext,
     createEngineConversations,
@@ -53,6 +55,11 @@ import type { EngineParts, EnginePartsHost } from './types.ts';
  */
 export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): EngineParts {
     const { engine } = host;
+    const recoveryMaxCrashes = opts.recoveryMaxCrashes ?? DEFAULT_RECOVERY_MAX_CRASHES;
+
+    // the same rule: a positive safe integer, or false for no limit
+    assertConcurrencyMaxRuns(opts.recoveryMaxCrashes, 'Engine recoveryMaxCrashes');
+
     const skills: IEngineSkills = new EngineSkills(opts.skills);
     const conversations = createEngineConversations(opts);
     const channels = toEngineChannelMap(opts.channels ?? []);
@@ -200,6 +207,8 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
     });
     const lifecycle: IEngineLifecycle = new EngineLifecycle({
         ...context,
+        recoveryMaxCrashes,
+        finish: (id, patch) => host.finish(id, patch),
         queue,
         skills,
         conversations,

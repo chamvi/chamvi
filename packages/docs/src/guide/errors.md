@@ -12,6 +12,7 @@ Every error chamvi throws extends `ChamviError`, which extends ebec's `BaseError
 | `ArtifactNotFoundError` | `ARTIFACT_NOT_FOUND` | `artifact_not_found` | An execution cannot read an artifact its messages refer to (the run fails); `@chamvi/http` answers 404 with it for an unknown artifact |
 | `BudgetExceededError` | `BUDGET_EXCEEDED` | `BudgetExceeded` | A run hit `maxSteps` or `maxTokens` while the model still wanted tools |
 | `TimeoutError` | `TIMEOUT` | `Timeout` | An execution exceeded `timeoutMs` |
+| `CrashLimitError` | `CRASH_LIMIT` | `crash_limit` | The process executing a run died or lost its lease `recoveryMaxCrashes` times (default 5): recovery fails the run instead of requeueing it ([Crash limit](/guide/recovery#crash-limit)) |
 | `FatalToolError` | `FATAL_TOOL` | `FatalToolError` (or a custom code) | A tool decides the run must fail |
 | `IncompleteResponseError` | `INCOMPLETE_RESPONSE` | `incomplete_response` | The model gave no complete answer and the run fails: its stream ended without a finish part, or (with [structured `output`](/guide/agents#structured-output)) the answer was cut off at the output token limit or the loop ended on a tool call nothing executed |
 | `ToolNotAllowedError` | `TOOL_NOT_ALLOWED` | `tool_not_allowed` | A call to a tool the agent's `toolPolicy` refuses: recorded on the tool step for a model's call to it, and returned to the model for a pending call that runs after an approval; a tool error, the run goes on |

@@ -534,6 +534,30 @@ describe('the stand-in run: start', () => {
         expect((await readRun(store, runId)).waiting).toMatchObject({ kind: 'remote', remoteRunId: 'r1' });
     });
 
+    it('cancels the remote run of a stand-in that ends at the crash limit', async () => {
+        const {
+            engine,
+            store,
+            clock,
+            peers,
+        } = setup({ engine: { recoveryMaxCrashes: 1 } });
+        const update = store.runService.update.bind(store.runService);
+
+        store.runService.update = (id, patch, expect) => (patch.status === RunStatus.WAITING ?
+            Promise.reject(new Error('store down')) :
+            update(id, patch, expect));
+        peers.script('start', { runId: 'r1' });
+
+        const runId = await startStandIn(engine);
+
+        clock.advance(120_000);
+        await engine.recover();
+        await engine.idle();
+
+        expect((await readRun(store, runId)).error?.code).toBe('crash_limit');
+        expect(peers.calls.cancel).toHaveLength(1);
+    });
+
     it('cancels the remote run once when a cancel arrives while the start is in flight', async () => {
         const {
             engine,
@@ -770,6 +794,32 @@ describe('the stand-in run: start', () => {
 
         expect(run.status).toBe(RunStatus.WAITING);
         expect(run.waiting?.expiresAt).toEqual(new Date(REMOTE_START.getTime() + 3_600_000));
+    });
+
+    it('keeps retrying a start while the peer is down: the crash limit does not apply', async () => {
+        const {
+            engine,
+            store,
+            clock,
+            peers,
+        } = setup({ developer: { timeoutMs: 3_600_000 }, engine: { claimTtlMs: 120_000, recoveryMaxCrashes: 1 } });
+        const down = rejectWith(new Error('down'));
+
+        peers.script('start', down, down, down);
+
+        const runId = await startStandIn(engine);
+
+        for (let retry = 0; retry < 3; retry++) {
+            clock.advance(120_000);
+            await engine.recover();
+            await engine.idle();
+        }
+
+        const run = await readRun(store, runId);
+
+        expect(peers.calls.start).toHaveLength(4);
+        expect(run.status).toBe(RunStatus.WAITING);
+        expect(run).not.toHaveProperty('crashes');
     });
 
     it('fails with Timeout past the remote deadline and cancels the remote run a lost start created', async () => {

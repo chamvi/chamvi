@@ -21,7 +21,7 @@ import type { RunQueue } from '../queue/module.ts';
 import type { CancelReason, IEngineRegistry } from '../registry/types.ts';
 import type { IEngineRemote } from '../remote/caller/types.ts';
 import type { IEnginePeerReceiver } from '../remote/receiver/types.ts';
-import type { IEngineRunner } from '../runner/types.ts';
+import type { IEngineRunner, RunPatch } from '../runner/types.ts';
 import type { IEngineSettlement } from '../settlement/types.ts';
 import type { IEngineSkills } from '../skills/types.ts';
 import type { IEngine } from '../types.ts';
@@ -38,7 +38,7 @@ export type EnginePartsHost = {
     createRun: IEngineIntake['createRun'];
     cancelRun(runId: string, reason?: CancelReason): Promise<void>;
     execute(run: Run, signal: AbortSignal): Promise<void>;
-    finish(id: string, patch: Partial<Run>): Promise<Run | undefined>;
+    finish(id: string, patch: RunPatch): Promise<Run | undefined>;
 };
 
 /** The parts of one engine, wired to each other and to their host (internal). */
