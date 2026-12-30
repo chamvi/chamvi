@@ -700,11 +700,14 @@ describe('WhatsApp connection: the retry budget of a reset, a reentrant close', 
         expect(world.sockets.sockets).toHaveLength(2);
     });
 
-    it('keeps the retry budget while saving the fresh creds keeps failing', async () => {
+    it('drops a reset whose fresh creds cannot be saved after the fast attempts: a slow one never clears a session', async () => {
         const auth = createRecordingAuth();
+        const resets: (boolean | undefined)[] = [];
         const provider: IWhatsAppAuthProvider = {
             supportsReset: true,
             async acquire(signal, options) {
+                resets.push(options?.reset);
+
                 const lease = await auth.provider.acquire(signal, options);
 
                 return {
@@ -728,7 +731,19 @@ describe('WhatsApp connection: the retry budget of a reset, a reentrant close', 
 
         // the connect, the reset's own, then one per attempt of the budget
         expect(acquires()).toBe(2 + WHATSAPP_RECONNECT.maxAttempts);
-        expect(world.errors.filter((error) => (error as Error).message.includes('times in a row'))).toHaveLength(1);
+
+        const exhausted = world.errors.filter((error) => (error as Error).message.includes('times in a row'));
+
+        expect(exhausted).toHaveLength(1);
+        expect((exhausted[0] as Error).message).toContain('reset again');
+
+        world.clock.advance(WHATSAPP_RECONNECT.slowMs * (1 + WHATSAPP_RECONNECT.jitter));
+        await settle();
+
+        // another process may have saved a session meanwhile
+        expect(resets.slice(1, -1).every((reset) => reset === true)).toBe(true);
+        expect(resets.at(-1)).toBe(false);
+        expect(world.sockets.sockets).toHaveLength(2);
     });
 
     it('builds no lease and no socket after an onStatus closed the connection', async () => {

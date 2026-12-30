@@ -73,8 +73,11 @@ export class WhatsAppSession extends WhatsAppGenerations {
         if (fastLeft === 0) {
             this.report(failure(
                 WHATSAPP_CONNECTION_ERROR_CODE,
-                `Acquiring the WhatsApp session failed ${run.failedAcquires} times in a row; retrying about every ${slowMs / 60_000} minutes.`,
+                `Acquiring the WhatsApp session failed ${run.failedAcquires} times in a row; retrying about every ${slowMs / 60_000} minutes${
+                    run.clearPending ? ' without the pending reset (reset again if it is still needed)' : ''}.`,
             ));
+            // a clear this late could wipe a session another process saved meanwhile
+            run.clearPending = false;
         }
 
         this.scheduleAcquire(run, fastLeft > 0 ? undefined : jittered(slowMs));
