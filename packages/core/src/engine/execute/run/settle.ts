@@ -56,10 +56,10 @@ export async function settleStoredAnswer(execution: RunExecution, checkpoint: Ch
     let refused: { error: unknown } | undefined;
 
     try {
-        // the check is the app's code: one that never settles must not hold a cancel or drain
+        // the check is the app's code: one that never settles must not hold the run
         parsed = await untilAborted(
             output.parseCompleteOutput({ text }, outputContext(checkpoint, new Date(ctx.clock.now()))),
-            ctx.signal,
+            execution.signal,
         );
     } catch (error) {
         refused = { error };
@@ -73,6 +73,12 @@ export async function settleStoredAnswer(execution: RunExecution, checkpoint: Ch
 
     if (!refused) {
         await ctx.finish({ status: RunStatus.COMPLETED, output: parsed });
+
+        return true;
+    }
+
+    if (execution.timeout?.signal.aborted) {
+        await ctx.finish({ status: RunStatus.FAILED, error: toRunError(execution.timeout.signal.reason) });
 
         return true;
     }
