@@ -9,6 +9,8 @@ export {
     DEFAULT_CONTEXT_KEEP_RECENT,
     DEFAULT_CONTEXT_THRESHOLD_PERCENT,
     DEFAULT_MAX_STEPS,
+    DEFAULT_MODEL_CHUNK_MS,
+    DEFAULT_MODEL_FIRST_CHUNK_MS,
     DEFAULT_TIMEOUT_MS,
 } from './constants.ts';
 export * from './helpers.ts';

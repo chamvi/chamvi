@@ -53,6 +53,7 @@ import type {
     ExecutionGate,
     PendingToolCall,
 } from '../types.ts';
+import { watchExecutionModel } from './model.ts';
 import { replayPendingCalls } from './pending.ts';
 import { settleExecutionResult, settleStepLimit } from './settle.ts';
 import { handleExecutionStepEnd } from './step.ts';
@@ -110,7 +111,11 @@ export class RunExecution {
     /** While the pending calls run they belong to the checkpoint's step, later ones to the step being made. */
     replaying = false;
 
+    /** The resolved model, its streams watched (see watchExecutionModel()). */
     model!: LanguageModel;
+
+    /** What the last streamed model call failed with, as the provider gave it; undefined while it has not. */
+    modelError: { error: unknown } | undefined;
 
     tools!: AssembledTools['tools'];
 
@@ -300,7 +305,7 @@ export class RunExecution {
                 await markUntrusted({ run: runContext }, 'conversation:recall');
             }
 
-            this.model = toLanguageModel(ctx.model, ctx.models, agent.name);
+            this.model = watchExecutionModel(this, toLanguageModel(ctx.model, ctx.models, agent.name));
             assembled = await assembleTools(ctx, runContext, {
                 toolContext,
                 gate,

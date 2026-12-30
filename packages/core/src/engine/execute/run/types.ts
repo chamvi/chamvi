@@ -5,7 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { FinishReason, StepResult, ToolSet } from 'ai';
+import type {
+    FinishReason,
+    LanguageModelMiddleware,
+    StepResult,
+    ToolSet,
+} from 'ai';
 import type { splitInstructions } from '../../../message/helpers.ts';
 import type { assembleTools } from '../helpers/index.ts';
 
@@ -26,3 +31,14 @@ export type ExecutionStreamResult = {
     finishReason: FinishReason;
     text: string;
 };
+
+type WrapStream = NonNullable<LanguageModelMiddleware['wrapStream']>;
+
+/** One streamed call: the provider's model and the options of its `doStream()` (internal). */
+export type ModelStreamCall = Pick<Parameters<WrapStream>[0], 'model' | 'params'>;
+
+/** What a provider's `doStream()` answers (internal). */
+export type ModelStreamResult = Awaited<ReturnType<WrapStream>>;
+
+/** One part of a provider's stream (internal). */
+export type ModelStreamPart = ModelStreamResult['stream'] extends ReadableStream<infer Part> ? Part : never;

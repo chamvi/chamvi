@@ -464,6 +464,7 @@ A missing value throws `ContextNotProvidedError` (`context_not_provided`, naming
 | `state` | `Record<string, StandardSchemaV1>` | none | Typed state collections |
 | `toolPolicy` | `(toolName, { run, now }) => boolean \| Promise<boolean>` | none | Tools the run may use, e.g. `requireToolPermission()` |
 | `budget` | `{ maxSteps, maxTokens?, timeoutMs? }` | `{ maxSteps: 20, timeoutMs: 900_000 }` | Per run; the timeout applies to each execution |
+| `modelTimeout` | `{ firstChunkMs?, chunkMs? } \| false` | `{ firstChunkMs: 300_000, chunkMs: 120_000 }` | How long a model call may stay silent before the run fails with `model_stalled`; the time a tool runs never counts |
 | `hooks` | `AgentHooks` | none | `beforeToolExecution` / `afterToolExecution` around every tool call: rewrite input or output, gate a tool with `approve()` |
 | `output` | `Output` | none | AI SDK structured output; a completed run's `output` is the parsed value |
 
@@ -518,7 +519,7 @@ See the [instructions guide](https://chamvi.dev/guide/agents#instructions) for t
 | `artifactFilePart` | function | The file item a tool's `toModelOutput` returns for an artifact: the marker in steps and checkpoints, the bytes for the model |
 | `ChamviError` | class | Base class of every error below |
 | `InvalidAgentDefinitionError`, `InvalidRunStateError`, `RunNotFoundError`, `ArtifactNotFoundError` | class | Rejections of definitions and engine calls |
-| `BudgetExceededError`, `FatalToolError`, `IncompleteResponseError`, `LeaseLostError`, `TimeoutError`, `ValidationError` | class | Run failures and reported conditions; `ValidationError.issues` holds the validup issues |
+| `BudgetExceededError`, `FatalToolError`, `IncompleteResponseError`, `ModelStalledError`, `LeaseLostError`, `TimeoutError`, `ValidationError` | class | Run failures and reported conditions; `ValidationError.issues` holds the validup issues |
 | `ContextNotProvidedError` | class | `inject()` found no value for the key (`context_not_provided`) |
 | `ChannelNotFoundError` | class | `ctx.channels.findOneOrFail()` named a channel the engine does not have or one without `out` (`channel_not_found`) |
 | `ToolNotAllowedError` | class | The tool error recorded for a call to a tool the `toolPolicy` refuses |

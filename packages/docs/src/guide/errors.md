@@ -14,6 +14,7 @@ Every error chamvi throws extends `ChamviError`, which extends ebec's `BaseError
 | `TimeoutError` | `TIMEOUT` | `Timeout` | An execution exceeded `timeoutMs` |
 | `FatalToolError` | `FATAL_TOOL` | `FatalToolError` (or a custom code) | A tool decides the run must fail |
 | `IncompleteResponseError` | `INCOMPLETE_RESPONSE` | `incomplete_response` | The model gave no complete answer and the run fails: its stream ended without a finish part, or (with [structured `output`](/guide/agents#structured-output)) the answer was cut off at the output token limit or the loop ended on a tool call nothing executed |
+| `ModelStalledError` | `MODEL_STALLED` | `model_stalled` | A model call went silent for longer than the agent's [`modelTimeout`](/guide/budgets#a-model-that-goes-silent); the run fails and the message names the limit |
 | `ToolNotAllowedError` | `TOOL_NOT_ALLOWED` | `tool_not_allowed` | A call to a tool the agent's `toolPolicy` refuses: recorded on the tool step for a model's call to it, and returned to the model for a pending call that runs after an approval; a tool error, the run goes on |
 | `ToolDeniedError` | `TOOL_DENIED` | `tool_denied` | A gate refused a tool call, e.g. a `beforeToolExecution` hook after a denied [approval](/guide/approvals); the message is the gate's, a tool error, the run goes on |
 | `ChannelNotFoundError` | `CHANNEL_NOT_FOUND` | `channel_not_found` | `ctx.channels.findOneOrFail()` named a channel the engine does not hold, or one without `out`; an approval delivery through a channel the engine no longer has (to `onError`) |

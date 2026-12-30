@@ -102,6 +102,15 @@ export type AgentContextOptions = {
     summaryModel?: ModelRef;
 };
 
+/** How long the provider of a model call may stay silent, in milliseconds; false turns a limit off. */
+export type AgentModelTimeout = {
+    /** Up to the first output, and while a reasoning block shows nothing yet; default 5 minutes. */
+    firstChunkMs?: number | false;
+
+    /** Between two outputs; default 2 minutes. */
+    chunkMs?: number | false;
+};
+
 /** An agent whose runs call a language model: defineModelAgent()'s input. */
 export type ModelAgentDefinition<S extends StateSchema = StateSchema> = {
     name: string;
@@ -203,6 +212,12 @@ export type ModelAgentDefinition<S extends StateSchema = StateSchema> = {
      * decides; true forces them (a gateway, a compatible endpoint), false turns them off.
      */
     promptCache?: boolean;
+
+    /**
+     * Fails a run whose model call goes silent (ModelStalledError), on by
+     * default; false turns both limits off. The time a tool runs never counts.
+     */
+    modelTimeout?: AgentModelTimeout | false;
 };
 
 /**
@@ -261,6 +276,7 @@ export type SimpleAgentDefinition<S extends StateSchema = StateSchema, T extends
     limits?: never;
     context?: never;
     promptCache?: never;
+    modelTimeout?: never;
 };
 
 /**
@@ -313,6 +329,7 @@ export type RemoteAgentDefinition = {
     limits?: never;
     context?: never;
     promptCache?: never;
+    modelTimeout?: never;
 };
 
 export type AgentDefinition<S extends StateSchema = StateSchema> = ModelAgentDefinition<S> | SimpleAgentDefinition<S> | RemoteAgentDefinition;

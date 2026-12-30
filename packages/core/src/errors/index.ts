@@ -21,6 +21,7 @@ export * from './destination-refused.ts';
 export * from './fatal-tool.ts';
 export * from './incomplete-response.ts';
 export * from './lease-lost.ts';
+export * from './model-stalled.ts';
 export * from './peer-start-busy.ts';
 export * from './repository-not-found.ts';
 export * from './run-not-found.ts';

@@ -18,12 +18,32 @@ Every agent has a budget. `defineModelAgent()` fills in the defaults, and your v
 | The step or token limit is reached and the last step asked for tool calls | `failed` | `BudgetExceeded` |
 | The step or token limit is reached and the last step was a final answer | `completed` | |
 | The execution ran longer than `timeoutMs` | `failed` | `Timeout` |
+| A model call went [silent](#a-model-that-goes-silent) | `failed` | `model_stalled` |
 
 The step budget counts checkpointed steps, so a run resumed after a crash or an approval continues with what is left. The token budget adds the usage of earlier executions (`run.usage`) to the current one. These are stop conditions checked after a step, not hard provider-side token ceilings.
 
 Step/token budgets and `run.usage` cover the parent agent loop. The summary call of a [compaction](/guide/context-management) counts for `run.usage` and `maxTokens`, while its step does not count for `maxSteps`. `maxTokens` is checked after a step, so one more model call follows a summary that crosses it. Model calls made inside tools, including `extract()` and direct AI SDK calls using `resolveModel()`, are not included. Nested calls must pass `context.run.signal` to share the execution timeout; `extract()` does this automatically.
 
 The timeout restarts with every execution. A run that waits two days for an approval is not timed out by that wait; only the time spent executing counts, per execution. The timeout aborts the `run.signal` your tools receive, so pass it on to long-running work.
+
+## A model that goes silent
+
+A provider can stop sending without closing the stream. `modelTimeout` on a model agent fails such a run with `ModelStalledError` (`model_stalled`) instead of holding it, and its concurrency slot, until `timeoutMs`:
+
+| Field | Default | Limits the silence |
+|---|---|---|
+| `firstChunkMs` | `300_000` (5 min) | From the request to the first output, and after a reasoning block opened: many providers hide the thinking, so nothing arrives until it ends |
+| `chunkMs` | `120_000` (2 min) | Between two outputs |
+
+```ts
+defineModelAgent({
+    name: 'thinker',
+    // ...
+    modelTimeout: { firstChunkMs: 15 * 60_000, chunkMs: false },
+});
+```
+
+`false` turns one limit off, `modelTimeout: false` both. The response headers are no output. Only the wait for the provider counts, never the time your tools run; a tool the provider runs itself (its web search, for example) is part of the wait. A call the AI SDK retries starts over with its own limits, but a silent call is never retried. The summary call of a [compaction](/guide/context-management) and model calls inside tools have no such limit; `timeoutMs` covers the summary call.
 
 ## One step beyond the limit after an approval
 
