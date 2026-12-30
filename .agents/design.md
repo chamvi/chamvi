@@ -20,7 +20,7 @@ The visual identity of the docs site, the logo and the README artwork. The sourc
 | Accent (running status, chips) | `#2f55e4` | `#7f9cff` |
 | Primary button (white text, 5.9:1) | `#2f55e4` | `#2f55e4` |
 | Accent text (links, eyebrows) | `#2243c2` | `#a9bcff` |
-| Logo cobalt / seal fill (`--ch-logo`, `--ch-logo-seal` in the UI) | `#4a6ff0` / `#eef2fe` | `#7f9cff` / `#121418` |
+| Logo cobalt / tint (`--ch-logo`, `--ch-logo-tint` in the UI) | `#4a6ff0` / `#dfe7ff` | same |
 | Code ink / keyword / string / comment | `#e3e5ea` / `#8ea7ff` / `#e7c58c` / `#80858f` | same |
 
 The logo cobalt `#4a6ff0` is lighter than the UI accent on purpose: it is never text, while the UI accent must carry white button text and chip labels. The dashboard's full token set (canvas, sunken, tints, the vuecs primary scale) is in `packages/ui-kit-theme/assets/css/styles/tokens.css`.
@@ -36,12 +36,13 @@ Keep text contrast at 4.5:1 or more; the primary button and code comment colours
 
 ## Logo and artwork
 
-- The logo is an approval seal (scalloped edge, dotted inner ring) around one arched chamber, the run, holding its checkpointed steps bottom up: done (ink), pending (grey), running (cobalt). The seal stands for durable approvals, the chamber for a run that survives restarts.
-- The seal has a solid fill of its own (`#eef2fe` light, `#121418` dark), so the mark reads in every scheme and page combination (npm shows the dark scheme on a white page). A transparent seal disappears there.
-- `logo-small.svg` is the mark for 32 px and below (the docs favicon `public/logo.svg`, the dashboard's `favicon.svg` and `BrandLogo.vue`): no dotted ring, fewer scallops, a bigger chamber and one lit step, since three steps blur at favicon size. `logo-test-kit.svg` puts a check mark in the chamber; `logo-organisation.svg` is the seal on a full-bleed square.
-- The SVGs are generated from one geometry; edit them together, never one alone.
-- `.github/assets/*.svg` are theme-aware through a `prefers-color-scheme` style block inside the SVG. The docs use fixed `logo-light.svg` / `logo-dark.svg` (and the lifecycle diagram variants) switched by the site's colour mode, because an SVG in an `<img>` follows the OS setting, not the site toggle.
-- GitHub org avatar and repo social preview are PNG renders kept in `.github/assets/`: `avatar.png` (1000×1000, the dark seal on a solid graphite `#0c0d10` square), `avatar-light.png` (the light seal on white) and `social-preview.png` (1280×640, graphite card with the seal, name, pitch and `chamvi.dev`). GitHub has no API for either, so upload them in the web UI (org settings, profile picture; repo settings, social preview) and regenerate them when the logo changes.
+- The logo is a seal hugging an ice lolly with a bite taken out. The animal is the approval seal taken literally (durable approvals); the lolly's three bands are the steps of a run, eaten from the top.
+- The artwork has one set of colours for every scheme, so it carries no `prefers-color-scheme` block and needs no light and dark copy: the cobalt body reads on white and on graphite (npm shows the dark scheme on a white page). Body `#4a6ff0`, flippers `#3352c4`, belly and muzzle `#dfe7ff`, eyes `#121419`; the lolly is pink `#ff7fae`, cream `#ffdfae` and light cobalt `#8fa6f7` on a `#d9a066` stick. The bottom band is lighter than the flippers on purpose: in their colour the third step disappears.
+- Pink and cream belong to the artwork only, never to UI, text or status.
+- `logo-small.svg` is the mark for 32 px and below (the docs favicon, nav and footer `public/logo.svg`, the dashboard's `favicon.svg` and `BrandLogo.vue`): only the head, with the lolly in its mouth, since the full body blurs there. `logo-test-kit.svg` puts a check mark on the belly in place of the lolly; `logo-organisation.svg` is the seal on a full-bleed square.
+- The SVGs share one geometry; edit them together, never one alone.
+- `run-lifecycle.svg` is theme-aware through a `prefers-color-scheme` style block. The docs use fixed `run-lifecycle-light.svg` / `run-lifecycle-dark.svg` switched by the site's colour mode, because an SVG in an `<img>` follows the OS setting, not the site toggle.
+- GitHub org avatar and repo social preview are PNG renders kept in `.github/assets/`: `avatar.png` (1000×1000, the seal on a solid graphite `#0c0d10` square), `avatar-light.png` (the seal on white) and `social-preview.png` (1280×640, graphite card with the seal, name, pitch and `chamvi.dev`). GitHub has no API for either, so upload them in the web UI (org settings, profile picture; repo settings, social preview) and regenerate them when the logo changes.
 
 ## Landing page
 
@@ -60,11 +61,12 @@ Each lives in `.github/assets/palettes/<name>/`: `tokens.css` (the docs site's `
 |---|---|---|---|
 | `#2f55e4` | `#1479b0` | `#7c3aed` | Accent and primary button |
 | `#7f9cff` | `#9ad8f5` | `#a78bfa` | Dark accent |
-| `#4a6ff0` / `#eef2fe` | `#4db3e6` / `#e6f4fb` | `#8b5cf6` / `#f1eafd` | Logo / light seal fill |
+| `#4a6ff0` / `#dfe7ff` | `#4db3e6` / `#ddf0fa` | `#8b5cf6` / `#eae2fd` | Logo body / tint |
+| `#3352c4` / `#8fa6f7` | `#2b80b0` / `#93d0ef` | `#6636cc` / `#b9a2f9` | Logo flippers / bottom band |
 | `#121419` / `#ececf0` | `#0b2233` / `#e2f0f8` | `#1a1523` / `#ece6f5` | Ink, light / dark |
 | `#555b67` / `#9a9fab` | `#4a5e6d` / `#9db2c2` | `#5c546a` / `#a79db9` | Muted ink, light / dark |
 | `#f4f5f8` / `#0c0d10` | `#eef5fa` / `#0a1620` | `#f2f0f6` / `#15111b` | Hero and fixed-dark surfaces |
-| `#121418`, `#25282f` | `#0e1d28`, `#1e3242` | `#1c1724`, `#2e2639` | Dark page and dark seal fill, line |
+| `#121418`, `#25282f` | `#0e1d28`, `#1e3242` | `#1c1724`, `#2e2639` | Dark page, line |
 | `#e2e4ea` | `#dce6ee` | `#e5e0ed` | Light line |
 | `#a3a8b3` / `#6b717d` | `#9bb0bf` / `#5f7a8c` | `#9a93a8` / `#7a7189` | Pending step pill, light / dark |
 

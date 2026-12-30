@@ -47,7 +47,7 @@ export default defineComponent({
             <div class="sm:col-span-2 md:col-span-1">
                 <p class="m-0 flex items-center gap-3">
                     <img
-                        src="/logo-dark.svg"
+                        src="/logo.svg"
                         alt=""
                         width="32"
                         height="32"

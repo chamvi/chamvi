@@ -80,7 +80,7 @@
     --ch-accent-text: #0b5e8c;
     --ch-accent-tint: #e6f3fb;
     --ch-logo: #4db3e6;
-    --ch-logo-seal: #e6f4fb;
+    --ch-logo-tint: #ddf0fa;
     --ch-run: #0b5e8c;
     --ch-run-tint: #e3f2fb;
     --ch-wait: #875700;
@@ -121,8 +121,6 @@
     --ch-btn-ink: #ffffff;
     --ch-accent-text: #b5e3f8;
     --ch-accent-tint: #10293a;
-    --ch-logo: #9ad8f5;
-    --ch-logo-seal: #0e1d28;
     --ch-run: #9ad8f5;
     --ch-run-tint: #10293a;
     --ch-wait: #eac27c;

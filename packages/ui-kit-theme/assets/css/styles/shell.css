@@ -11,10 +11,15 @@
     .ch-brand { display: flex; align-items: center; gap: 10px; color: var(--ch-ink); }
     .ch-brand span { font-family: var(--ch-font-display); font-weight: 600; font-size: 20px; letter-spacing: -0.03em; }
     .ch-logo { width: 26px; height: 26px; flex: none; }
-    .ch-logo .ch-seal { fill: var(--ch-logo-seal); stroke: var(--ch-logo); stroke-width: 10; stroke-linejoin: round; }
-    .ch-logo .ch-chamber { fill: var(--ch-logo); fill-opacity: .35; }
-    .ch-logo .ch-arch { fill: none; stroke: var(--ch-ink); stroke-width: 18; stroke-linecap: round; stroke-linejoin: round; }
-    .ch-logo .ch-step { fill: var(--ch-logo); }
+    .ch-logo-body { fill: var(--ch-logo); }
+    .ch-logo-tint { fill: var(--ch-logo-tint); }
+    /* the artwork's own colours: the same in every scheme */
+    .ch-logo-ink { fill: #121419; }
+    .ch-logo-glint { fill: #ffffff; }
+    .ch-logo-pink { fill: #ff7fae; }
+    .ch-logo-cream { fill: #ffdfae; }
+    .ch-logo-stick { fill: #d9a066; }
+    .ch-logo-smile { fill: none; stroke: #121419; stroke-width: 10; stroke-linecap: round; }
 
     .ch-shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
     .ch-side { padding: 18px 12px 14px 14px; display: flex; flex-direction: column; gap: 20px; position: sticky; top: 0; height: 100vh; }

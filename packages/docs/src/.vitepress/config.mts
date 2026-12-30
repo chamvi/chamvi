@@ -58,11 +58,7 @@ export default defineConfig({
     ],
 
     themeConfig: {
-        logo: {
-            light: '/logo-light.svg', 
-            dark: '/logo-dark.svg', 
-            alt: 'chamvi', 
-        },
+        logo: { src: '/logo.svg', alt: 'chamvi' },
 
         nav: [
             {
