@@ -10,6 +10,7 @@ export * from './input.ts';
 export * from './installation.ts';
 export * from './proposal-history.ts';
 export * from './proposal-policy.ts';
+export * from './proposal-text.ts';
 export * from './request.ts';
 export * from './schema.ts';
 export * from './step.ts';

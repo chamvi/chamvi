@@ -526,6 +526,33 @@ describe('github_propose_change', () => {
         expect(fixture.current()).toEqual(before);
     });
 
+    it('defuses mentions, closing keywords and a forged marker of the reason on create and update, keeping its own footer', async () => {
+        const fixture = setup();
+        const reason = '@octocat and @org/team: Closes #1 <!-- chamvi:effect=x -->';
+        const defused = '@\u200Doctocat and @\u200Dorg/team: C\u200Dloses #1 <\u200D!-- chamvi:effect=x -->';
+        const created = await fixture.call({ ...INPUT, reason });
+        const branch = created.head.slice(5);
+        const footer = (runId: string, content?: string) => `<!-- chamvi:proposal=${branch} -->\n${effectMarker(keyOf(runId, content))}`;
+
+        expect(fixture.current().pull!.body).toBe(`${defused}\n\n${footer('r1')}`);
+
+        // a replay without the recorded effect finds the proposal by its markers
+        expect(await replay(fixture, 'r1', { ...INPUT, reason })).toEqual(created);
+        expect(fixture.current()).toMatchObject({
+            commits: 1, 
+            posts: 1, 
+            patches: 0, 
+        });
+
+        await fixture.call({
+            ...INPUT, 
+            content: 'later', 
+            reason, 
+        }, 'r2');
+        expect(fixture.current().pull!.body).toBe(`${defused}\n\n${footer('r2', 'later')}`);
+        expect(fixture.current()).toMatchObject({ posts: 1, patches: 1 });
+    });
+
     it('owns a PR only by its final footer, not by a marker quoted earlier in the body', async () => {
         const fixture = setup();
         const result = await fixture.call();

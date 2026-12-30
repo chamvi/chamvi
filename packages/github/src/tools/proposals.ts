@@ -15,6 +15,7 @@ import {
     assertHead,
     branchMarker,
     checkDiff,
+    defuseProposalText,
     findPulls,
     hasProposalFooter,
     headOf,
@@ -134,7 +135,7 @@ export function createProposalTools(app: IGithubApp, policy: GithubProposalsOpti
                     const branch = selectBranch(root, pulls);
                     const pull = pulls.find((item) => item.head.ref === branch && item.state === 'open');
                     const marker = branchMarker(branch);
-                    const body = `${input.reason}\n\n${marker}\n${effect}`;
+                    const body = `${defuseProposalText(input.reason)}\n\n${marker}\n${effect}`;
                     const { data: repository } = await octokit.request('GET /repos/{owner}/{repo}', target);
                     const base = pull?.base.ref ?? repository.default_branch;
                     const baseSha = await headOf(octokit, target, base);
