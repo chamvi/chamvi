@@ -179,15 +179,17 @@ export class RunExecution {
     }
 
     async run(): Promise<void> {
-        if (!await this.prepare() || !await this.start()) {
-            return;
-        }
-
-        if (this.pending.length > 0 && !await replayPendingCalls(this)) {
-            return;
-        }
+        this.open();
 
         try {
+            if (!await this.prepare() || !await this.start()) {
+                return;
+            }
+
+            if (this.pending.length > 0 && !await replayPendingCalls(this)) {
+                return;
+            }
+
             while (await this.runRound()) {
                 this.startRound();
             }
@@ -220,6 +222,15 @@ export class RunExecution {
         this.responseMessages.length = 0;
         this.prompt = [...this.configured.messages, ...withoutStoredMarkers(this.initial)];
         this.stepStartedAt = new Date(this.ctx.clock.now());
+    }
+
+    /** Starts the timeout and builds the signal: first of all, since a stored answer may be checked before any model work. */
+    protected open(): void {
+        const { ctx, budget } = this;
+
+        this.timeout = budget.timeoutMs === undefined ? undefined : timeoutSignal(ctx.clock, budget.timeoutMs);
+        this.local = new AbortController();
+        this.signal = AbortSignal.any([ctx.signal, this.local.signal, ...(this.timeout ? [this.timeout.signal] : [])]);
     }
 
     /** Ends the model work and the timeout; every exit comes here, before the run settles. */
@@ -320,7 +331,7 @@ export class RunExecution {
     }
 
     /**
-     * Builds the run's signal and context, marks a recalled conversation,
+     * Builds the run's context, marks a recalled conversation,
      * resolves the model and assembles the tools; false once the run settled.
      */
     async start(): Promise<boolean> {
@@ -331,9 +342,6 @@ export class RunExecution {
             clock,
         } = ctx;
 
-        this.timeout = this.budget.timeoutMs === undefined ? undefined : timeoutSignal(clock, this.budget.timeoutMs);
-        this.local = new AbortController();
-        this.signal = AbortSignal.any([ctx.signal, this.local.signal, ...(this.timeout ? [this.timeout.signal] : [])]);
         this.runContext = {
             runId: run.id,
             agent: run.agent,
@@ -379,8 +387,7 @@ export class RunExecution {
             });
             this.compaction = createExecutionCompaction(this, assembled.tools);
         } catch (error) {
-            this.local.abort();
-            this.timeout?.clear();
+            this.close();
 
             if (!(error instanceof InvalidAgentDefinitionError)) {
                 throw error;

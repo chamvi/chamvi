@@ -479,34 +479,157 @@ describe('an ask and the run lifecycle', () => {
         }
     });
 
-    it('drains while the check of a stored answer never settles, and writes no ask', async () => {
-        const checking = Promise.withResolvers<void>();
-        const stalled = Object.create(output) as typeof output;
+    describe.each(['live', 'stored'] as const)('while the check of a %s answer is pending', (source) => {
+        async function startChecking() {
+            const clock = new ControllableClock(Date.UTC(2026, 0, 1));
+            const checking = Promise.withResolvers<void>();
+            const check = Promise.withResolvers<never>();
+            const slow = Object.create(output) as typeof output;
 
-        stalled.parseCompleteOutput = () => {
-            checking.resolve();
+            slow.parseCompleteOutput = () => {
+                checking.resolve();
 
-            return new Promise(() => {});
+                return check.promise;
+            };
+
+            const model = mockModel([textTurn(INVALID), textTurn(VALID)]);
+            const { engine, services } = make(
+                {
+                    model,
+                    output: slow,
+                    budget: { timeoutMs: 1000 },
+                },
+                { clock, claimTtlMs: 60 * 60_000 },
+            );
+            const { runId } = await engine.dispatch(compactionEnvelope);
+
+            if (source === 'stored') {
+                await services.checkpointService.save({
+                    runId,
+                    stepIndex: 0,
+                    messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: INVALID }],
+                    finishReason: 'stop',
+                    createdAt: new Date(clock.now()),
+                });
+            }
+
+            await engine.start();
+            await checking.promise;
+
+            return {
+                clock,
+                engine,
+                refuse: () => check.reject(new Error('refused')),
+                // no ask is stored and no other model call starts
+                settled: async () => {
+                    const { run, checkpoint } = await stateOf(services, runId);
+
+                    expect(asksOf(checkpoint?.messages)).toHaveLength(0);
+                    expect(model.doStreamCalls).toHaveLength(source === 'live' ? 1 : 0);
+
+                    return run;
+                },
+                runId,
+            };
+        }
+
+        it('fails the run at the timeout', async () => {
+            const {
+                clock,
+                engine,
+                settled,
+            } = await startChecking();
+
+            clock.advance(1000);
+            await engine.idle();
+
+            expect(await settled()).toMatchObject({ status: 'failed', error: { code: 'Timeout' } });
+        });
+
+        it('reports the timeout of a check that refuses the answer too late', async () => {
+            const {
+                clock,
+                engine,
+                refuse,
+                settled,
+            } = await startChecking();
+
+            clock.advance(1000);
+            refuse();
+            await engine.idle();
+
+            expect(await settled()).toMatchObject({ status: 'failed', error: { code: 'Timeout' } });
+        });
+
+        it('cancels the run', async () => {
+            const {
+                engine,
+                runId,
+                settled,
+            } = await startChecking();
+
+            await engine.cancel(runId);
+            await engine.idle();
+
+            expect(await settled()).toMatchObject({ status: 'cancelled' });
+        });
+
+        it('interrupts the run on a drain', async () => {
+            const {
+                clock,
+                engine,
+                settled,
+            } = await startChecking();
+            let drained = false;
+            const draining = engine.drain({ timeoutMs: 1 }).then(() => {
+                drained = true;
+            });
+
+            // the drain's deadline is on the engine's clock, far before the run's
+            await vi.waitFor(() => {
+                clock.advance(1);
+                expect(drained).toBe(true);
+            });
+            await draining;
+
+            expect(await settled()).toMatchObject({ status: 'interrupted' });
+        });
+    });
+
+    it('keeps the deadline of a stored answer for its correction round', async () => {
+        const clock = new ControllableClock(Date.UTC(2026, 0, 1));
+        const slow = Object.create(output) as typeof output;
+
+        slow.parseCompleteOutput = async (...args) => {
+            clock.advance(600);
+
+            return output.parseCompleteOutput(...args);
         };
 
-        const { engine, services } = make({ model: mockModel([]), output: stalled });
+        const model = hangingAfter([]);
+        const { engine, services } = make(
+            {
+                model,
+                output: slow,
+                budget: { timeoutMs: 1000 },
+            },
+            { clock, claimTtlMs: 60 * 60_000 },
+        );
         const { runId } = await engine.dispatch(compactionEnvelope);
 
         await services.checkpointService.save({
             runId,
             stepIndex: 0,
-            messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: VALID }],
+            messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: INVALID }],
             finishReason: 'stop',
-            createdAt: new Date(),
+            createdAt: new Date(clock.now()),
         });
         await engine.start();
-        await checking.promise;
-        await engine.drain({ timeoutMs: 20 });
+        await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(1));
+        clock.advance(400);
+        await engine.idle();
 
-        const { run, checkpoint } = await stateOf(services, runId);
-
-        expect(run.status).toBe('interrupted');
-        expect(asksOf(checkpoint?.messages)).toHaveLength(0);
+        expect((await stateOf(services, runId)).run).toMatchObject({ status: 'failed', error: { code: 'Timeout' } });
     });
 
     it('starts no model call after a cancel between two rounds', async () => {
