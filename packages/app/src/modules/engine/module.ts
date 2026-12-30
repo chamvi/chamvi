@@ -35,7 +35,7 @@ import type { EngineModuleOptions } from './types.ts';
 export function unknownContextWindowMessage(name: string, ref?: string): string {
     const setting = ref === undefined ? '' : `modelSettings["${ref}"].contextWindow in chamvi.json or `;
 
-    return `Agent "${name}": no context window is known for its model, so its runs are not compacted. Set ${setting}context.contextWindow on the agent.`;
+    return `Agent "${name}": no context window is known for its model, so its runs are compacted only after a call overflowed it. Set ${setting}context.contextWindow on the agent.`;
 }
 
 /**

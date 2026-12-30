@@ -80,6 +80,9 @@ async function runOnce(model: LanguageModel, opts: Parameters<typeof make>[1] = 
 
 const text = (t: string): MockResponse => ({ parts: [{ type: 'text', text: t }] });
 
+/** A model that gives the refused answer `t` again for both asks. */
+const refusedModel = (t: string) => mockModel([text(t), text(t), text(t)]);
+
 /** A model answering `t` once, finishing with reason 'length' (cut at its output token limit). */
 function cutModel(t: string) {
     return new MockLanguageModelV4({
@@ -149,7 +152,7 @@ describe('structured output', () => {
     });
 
     it('fails with a validation error on invalid JSON', async () => {
-        const run = await runOnce(mockModel([text('not json')]));
+        const run = await runOnce(refusedModel('not json'));
 
         expect(run?.status).toBe('failed');
         expect(run?.error?.code).toBe('validation_error');
@@ -159,7 +162,7 @@ describe('structured output', () => {
     });
 
     it('fails with a validation error on a schema mismatch', async () => {
-        const run = await runOnce(mockModel([text('{"label":"other"}')]));
+        const run = await runOnce(refusedModel('{"label":"other"}'));
 
         expect(run?.status).toBe('failed');
         expect(run?.error?.code).toBe('validation_error');
@@ -285,7 +288,7 @@ describe('structured output', () => {
 
     it('bounds the answer quoted in a validation error', async () => {
         const answer = 'x'.repeat(5000);
-        const run = await runOnce(mockModel([text(answer)]));
+        const run = await runOnce(refusedModel(answer));
 
         expect(run?.status).toBe('failed');
         expect(run?.error?.code).toBe('validation_error');

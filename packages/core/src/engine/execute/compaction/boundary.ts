@@ -8,18 +8,17 @@
 import type { ModelMessage } from 'ai';
 import { pairToolCalls } from '../helpers/index.ts';
 import type { ToolCallPair } from '../types.ts';
+import { isOutputAsk } from '../output-ask/message.ts';
 import { isSummaryMessage } from './summary.ts';
 import type { CompactionScope, CompactionSplit } from './types.ts';
 
 /**
  * Index of the run's trigger message: the last user message, after any
- * recalled turns, since a run only adds assistant and tool messages. A
- * summary (also a user message) directly follows it.
+ * recalled turns, that is neither a summary nor an ask. Those are the only
+ * user messages a run adds, each known by its marker.
  */
 function triggerIndexOf(messages: readonly ModelMessage[]): number {
-    const last = messages.findLastIndex((message) => message.role === 'user');
-
-    return last === 1 && messages[0]!.role === 'user' && isSummaryMessage(messages[1]!) ? 0 : last;
+    return messages.findLastIndex((message) => message.role === 'user' && !isSummaryMessage(message) && !isOutputAsk(message));
 }
 
 /** The run's trigger message, wherever the boundary is. */
@@ -48,13 +47,14 @@ export function compactionBoundary(messages: readonly ModelMessage[], keepRecent
 /**
  * Splits a transcript for stage 2. The trigger message stays. A call and its result go the same way:
  * the messages a retained result or an open call sits in are kept whole,
- * with every message that holds another half of one of their calls.
+ * with every message that holds another half of one of their calls. So is an ask for a corrected answer.
  */
 export function splitCompactionTranscript(messages: ModelMessage[], options: CompactionScope): CompactionSplit {
     const pairs = pairToolCalls(messages);
     const boundary = boundaryOf(pairs, messages.length, options.keepRecent);
     const trigger = triggerIndexOf(messages);
-    const kept = new Set<number>();
+    // the asks are the count of them
+    const kept = new Set(messages.keys().filter((index) => isOutputAsk(messages[index]!)));
 
     for (const {
         callIndex,

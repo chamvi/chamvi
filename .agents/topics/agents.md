@@ -32,12 +32,30 @@ Configured prefixes hydrate artifact markers before model/replay and on subseque
 
 - It runs in `prepareStep`, after the last step's writes landed, and rewrites the stored messages (`initial`, `responseMessages`), never the SDK's hydrated copy. The result replaces the checkpoint of the last completed step under the same index and finish reason, so an index keeps meaning "step N finished"; a compaction step takes no checkpoint index and never counts for `maxSteps`. Rejected: compacting only the model's view (checkpoints keep growing and every resume repeats the work). Before step 0 there is no checkpoint to replace, so nothing runs.
 - Write order: usage, step, checkpoint, then memory. A crash before the checkpoint landed repeats the compaction; none is ever stored without a step. The writes are `pendingStepEnd`, so an abort settles the run only after them.
-- Untouched: configured instructions, the trigger message, open calls, results of `retain` tools, the last `keepRecent` messages. A call and its result are cut together: providers reject an orphan. The trigger is found as the last user message, or the first when a summary follows it (known by the `providerOptions.chamvi` marker of the stored message, never by its text, and taken off for a model call, #409), so a change that adds user messages to a run must revisit `triggerIndexOf()`.
+- Untouched: configured instructions, the trigger message, open calls, results of `retain` tools, the last `keepRecent` messages. A call and its result are cut together: providers reject an orphan. The trigger is found as the last user message that is no summary (known by the `providerOptions.chamvi` marker of the stored message, never by its text, and taken off for a model call, #409), so a change that adds user messages to a run must revisit `triggerIndexOf()`; an ask for a corrected answer has its own marker, is skipped there and always kept.
 - A summary is a user message built from the older history, `Run.taint` stays. The call uses the execution's signal and its usage, also of a refused summary, counts for the run and `maxTokens`. A failed summary, or one not smaller than what it replaces, never fails the run and is not used; the 10 % growth rule holds across executions unless the window shrank (`storedCompactions()` reads the recorded steps, an attempt whose checkpoint never landed left out); `run.compacted` is emitted only for a stored rewrite.
 - After a change the kept messages of an Anthropic model lose all reasoning parts: the API rejects a thinking block whose earlier history changed, and removing only some is not valid. The model is recognized by its provider, its id or a signed thinking block in the history (`hasAnthropicReasoning()`): a Bedrock inference profile ARN names no model.
-- No known window means no compaction. Never add a built-in table of windows (stale with every new model).
+- Without a known window only an overflow the provider reports starts a pass. Never add a built-in table of windows (stale with every new model).
+- Overflow (#455): `isContextOverflow()` (`model/overflow.ts`, wordings in [ai-sdk.md](../references/ai-sdk.md)) never reads the request or the response body, which can quote the conversation. The refused call leaves no step, message, checkpoint or step index unless a tool ran in it, so nothing builds on it and no tool runs twice. `answerOverflow()` allows one retry per `stepIndex`: the index only moves with a successful step. The forced pass keeps at most `COMPACTION_OVERFLOW_KEEP_RECENT` (4) trailing messages, since a few large steps within `keepRecent` can overflow; it runs in the next round's `prepareStep`, so an abort during it settles like any other.
 
 **Prompt cache** (#84, `engine/execute/prompt-cache/`): the marks go on copies and never reach a checkpoint. The SDK carries a call's messages over to the next one, so the earlier mark is taken off per call. At most 4 breakpoints, an author's count and are never changed, and none is set before an author's `ttl: '1h'` one in the configured instructions, tools or messages (one in the trigger or a tool result is not looked at). Provider facts: [ai-sdk.md](../references/ai-sdk.md).
+
+## Asking again
+
+An `output` the schema refuses is asked for again (#453, `engine/execute/output-ask/`), at most twice per run and only with a step and tokens left.
+
+- The ask is a user message marked in its stored `providerOptions` and replaces the checkpoint of the last step. The marked messages are the count, so a drain or crash neither loses nor repeats one.
+- It names issue paths and the schema's `expected` only: an issue's `message` can quote the refused value.
+- Another round is another stream over the stored messages (`RunExecution.startRound()`), in the same execution: `timeoutMs`, `stepLimit` and `usage` cover all of them, and `close()` comes before the run settles, never between rounds.
+
+## Silent model calls
+
+`watchExecutionModel()` (#454, `engine/execute/run/model.ts`) wraps the execution's model once and times only a pending read from the provider. Rejected: the AI SDK's `timeout` (global timers, not `IClock`) and a watchdog on the engine's stream (a tool's time would count).
+
+- A stall ends the stream with an `error` part, also while `doStream()` is pending: a rejection could end up inside a `RetryError` and lose the code `model_stalled`.
+- `reasoning-start` starts `firstChunkMs`, not `chunkMs`: Anthropic sends it at once and may hide the thinking that follows.
+- On an abort of the call only the timer stops: the SDK sees the provider's own reaction to the abort, as without the wrapper.
+- `execution.modelError` holds the last streamed call's error as the provider gave it, before the SDK wraps it.
 
 ## Live registry
 

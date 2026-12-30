@@ -38,6 +38,7 @@ const SIMPLE_AGENT_REFUSED = [
     'limits',
     'context',
     'promptCache',
+    'modelTimeout',
 ] as const;
 
 /** Fields a remote agent does not take: what runs here is a stand-in, the peer executes the agent. */
@@ -57,9 +58,12 @@ const REMOTE_AGENT_REFUSED = [
     'limits',
     'context',
     'promptCache',
+    'modelTimeout',
 ] as const;
 
 const CONTEXT_KEYS = ['contextWindow', 'thresholdPercent', 'keepRecent', 'summaryModel'];
+
+const MODEL_TIMEOUT_KEYS = ['firstChunkMs', 'chunkMs'];
 
 /**
  * A remote agent names its peer, the remote agent and role by the
@@ -190,8 +194,38 @@ export function assertAgentContext(def: Pick<ModelAgentDefinition, 'name' | 'con
 }
 
 /**
+ * `modelTimeout`, when given, is false or an object of the known limits, each
+ * false or an integer a timer can hold (InvalidAgentDefinitionError).
+ */
+export function assertModelTimeout(def: Pick<ModelAgentDefinition, 'name' | 'modelTimeout'>): void {
+    const { modelTimeout }: { modelTimeout?: unknown } = def;
+
+    if (modelTimeout === undefined || modelTimeout === false) {
+        return;
+    }
+
+    if (!isObject(modelTimeout)) {
+        throw new InvalidAgentDefinitionError(`Agent "${def.name}": modelTimeout must be an object or false.`);
+    }
+
+    for (const [key, value] of Object.entries(modelTimeout)) {
+        if (!MODEL_TIMEOUT_KEYS.includes(key)) {
+            throw new InvalidAgentDefinitionError(
+                `Agent "${def.name}": modelTimeout.${key} is no modelTimeout option (${MODEL_TIMEOUT_KEYS.join(', ')}).`,
+            );
+        }
+
+        if (value !== undefined && value !== false && !(isPositiveInteger(value) && (value as number) <= APPROVAL_TIMEOUT_MAX_MS)) {
+            throw new InvalidAgentDefinitionError(
+                `Agent "${def.name}": modelTimeout.${key} must be false or an integer from 1 to ${APPROVAL_TIMEOUT_MAX_MS}.`,
+            );
+        }
+    }
+}
+
+/**
  * A model agent declares no `run` (that is a simple agent) and valid
- * `limits`, `context` and `promptCache` (InvalidAgentDefinitionError).
+ * `limits`, `context`, `promptCache` and `modelTimeout` (InvalidAgentDefinitionError).
  */
 export function assertModelAgent(def: ModelAgentDefinition): void {
     if ((def as { run?: unknown }).run !== undefined) {
@@ -200,6 +234,7 @@ export function assertModelAgent(def: ModelAgentDefinition): void {
 
     assertAgentLimits(def.limits);
     assertAgentContext(def);
+    assertModelTimeout(def);
 }
 
 /**

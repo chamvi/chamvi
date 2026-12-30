@@ -8,10 +8,24 @@
 import type { ModelMessage, StepResult, ToolSet } from 'ai';
 import { FatalToolError, IncompleteResponseError } from '../../../errors/index.ts';
 import { assertTranscriptMessages } from '../../../message/helpers.ts';
+import { isContextOverflow } from '../../../model/overflow.ts';
 import { assertTrust } from '../../../trust/module.ts';
 import { stepTokens } from '../../budget.ts';
 import { refusedCallError, toRunError, withoutResults } from '../helpers/index.ts';
 import type { RunExecution } from './module.ts';
+
+/** Whether the step is only the provider's report of a context overflow a compaction may answer: no tool ran in it. */
+function isRefusedStep({
+    compaction,
+    modelError,
+    stepIndex,
+}: RunExecution, step: StepResult<ToolSet>): boolean {
+    return compaction !== undefined &&
+        stepIndex > 0 &&
+        step.finishReason === 'error' &&
+        isContextOverflow(modelError?.error) &&
+        step.content.every((part) => part.type !== 'tool-result' && part.type !== 'tool-error');
+}
 
 /**
  * Appends a finished model step (its llm step, then a tool step per call that
@@ -32,22 +46,27 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
         const finishedAt = new Date(clock.now());
         const tokens = stepTokens(step);
 
-        await execution.append({
-            kind: 'llm',
-            name: step.model.modelId,
-            output: {
-                text: step.text,
-                toolCalls: step.toolCalls.map((call) => ({
-                    toolCallId: call.toolCallId,
-                    toolName: call.toolName,
-                    input: call.input,
-                })),
-                finishReason: step.finishReason,
-                usage: tokens,
-            },
-            startedAt: execution.stepStartedAt,
-            finishedAt,
-        });
+        // a refused call is no step of the run: deltas are numbered by the llm steps before them, and a retry must not build on it
+        const refused = isRefusedStep(execution, step);
+
+        if (!refused) {
+            await execution.append({
+                kind: 'llm',
+                name: step.model.modelId,
+                output: {
+                    text: step.text,
+                    toolCalls: step.toolCalls.map((call) => ({
+                        toolCallId: call.toolCallId,
+                        toolName: call.toolName,
+                        input: call.input,
+                    })),
+                    finishReason: step.finishReason,
+                    usage: tokens,
+                },
+                startedAt: execution.stepStartedAt,
+                finishedAt,
+            });
+        }
 
         // the suspended calls stay pending: no tool step, no result in the checkpoint
         const { suspended } = execution;
@@ -96,21 +115,25 @@ export async function handleExecutionStepEnd(execution: RunExecution, step: Step
                 .sort((a, b) => order.indexOf(a.toolCallId) - order.indexOf(b.toolCallId))[0] ?? suspended[0];
         }
 
-        execution.responseMessages.push(...messages);
-        execution.lastFinishReason = step.finishReason;
+        if (!refused) {
+            execution.responseMessages.push(...messages);
+            execution.lastFinishReason = step.finishReason;
 
-        const saved = await execution.saveCheckpoint({
-            stepIndex: execution.stepIndex,
-            messages: [...execution.initial, ...execution.responseMessages],
-            finishReason: step.finishReason,
-            createdAt: finishedAt,
-        });
+            const saved = await execution.saveCheckpoint({
+                stepIndex: execution.stepIndex,
+                messages: [...execution.initial, ...execution.responseMessages],
+                finishReason: step.finishReason,
+                createdAt: finishedAt,
+            });
 
-        if (!saved) {
-            return;
+            if (!saved) {
+                return;
+            }
+
+            execution.stepIndex++;
+            // what it failed with belongs to a step that stays, so nothing repeats the call
+            execution.modelError = undefined;
         }
-
-        execution.stepIndex++;
 
         const { usage } = execution;
 

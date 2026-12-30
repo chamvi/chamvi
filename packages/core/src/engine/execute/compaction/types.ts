@@ -17,8 +17,8 @@ export type CompactionScope = {
 };
 
 export type CompactionSettings = CompactionScope & {
-    /** The model's context window in tokens. */
-    contextWindow: number;
+    /** The model's context window in tokens; undefined when unknown: only an overflow starts a pass then. */
+    contextWindow: number | undefined;
     /** The fraction of the window at which a compaction starts. */
     thresholdPercent: number;
     summaryModel: LanguageModel;
@@ -55,7 +55,7 @@ export type CompactionSplit = {
     trigger: ModelMessage[];
     /** Messages before the tail that stage 2 may replace, in order. */
     compactable: ModelMessage[];
-    /** Messages before the tail that survive: retained results and open calls, each with its other half. */
+    /** Messages before the tail that survive: retained results and open calls, each with its other half, and asks. */
     kept: ModelMessage[];
     tail: ModelMessage[];
 };
@@ -70,6 +70,8 @@ export type CompactionSummaryInput = {
     messages: readonly ModelMessage[];
     /** The run's trigger message, given to the summarizer as context. */
     task?: ModelMessage;
+    /** Cuts the middle out of a prompt above this many estimated tokens. */
+    maxTokens?: number;
     signal: AbortSignal;
     /** What the call spent, reported once it answered: also when the answer is then refused. */
     onUsage?: (usage: Usage) => void;

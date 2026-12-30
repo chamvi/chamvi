@@ -19,6 +19,8 @@ import type { RunExecution } from '../run/module.ts';
 import { splitCompactionTranscript, triggerMessageOf } from './boundary.ts';
 import {
     COMPACTION_GROWTH_PERCENT,
+    COMPACTION_OVERFLOW_KEEP_RECENT,
+    COMPACTION_OVERFLOW_SUMMARY_PERCENT,
     COMPACTION_SUMMARY_MIN_INPUT_TOKENS,
     COMPACTION_SUMMARY_MIN_WINDOW_PERCENT,
 } from './constants.ts';
@@ -42,6 +44,12 @@ export class ExecutionCompaction {
     /** The estimate the run's last compaction left, a failed attempt's too; the next one waits until it grew. */
     protected estimateAtLastCompaction: number | undefined;
 
+    /** The refused call the next pass has to make room for. */
+    protected overflow: { error: unknown } | undefined;
+
+    /** The step index of the last refused call that was answered with a pass. */
+    protected overflowIndex: number | undefined;
+
     constructor(execution: RunExecution, settings: CompactionSettings) {
         this.execution = execution;
         this.settings = settings;
@@ -50,14 +58,38 @@ export class ExecutionCompaction {
         const last = execution.compactions.at(-1)?.output as CompactionStepOutput | undefined;
 
         // what fitted a larger (or unknown) window says nothing about this one: waiting for growth could overflow it
-        if (last?.contextWindow !== undefined && last.contextWindow <= settings.contextWindow) {
+        if (last?.contextWindow !== undefined && settings.contextWindow !== undefined && last.contextWindow <= settings.contextWindow) {
             this.estimateAtLastCompaction = last.tokens.after;
         }
     }
 
-    /** Called before a model call with the stream's steps so far; true when the execution's stored messages were rewritten. */
+    /**
+     * Has the next pass run whatever the estimate says, since the provider
+     * refused a call with `error`. False when the call may not be repeated: no
+     * checkpoint to replace, or no step succeeded since the last refusal.
+     */
+    answerOverflow(error: unknown): boolean {
+        const { stepIndex } = this.execution;
+
+        if (stepIndex === 0 || stepIndex === this.overflowIndex) {
+            return false;
+        }
+
+        this.overflow = { error };
+        this.overflowIndex = stepIndex;
+
+        return true;
+    }
+
+    /**
+     * Called before a model call with the stream's steps so far; true when the
+     * execution's stored messages were rewritten. After an overflow it throws
+     * the provider's error when the pass shortened nothing.
+     */
     async apply(steps: readonly Pick<StepResult<ToolSet>, 'usage' | 'response'>[]): Promise<boolean> {
-        const { execution } = this;
+        const { execution, overflow } = this;
+
+        this.overflow = undefined;
 
         // nothing to compact yet: only the trigger and a (bounded) recall, and no checkpoint to replace
         if (execution.stepIndex === 0) {
@@ -66,25 +98,29 @@ export class ExecutionCompaction {
 
         const before = this.estimate(steps.at(-1));
 
-        if (!this.isDue(before)) {
+        if (!overflow && !this.isDue(before)) {
             return false;
         }
 
         execution.signal.throwIfAborted();
 
         const startedAt = new Date(execution.ctx.clock.now());
-        const pass = await this.compact(before);
+        const pass = await this.compact(before, overflow !== undefined);
+        let changed = false;
 
-        if (!pass) {
-            return false;
+        if (pass) {
+            const writes = this.write(pass, startedAt);
+
+            // like the writes of a step end, they land whole before an abort settles the run
+            execution.pendingStepEnd = writes.then(() => {}, () => {});
+            changed = await writes;
         }
 
-        const writes = this.write(pass, startedAt);
+        if (overflow && !changed) {
+            throw overflow.error;
+        }
 
-        // like the writes of a step end, they land whole before an abort settles the run
-        execution.pendingStepEnd = writes.then(() => {}, () => {});
-
-        return writes;
+        return changed;
     }
 
     /** The input tokens of the next model call: the last reported ones plus what was added since, else all of it estimated. */
@@ -103,19 +139,28 @@ export class ExecutionCompaction {
     }
 
     protected isDue(estimate: number): boolean {
-        const { contextWindow } = this.settings;
+        const { contextWindow = Infinity } = this.settings;
         const last = this.estimateAtLastCompaction;
 
         return this.isOver(estimate) && (last === undefined || estimate >= last + COMPACTION_GROWTH_PERCENT * contextWindow);
     }
 
     protected isOver(estimate: number): boolean {
-        return estimate >= this.settings.thresholdPercent * this.settings.contextWindow;
+        const { contextWindow = Infinity, thresholdPercent } = this.settings;
+
+        return estimate >= thresholdPercent * contextWindow;
     }
 
-    /** Runs the stages without writing; undefined when they change nothing and no summary failed. */
-    protected async compact(before: number): Promise<CompactionPass | undefined> {
-        const { execution, settings } = this;
+    /**
+     * Runs the stages without writing; undefined when they change nothing and
+     * no summary failed. `forced` runs both, for whatever a summary can save,
+     * and keeps a shorter tail.
+     */
+    protected async compact(before: number, forced: boolean): Promise<CompactionPass | undefined> {
+        const { execution } = this;
+        const settings = forced ?
+            { ...this.settings, keepRecent: Math.min(this.settings.keepRecent, COMPACTION_OVERFLOW_KEEP_RECENT) } :
+            this.settings;
         const stored = [...execution.initial, ...execution.responseMessages];
         const storedTokens = estimateMessageTokens(stored);
         const tokensWith = (tokens: number) => Math.max(0, before - storedTokens + tokens);
@@ -134,7 +179,7 @@ export class ExecutionCompaction {
         };
         const trimOnly = changed ? trim : undefined;
 
-        if (!this.isOver(trim.tokens.after)) {
+        if (!forced && !this.isOver(trim.tokens.after)) {
             return trimOnly;
         }
 
@@ -145,7 +190,9 @@ export class ExecutionCompaction {
             tail,
         } = splitCompactionTranscript(trimmed, settings);
 
-        const minimum = Math.min(COMPACTION_SUMMARY_MIN_INPUT_TOKENS, COMPACTION_SUMMARY_MIN_WINDOW_PERCENT * settings.contextWindow);
+        const minimum = forced ?
+            1 :
+            Math.min(COMPACTION_SUMMARY_MIN_INPUT_TOKENS, COMPACTION_SUMMARY_MIN_WINDOW_PERCENT * (settings.contextWindow ?? Infinity));
 
         // an earlier summary alone is nothing to summarize again; it still goes into the next one
         const fresh = compactable.filter((message) => !isSummaryMessage(message));
@@ -161,6 +208,8 @@ export class ExecutionCompaction {
                 model: settings.summaryModel,
                 messages: compactable,
                 task: triggerMessageOf(trimmed),
+                // the summary has to fit a window that is smaller than anyone knew
+                ...(forced ? { maxTokens: COMPACTION_OVERFLOW_SUMMARY_PERCENT * before } : {}),
                 signal: execution.signal,
                 onUsage: (spent) => {
                     usage = spent;
@@ -214,7 +263,7 @@ export class ExecutionCompaction {
             stage: pass.stage,
             messages: pass.counts,
             tokens: pass.tokens,
-            contextWindow: this.settings.contextWindow,
+            ...(this.settings.contextWindow !== undefined ? { contextWindow: this.settings.contextWindow } : {}),
             ...(pass.usage ? { usage: pass.usage } : {}),
         };
         const step = await execution.append({
@@ -256,7 +305,7 @@ export class ExecutionCompaction {
         return pass.changed;
     }
 
-    /** Adds what a summary call spent to the run's usage and to the tokens the budget check reads. */
+    /** Adds what a summary call spent to the run's usage, which the budget check reads. */
     protected writeUsage(spent: Usage): Promise<boolean> {
         const { execution } = this;
         const { ctx, usage } = execution;
@@ -264,7 +313,6 @@ export class ExecutionCompaction {
         return execution.guarded(async () => {
             usage.inputTokens += spent.inputTokens;
             usage.outputTokens += spent.outputTokens;
-            execution.extraTokens += spent.inputTokens + spent.outputTokens;
             await ctx.update({ usage: { ...usage }, updatedAt: new Date(ctx.clock.now()) });
         }, { checkOwner: false });
     }
@@ -272,7 +320,8 @@ export class ExecutionCompaction {
 
 /**
  * The compaction of an execution whose model and tools are resolved;
- * undefined when the agent turned it off or no context window is known.
+ * undefined when the agent turned it off. Without a known context window it
+ * only answers an overflow the provider reports.
  * Throws InvalidAgentDefinitionError for a summary model that cannot resolve.
  */
 export function createExecutionCompaction(execution: RunExecution, tools: ToolSet): ExecutionCompaction | undefined {
@@ -281,16 +330,14 @@ export function createExecutionCompaction(execution: RunExecution, tools: ToolSe
         model,
         models,
     } = execution.ctx;
-    const contextWindow = resolveContextWindow(agent, { model, models });
+    const { context = {} } = agent.definition;
 
-    if (contextWindow === undefined) {
+    if (context === false) {
         return undefined;
     }
 
-    const context = agent.definition.context || {};
-
     return new ExecutionCompaction(execution, {
-        contextWindow,
+        contextWindow: resolveContextWindow(agent, { model, models }),
         thresholdPercent: context.thresholdPercent ?? DEFAULT_CONTEXT_THRESHOLD_PERCENT,
         keepRecent: context.keepRecent ?? DEFAULT_CONTEXT_KEEP_RECENT,
         summaryModel: context.summaryModel === undefined ?

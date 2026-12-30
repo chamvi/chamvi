@@ -34,6 +34,7 @@ export const ErrorCode = {
     INVALID_AGENT_DEFINITION: 'invalid_agent_definition',
     INVALID_RUN_STATE: 'invalid_run_state',
     LEASE_LOST: 'lease_lost',
+    MODEL_STALLED: 'model_stalled',
     NOT_FOUND: 'not_found',
     PEER_START_BUSY: 'peer_start_busy',
     REMOTE_FAILED: 'remote_failed',

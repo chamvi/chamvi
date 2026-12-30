@@ -246,6 +246,7 @@ describe('public api', () => {
         'ToolNotAllowedError',
         'ToolDeniedError',
         'IncompleteResponseError',
+        'ModelStalledError',
         'SandboxError',
         'requireToolPermission',
         'artifactFilePart',
@@ -345,6 +346,13 @@ describe('public api', () => {
         expectTypeOf<ReturnType<core.ISkillRuntimeProvider['create']>>().toEqualTypeOf<core.ISkillRuntime>();
         expect(core).not.toHaveProperty('createSkillCatalog');
         expectTypeOf<core.IEngine['prepare']>().parameter(0).toEqualTypeOf<{ signal?: AbortSignal; agents?: readonly core.Agent[] } | undefined>();
+    });
+
+    it('exports the model timeout of an agent and its defaults', () => {
+        expect(core.DEFAULT_MODEL_FIRST_CHUNK_MS).toBe(300_000);
+        expect(core.DEFAULT_MODEL_CHUNK_MS).toBe(120_000);
+        expectTypeOf<core.AgentModelTimeout>().toEqualTypeOf<{ firstChunkMs?: number | false; chunkMs?: number | false }>();
+        expect(core).not.toHaveProperty('assertModelTimeout');
     });
 
     it('exports the context options of an agent and their defaults', () => {

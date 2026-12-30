@@ -2,6 +2,26 @@
 
 chamvi is pre-1.0: a minor release may break the API. Each section lists what changed and the exact replacement.
 
+## Upgrading to 0.16
+
+### A run that keeps crashing fails
+
+A run found `running` with an expired claim for the fifth time fails with `crash_limit` instead of being requeued. `recoveryMaxCrashes` on the engine changes the limit, `false` keeps the old behaviour. One store migration, `RunCrashes1798641139804`, adds a nullable column to the runs table and runs like any other (`MIGRATE`, or `chamvi migrate`). See [Crash limit](/guide/recovery#crash-limit).
+
+### A silent model call fails the run
+
+A model call that sends no output for 5 minutes, or for 2 minutes after its last output, fails the run with `model_stalled`. Raise the limits with [`modelTimeout`](/guide/budgets) on an agent whose model is silent for longer, or set it to `false` for the old behaviour: the run then waits until its `timeoutMs`.
+
+### A refused structured output is asked for again
+
+An agent with `output` asks its model for a corrected answer, at most twice per run, before the run fails with `validation_error`. The asks count for `maxSteps`, `maxTokens` and `timeoutMs`. See [Structured output](/guide/agents#structured-output).
+
+### A context overflow is compacted and the call repeated
+
+When a provider refuses a call because the input exceeds the context window, the run is compacted and the call repeated once, also for an agent without a known window. The summary is a model call that counts for `run.usage` and `maxTokens`. `context: false` keeps the old behaviour. See [When a call overflows the window](/guide/context-management#when-a-call-overflows-the-window).
+
+A `CompactionStepOutput` has no `contextWindow` when none was known.
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types

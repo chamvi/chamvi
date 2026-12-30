@@ -34,7 +34,7 @@ import {
     createExecutionCompaction,
     markStoredSummary,
     storedCompactions,
-    withoutSummaryMarker,
+    withoutStoredMarkers,
 } from '../compaction/index.ts';
 import type { ExecutionCompaction } from '../compaction/index.ts';
 import { CONVERSATION_SEND_GRACE_MS } from '../constants.ts';
@@ -46,6 +46,7 @@ import {
     persistTaint,
     toRunError,
 } from '../helpers/index.ts';
+import { askForOutput, isOutputAsk } from '../output-ask/index.ts';
 import { ExecutionPromptCache, resolveCacheBreakpoint } from '../prompt-cache/index.ts';
 import type {
     CallSuspendRequest,
@@ -53,6 +54,7 @@ import type {
     ExecutionGate,
     PendingToolCall,
 } from '../types.ts';
+import { watchExecutionModel } from './model.ts';
 import { replayPendingCalls } from './pending.ts';
 import { settleExecutionResult, settleStepLimit } from './settle.ts';
 import { handleExecutionStepEnd } from './step.ts';
@@ -63,7 +65,7 @@ import type { AssembledTools, ConfiguredInstructions } from './types.ts';
  * One execution of a claimed, `running` run (internal). The locals its phases
  * share are fields: prepare the checkpoint and messages, build the tools,
  * replay the pending calls, consume the model stream (appending steps and
- * checkpoints), settle the run.
+ * checkpoints), in another round after an overflow or a refused answer, settle the run.
  */
 export class RunExecution {
     readonly ctx: ExecuteContext;
@@ -93,7 +95,8 @@ export class RunExecution {
     /** Calls a suspended approve() left without a result: run before any model call. */
     pending: PendingToolCall[] = [];
 
-    remainingSteps = 0;
+    /** The step index this execution stops at. */
+    stepLimit = 0;
 
     timeout: ReturnType<typeof timeoutSignal> | undefined;
 
@@ -110,7 +113,11 @@ export class RunExecution {
     /** While the pending calls run they belong to the checkpoint's step, later ones to the step being made. */
     replaying = false;
 
+    /** The resolved model, its streams watched (see watchExecutionModel()). */
     model!: LanguageModel;
+
+    /** What the last streamed model call failed with, as the provider gave it; undefined while it has not. */
+    modelError: { error: unknown } | undefined;
 
     tools!: AssembledTools['tools'];
 
@@ -123,14 +130,11 @@ export class RunExecution {
     /** The compactions of earlier executions the checkpoint holds, in order. */
     compactions: Step[] = [];
 
-    /** Undefined when the agent turned it off or no context window is known. */
+    /** Undefined when the agent turned it off. */
     compaction: ExecutionCompaction | undefined;
 
     /** Undefined when the model gets no cache breakpoints. */
     promptCache: ExecutionPromptCache | undefined;
-
-    /** Tokens of the summary calls, which the AI SDK's steps do not hold. */
-    extraTokens = 0;
 
     /** The finish reason of the last completed step, kept by a checkpoint a compaction replaces. */
     lastFinishReason: string | undefined;
@@ -164,6 +168,11 @@ export class RunExecution {
         this.budget = resolveBudget(ctx.agent);
     }
 
+    /** The steps the budget leaves. */
+    get remainingSteps(): number {
+        return this.stepLimit - this.stepIndex;
+    }
+
     async run(): Promise<void> {
         if (!await this.prepare() || !await this.start()) {
             return;
@@ -173,13 +182,45 @@ export class RunExecution {
             return;
         }
 
+        try {
+            while (await this.runRound()) {
+                this.startRound();
+            }
+        } finally {
+            this.close();
+        }
+    }
+
+    /** One stream of the model loop, to its end; false once the run settled or paused. */
+    protected async runRound(): Promise<boolean> {
         const result = await consumeExecutionStream(this);
 
         if (!result) {
-            return;
+            return false;
         }
 
+        if (result === 'overflow' || await askForOutput(this, result)) {
+            return true;
+        }
+
+        this.close();
         await settleExecutionResult(this, result);
+
+        return false;
+    }
+
+    /** Hands what is stored to another stream of the model loop; its first call hydrates the artifacts. */
+    protected startRound(): void {
+        this.initial = [...this.initial, ...this.responseMessages];
+        this.responseMessages.length = 0;
+        this.prompt = [...this.configured.messages, ...withoutStoredMarkers(this.initial)];
+        this.stepStartedAt = new Date(this.ctx.clock.now());
+    }
+
+    /** Ends the model work and the timeout; every exit comes here, before the run settles. */
+    close(): void {
+        this.local.abort();
+        this.timeout?.clear();
     }
 
     /**
@@ -228,7 +269,12 @@ export class RunExecution {
         // granted (or denied) on the last allowed step still runs and is answered
         const extraSteps = this.pending.length > 0 ? 1 : 0;
 
-        this.remainingSteps = this.budget.maxSteps + extraSteps - this.stepIndex;
+        this.stepLimit = this.budget.maxSteps + extraSteps;
+
+        // an ask saved at the limit had an approval's extra step left to answer it
+        if (this.stepIndex === this.budget.maxSteps && isOutputAsk(this.initial.at(-1)!)) {
+            this.stepLimit = this.budget.maxSteps + 1;
+        }
 
         if (this.remainingSteps <= 0) {
             await settleStepLimit(this);
@@ -237,7 +283,7 @@ export class RunExecution {
         }
 
         try {
-            this.prompt = await hydrateMessages([...this.configured.messages, ...withoutSummaryMarker(this.initial)], ctx.artifactService);
+            this.prompt = await hydrateMessages([...this.configured.messages, ...withoutStoredMarkers(this.initial)], ctx.artifactService);
         } catch (error) {
             if (!(error instanceof ArtifactNotFoundError)) {
                 throw error;
@@ -300,7 +346,7 @@ export class RunExecution {
                 await markUntrusted({ run: runContext }, 'conversation:recall');
             }
 
-            this.model = toLanguageModel(ctx.model, ctx.models, agent.name);
+            this.model = watchExecutionModel(this, toLanguageModel(ctx.model, ctx.models, agent.name));
             assembled = await assembleTools(ctx, runContext, {
                 toolContext,
                 gate,

@@ -18,7 +18,7 @@ import { MAX_ERROR_CAUSE_LENGTH } from '../constants.ts';
  * The issues at the bottom of a validation error's cause chain: a Standard
  * Schema issue list, or the `issues` of an error such as a ZodError.
  */
-function causeIssues(error: unknown): unknown[] {
+export function causeIssues(error: unknown): unknown[] {
     let cause = error;
 
     while (TypeValidationError.isInstance(cause)) {
@@ -37,7 +37,7 @@ function causeIssues(error: unknown): unknown[] {
 }
 
 /** An issue's path as `a.b.0`, undefined at the root. */
-function issuePath(issue: unknown): string | undefined {
+export function issuePath(issue: unknown): string | undefined {
     if (!isObject(issue) || !Array.isArray(issue.path) || issue.path.length === 0) {
         return undefined;
     }
