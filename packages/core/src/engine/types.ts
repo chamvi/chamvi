@@ -273,6 +273,12 @@ export type EngineOptions = {
     concurrencyMaxRuns?: number;
     /** Default 60_000, renewed every ttl/3 while running. */
     claimTtlMs?: number;
+    /**
+     * The crash at which recovery fails a run (`crash_limit`) instead of
+     * requeueing it, counted in `Run.crashes`: a process that died or lost its
+     * lease while executing the run, never a drain. Default 5; false for no limit.
+     */
+    recoveryMaxCrashes?: number | false;
     clock?: IClock;
     /** Receives errors that have no caller to throw to. Default console.error. */
     onError?: (error: unknown, run?: Run) => void;

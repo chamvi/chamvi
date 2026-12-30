@@ -32,7 +32,7 @@ waiting  -- dispatched runs settled or timed out --> queued
 waiting  -- cancel() ----------------> cancelled
 running  -- drain() -----------------> interrupted
 interrupted -- recover() ------------> queued     (then running again)
-running, claim expired (crash) -- recover() --> queued
+running, claim expired (crash) -- recover() --> queued     (failed at the crash limit)
 queued   -- cancel() ----------------> cancelled
 ```
 

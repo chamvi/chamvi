@@ -7,6 +7,7 @@
 
 import type { Agent } from '../../agent/types.ts';
 import type { IChannel } from '../../channel/types.ts';
+import type { Run } from '@chamvi/core-kit';
 import type { IConversations } from '../../conversation/types.ts';
 import type { EngineContext } from '../context/types.ts';
 import type { RunQueue } from '../queue/module.ts';
@@ -36,8 +37,12 @@ export interface IEngineLifecycle {
 /** What EngineLifecycle needs from the engine (internal). */
 export type EngineLifecycleContext = Pick<
     EngineContext,
-    'runService' | 'clock' | 'owner' | 'claimTtlMs' | 'onError' | 'emit' | 'executions' | 'deliveries' | 'deliveryControllers'
+    'runService' | 'effectService' | 'clock' | 'owner' | 'claimTtlMs' | 'onError' | 'emit' | 'executions' | 'deliveries' | 'deliveryControllers'
 > & {
+    /** The crash at which recover() fails a run; false for no limit. */
+    recoveryMaxCrashes: number | false;
+    /** The engine's finish() (a subclass may wrap it). */
+    finish(id: string, patch: Partial<Run>): Promise<Run | undefined>;
     queue: RunQueue;
     skills: IEngineSkills;
     /** The conversation capability, when the engine has one. */

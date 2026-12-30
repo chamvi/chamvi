@@ -53,6 +53,7 @@ function fullRun(id: string): Run {
         claim: { owner: 'w1', expiresAt: new Date(7_000) },
         taint: { at: new Date('2026-10-30T12:34:56.789Z'), source: 'tool:web_fetch' },
         cancelRequested: true,
+        crashes: 2,
         agentRevision: 'a'.repeat(64),
         startedAt: new Date(1_500),
         finishedAt: new Date(2_500),
@@ -118,7 +119,7 @@ export function describeRunRepositoryContract(input: RunRepositoryContractInput)
 
             const stored = (await runs.findOneById(testUuid('r1')))!;
 
-            for (const field of ['concurrencyKey', 'address', 'output', 'error', 'subtreeUsage', 'parentRunId', 'waiting', 'taint', 'claim', 'cancelRequested', 'agentRevision', 'conversation', 'startedAt', 'finishedAt']) {
+            for (const field of ['concurrencyKey', 'address', 'output', 'error', 'subtreeUsage', 'parentRunId', 'waiting', 'taint', 'claim', 'cancelRequested', 'crashes', 'agentRevision', 'conversation', 'startedAt', 'finishedAt']) {
                 expect(stored).not.toHaveProperty(field);
             }
         });
@@ -253,6 +254,7 @@ export function describeRunRepositoryContract(input: RunRepositoryContractInput)
                 status: RunStatus.RUNNING,
                 claim: undefined,
                 waiting: undefined,
+                crashes: 3,
                 updatedAt: new Date(3_000),
             });
             await runs.save(run);
@@ -262,6 +264,7 @@ export function describeRunRepositoryContract(input: RunRepositoryContractInput)
             expect(stored.status).toBe(RunStatus.RUNNING);
             expect(stored).not.toHaveProperty('claim');
             expect(stored).not.toHaveProperty('waiting');
+            expect(stored.crashes).toBe(3);
             expect(stored.updatedAt).toEqual(new Date(3_000));
             expect(stored.taint).toEqual(fullRun(testUuid('r1')).taint);
             expect(stored.subtreeUsage).toEqual({ inputTokens: 10, outputTokens: 5 });

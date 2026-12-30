@@ -141,6 +141,11 @@ export type Run = {
      */
     cancelRequested?: boolean;
     /**
+     * How often the run was found `running` with an expired claim (its process
+     * died or lost its lease); absent for none, never reset.
+     */
+    crashes?: number;
+    /**
      * The revision the agent was registered at when the run was created
      * (a folder agent's content hash); absent for an agent without one.
      */

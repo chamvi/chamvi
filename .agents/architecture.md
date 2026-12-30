@@ -49,7 +49,7 @@ running with an expired claim (crash) -> queued (recover) -> running
 - **Tool errors** go back to the model as tool-error results; only `FatalToolError` (and infrastructure or store failures) fail the run.
 - **Cancel**: aborts a local execution (`cancelled`), or marks a `queued`/`waiting` run cancelled. A run `running` on another replica (or `interrupted`) gets `cancelRequested: true`; the owner sees it in `recover()` on its next poll and aborts with stop `cancel`, and an execution that starts on such a run settles it `cancelled` without a model call. A cancel that races a pause (the abort cannot interrupt the `waiting` write) cancels the run the pause left waiting, without delivering the approval.
 - **Drain**: `drain({ timeoutMs })` stops every channel first, then stops polling and starting runs, waits for in-flight runs and approval deliveries within the same deadline (default 30 s), then aborts leftovers and marks executing runs `interrupted` with the claim released. Aborted approval deliveries stay unnotified and retryable; an abort-ignoring transport cannot hold drain until its separate claim TTL. `stop()` stops the channels, then only polling.
-- **Recovery**: `recover()` (on `start()` and every poll) claims each `running` or `interrupted` run whose claim expired or was released and requeues it; the next execution continues from the latest checkpoint. A step whose checkpoint never landed runs again.
+- **Recovery**: `recover()` (on `start()` and every poll) claims and requeues each `running` or `interrupted` run without a live claim; the next execution continues from the latest checkpoint. Expired claims count in `Run.crashes`; the limit fails the run (#452).
 
 ## Repository Contract
 

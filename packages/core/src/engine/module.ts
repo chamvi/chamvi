@@ -437,7 +437,8 @@ export class Engine implements IEngine {
 
     /**
      * Requeues every `running` or `interrupted` run whose claim expired (or was
-     * released), so its next execution resumes from the latest checkpoint.
+     * released), so its next execution resumes from the latest checkpoint; a
+     * run at its crash limit (`recoveryMaxCrashes`) is settled instead.
      * Runs executing here and runs with a live claim are left alone. Also runs
      * on every poll. Resolves the number of runs requeued.
      */

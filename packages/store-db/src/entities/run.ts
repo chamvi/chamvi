@@ -157,6 +157,13 @@ export class RunEntity {
     cancelRequested!: boolean | null;
 
     @Column({
+        name: 'crashes',
+        type: 'integer',
+        nullable: true,
+    })
+    crashes!: number | null;
+
+    @Column({
         name: 'conversation_scope_id',
         type: 'uuid',
         nullable: true,

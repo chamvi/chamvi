@@ -119,7 +119,7 @@ class Engine {
 | `cancel` | Cancels locally, in the store, or requests it from the owning replica | [Recovery](/guide/recovery#cancel) |
 | `approve` | Answers the current wait point by `approvalId`, once | [Approvals](/guide/approvals#answering) |
 | `tick` | Denies expired approvals and re-sends approval messages a channel has not delivered; runs every poll | [Approvals](/guide/approvals#asking-through-a-channel) |
-| `recover` | Requeues abandoned runs; runs on start and every poll | [Recovery](/guide/recovery#recovery) |
+| `recover` | Requeues abandoned runs and fails one at its crash limit; runs on start and every poll | [Recovery](/guide/recovery#recovery) |
 
 <<< ../../../core/src/engine/types.ts{ts}
 
@@ -129,6 +129,7 @@ class Engine {
 | `owner` | `` `${hostname}-${pid}` `` |
 | `concurrencyMaxRuns` | `4` |
 | `claimTtlMs` | `60_000`, renewed and polled every `claimTtlMs / 3` |
+| `recoveryMaxCrashes` | `5`, `false` for no limit ([Crash limit](/guide/recovery#crash-limit)) |
 | `clock` | `systemClock` |
 | `onError` | logs to `console.error` |
 
@@ -327,7 +328,7 @@ const systemClock: IClock;
 
 ## Errors
 
-`ChamviError`, `InvalidAgentDefinitionError`, `AgentNotFoundError`, `ChannelNotFoundError`, `ContextNotProvidedError`, `InvalidRunStateError`, `RunNotFoundError`, `ArtifactNotFoundError`, `BudgetExceededError`, `TimeoutError`, `FatalToolError`, `IncompleteResponseError`, `ToolNotAllowedError`, `ToolDeniedError`, `LeaseLostError`, `SandboxError`, `ValidationError` and `ErrorCode`:
+`ChamviError`, `InvalidAgentDefinitionError`, `AgentNotFoundError`, `ChannelNotFoundError`, `ContextNotProvidedError`, `InvalidRunStateError`, `RunNotFoundError`, `ArtifactNotFoundError`, `BudgetExceededError`, `TimeoutError`, `CrashLimitError`, `FatalToolError`, `IncompleteResponseError`, `ToolNotAllowedError`, `ToolDeniedError`, `LeaseLostError`, `SandboxError`, `ValidationError` and `ErrorCode`:
 
 <<< ../../../errors/src/constants.ts{ts}
 

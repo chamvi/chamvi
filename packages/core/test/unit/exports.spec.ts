@@ -240,6 +240,7 @@ describe('public api', () => {
         'toolPrepared',
         'runSource',
         'BudgetExceededError',
+        'CrashLimitError',
         'ArtifactNotFoundError',
         'RepositoryNotFoundError',
         'ToolNotAllowedError',
