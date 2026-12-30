@@ -16,9 +16,9 @@ import type { RunExecution } from './module.ts';
 
 /** Whether the step is only the provider's report of a context overflow a compaction may answer: no tool ran in it. */
 function isRefusedStep({
-    compaction, 
-    modelError, 
-    stepIndex, 
+    compaction,
+    modelError,
+    stepIndex,
 }: RunExecution, step: StepResult<ToolSet>): boolean {
     return compaction !== undefined &&
         stepIndex > 0 &&

@@ -620,11 +620,11 @@ describe('an ask and the run lifecycle', () => {
         const { content } = toOutputAsk({
             cause: {
                 issues: [{
-                    path: ['label'], 
-                    message: 'invalid', 
-                    values: ['secret'], 
-                }], 
-            }, 
+                    path: ['label'],
+                    message: 'invalid',
+                    values: ['secret'],
+                }],
+            },
         });
 
         expect(content).toContain('- label\n');
