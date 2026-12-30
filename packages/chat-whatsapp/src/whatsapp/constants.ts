@@ -12,7 +12,8 @@ export const WHATSAPP_ADAPTER_NAME = 'whatsapp';
  * Reconnect after an unexpected close: attempt n (0-based) waits
  * `min(maxMs, initialMs * factor^n)`, scaled by a random factor in
  * `1 ± jitter` and capped at `maxMs`; after `maxAttempts` failed attempts in
- * a row (an open resets the count) the connection stays disconnected.
+ * a row (an open resets the count) it goes on every `slowMs` (± jitter),
+ * without an end. A failing session store is given up after `maxAttempts`.
  */
 export const WHATSAPP_RECONNECT = Object.freeze({
     initialMs: 2000,
@@ -20,6 +21,7 @@ export const WHATSAPP_RECONNECT = Object.freeze({
     maxMs: 30_000,
     jitter: 0.25,
     maxAttempts: 12,
+    slowMs: 300_000,
 });
 
 /**
@@ -37,7 +39,7 @@ export const WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS = 5000;
 /** Auth persistence failed or did not finish in time (the lease stays fenced). */
 export const WHATSAPP_AUTH_ERROR_CODE = 'whatsapp_auth';
 
-/** The connection gave up: reconnects exhausted, or another client replaced the session. */
+/** The connection is down for longer: the fast reconnects failed, another client replaced the session, or the session store kept failing. */
 export const WHATSAPP_CONNECTION_ERROR_CODE = 'whatsapp_connection';
 
 /** WhatsApp logged the device out: it needs pairing again, nothing reconnects. */
