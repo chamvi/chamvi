@@ -96,12 +96,10 @@ export function createAuthupRemote(options: AuthupModuleOptions, timeoutMs: numb
             return data.realm_id;
         },
         client: async (name, realm) => {
-            // a client of its own: the entity APIs take no per-request authorization header
-            const lookup = new Client({ baseURL: url, timeout: timeoutMs });
-
-            lookup.setHeader('authorization', await authorizationHeader());
-
-            const { data } = await lookup.client.getMany({ filters: { name, realmId: realm }, pagination: { limit: 2 } });
+            const { data } = await client.client.getMany(
+                { filters: { name, realmId: realm }, pagination: { limit: 2 } },
+                { authorizationHeader: await authorizationHeader() },
+            );
 
             if (data.length !== 1 || typeof data[0]?.id !== 'string' || data[0].id.length === 0) {
                 throw new InvalidAgentDefinitionError(`authup: the permission client "${name}" does not resolve to one client of realm ${realm}.`);
