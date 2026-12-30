@@ -746,6 +746,48 @@ describe('WhatsApp connection: the retry budget of a reset, a reentrant close', 
         expect(world.sockets.sockets).toHaveLength(2);
     });
 
+    it('keeps a reset requested from the report that the fast attempts ran out', async () => {
+        const auth = createRecordingAuth();
+        const clock = new ControllableClock();
+        const resets: (boolean | undefined)[] = [];
+        let again: Promise<void> | undefined;
+        const connection = createWhatsAppConnection({
+            auth: {
+                supportsReset: true,
+                async acquire(signal, options) {
+                    resets.push(options?.reset);
+
+                    if (!again) {
+                        throw new Error('the store is down');
+                    }
+
+                    return auth.provider.acquire(signal, options);
+                },
+            },
+            socketFactory: createFakeSockets().factory,
+            onPairing: () => undefined,
+            onError: (error) => {
+                if ((error as Error).message.includes('times in a row')) {
+                    again = connection.reset();
+                }
+            },
+            onMessages: () => undefined,
+        });
+
+        await connection.connect({ signal: new AbortController().signal, clock });
+
+        for (let n = 0; n < WHATSAPP_RECONNECT.maxAttempts; n++) {
+            clock.advance(upperDelay(n));
+            await settle();
+        }
+
+        await again;
+
+        expect(resets).toHaveLength(WHATSAPP_RECONNECT.maxAttempts + 2);
+        expect(resets.at(-1)).toBe(true);
+        await connection.close();
+    });
+
     it('builds no lease and no socket after an onStatus closed the connection', async () => {
         const auth = createRecordingAuth();
         const sockets = createFakeSockets();

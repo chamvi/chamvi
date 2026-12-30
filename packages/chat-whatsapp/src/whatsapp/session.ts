@@ -60,10 +60,19 @@ export class WhatsAppSession extends WhatsAppGenerations {
         }
 
         run.failedAcquires += 1;
-        this.setRunStatus(run, 'failed');
 
         const { maxAttempts, slowMs } = WHATSAPP_RECONNECT;
-        const fastLeft = maxAttempts + 1 - run.failedAcquires;
+        const failed = run.failedAcquires;
+        const fastLeft = maxAttempts + 1 - failed;
+        const resetDropped = fastLeft === 0 && run.clearPending;
+
+        // a clear this late could wipe a session another process saved meanwhile;
+        // dropped before any callback runs, since one may ask for a new reset
+        if (resetDropped) {
+            run.clearPending = false;
+        }
+
+        this.setRunStatus(run, 'failed');
 
         // the slow attempts fail silently: they would log the same error for as long as the store is down
         if (fastLeft >= 0) {
@@ -73,11 +82,9 @@ export class WhatsAppSession extends WhatsAppGenerations {
         if (fastLeft === 0) {
             this.report(failure(
                 WHATSAPP_CONNECTION_ERROR_CODE,
-                `Acquiring the WhatsApp session failed ${run.failedAcquires} times in a row; retrying about every ${slowMs / 60_000} minutes${
-                    run.clearPending ? ' without the pending reset (reset again if it is still needed)' : ''}.`,
+                `Acquiring the WhatsApp session failed ${failed} times in a row; retrying about every ${slowMs / 60_000} minutes${
+                    resetDropped ? ' without the pending reset (reset again if it is still needed)' : ''}.`,
             ));
-            // a clear this late could wipe a session another process saved meanwhile
-            run.clearPending = false;
         }
 
         this.scheduleAcquire(run, fastLeft > 0 ? undefined : jittered(slowMs));
