@@ -271,9 +271,9 @@ export class RunExecution {
 
         this.stepLimit = this.budget.maxSteps + extraSteps;
 
-        // an ask was saved with a step left to answer it, which may have been an approval's extra one
-        if (isOutputAsk(this.initial.at(-1)!)) {
-            this.stepLimit = Math.max(this.stepLimit, this.stepIndex + 1);
+        // an ask saved at the limit had an approval's extra step left to answer it
+        if (this.stepIndex === this.budget.maxSteps && isOutputAsk(this.initial.at(-1)!)) {
+            this.stepLimit = this.budget.maxSteps + 1;
         }
 
         if (this.remainingSteps <= 0) {

@@ -83,13 +83,6 @@ class ModelCallWatch {
             return;
         }
 
-        // the answer is complete: a tool may run while the provider still holds its stream open
-        if (part.type === 'finish') {
-            this.left = false;
-
-            return;
-        }
-
         this.limit = part.type === 'reasoning-start' ? 'firstChunkMs' : 'chunkMs';
         this.left = this.limitMs();
     }
@@ -148,6 +141,8 @@ async function streamWatched(
     }
 
     const reader = result.stream.getReader();
+    let finished = false;
+
     const stream = new ReadableStream<ModelStreamPart>({
         async pull(controller) {
             let read: Awaited<ReturnType<typeof reader.read>>;
@@ -155,6 +150,14 @@ async function streamWatched(
             try {
                 read = await watch.wait(reader.read());
             } catch (error) {
+                if (finished && stalled.aborted) {
+                    // the answer is complete, the provider only never closed its stream
+                    reader.cancel(error).catch(() => {});
+                    controller.close();
+
+                    return;
+                }
+
                 execution.modelError = { error };
 
                 if (!stalled.aborted) {
@@ -179,6 +182,7 @@ async function streamWatched(
                 execution.modelError = { error: read.value.error };
             }
 
+            finished ||= read.value.type === 'finish';
             watch.received(read.value);
             controller.enqueue(read.value);
         },

@@ -573,6 +573,27 @@ describe('an ask and the run lifecycle', () => {
         expect((await stateOf(services, runId)).run).toMatchObject({ status: 'failed', error: { code: 'validation_error' } });
     });
 
+    it('gives an ask no step beyond a lowered limit', async () => {
+        const model = hangingAfter([callTurn('small', 10), textTurn(INVALID)]);
+        const { engine, services } = make({ model, budget: { maxSteps: 3 } }, { owner: 'A' });
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await vi.waitFor(() => expect(model.doStreamCalls).toHaveLength(3));
+        await engine.drain({ timeoutMs: 20 });
+
+        const secondModel = mockModel([textTurn(VALID)]);
+        const second = make({ model: secondModel, budget: { maxSteps: 1 } }, { services, owner: 'B' });
+
+        await second.engine.start();
+        await second.engine.idle();
+
+        expect(secondModel.doStreamCalls).toHaveLength(0);
+        expect((await stateOf(services, runId)).run.status).toBe('failed');
+    });
+
     it('names the choices, bounds and format the schema expects', () => {
         const schema = z.object({
             label: z.enum(['bug', 'feature']),
@@ -592,6 +613,21 @@ describe('an ask and the run lifecycle', () => {
         expect(content).toContain('- count: expected at least 3\n');
         expect(content).toContain('- share: expected less than 1\n');
         expect(content).toContain('- mail: expected format email\n');
+        expect(content).not.toContain('secret');
+    });
+
+    it('takes the choices of a Zod issue only: another library may list the refused values', () => {
+        const { content } = toOutputAsk({
+            cause: {
+                issues: [{
+                    path: ['label'], 
+                    message: 'invalid', 
+                    values: ['secret'], 
+                }], 
+            }, 
+        });
+
+        expect(content).toContain('- label\n');
         expect(content).not.toContain('secret');
     });
 

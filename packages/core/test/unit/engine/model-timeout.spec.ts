@@ -443,9 +443,13 @@ describe('watchExecutionModel', () => {
         expect(cancelled).toHaveBeenCalledOnce();
     });
 
-    it('runs no timer after the finish part, though the provider keeps its stream open', async () => {
+    it('ends a finished answer whose provider keeps the stream open, without an error', async () => {
         const provider = handModel();
-        const { clock, watched } = watch(provider.model);
+        const {
+            clock,
+            execution,
+            watched,
+        } = watch(provider.model);
         const reader = (await watched.doStream({ prompt: [] })).stream.getReader();
 
         await provider.send(FINISH);
@@ -454,9 +458,21 @@ describe('watchExecutionModel', () => {
         const read = reader.read();
 
         await flush();
-        expect(clock.pending).toBe(0);
-        await provider.close();
+        clock.advance(CHUNK);
         expect((await read).done).toBe(true);
+        expect(execution.modelError).toBeUndefined();
+        expect(clock.pending).toBe(0);
+    });
+
+    it('completes a run whose provider keeps the stream open after its answer', async () => {
+        const provider = handModel();
+        const { advance, current } = await run({ model: provider.model });
+
+        await provider.send(START, { type: 'text-start', id: 't' }, delta('done'), { type: 'text-end', id: 't' }, FINISH);
+        expect((await current()).status).toBe('running');
+
+        await advance(CHUNK);
+        expect(await current()).toMatchObject({ status: 'completed', output: 'done' });
     });
 
     it('stops the timer and the provider when the reader cancels', async () => {

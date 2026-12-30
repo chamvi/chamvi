@@ -16,7 +16,10 @@ export function isOutputAsk(message: ModelMessage): boolean {
     return message.role === 'user' && message.providerOptions?.chamvi?.outputAsk === true;
 }
 
-/** What the schema expects, from the fields of an issue that hold its side only (Zod's, and `expected` of others). */
+/**
+ * What the schema expects: `expected`, else the constraint of a Zod issue. Only
+ * known codes count, since a field of another library's issue may hold the value.
+ */
 function expectationOf(issue: unknown): string | undefined {
     if (!isObject(issue)) {
         return undefined;
@@ -26,19 +29,25 @@ function expectationOf(issue: unknown): string | undefined {
         return issue.expected;
     }
 
-    if (Array.isArray(issue.values)) {
-        return `one of ${issue.values.map((value) => (typeof value === 'string' ? JSON.stringify(value) : String(value))).join(', ')}`;
+    switch (issue.code) {
+        case 'invalid_value': {
+            return Array.isArray(issue.values) ?
+                `one of ${issue.values.map((value) => (typeof value === 'string' ? JSON.stringify(value) : String(value))).join(', ')}` :
+                undefined;
+        }
+        case 'too_small': {
+            return `${issue.inclusive === false ? 'more than' : 'at least'} ${String(issue.minimum)}`;
+        }
+        case 'too_big': {
+            return `${issue.inclusive === false ? 'less than' : 'at most'} ${String(issue.maximum)}`;
+        }
+        case 'invalid_format': {
+            return `format ${String(issue.format)}`;
+        }
+        default: {
+            return undefined;
+        }
     }
-
-    if (issue.minimum !== undefined) {
-        return `${issue.inclusive === false ? 'more than' : 'at least'} ${String(issue.minimum)}`;
-    }
-
-    if (issue.maximum !== undefined) {
-        return `${issue.inclusive === false ? 'less than' : 'at most'} ${String(issue.maximum)}`;
-    }
-
-    return typeof issue.format === 'string' ? `format ${issue.format}` : undefined;
 }
 
 /** One line per issue: its path and what the schema expects, never its message, which may quote the value. */
