@@ -21,6 +21,7 @@ import {
     failure,
     heldElsewhere,
     isHeld,
+    jittered,
     noop,
     resetUnsupported,
     untilAborted,
@@ -60,18 +61,23 @@ export class WhatsAppSession extends WhatsAppGenerations {
 
         run.failedAcquires += 1;
         this.setRunStatus(run, 'failed');
-        this.report(failure(WHATSAPP_AUTH_ERROR_CODE, message, error));
 
-        if (run.failedAcquires > WHATSAPP_RECONNECT.maxAttempts) {
-            this.report(failure(
-                WHATSAPP_CONNECTION_ERROR_CODE,
-                `Acquiring the WhatsApp session failed ${run.failedAcquires} times in a row; reset or restart the channel to try again.`,
-            ));
+        const { maxAttempts, slowMs } = WHATSAPP_RECONNECT;
+        const fastLeft = maxAttempts + 1 - run.failedAcquires;
 
-            return;
+        // the slow attempts fail silently: they would log the same error for as long as the store is down
+        if (fastLeft >= 0) {
+            this.report(failure(WHATSAPP_AUTH_ERROR_CODE, message, error));
         }
 
-        this.scheduleAcquire(run);
+        if (fastLeft === 0) {
+            this.report(failure(
+                WHATSAPP_CONNECTION_ERROR_CODE,
+                `Acquiring the WhatsApp session failed ${run.failedAcquires} times in a row; retrying about every ${slowMs / 60_000} minutes.`,
+            ));
+        }
+
+        this.scheduleAcquire(run, fastLeft > 0 ? undefined : jittered(slowMs));
     }
 
     protected onLost(generation: WhatsAppGeneration) {
@@ -245,9 +251,7 @@ export class WhatsAppSession extends WhatsAppGenerations {
         }
     }
 
-    protected scheduleAcquire(run: WhatsAppConnectionRun) {
-        const delay = backoff(run.retries);
-
+    protected scheduleAcquire(run: WhatsAppConnectionRun, delay = backoff(run.retries)) {
         run.retries += 1;
         run.retry = run.clock.setTimeout(() => {
             delete run.retry;

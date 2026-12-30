@@ -245,17 +245,23 @@ describe('WhatsApp connection: held elsewhere, reset, status', () => {
         expect(fixture.setup.status()).toBe('stopped');
     });
 
-    it('a failed acquire sets failed and retries until the attempts run out', async () => {
+    it('a failed acquire sets failed and is retried, slowly after the fast attempts, until the store is back', async () => {
         const clock = new ControllableClock();
+        const auth = createRecordingAuth();
         let attempts = 0;
+        let down = true;
         const fixture = createWhatsAppFixture({
             patch: {
                 clock,
                 auth: {
-                    acquire: async () => {
+                    acquire: async (signal, options) => {
                         attempts += 1;
 
-                        throw new Error('the store is down');
+                        if (down) {
+                            throw new Error('the store is down');
+                        }
+
+                        return auth.provider.acquire(signal, options);
                     },
                 },
             },
@@ -277,6 +283,21 @@ describe('WhatsApp connection: held elsewhere, reset, status', () => {
             ...Array.from({ length: WHATSAPP_RECONNECT.maxAttempts + 1 }, () => WHATSAPP_AUTH_ERROR_CODE),
             WHATSAPP_CONNECTION_ERROR_CODE,
         ]);
+
+        const slowMax = WHATSAPP_RECONNECT.slowMs * (1 + WHATSAPP_RECONNECT.jitter);
+        const reported = fixture.errors.length;
+
+        clock.advance(slowMax);
+        await settle();
+        expect(attempts).toBe(WHATSAPP_RECONNECT.maxAttempts + 2);
+        // a slow attempt that fails is not reported again
+        expect(fixture.errors).toHaveLength(reported);
+
+        down = false;
+        clock.advance(slowMax);
+        await settle();
+        expect(fixture.sockets.sockets).toHaveLength(1);
+        expect(fixture.setup.status()).toBe('connecting');
     });
 
     it('logged out, then reset: the session is cleared and a new QR arrives through onPairing', async () => {

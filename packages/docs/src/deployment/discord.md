@@ -34,7 +34,7 @@ Before a live cutover:
 | Login refused: invalid or empty token, or the token provider throws | Status `failed`, `discord_auth` (without the token or the provider's message), no retry |
 | Disallowed intents (close 4014) | Status `failed`, `discord_connection` naming the Message Content intent, no retry |
 | Session invalidated, or another close discord.js does not recover from | Status `failed`, `discord_connection`, no retry until the channel restarts |
-| Any other login failure (network) | The client is destroyed and a new one logs in after `min(30 s, 2 s * 1.8^n)` ±25 % on the clock, at most 12 times in a row (reset by a ready), then `discord_connection` |
+| Any other login failure (network) | The client is destroyed and a new one logs in after `min(30 s, 2 s * 1.8^n)` ±25 % on the clock, 12 times in a row (reset by a ready), then one `discord_connection` report and an attempt about every 5 minutes, without an end |
 | Disconnect or reconnect of an established session | discord.js resumes or reconnects by itself; status `connecting` while it does, `connected` again on resume (`disconnected` only between a failed login and its retry) |
 | Stop | Detaches the listeners and destroys the client within `DISCORD_SHUTDOWN_TIMEOUT_MS` (30 s); a login still pending is dropped, and nothing connects after the stop |
 
@@ -69,7 +69,7 @@ function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup; // @c
 const DISCORD_ADAPTER_NAME: 'discord';
 const DISCORD_API_URL: 'https://discord.com/api/v10';
 const DISCORD_TEXT_MAX_CHARS: 2000;
-const DISCORD_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12 };
+const DISCORD_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12; slowMs: 300_000 };
 const DISCORD_SHUTDOWN_TIMEOUT_MS: 30_000;
 // error codes: 'discord_auth', 'discord_connection' (DISCORD_*_ERROR_CODE)
 ```

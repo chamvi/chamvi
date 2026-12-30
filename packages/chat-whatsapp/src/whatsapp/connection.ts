@@ -18,7 +18,7 @@ import type { WhatsAppConnection, WhatsAppConnectionOptions } from './types.ts';
  * `connect` resolves once its first acquire settled: a refused acquire
  * (ConnectionHeldError, by code) sets `held-elsewhere` and retries on the
  * clock with the WHATSAPP_RECONNECT backoff and no attempt cap; any other
- * acquire failure sets `failed` and retries up to `maxAttempts`. A lease the
+ * acquire failure sets `failed` and retries, slowly after `maxAttempts`. A lease the
  * provider reports lost ends the socket and waits for the session the same
  * way. `reset` closes the current generation (socket, flush, release), then
  * acquires again with `reset: true`: the provider empties the session only
