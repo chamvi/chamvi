@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { ModelMessage } from 'ai';
 import { rewrittenAt } from '../../../checkpoint/helpers.ts';
 import { isOutOfTokens } from '../../budget.ts';
 import { incompleteOutput } from '../helpers/index.ts';
@@ -14,20 +15,42 @@ import { OUTPUT_ASK_MAX } from './constants.ts';
 import { isOutputAsk, toOutputAsk } from './message.ts';
 
 /**
- * Asks the model for another final answer when the agent's `output` refuses
- * the one it gave; false when the run settles with what `result` holds. The
- * ask replaces the checkpoint of the last step, so a recovery resumes with
- * it, and the stored asks are the count.
+ * Stores an ask for another final answer after the output refused the last one
+ * with `error`; undefined when the run has none left (or was lost). The ask
+ * replaces the checkpoint of the last step, so a recovery resumes with it, and
+ * the stored asks are the count.
  */
-export async function askForOutput(execution: RunExecution, result: ExecutionStreamResult): Promise<boolean> {
-    const {
-        ctx,
-        budget,
-        usage,
-    } = execution;
+export async function saveOutputAsk(execution: RunExecution, error: unknown): Promise<ModelMessage | undefined> {
+    const messages = [...execution.initial, ...execution.responseMessages];
+    const asks = messages.filter((message) => isOutputAsk(message)).length;
 
     if (
-        !ctx.agent.definition.output ||
+        execution.remainingSteps <= 0 ||
+        isOutOfTokens(execution.budget, execution.usage) ||
+        asks >= OUTPUT_ASK_MAX
+    ) {
+        return undefined;
+    }
+
+    const ask = toOutputAsk(error);
+    const saved = await execution.saveCheckpoint({
+        stepIndex: execution.stepIndex - 1,
+        messages: [...messages, ask],
+        ...(execution.lastFinishReason !== undefined ? { finishReason: execution.lastFinishReason } : {}),
+        createdAt: rewrittenAt(execution.revision!, new Date(execution.ctx.clock.now())),
+    });
+
+    // refused only for a lost run, whose execution is aborted
+    return saved ? ask : undefined;
+}
+
+/**
+ * Asks the model for another final answer when the agent's `output` refuses
+ * the one it gave; false when the run settles with what `result` holds.
+ */
+export async function askForOutput(execution: RunExecution, result: ExecutionStreamResult): Promise<boolean> {
+    if (
+        !execution.ctx.agent.definition.output ||
         execution.fatal ||
         execution.paused ||
         incompleteOutput(result.finishReason)
@@ -43,35 +66,18 @@ export async function askForOutput(execution: RunExecution, result: ExecutionStr
         refused = { error };
     }
 
-    const messages = [...execution.initial, ...execution.responseMessages];
-    const asks = messages.filter((message) => isOutputAsk(message)).length;
-
-    if (
-        !refused ||
-        execution.signal.aborted ||
-        execution.remainingSteps <= 0 ||
-        isOutOfTokens(budget, usage) ||
-        asks >= OUTPUT_ASK_MAX
-    ) {
+    if (!refused || execution.signal.aborted) {
         return false;
     }
 
-    const ask = toOutputAsk(refused.error);
-
     try {
-        const saved = await execution.saveCheckpoint({
-            stepIndex: execution.stepIndex - 1,
-            messages: [...messages, ask],
-            ...(execution.lastFinishReason !== undefined ? { finishReason: execution.lastFinishReason } : {}),
-            createdAt: rewrittenAt(execution.revision!, new Date(ctx.clock.now())),
-        });
+        const ask = await saveOutputAsk(execution, refused.error);
 
-        // refused only for a lost run, whose execution is aborted
-        if (saved) {
+        if (ask) {
             execution.responseMessages.push(ask);
         }
 
-        return saved;
+        return ask !== undefined;
     } catch (error) {
         // like a failed write of a step end: the run settles with it
         execution.fatal = { error };
