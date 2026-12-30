@@ -15,18 +15,19 @@ import { createKeyedQueue } from './helpers/index.ts';
 import { bashKillTool, bashOutputTool } from './jobs.ts';
 import { globTool, grepTool, listFilesTool } from './search.ts';
 import { bashTool } from './shell.ts';
+import { verifyRepositoryTool } from './verify/module.ts';
 import { OUTPUT_LOG_MAX_BYTES } from './constants.ts';
 import type { CodingToolsOptions, CodingWorkspaces } from './types.ts';
 
 /**
  * The coding tools: read_file, write_file, edit_file, grep, list_files,
- * bash and git_diff. Each works in a workspace of the calling run
+ * bash, git_diff and, opt-in, verify_repository. Each works in a workspace of the calling run
  * (`context.run.runId`), named by its optional `workspace` id or the run's
  * only one. Plain chamvi tools, not effect tools: a workspace dies with
  * its process, so a recorded result would outlive it. write_file and
  * edit_file of one file run one after the other (the AI SDK runs a step's
  * calls at once), so parallel edits of one file all apply.
- * `outputLogMaxBytes` caps each output log of bash (default
+ * `outputLogMaxBytes` caps each output log of bash and verify_repository (default
  * `OUTPUT_LOG_MAX_BYTES`).
  */
 export function codingTools(workspaces: CodingWorkspaces, options: CodingToolsOptions = {}): ToolSet {
@@ -40,6 +41,10 @@ export function codingTools(workspaces: CodingWorkspaces, options: CodingToolsOp
 
     if (options.repositoryInstructions !== undefined && typeof options.repositoryInstructions !== 'boolean') {
         throw new InvalidAgentDefinitionError('codingTools() repositoryInstructions must be a boolean.');
+    }
+
+    if (options.verifyRepository !== undefined && typeof options.verifyRepository !== 'boolean') {
+        throw new InvalidAgentDefinitionError('codingTools() verifyRepository must be a boolean.');
     }
 
     const outputLogMaxBytes = options.outputLogMaxBytes ?? OUTPUT_LOG_MAX_BYTES;
@@ -62,5 +67,6 @@ export function codingTools(workspaces: CodingWorkspaces, options: CodingToolsOp
         bash_output: bashOutputTool(workspaces, outputLogMaxBytes),
         bash_kill: bashKillTool(workspaces),
         git_diff: gitDiffTool(workspaces),
+        ...(options.verifyRepository ? { verify_repository: verifyRepositoryTool(workspaces, outputLogMaxBytes) } : {}),
     };
 }

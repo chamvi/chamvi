@@ -14,7 +14,13 @@ export type CodingToolsOptions = {
     /** Attach current path-scoped repository guidance to text reads. Default true. */
     repositoryInstructions?: boolean;
     /**
-     * Bytes one output log of `bash` may grow to (per stream). A call whose
+     * Add `verify_repository`. Default false: it runs the repository's own
+     * scripts, which the agent can edit, so an approval on `bash` alone does
+     * not cover it.
+     */
+    verifyRepository?: boolean;
+    /**
+     * Bytes one output log of `bash` or `verify_repository` may grow to (per stream). A call whose
      * log passes it is killed (`outputCapped: true`) and the log cut back to
      * it. Default `OUTPUT_LOG_MAX_BYTES` (64 MiB).
      */
@@ -186,4 +192,35 @@ export type GitDiffResult = {
     status: string;
     diff: string;
     truncated: boolean;
+};
+
+export type VerifyRepositoryOptions = {
+    /** Time for all checks together, at most `EXEC_TIMEOUT_MAX_MS`. Default 25 minutes. */
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    /** Default `OUTPUT_LOG_MAX_BYTES`. */
+    outputLogMaxBytes?: number;
+};
+
+/** One command of `verify_repository`. The fields from `exitCode` on are set when it ran and did not pass. */
+export type VerifyCheck = {
+    /** The command line, or `<binary>, else mise use -g <tool>` for a tool installed when it is missing. */
+    name: string;
+    /** `not run` when the time was spent before it. */
+    result: 'passed' | 'failed' | 'timed out' | 'not run';
+    durationMs?: number;
+    exitCode?: number;
+    /** The end of stdout. */
+    stdout?: string;
+    stderr?: string;
+    /** `~/.chamvi/out/<id>.stdout.log`: the whole stdout. */
+    stdoutLog?: string;
+    stderrLog?: string;
+};
+
+export type VerifyRepositoryResult = {
+    /** True when there were checks and all passed. */
+    ok: boolean;
+    /** In the order they ran; empty when no known command was found. */
+    checks: VerifyCheck[];
 };

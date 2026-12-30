@@ -11,11 +11,11 @@ import type { Tool } from 'ai';
 import type { ToolTrust } from '@chamvi/core';
 import type { IWorkspace } from '@chamvi/sandbox';
 
-const READERS = ['read_file', 'grep', 'list_files', 'glob', 'git_diff', 'bash', 'bash_output'];
+const READERS = ['read_file', 'grep', 'list_files', 'glob', 'git_diff', 'bash', 'bash_output', 'verify_repository'];
 
 describe('coding tool trust classification', () => {
     it('taints every read and shell result, repo-backed or repo-less, never as outbound', () => {
-        const tools = codingTools({ get: async () => ({ info: {} }) as IWorkspace });
+        const tools = codingTools({ get: async () => ({ info: {} }) as IWorkspace }, { verifyRepository: true });
 
         for (const name of READERS) {
             const { trust } = (tools[name] as Tool & { trust: ToolTrust });

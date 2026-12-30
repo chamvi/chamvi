@@ -78,6 +78,7 @@ The coding tools are not yours to edit, so the approval for `bash` sits in the a
 | `bash_output` | coding | New output and the status of a background job, from a byte offset |
 | `bash_kill` | coding | Stops a background job and every process it started |
 | `git_diff` | coding | `git status --short` and the unified diff |
+| `verify_repository` | coding | Only with `codingTools(workspaces, { verifyRepository: true })`; gate it like `bash`, it runs the repository's scripts. Builds and tests the repository with the commands its root files name; each check passed, failed, timed out or not run |
 
 The coding tools take an optional `workspace` id; omitted, they use the run's only workspace. The model sees every workspace at `/workspace`, whatever the provider maps it to. See the [`@chamvi/coding` reference](/reference/coding) for inputs and results.
 

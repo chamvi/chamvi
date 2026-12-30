@@ -57,9 +57,11 @@ function reportError(result: ExecResult): SandboxError {
 }
 
 /** Runs one foreground command and reads its report (again, after a timeout killed the script). */
-async function runCommand(
+export async function runCommand(
     workspace: IWorkspace,
     input: {
+        /** The inner shell's script; default `INNER_SCRIPT`, which keeps the state between calls. */
+        script?: string;
         command: string;
         cwd?: string;
         timeoutMs: number;
@@ -71,7 +73,7 @@ async function runCommand(
     const cap = String(input.outputLogMaxBytes);
     const budget = String(input.outputLogMaxBytes * OUTPUT_LOGS_BUDGET_CAPS);
     const result = await workspace.exec(
-        ['sh', '-c', BASH_SCRIPT, 'sh', INNER_SCRIPT, input.command, id, input.cwd ?? '', cap, budget],
+        ['sh', '-c', BASH_SCRIPT, 'sh', input.script ?? INNER_SCRIPT, input.command, id, input.cwd ?? '', cap, budget],
         { timeoutMs: input.timeoutMs, signal: input.signal },
     );
 

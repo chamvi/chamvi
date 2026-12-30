@@ -82,7 +82,7 @@ The tools are plain tools you did not write, so the gate lives in the agent's `b
 
 ## Tools
 
-`codingTools(workspaces, { outputLogMaxBytes?, repositoryInstructions? })` returns a plain AI SDK `ToolSet`. Paths are relative to the workspace root or start with `/workspace/`; anything that leaves the root is a tool error.
+`codingTools(workspaces, { outputLogMaxBytes?, repositoryInstructions?, verifyRepository? })` returns a plain AI SDK `ToolSet`. Paths are relative to the workspace root or start with `/workspace/`; anything that leaves the root is a tool error.
 
 | Tool | Input | Result |
 |---|---|---|
@@ -97,8 +97,27 @@ The tools are plain tools you did not write, so the gate lives in the agent's `b
 | `bash_output` | `{ job, offset?, workspace? }` | `{ job, status, exitCode?, output, offset, nextOffset, size, truncated, outputCapped }`: a background job's output from a byte offset (at most 32 KiB) and its status (`running`, `exited`, `killed`, `lost`); a job whose output passes `outputLogMaxBytes` is killed (`outputCapped: true`) |
 | `bash_kill` | `{ job, workspace? }` | `{ job, status, exitCode? }`: stops the job and every process it started |
 | `git_diff` | `{ staged?, path?, workspace? }` | `{ status, diff, truncated }`: `git status --short` and the unified diff (of the index with `staged`) |
+| `verify_repository` | `{ timeoutMs?, workspace? }` | Only with `verifyRepository: true`. `{ ok, checks }`: installs, lints, tests and builds the repository with the commands its root files name; each check is `passed`, `failed`, `timed out` or `not run`, with the end of the output when it did not pass |
 
 `git_diff`, `list_files` and `grep` (with git grep) read paths literally, so a path like `:!src` names a file and is never pathspec magic. `bash` keeps its state through an `EXIT` trap: a command that sets its own `EXIT` trap replaces it, so that call's working directory and exports are not kept. On a manager with git credentials the edit tools read the raw file (`IWorkspace.readFileRaw`): they match oldString against the redacted text the model read (`redactedSpans`), refuse an edit that touches a `[redacted]` span and put every untouched token back byte for byte, so an oldString can neither probe a token nor write `[redacted]` back; their errors never echo file text. A model mistake (an unknown file, an `oldString` that is missing or ambiguous, a bad path) comes back as a tool error it can correct; a broken sandbox is a `SandboxError` tool error, never a failed run.
+
+## Verifying a repository
+
+`codingTools(workspaces, { verifyRepository: true })` adds `verify_repository`. It is off by default: it runs the repository's own scripts, which the agent can edit, so an approval on `bash` alone does not cover it. Where `bash` waits for a human, let `verify_repository` wait too.
+
+It finds out how to build and test a checkout; `verifyRepository(workspace, options?)` is the same as a function, e.g. for a gate before a push. It reads the root files only:
+
+| Root file | Runs |
+|---|---|
+| `mise.toml`, `.mise.toml` with a `lint`, `typecheck`, `test` or `build` task | `mise run <task>` for each, instead of the commands below |
+| `package.json` with one of those scripts | `npm ci` (`npm install --no-package-lock` without a lockfile), then `npm run <script>` for each |
+| `Cargo.toml` | `cargo build`, `cargo test` |
+| `go.mod` | `go build ./...`, `go test ./...` |
+| `build.sbt` | `sbt -batch test` |
+| `pom.xml` | `mvn -B verify` |
+| `build.gradle`, `build.gradle.kts` | `sh gradlew build`, or `gradle build` without a wrapper |
+
+A version file (`.nvmrc`, `.tool-versions`, `rust-toolchain.toml`, ...) runs `mise install` first, and a missing tool is installed with `mise use -g`, so the image needs [mise](https://mise.jdx.dev) or the tools themselves; `ghcr.io/chamvi/sandbox-dev` has mise. A repository with a pnpm, yarn or bun lockfile gets no npm checks: give it mise tasks. Finding nothing to check is `ok: false` with an empty `checks`. The checks run with `CI=true` and without the variables exported in `bash`; a failed one does not stop the later ones, and all share one deadline (25 minutes by default, at most 30).
 
 ## Repository instructions
 
@@ -142,9 +161,10 @@ The package ships the contract only; backends are planned.
 | `READ_MAX_LINES`, `READ_MAX_CHARS` | constant | `2_000`, `65_536` |
 | `SEARCH_MAX_RESULTS`, `LIST_MAX_RESULTS` | constant | `500`, `5_000` |
 | `LINE_MAX_CHARS` | constant | `500` |
+| `verifyRepository(workspace, { timeoutMs?, signal?, outputLogMaxBytes? }?)` | function | Runs the checks of [`verify_repository`](#verifying-a-repository) |
 | `OUTPUT_LOG_MAX_BYTES` | constant | `64 * 1_048_576` (64 MiB), the default `outputLogMaxBytes` of `codingTools()` |
 
-Types: `CodingWorkspaces`, `CodingToolsOptions`, `ReadFileResult`, `ReadFileBinaryResult`, `ReadFileImageResult`, `WriteFileResult`, `EditFileResult`, `MultiEditResult`, `GrepEngine`, `GrepMatch`, `GrepResult`, `GlobResult`, `ListFilesResult`, `BashResult`, `BashJobResult`, `BashJobStatus`, `BashOutputResult`, `BashKillResult`, `GitDiffResult`, `ICodingBackend`, `CodingTask`, `CodingResult`, `CodingBudget`.
+Types: `CodingWorkspaces`, `CodingToolsOptions`, `VerifyRepositoryOptions`, `VerifyRepositoryResult`, `VerifyCheck`, `ReadFileResult`, `ReadFileBinaryResult`, `ReadFileImageResult`, `WriteFileResult`, `EditFileResult`, `MultiEditResult`, `GrepEngine`, `GrepMatch`, `GrepResult`, `GlobResult`, `ListFilesResult`, `BashResult`, `BashJobResult`, `BashJobStatus`, `BashOutputResult`, `BashKillResult`, `GitDiffResult`, `ICodingBackend`, `CodingTask`, `CodingResult`, `CodingBudget`.
 
 ## License
 

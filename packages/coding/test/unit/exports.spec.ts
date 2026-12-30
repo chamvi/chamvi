@@ -52,6 +52,12 @@ describe('public api', () => {
         ]);
     });
 
+    it('adds verify_repository only when asked: it runs repository code past an approval on bash', () => {
+        expect(Object.keys(coding.codingTools(manager, { verifyRepository: false }))).not.toContain('verify_repository');
+        expect(Object.keys(coding.codingTools(manager, { verifyRepository: true }))).toContain('verify_repository');
+        expect(() => coding.codingTools(manager, { verifyRepository: 'yes' as never })).toThrow(InvalidAgentDefinitionError);
+    });
+
     it('refuses a missing workspace manager', () => {
         expect(() => coding.codingTools(undefined as never)).toThrow(InvalidAgentDefinitionError);
         expect(() => coding.codingTools({} as never)).toThrow(InvalidAgentDefinitionError);
@@ -66,7 +72,7 @@ describe('public api', () => {
     });
 
     it('are chamvi tools and not effect tools', () => {
-        for (const tool of Object.values(coding.codingTools(manager))) {
+        for (const tool of Object.values(coding.codingTools(manager, { verifyRepository: true }))) {
             expect(tool.contextSchema).toBe(toolContextSchema);
             expect(EFFECT in tool).toBe(false);
         }
@@ -81,6 +87,7 @@ describe('public api', () => {
             'READ_MAX_LINES',
             'SEARCH_MAX_RESULTS',
             'codingTools',
+            'verifyRepository',
         ]);
     });
 
