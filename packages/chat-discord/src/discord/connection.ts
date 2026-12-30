@@ -127,12 +127,16 @@ function closeCodeOf(event: unknown): number | undefined {
     return isObject(event) && typeof event.code === 'number' ? event.code : undefined;
 }
 
+/** `ms` scaled by a random factor in `1 ± jitter`. */
+function jittered(ms: number): number {
+    return Math.round(ms * (1 + DISCORD_RECONNECT.jitter * (2 * Math.random() - 1)));
+}
+
 /** The wait before retry `n` (0-based), see DISCORD_RECONNECT. */
 function backoff(n: number): number {
     const base = Math.min(DISCORD_RECONNECT.maxMs, DISCORD_RECONNECT.initialMs * DISCORD_RECONNECT.factor ** n);
-    const scaled = base * (1 + DISCORD_RECONNECT.jitter * (2 * Math.random() - 1));
 
-    return Math.max(1, Math.min(DISCORD_RECONNECT.maxMs, Math.round(scaled)));
+    return Math.max(1, Math.min(DISCORD_RECONNECT.maxMs, jittered(base)));
 }
 
 /** `promise`, or the signal's reason once it aborts first. */
@@ -181,8 +185,8 @@ function destroyOf(client: DiscordClient): Promise<void> {
  * discord.js client's login; client and shard events alone set the status,
  * and discord.js resumes and reconnects by itself. Only a transient login
  * failure makes a new client, with backoff on the clock (the token read
- * again). An invalid or empty token, a failing token provider, disallowed
- * intents, an invalidated session or exhausted retries end in `failed`,
+ * again), without an end. An invalid or empty token, a failing token
+ * provider, disallowed intents or an invalidated session end in `failed`,
  * reported once. `close` (idempotent per connect, also run by the connect's
  * abort) stops the retry, detaches every listener and destroys the client
  * within DISCORD_SHUTDOWN_TIMEOUT_MS (30 s). No error carries the token or a
@@ -398,16 +402,16 @@ export function createDiscordConnection(options: DiscordConnectionOptions): Disc
     };
 
     scheduleRetry = (generation: Generation) => {
-        if (generation.failures >= DISCORD_RECONNECT.maxAttempts) {
-            fail(generation, {
-                code: DISCORD_CONNECTION_ERROR_CODE,
-                message: `Discord did not connect after ${DISCORD_RECONNECT.maxAttempts} retries; restart the channel to try again.`,
-            });
+        const { maxAttempts, slowMs } = DISCORD_RECONNECT;
 
-            return;
+        if (generation.failures === maxAttempts) {
+            report(failure(
+                DISCORD_CONNECTION_ERROR_CODE,
+                `Discord did not connect after ${maxAttempts} retries; retrying about every ${slowMs / 60_000} minutes.`,
+            ));
         }
 
-        const delay = backoff(generation.failures);
+        const delay = generation.failures < maxAttempts ? backoff(generation.failures) : jittered(slowMs);
 
         generation.failures += 1;
         generation.timer = generation.clock.setTimeout(() => {

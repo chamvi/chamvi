@@ -34,7 +34,7 @@ Before a live cutover:
 | Login refused: invalid or empty token, or the token provider throws | Status `failed`, `discord_auth` (without the token or the provider's message), no retry |
 | Disallowed intents (close 4014) | Status `failed`, `discord_connection` naming the Message Content intent, no retry |
 | Session invalidated, or another close discord.js does not recover from | Status `failed`, `discord_connection`, no retry until the channel restarts |
-| Any other login failure (network) | The client is destroyed and a new one logs in after `min(30 s, 2 s * 1.8^n)` ±25 % on the clock, at most 12 times in a row (reset by a ready), then `discord_connection` |
+| Any other login failure (network) | The client is destroyed and a new one logs in after `min(30 s, 2 s * 1.8^n)` ±25 % on the clock, 12 times in a row (reset by a ready), then one `discord_connection` report and an attempt about every 5 minutes, without an end |
 | Disconnect or reconnect of an established session | discord.js resumes or reconnects by itself; status `connecting` while it does, `connected` again on resume (`disconnected` only between a failed login and its retry) |
 | Stop | Detaches the listeners and destroys the client within `DISCORD_SHUTDOWN_TIMEOUT_MS` (30 s); a login still pending is dropped, and nothing connects after the stop |
 
@@ -47,7 +47,7 @@ With `discordModule()`, saving the connection again on the dashboard [retries a 
 With `discordModule()`, a change saved on the dashboard (token, application id, allowlists, require mention) applies without a restart, within about one poll (`CONNECTIONS_POLL_MS`). A bot that was not configured at the start goes live on its first save.
 
 - **The bot logs in again only when a value it uses changed.** Reordering a list or saving the same values keeps the connection.
-- **A bot that gave up is retried by saving again**, also without a change: a refused token, a disallowed intent you have enabled in the Developer Portal since, a login whose retries ran out, or a channel that could not start. For a bot set from env alone that save stores a row, so it needs `ENCRYPTION_KEYS`; without it, restart the app. The page shows this hint for a `failed` bot, and after a save it [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed.
+- **A bot that gave up is retried by saving again**, also without a change: a refused token, a disallowed intent you have enabled in the Developer Portal since, or a channel that could not start. A `disconnected` bot keeps retrying on its own; saving it without a change does not speed that up. For a bot set from env alone that save stores a row, so it needs `ENCRYPTION_KEYS`; without it, restart the app. The page shows this hint for a `failed` bot, and after a save it [follows the bot](/guide/ui#when-a-saved-change-applies) until it is connected or has failed.
 - **With several replicas, saving again retries only where the bot gave up.** The save counts as a retry when it reaches a replica whose bot failed; one that reaches a healthy replica without a change writes nothing, so save again or change a value.
 - **Messages sent during the switch are lost.** What people write between the end of the old login and the new one never reaches the app, as with a restart.
 - **Removing somebody from an allowlist is not instant.** It takes up to one poll, longer while the app cannot read the connection store (the old allowlist stays in force until a poll succeeds), and a message being accepted at that moment still starts its run.
@@ -69,7 +69,7 @@ function createDiscordChat(options: DiscordChatOptions): DiscordChatSetup; // @c
 const DISCORD_ADAPTER_NAME: 'discord';
 const DISCORD_API_URL: 'https://discord.com/api/v10';
 const DISCORD_TEXT_MAX_CHARS: 2000;
-const DISCORD_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12 };
+const DISCORD_RECONNECT: { initialMs: 2000; factor: 1.8; maxMs: 30_000; jitter: 0.25; maxAttempts: 12; slowMs: 300_000 };
 const DISCORD_SHUTDOWN_TIMEOUT_MS: 30_000;
 // error codes: 'discord_auth', 'discord_connection' (DISCORD_*_ERROR_CODE)
 ```

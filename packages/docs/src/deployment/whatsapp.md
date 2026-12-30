@@ -50,7 +50,7 @@ ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
 A session sealed under a key that is not in `ENCRYPTION_KEYS` cannot be opened. The app starts, the WhatsApp page shows the status `failed`, and neither the page nor the log names the missing key. Look for:
 
 - the status `failed` right after a start, with no QR code,
-- the log entry `whatsapp error` with the error message `Acquiring the WhatsApp session failed; the connection retries.`, later `Acquiring the WhatsApp session failed <n> times in a row; reset or restart the channel to try again.` Another failure to open the session, such as a database error, logs the same lines,
+- the log entry `whatsapp error` with the error message `Acquiring the WhatsApp session failed; the connection retries.`, later `Acquiring the WhatsApp session failed <n> times in a row; retrying about every 5 minutes.` Another failure to open the session, such as a database error, logs the same lines,
 - the key id: when the `key_id` of the connection's row in `chamvi_connections` is no id in `ENCRYPTION_KEYS`, the key is the cause.
 
 Two ways out:
@@ -68,7 +68,7 @@ The [Reset connection](/guide/ui#when-stored-secrets-cannot-be-read) of other co
 | Unexpected close (network, server restart) | Reconnects with backoff on the clock: 2 s growing by 1.8 to 30 s, ±25 %, 12 attempts in a row, then one `whatsapp_connection` report with the last status code and an attempt about every 5 minutes, without an end; an open starts over |
 | Logout (401: the device was removed on the phone) | Status `logged-out`, `whatsapp_logged_out`, no reconnect. Reset the session (dashboard or `reset()`) and pair again; the lease stays held meanwhile |
 | Session held at start (another process, or a crashed one within its lease TTL) | Status `held-elsewhere`; the start does not fail: it retries with the reconnect backoff, without a cap, until the lease is free or the channel stops (reported once per hold, `whatsapp_auth`) |
-| Session store failing (the database, a wrong key) | Status `failed`, `whatsapp_auth` with the cause; retried with the backoff up to 12 times, then `whatsapp_connection` and it stays failed until a reset or restart |
+| Session store failing (the database, a wrong key) | Status `failed`, `whatsapp_auth` with the cause; retried with the backoff 12 times, then one `whatsapp_connection` report and an attempt about every 5 minutes, without an end or further reports. A reset still pending by then is dropped, since a late one could delete a session another process saved: reset again |
 | Replaced (440: another client took the session) | `whatsapp_connection`, no reconnect: stop the other connector first |
 | Stop | Ends the socket (at most 30 s), refuses later auth writes, then waits for pending ones and flushes the lease, then releases it, within another 30 s. A failed flush is reported (`whatsapp_auth`) and the lease released all the same (the failed writes are lost); writes past the 30 s are reported and the lease is released once they settle. A dead link that holds the socket's end for its 30 s does not keep the lease |
 

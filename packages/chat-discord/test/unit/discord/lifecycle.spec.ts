@@ -131,6 +131,7 @@ describe('Discord Gateway connection lifecycle', () => {
             maxMs: 30_000,
             jitter: 0.25,
             maxAttempts: 12,
+            slowMs: 300_000,
         });
         expect(DISCORD_SHUTDOWN_TIMEOUT_MS).toBe(30_000);
     });
@@ -295,7 +296,7 @@ describe('Discord Gateway connection lifecycle', () => {
         expect(errors).toEqual([]);
     });
 
-    it('gives up after maxAttempts transient failures with discord_connection', async () => {
+    it('keeps retrying slowly after maxAttempts transient failures, reporting that once', async () => {
         const {
             connection,
             clients,
@@ -318,12 +319,30 @@ describe('Discord Gateway connection lifecycle', () => {
         clients.last().rejectLogin(new Error('connect ECONNREFUSED'));
         await settle();
 
-        expect(connection.status()).toBe('failed');
+        expect(connection.status()).toBe('disconnected');
         expect(codesOf(errors)).toEqual([DISCORD_CONNECTION_ERROR_CODE]);
 
-        clock.advance(10 * DISCORD_RECONNECT.maxMs);
+        const slowMax = DISCORD_RECONNECT.slowMs * (1 + DISCORD_RECONNECT.jitter);
+
+        clock.advance(DISCORD_RECONNECT.slowMs * (1 - DISCORD_RECONNECT.jitter) - 1);
         await settle();
         expect(clients.clients).toHaveLength(DISCORD_RECONNECT.maxAttempts + 1);
+
+        for (let attempt = 2; attempt <= 4; attempt++) {
+            clock.advance(slowMax);
+            await settle();
+            expect(clients.clients).toHaveLength(DISCORD_RECONNECT.maxAttempts + attempt);
+            clients.last().rejectLogin(new Error('connect ECONNREFUSED'));
+            await settle();
+        }
+
+        expect(errors).toHaveLength(1);
+
+        // a stop cancels the pending slow retry
+        await connection.close();
+        clock.advance(slowMax);
+        await settle();
+        expect(clients.clients).toHaveLength(DISCORD_RECONNECT.maxAttempts + 4);
     });
 
     it('stops on an invalid token with discord_auth and never retries', async () => {

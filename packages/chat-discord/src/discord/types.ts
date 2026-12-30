@@ -139,8 +139,7 @@ export type ResolvedDiscordPolicy = {
 
 /**
  * The Gateway connection's state: `failed` is terminal (an invalid token,
- * disallowed intents, an invalidated session, reconnects exhausted) until the
- * channel starts again.
+ * disallowed intents, an invalidated session) until the channel starts again.
  */
 export type DiscordConnectionStatus = 'stopped' | 'connecting' | 'connected' | 'disconnected' | 'failed';
 

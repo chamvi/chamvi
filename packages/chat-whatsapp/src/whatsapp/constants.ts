@@ -13,7 +13,7 @@ export const WHATSAPP_ADAPTER_NAME = 'whatsapp';
  * `min(maxMs, initialMs * factor^n)`, scaled by a random factor in
  * `1 ± jitter` and capped at `maxMs`; after `maxAttempts` failed attempts in
  * a row (an open resets the count) it goes on every `slowMs` (± jitter),
- * without an end. A failing session store is given up after `maxAttempts`.
+ * without an end. A failing session store is retried the same way.
  */
 export const WHATSAPP_RECONNECT = Object.freeze({
     initialMs: 2000,

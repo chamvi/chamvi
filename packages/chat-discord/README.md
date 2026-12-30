@@ -169,7 +169,7 @@ Read the [Discord guide](https://chamvi.dev/deployment/discord) before going liv
 
 - **Developer Portal.** Enable the **Message Content** privileged intent; without it the login fails with `discord_connection`. Invite the bot with View Channel, Send Messages, Send Messages in Threads and Read Message History. Leave the **Interactions Endpoint URL** empty: setting it diverts interactions away from the Gateway, and chamvi serves no endpoint.
 - **One connector per bot token.** Run one deployment, `Recreate`/stop-then-start, never two replicas.
-- **Login**: an invalid or empty token (or a failing provider) is `discord_auth`, disallowed intents and an invalidated session `discord_connection`; neither retries. Other login failures retry with backoff (`DISCORD_RECONNECT`: 2 s growing to 30 s, 12 attempts); discord.js resumes and reconnects an established session by itself.
+- **Login**: an invalid or empty token (or a failing provider) is `discord_auth`, disallowed intents and an invalidated session `discord_connection`; neither retries. Other login failures retry with backoff (`DISCORD_RECONNECT`: 2 s growing to 30 s, 12 attempts, then about every 5 minutes without an end); discord.js resumes and reconnects an established session by itself.
 - **Stop** destroys the client within `DISCORD_SHUTDOWN_TIMEOUT_MS` (30 s) and never reconnects after.
 - **Sends** go through Discord REST, independent of the Gateway status.
 
