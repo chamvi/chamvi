@@ -489,9 +489,12 @@ describe('executeRun', () => {
     });
 
     it.each([
-        ['stop', 'completed'],
-        ['tool-calls', 'failed'],
-    ])('resuming at the step limit after a %s step settles %s', async (finishReason, status) => {
+        ['stop', 'completed', undefined],
+        ['tool-calls', 'failed', 'BudgetExceeded'],
+        // partial text is no answer, and no step is left to repeat the call
+        ['error', 'failed', 'incomplete_response'],
+        ['other', 'failed', 'incomplete_response'],
+    ])('resuming at the step limit after a %s step settles %s', async (finishReason, status, code) => {
         const store = createTestServices();
         const model = mockModel([]);
         const { engine } = make({ model, budget: budget({ maxSteps: 2 }) }, { store });
@@ -517,7 +520,7 @@ describe('executeRun', () => {
         if (status === 'completed') {
             expect(run?.output).toBe('final answer');
         } else {
-            expect(run?.error?.code).toBe('BudgetExceeded');
+            expect(run?.error?.code).toBe(code);
         }
 
         expect(model.doStreamCalls).toHaveLength(0);
@@ -551,6 +554,42 @@ describe('executeRun', () => {
 
         expect(await store.runService.findOne(runId)).toMatchObject({ status: 'completed', output: expected });
         expect(model.doStreamCalls).toHaveLength(calls);
+    });
+
+    it('cancels a run whose cancel arrives while the stored answer is read', async () => {
+        const store = createTestServices();
+        const { engine } = make({ model: mockModel([]) }, { store });
+        const { runId } = await engine.dispatch(env);
+
+        await store.checkpointService.save({
+            runId,
+            stepIndex: 0,
+            messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'final answer' }],
+            finishReason: 'stop',
+            createdAt: new Date(),
+        });
+
+        const find = store.stepService.find.bind(store.stepService);
+        const reading = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+
+        vi.spyOn(store.stepService, 'find').mockImplementationOnce(async (...args) => {
+            reading.resolve();
+            await release.promise;
+
+            return find(...args);
+        });
+        await engine.start();
+        await reading.promise;
+
+        const cancelled = engine.cancel(runId);
+
+        await flush();
+        release.resolve();
+        await cancelled;
+        await engine.idle();
+
+        expect((await store.runService.findOne(runId))?.status).toBe('cancelled');
     });
 
     it('settles the answer of an execution that crashed before the settle, without another model call', async () => {

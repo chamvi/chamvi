@@ -479,6 +479,36 @@ describe('an ask and the run lifecycle', () => {
         }
     });
 
+    it('drains while the check of a stored answer never settles, and writes no ask', async () => {
+        const checking = Promise.withResolvers<void>();
+        const stalled = Object.create(output) as typeof output;
+
+        stalled.parseCompleteOutput = () => {
+            checking.resolve();
+
+            return new Promise(() => {});
+        };
+
+        const { engine, services } = make({ model: mockModel([]), output: stalled });
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await services.checkpointService.save({
+            runId,
+            stepIndex: 0,
+            messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: VALID }],
+            finishReason: 'stop',
+            createdAt: new Date(),
+        });
+        await engine.start();
+        await checking.promise;
+        await engine.drain({ timeoutMs: 20 });
+
+        const { run, checkpoint } = await stateOf(services, runId);
+
+        expect(run.status).toBe('interrupted');
+        expect(asksOf(checkpoint?.messages)).toHaveLength(0);
+    });
+
     it('starts no model call after a cancel between two rounds', async () => {
         const model = mockModel([textTurn(INVALID), textTurn(VALID)]);
         let cancel: (() => Promise<unknown>) | undefined;
