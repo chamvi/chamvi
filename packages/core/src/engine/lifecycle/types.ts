@@ -11,6 +11,7 @@ import type { Run } from '@chamvi/core-kit';
 import type { IConversations } from '../../conversation/types.ts';
 import type { EngineContext } from '../context/types.ts';
 import type { RunQueue } from '../queue/module.ts';
+import type { RunPatch } from '../runner/types.ts';
 import type { IEngineSkills } from '../skills/types.ts';
 import type { EngineStartOptions, IEngine } from '../types.ts';
 
@@ -42,7 +43,7 @@ export type EngineLifecycleContext = Pick<
     /** The crash at which recover() fails a run; false for no limit. */
     recoveryMaxCrashes: number | false;
     /** The engine's finish() (a subclass may wrap it). */
-    finish(id: string, patch: Partial<Run>): Promise<Run | undefined>;
+    finish(id: string, patch: RunPatch): Promise<Run | undefined>;
     queue: RunQueue;
     skills: IEngineSkills;
     /** The conversation capability, when the engine has one. */

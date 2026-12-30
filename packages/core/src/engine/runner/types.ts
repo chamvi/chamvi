@@ -26,6 +26,9 @@ import type { IEngineSettlement } from '../settlement/types.ts';
 import type { IEngineSkills } from '../skills/types.ts';
 import type { IEngine } from '../types.ts';
 
+/** What a settle or an owned update writes; a function decides on the locked row. */
+export type RunPatch = Partial<Run> | ((run: Run) => Partial<Run>);
+
 /** How a claimed run executes and settles on this engine (internal). */
 export interface IEngineRunner {
     execute(run: Run, signal: AbortSignal): Promise<void>;
@@ -39,8 +42,8 @@ export interface IEngineRunner {
     executionUpdate(runId: string, patch: Partial<Run>): Promise<Run>;
     remoteExecuteContext(run: Run, agent: RemoteAgent, signal: AbortSignal): RemoteExecuteContext;
     guardedExecute(run: Run): Promise<void>;
-    settleRun(id: string, patch: Partial<Run>): Promise<Run | undefined>;
-    ownedUpdate(id: string, patch: Partial<Run>): Promise<Run | undefined>;
+    settleRun(id: string, patch: RunPatch): Promise<Run | undefined>;
+    ownedUpdate(id: string, patch: RunPatch): Promise<Run | undefined>;
     ownsRun(id: string): Promise<boolean>;
     loseLease(id: string): void;
 }
@@ -56,7 +59,7 @@ export type EngineRunnerContext = Pick<
     /** The engine's execute() (a subclass may wrap it): guardedExecute() runs every claimed run through it. */
     execute(run: Run, signal: AbortSignal): Promise<void>;
     /** The engine's finish() (a subclass may wrap it): every settle of the runner goes through it. */
-    finish(id: string, patch: Partial<Run>): Promise<Run | undefined>;
+    finish(id: string, patch: RunPatch): Promise<Run | undefined>;
     /** The live registry, read by reference. */
     registry: Pick<EngineRegistryState, 'agents' | 'revisions'>;
     skills: IEngineSkills;

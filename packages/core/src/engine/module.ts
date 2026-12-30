@@ -55,7 +55,7 @@ import type { IEngineRemote } from './remote/caller/types.ts';
 import type { IEnginePeerReceiver } from './remote/receiver/types.ts';
 import type { RunQueue } from './queue/module.ts';
 import type { CancelReason, IEngineRegistry, PutAgentOptions } from './registry/types.ts';
-import type { IEngineRunner } from './runner/types.ts';
+import type { IEngineRunner, RunPatch } from './runner/types.ts';
 import type { IEngineSettlement } from './settlement/types.ts';
 import type {
     ApprovalAnswer,
@@ -533,7 +533,7 @@ export class Engine implements IEngine {
      * drain() is marked `interrupted` (claim released, not finished) instead of
      * `cancelled`; after a lost lease nothing is written and undefined resolves.
      */
-    protected async finish(id: string, patch: Partial<Run>): Promise<Run | undefined> {
+    protected async finish(id: string, patch: RunPatch): Promise<Run | undefined> {
         return this.runner.settleRun(id, patch);
     }
 

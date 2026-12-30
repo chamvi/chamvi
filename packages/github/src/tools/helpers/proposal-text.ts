@@ -14,11 +14,14 @@ const REFERENCE = `(?:<?https?://\\S+/(?:issues|pull)/|(?:[a-z\\d][\\w.-]*/[\\w.
 /** What Markdown, HTML or character references put between a keyword and its reference: no word. */
 const GAP = '(?:<(?!https?:)[^<>]*>|&#?\\w+;|[^\\p{L}\\p{N}<&])*';
 
+/** A character of a URL's path, query or fragment; not one that could end the link. */
+const URL_CHARACTER = '(?:[\\w.%+@/?=:;,#-]|~(?!~)|&(?:amp;|(?!#?\\w+;)))';
+
 /**
  * A URL with a path, as GitHub links it: nothing in it acts, and a joiner
- * would change where it goes. It ends before anything that could end the link.
+ * would change where it goes. Balanced parentheses belong to it.
  */
-const URL_SPAN = '(?<=^|[\\s(<])https?://[a-z\\d-]+(?:\\.[a-z\\d-]+)+/(?:[\\w.%+@/?=:;,#-]|~(?!~)|&(?!#?\\w+;))*';
+const URL_SPAN = `(?<=^|[\\s(<])https?://[a-z\\d-]+(?:\\.[a-z\\d-]+)+(?::\\d+)?/(?:${URL_CHARACTER}|\\(${URL_CHARACTER}*\\))*`;
 
 /** A character reference that can stand for a part of a mention or reference; only a numeric one also counts without its semicolon. */
 const CHARACTER_REFERENCE = '(&(?!(?:num|amp|lt|gt|quot|apos|nbsp);|#0*35(?!\\d)|#x0*23(?![\\da-f]))(?:#(?:\\d+|x[\\da-f]+);?|[a-z][a-z\\d]*;))';

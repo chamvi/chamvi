@@ -31,6 +31,7 @@ describe('defuseProposalText', () => {
         ['http://x/@octocat', 'http://x/@|octocat'],
         ['xhttps://example.com/@octocat', 'xhttps://example.com/@|octocat'],
         ['[x](https://example.com/)@octocat', '[x](https://example.com/)@|octocat'],
+        ['[x](https://example.com/a)(@octocat)', '[x](https://example.com/a)(@|octocat)'],
         ['https://example.com/ /@octocat', 'https://example.com/ /@|octocat'],
     ])('defuses the mention in %j', (text, expected) => {
         expect(shown(text)).toBe(expected);
@@ -89,6 +90,9 @@ describe('defuseProposalText', () => {
         '[core](https://www.npmjs.com/package/@chamvi/core) and <https://unpkg.com/@scope/pkg@1.0.0/x.js>',
         '[release](https://example.com/fixes#2026) and https://example.com/closes/#1',
         '[profile](https://example.com/?user=@octocat)',
+        '[package](https://registry.example.com:8443/@scope/pkg)',
+        '[profile](https://example.com/?a=1&amp;user=@octocat)',
+        '[guide](https://example.com/a_(b)/@scope/pkg)',
         'https://example.com/?a=1&amp;b=2, a &lt; b, `a &amp;&amp; b`',
         'See [the guide](https://example.com/?a=1&b=2#3), R&D and `npm run lint -- --fix`.',
         '- **Bold**, _italic_ and `code`\n\n> quoted\n\n```yaml\nenabled: true\n```',
@@ -103,7 +107,7 @@ describe('defuseProposalText', () => {
     it('stays fast on long hostile text', () => {
         const start = performance.now();
 
-        for (const part of ['a', 'fix', 'fixes ', '<', '&', '@', '_', '-', '&#', 'a@', 'fixes <!--', 'fixes -', '[', 'fixes o/', '/@', 'https://a.b/@']) {
+        for (const part of ['a', 'fix', 'fixes ', '<', '&', '@', '_', '-', '&#', 'a@', 'fixes <!--', 'fixes -', '[', 'fixes o/', '/@', 'https://a.b/@', 'https://a.b/(', ' https://a.b/((@']) {
             defuseProposalText(part.repeat(100_000));
             defuseProposalText(`fixes ${part.repeat(100_000)}`);
         }

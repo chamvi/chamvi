@@ -16,7 +16,7 @@ import { InvalidAgentDefinitionError, defineModelAgent } from '@chamvi/core';
 import type { IEngine } from '@chamvi/core';
 import type { Run } from '@chamvi/core-kit';
 import { RunStatus } from '@chamvi/core-kit';
-import { remoteStartKey, remoteWaitKey } from '../../../src/engine/remote/helpers/index.ts';
+import { remoteStartKey } from '../../../src/engine/remote/helpers/index.ts';
 import type { IRunService } from '../../../src/run/index.ts';
 import { RunService } from '../../../src/run/index.ts';
 import { ControllableClock } from '../../utils/clock.ts';
@@ -338,39 +338,46 @@ describe('crash limit', () => {
         expect(errors).toEqual([]);
     });
 
-    it('settles cancelled when the cancel arrives during the recovery', async () => {
+    it('settles cancelled when the cancel lands right before the settle writes', async () => {
         const {
             clock,
             store,
             replica,
         } = setup();
-        const lookup = store.effectService.findOne.bind(store.effectService);
+        const updateWith = store.runService.updateWith.bind(store.runService);
 
-        await crashedRun(store, clock, { crashes: 4 });
-        // another replica's cancel() lands while the recovery looks the run up
-        store.effectService.findOne = async (key) => {
-            await store.runService.update('r1', { cancelRequested: true });
+        store.runService.updateWith = async (id, derive, expected) => {
+            // another replica's cancel()
+            await updateWith(id, () => ({ cancelRequested: true }));
 
-            return lookup(key);
+            return updateWith(id, derive, expected);
         };
 
+        await crashedRun(store, clock, { crashes: 4 });
+
         expect(await replica().engine.recover()).toBe(0);
-        expect((await store.runService.findOne('r1'))?.status).toBe('cancelled');
+        expect(await store.runService.findOne('r1')).toMatchObject({ status: 'cancelled', crashes: 5 });
     });
 
-    it('counts a remote stand-in once the outcome of its remote run is stored', async () => {
+    it('counts a remote stand-in once its start was answered', async () => {
         const {
             clock,
             store,
             replica,
         } = setup();
+        const attempt = {
+            peer: 'p',
+            agent: 'a',
+            role: 'dispatch',
+            at: 0,
+        };
 
         await crashedRun(store, clock);
-        await store.effectService.save(remoteStartKey('r1'), { runId: 'remote', peer: 'p' });
+        await store.effectService.save(remoteStartKey('r1'), { attempt });
         expect(await replica({ recoveryMaxCrashes: 1 }).engine.recover()).toBe(1);
 
         await store.runService.update('r1', { status: RunStatus.RUNNING });
-        await store.effectService.save(remoteWaitKey('r1'), { status: 'completed', output: 'x' });
+        await store.effectService.save(remoteStartKey('r1'), { runId: 'remote', peer: 'p' });
         expect(await replica({ recoveryMaxCrashes: 1 }).engine.recover()).toBe(0);
         expect(await store.runService.findOne('r1')).toMatchObject({ status: 'failed', error: { code: 'crash_limit' } });
     });
