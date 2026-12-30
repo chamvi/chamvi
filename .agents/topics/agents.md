@@ -44,7 +44,7 @@ Configured prefixes hydrate artifact markers before model/replay and on subseque
 
 An `output` the schema refuses is asked for again (#453, `engine/execute/output-ask/`), at most twice per run and only with a step and tokens left.
 
-- The ask is a user message marked in its stored `providerOptions` and replaces the checkpoint of the last step. The marked messages are the count, so a drain or crash neither loses nor repeats one.
+- The ask is a user message marked in its stored `providerOptions` and replaces the checkpoint of the last step. The marked messages are the count, so a drain or crash neither loses nor repeats one. A checkpoint that ends in an answer nothing settled is settled or asked for from there (`settleStoredAnswer()`, #463), without another model call for it.
 - It names issue paths and the schema's `expected` only: an issue's `message` can quote the refused value.
 - Another round is another stream over the stored messages (`RunExecution.startRound()`), in the same execution: `timeoutMs`, `stepLimit` and `usage` cover all of them, and `close()` comes before the run settles, never between rounds.
 

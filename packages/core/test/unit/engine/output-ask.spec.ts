@@ -441,6 +441,74 @@ describe('an ask and the run lifecycle', () => {
         expect(asksOf(checkpoint?.messages)).toHaveLength(2);
     });
 
+    it.each([
+        ['settles a stored answer without a model call', VALID, 0, 0, 'completed'],
+        ['asks for a stored answer the schema refuses', INVALID, 0, 1, 'completed'],
+        ['fails a stored answer the schema refuses after the last ask', INVALID, 2, 0, 'failed'],
+    ])('%s', async (_name, answer, asked, calls, status) => {
+        const model = mockModel([textTurn(VALID)]);
+        const { engine, services } = make({ model });
+        const { runId } = await engine.dispatch(compactionEnvelope);
+        const refused: ModelMessage[] = [{ role: 'assistant', content: INVALID }, toOutputAsk(undefined)];
+
+        // what a process leaves that ends between the checkpoint of its last step and the settle
+        await services.checkpointService.save({
+            runId,
+            stepIndex: asked,
+            messages: [
+                { role: 'user', content: 'go' },
+                ...Array.from({ length: asked }, () => refused).flat(),
+                { role: 'assistant', content: [{ type: 'text', text: answer }] },
+            ],
+            finishReason: 'stop',
+            createdAt: new Date(),
+        });
+        await engine.start();
+        await engine.idle();
+
+        const { run, checkpoint } = await stateOf(services, runId);
+
+        expect(model.doStreamCalls).toHaveLength(calls);
+        expect(run).toMatchObject(status === 'completed' ?
+            { status, output: { label: 'bug', count: 1 } } :
+            { status, error: { code: 'validation_error' } });
+        expect(asksOf(checkpoint?.messages)).toHaveLength(asked + calls);
+
+        if (calls > 0) {
+            expect(userTexts(model.doStreamCalls[0]!).at(-1)).toMatch(ASK);
+        }
+    });
+
+    it('drains while the check of a stored answer never settles, and writes no ask', async () => {
+        const checking = Promise.withResolvers<void>();
+        const stalled = Object.create(output) as typeof output;
+
+        stalled.parseCompleteOutput = () => {
+            checking.resolve();
+
+            return new Promise(() => {});
+        };
+
+        const { engine, services } = make({ model: mockModel([]), output: stalled });
+        const { runId } = await engine.dispatch(compactionEnvelope);
+
+        await services.checkpointService.save({
+            runId,
+            stepIndex: 0,
+            messages: [{ role: 'user', content: 'go' }, { role: 'assistant', content: VALID }],
+            finishReason: 'stop',
+            createdAt: new Date(),
+        });
+        await engine.start();
+        await checking.promise;
+        await engine.drain({ timeoutMs: 20 });
+
+        const { run, checkpoint } = await stateOf(services, runId);
+
+        expect(run.status).toBe('interrupted');
+        expect(asksOf(checkpoint?.messages)).toHaveLength(0);
+    });
+
     it('starts no model call after a cancel between two rounds', async () => {
         const model = mockModel([textTurn(INVALID), textTurn(VALID)]);
         let cancel: (() => Promise<unknown>) | undefined;

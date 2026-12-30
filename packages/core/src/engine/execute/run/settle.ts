@@ -6,6 +6,9 @@
  */
 
 import { RunStatus } from '@chamvi/core-kit';
+import type { Checkpoint } from '@chamvi/core-kit';
+import { IncompleteResponseError } from '../../../errors/index.ts';
+import { untilAborted } from '../../../run/helpers.ts';
 import { isOutOfTokens } from '../../budget.ts';
 import {
     budgetExceeded,
@@ -16,8 +19,76 @@ import {
     toValidationError,
     unansweredToolNames,
 } from '../helpers/index.ts';
+import { saveOutputAsk } from '../output-ask/index.ts';
 import type { RunExecution } from './module.ts';
 import type { ExecutionStreamResult } from './types.ts';
+
+/**
+ * Whether the checkpoint ends in the final answer of an execution that did not
+ * settle the run. A step that failed (`error`) or broke off (`other`) is none.
+ */
+export function holdsFinalAnswer({ messages, finishReason }: Checkpoint): boolean {
+    return messages.at(-1)?.role === 'assistant' &&
+        (finishReason === 'stop' || finishReason === 'length' || finishReason === 'content-filter');
+}
+
+/** Settles the run with the answer its checkpoint holds; false when the output refused it and the model is asked again. */
+export async function settleStoredAnswer(execution: RunExecution, checkpoint: Checkpoint): Promise<boolean> {
+    const { ctx } = execution;
+    const { output } = ctx.agent.definition;
+    const text = lastAssistantText(checkpoint.messages);
+
+    if (!output) {
+        await ctx.finish({ status: RunStatus.COMPLETED, output: text });
+
+        return true;
+    }
+
+    const incomplete = incompleteOutput(checkpoint.finishReason);
+
+    if (incomplete) {
+        await ctx.finish({ status: RunStatus.FAILED, error: toRunError(incomplete) });
+
+        return true;
+    }
+
+    let parsed: unknown;
+    let refused: { error: unknown } | undefined;
+
+    try {
+        // the check is the app's code: one that never settles must not hold a cancel or drain
+        parsed = await untilAborted(
+            output.parseCompleteOutput({ text }, outputContext(checkpoint, new Date(ctx.clock.now()))),
+            ctx.signal,
+        );
+    } catch (error) {
+        refused = { error };
+    }
+
+    if (ctx.signal.aborted) {
+        await ctx.finish({ status: RunStatus.CANCELLED });
+
+        return true;
+    }
+
+    if (!refused) {
+        await ctx.finish({ status: RunStatus.COMPLETED, output: parsed });
+
+        return true;
+    }
+
+    const ask = await saveOutputAsk(execution, refused.error);
+
+    if (ask) {
+        execution.initial = [...execution.initial, ask];
+
+        return false;
+    }
+
+    await ctx.finish({ status: RunStatus.FAILED, error: toRunError(toValidationError(refused.error)) });
+
+    return true;
+}
 
 /** Settles a run whose step budget is spent before this execution made a step. */
 export async function settleStepLimit(execution: RunExecution): Promise<void> {
@@ -26,37 +97,27 @@ export async function settleStepLimit(execution: RunExecution): Promise<void> {
         checkpoint,
         budget,
     } = execution;
-    const { agent, clock } = ctx;
 
-    // the step limit was reached by an earlier execution that did not settle the run
-    if (checkpoint && checkpoint.finishReason !== 'tool-calls') {
-        const text = lastAssistantText(checkpoint.messages);
-        const { output } = agent.definition;
-
-        if (!output) {
-            await ctx.finish({ status: RunStatus.COMPLETED, output: text });
-
-            return;
-        }
-
-        const incomplete = incompleteOutput(checkpoint.finishReason);
-
-        if (incomplete) {
-            await ctx.finish({ status: RunStatus.FAILED, error: toRunError(incomplete) });
-
-            return;
-        }
-
-        try {
-            const parsed: unknown = await output.parseCompleteOutput({ text }, outputContext(checkpoint, new Date(clock.now())));
-
-            await ctx.finish({ status: RunStatus.COMPLETED, output: parsed });
-        } catch (error) {
-            await ctx.finish({ status: RunStatus.FAILED, error: toRunError(toValidationError(error)) });
-        }
-    } else {
+    if (!checkpoint || checkpoint.finishReason === 'tool-calls') {
         await ctx.finish({ status: RunStatus.FAILED, error: toRunError(budgetExceeded(budget, 'steps')) });
+
+        return;
     }
+
+    // its text is only a part, and no step is left to repeat the call
+    if (checkpoint.finishReason === 'error' || checkpoint.finishReason === 'other') {
+        await ctx.finish({
+            status: RunStatus.FAILED,
+            error: toRunError(new IncompleteResponseError(
+                `The last model call ended without a complete answer (finish reason ${checkpoint.finishReason}) and no step is left to repeat it.`,
+            )),
+        });
+
+        return;
+    }
+
+    // the step limit was reached by an earlier execution that did not settle the run; no step is left to ask again
+    await settleStoredAnswer(execution, checkpoint);
 }
 
 /** Settles (or pauses) the run once the model loop ended without an abort. */

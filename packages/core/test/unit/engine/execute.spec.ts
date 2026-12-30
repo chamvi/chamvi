@@ -489,9 +489,12 @@ describe('executeRun', () => {
     });
 
     it.each([
-        ['stop', 'completed'],
-        ['tool-calls', 'failed'],
-    ])('resuming at the step limit after a %s step settles %s', async (finishReason, status) => {
+        ['stop', 'completed', undefined],
+        ['tool-calls', 'failed', 'BudgetExceeded'],
+        // partial text is no answer, and no step is left to repeat the call
+        ['error', 'failed', 'incomplete_response'],
+        ['other', 'failed', 'incomplete_response'],
+    ])('resuming at the step limit after a %s step settles %s', async (finishReason, status, code) => {
         const store = createTestServices();
         const model = mockModel([]);
         const { engine } = make({ model, budget: budget({ maxSteps: 2 }) }, { store });
@@ -517,9 +520,124 @@ describe('executeRun', () => {
         if (status === 'completed') {
             expect(run?.output).toBe('final answer');
         } else {
-            expect(run?.error?.code).toBe('BudgetExceeded');
+            expect(run?.error?.code).toBe(code);
         }
 
+        expect(model.doStreamCalls).toHaveLength(0);
+    });
+
+    it.each([
+        ['stop', 'final answer', 0],
+        ['length', 'final answer', 0],
+        // a failed or broken-off step is no answer: its call is repeated
+        ['error', 'again', 1],
+        ['other', 'again', 1],
+        [undefined, 'again', 1],
+    ])('resuming below the step limit after a %s step completes with "%s"', async (finishReason, expected, calls) => {
+        const store = createTestServices();
+        const model = mockModel([{ parts: [{ type: 'text', text: 'again' }] }]);
+        const { engine } = make({ model }, { store });
+        const { runId } = await engine.dispatch(env);
+
+        await store.checkpointService.save({
+            runId,
+            stepIndex: 0,
+            messages: [
+                { role: 'user', content: 'q' },
+                { role: 'assistant', content: [{ type: 'text', text: 'final answer' }] },
+            ],
+            ...(finishReason && { finishReason }),
+            createdAt: new Date(),
+        });
+        await engine.start();
+        await engine.idle();
+
+        expect(await store.runService.findOne(runId)).toMatchObject({ status: 'completed', output: expected });
+        expect(model.doStreamCalls).toHaveLength(calls);
+    });
+
+    it.each([
+        ['stop', 10],
+        ['stop', 1],
+        ['error', 1],
+        ['tool-calls', 1],
+    ])('cancels a run whose cancel arrives while its %s checkpoint is read (maxSteps %i)', async (finishReason, maxSteps) => {
+        const store = createTestServices();
+        const { engine } = make({ model: mockModel([]), budget: budget({ maxSteps }) }, { store });
+        const { runId } = await engine.dispatch(env);
+
+        await store.checkpointService.save({
+            runId,
+            stepIndex: 0,
+            messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'final answer' }],
+            finishReason,
+            createdAt: new Date(),
+        });
+
+        const find = store.stepService.find.bind(store.stepService);
+        const reading = Promise.withResolvers<void>();
+        const release = Promise.withResolvers<void>();
+
+        vi.spyOn(store.stepService, 'find').mockImplementationOnce(async (...args) => {
+            reading.resolve();
+            await release.promise;
+
+            return find(...args);
+        });
+        await engine.start();
+        await reading.promise;
+
+        const cancelled = engine.cancel(runId);
+
+        await flush();
+        release.resolve();
+        await cancelled;
+        await engine.idle();
+
+        expect((await store.runService.findOne(runId))?.status).toBe('cancelled');
+    });
+
+    it('settles the answer of an execution that crashed before the settle, without another model call', async () => {
+        const clock = new ControllableClock(Date.UTC(2026, 0, 1));
+        const store = createTestServices({ clock });
+        const { engine } = make({ model: mockModel([{ parts: [{ type: 'text', text: 'final answer' }] }]) }, {
+            store,
+            clock: new ControllableClock(clock.now()),
+            owner: 'A',
+        });
+        const { update } = store.runService;
+        let crashed = false;
+
+        // the process dies after the checkpoint, before the usage and the settle
+        store.runService.update = async (id, patch, ...rest) => {
+            if (typeof patch !== 'function' && patch.usage && (await store.checkpointService.findOne(id))) {
+                crashed = true;
+
+                return new Promise(() => {});
+            }
+
+            return update.call(store.runService, id, patch, ...rest);
+        };
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch(env);
+
+        await vi.waitFor(() => expect(crashed).toBe(true));
+        store.runService.update = update;
+        clock.advance(60 * 60_000);
+
+        const model = mockModel([{ parts: [{ type: 'text', text: 'again' }] }]);
+        const { engine: second } = make({ model }, {
+            store,
+            clock,
+            owner: 'B',
+        });
+
+        await second.start();
+        await second.idle();
+
+        expect(await store.runService.findOne(runId)).toMatchObject({ status: 'completed', output: 'final answer' });
         expect(model.doStreamCalls).toHaveLength(0);
     });
 

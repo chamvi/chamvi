@@ -56,7 +56,12 @@ import type {
 } from '../types.ts';
 import { watchExecutionModel } from './model.ts';
 import { replayPendingCalls } from './pending.ts';
-import { settleExecutionResult, settleStepLimit } from './settle.ts';
+import {
+    holdsFinalAnswer,
+    settleExecutionResult,
+    settleStepLimit,
+    settleStoredAnswer,
+} from './settle.ts';
 import { handleExecutionStepEnd } from './step.ts';
 import { consumeExecutionStream } from './stream.ts';
 import type { AssembledTools, ConfiguredInstructions } from './types.ts';
@@ -260,6 +265,13 @@ export class RunExecution {
 
         const steps = await ctx.stepService.find(run.id);
 
+        // a cancel or drain that arrived during the reads comes before anything the checkpoint settles
+        if (ctx.signal.aborted) {
+            await ctx.finish({ status: RunStatus.CANCELLED });
+
+            return false;
+        }
+
         this.stepSeq = steps.length;
         this.compactions = storedCompactions(steps, checkpoint);
         this.initial = markStoredSummary(this.initial, this.compactions);
@@ -279,6 +291,16 @@ export class RunExecution {
         if (this.remainingSteps <= 0) {
             await settleStepLimit(this);
 
+            return false;
+        }
+
+        // the process ended between the checkpoint of the final answer and the settle
+        if (
+            checkpoint &&
+            this.pending.length === 0 &&
+            holdsFinalAnswer(checkpoint) &&
+            await settleStoredAnswer(this, checkpoint)
+        ) {
             return false;
         }
 
