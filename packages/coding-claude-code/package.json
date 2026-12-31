@@ -1,0 +1,70 @@
+{
+    "name": "@chamvi/coding-claude-code",
+    "version": "0.15.0",
+    "type": "module",
+    "description": "Claude Code as a coding backend of chamvi agents, in the run's sandbox and without a provider key in it.",
+    "author": {
+        "name": "Peter Placzek",
+        "email": "contact@tada5hi.net",
+        "url": "https://github.com/tada5hi"
+    },
+    "homepage": "https://chamvi.dev",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/chamvi/chamvi.git",
+        "directory": "packages/coding-claude-code"
+    },
+    "main": "dist/index.mjs",
+    "types": "dist/index.d.mts",
+    "exports": {
+        "./package.json": "./package.json",
+        ".": {
+            "types": "./dist/index.d.mts",
+            "import": "./dist/index.mjs"
+        }
+    },
+    "files": [
+        "dist",
+        "NOTICE"
+    ],
+    "engines": {
+        "node": ">=26.0.0"
+    },
+    "scripts": {
+        "build:types": "tsc --noEmit -p tsconfig.json",
+        "build:js": "tsdown",
+        "build": "npm run build:types && npm run build:js",
+        "test": "vitest --config test/vitest.config.ts --run",
+        "test:coverage": "vitest --config test/vitest.config.ts --run --coverage"
+    },
+    "keywords": [
+        "chamvi",
+        "coding",
+        "claude-code",
+        "agent",
+        "sandbox"
+    ],
+    "publishConfig": {
+        "access": "public"
+    },
+    "license": "Apache-2.0",
+    "dependencies": {
+        "smob": "^1.6.2"
+    },
+    "devDependencies": {
+        "@chamvi/coding": "^0.15.0",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/core-kit": "^0.15.0",
+        "@chamvi/model-gateway": "^0.15.0",
+        "@chamvi/sandbox": "^0.15.0",
+        "@chamvi/sandbox-local": "^0.15.0",
+        "@chamvi/test-kit": "^0.15.0",
+        "ai": "^7.1.21"
+    },
+    "peerDependencies": {
+        "@chamvi/coding": "^0.15.0",
+        "@chamvi/core": "^0.15.0",
+        "@chamvi/model-gateway": "^0.15.0",
+        "@chamvi/sandbox": "^0.15.0"
+    }
+}
