@@ -52,7 +52,7 @@ export type EngineApprovalsContext = ApprovalDeliveryContext & Pick<
     /** The conversation capability, when the engine has one. */
     conversations?: IConversations;
     remote?: Pick<IEngineRemote, 'wake' | 'pollWaits'>;
-    peerReceiver?: Pick<IEnginePeerReceiver, 'onRunEvent'>;
+    peerReceiver?: Pick<IEnginePeerReceiver, 'onRunEvent' | 'retryNotifications'>;
     /** The engine: tick() lists the agents through its public listAgents(). */
     engine: Pick<IEngine, 'listAgents'>;
     /** Starts a scheduling pass. */

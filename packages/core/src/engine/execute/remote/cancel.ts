@@ -6,7 +6,12 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import { peerRequest, readRemoteStartAnswer } from '../../remote/helpers/index.ts';
+import {
+    cancelLostRemoteStart,
+    peerRequest,
+    peerRetryAfterOf,
+    readRemoteStartAnswer,
+} from '../../remote/helpers/index.ts';
 import type { CancelledRemoteStart, RemoteExecuteContext } from '../types.ts';
 
 /**
@@ -14,13 +19,13 @@ import type { CancelledRemoteStart, RemoteExecuteContext } from '../types.ts';
  * it), the start of a stand-in that was cancelled while it was in flight,
  * and cancels the remote run it learns of. A start that failed ambiguously
  * (a timeout, a lost answer: the peer may have created the run) is sent once
- * more under the same idempotency key, which the peer answers with the
- * existing run; a refused start (ValidationError) created nothing. `signal`
+ * more under the same idempotency key, after the peer's `retryAfterMs`
+ * (cancelLostRemoteStart()); a refused start (ValidationError) created nothing. `signal`
  * (the detached work's, aborted by drain) aborts the request in flight too.
  * A failure rejects (to onError); the local run stays `cancelled`.
  */
 export async function cancelRemoteStart(ctx: RemoteExecuteContext, start: CancelledRemoteStart, signal: AbortSignal): Promise<void> {
-    const { peer } = start;
+    const { attempt } = start;
     const forward = () => start.request.abort(signal.reason);
 
     if (signal.aborted) {
@@ -44,12 +49,14 @@ export async function cancelRemoteStart(ctx: RemoteExecuteContext, start: Cancel
             }
 
             // one resend: the peer dedupes by the key, so it reaches the run the lost start created
-            answer = await peerRequest(ctx.clock, signal, (requestSignal) => ctx.peers.transport(peer).start(start.input, { signal: requestSignal }));
+            await cancelLostRemoteStart(ctx, ctx.run, attempt, signal, peerRetryAfterOf(error));
+
+            return;
         }
 
-        const remoteRunId = readRemoteStartAnswer(answer, peer, ctx.run.id);
+        const remoteRunId = readRemoteStartAnswer(answer, attempt.peer, ctx.run.id);
 
-        await peerRequest(ctx.clock, signal, (requestSignal) => ctx.peers.transport(peer).cancel(remoteRunId, { signal: requestSignal }));
+        await peerRequest(ctx.clock, signal, (requestSignal) => ctx.peers.transport(attempt.peer).cancel(remoteRunId, { signal: requestSignal }));
     } finally {
         signal.removeEventListener('abort', forward);
     }

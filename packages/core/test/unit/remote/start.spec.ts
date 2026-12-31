@@ -63,6 +63,13 @@ async function dispatchStandIn(engine: IEngine): Promise<string> {
     return runId;
 }
 
+/** Lets the pending promise callbacks run (nothing here waits on real time). */
+function settleMicrotasks(): Promise<void> {
+    return new Promise((resolve) => {
+        setImmediate(resolve);
+    });
+}
+
 describe('the stand-in run: start', () => {
     it('starts the remote run once and pauses on a remote wait', async () => {
         const {
@@ -709,6 +716,103 @@ describe('the stand-in run: start', () => {
 
         expect(run.status).toBe(RunStatus.CANCELLED);
         expect(run.error).toBeUndefined();
+    });
+
+    it('waits for the peer\'s retryAfterMs before the resend of a cancelled start', async () => {
+        const {
+            engine,
+            clock,
+            peers,
+            errors,
+        } = setup();
+        const sent = Promise.withResolvers<void>();
+        const first = Promise.withResolvers<{ runId: string }>();
+
+        peers.script('start', () => {
+            sent.resolve();
+
+            return first.promise;
+        }, { runId: 'r1' });
+
+        const runId = await dispatchStandIn(engine);
+
+        await sent.promise;
+        await engine.cancel(runId);
+
+        first.reject(Object.assign(new Error('busy'), { retryAfterMs: 5_000 }));
+        await settleMicrotasks();
+        clock.advance(4_999);
+        await settleMicrotasks();
+
+        expect(peers.calls.start).toHaveLength(1);
+
+        clock.advance(1);
+        await engine.idle();
+
+        expect(peers.calls.start.map((call) => call.input.idempotencyKey)).toEqual([runId, runId]);
+        expect(peers.calls.cancel.map((call) => call.runId)).toEqual(['r1']);
+        expect(errors).toEqual([]);
+    });
+
+    it('sends no resend of a cancelled start when retryAfterMs passes the peer\'s dedupe window', async () => {
+        const {
+            engine, 
+            peers, 
+            errors, 
+        } = setup();
+        const sent = Promise.withResolvers<void>();
+        const first = Promise.withResolvers<{ runId: string }>();
+
+        peers.script('start', () => {
+            sent.resolve();
+
+            return first.promise;
+        });
+
+        const runId = await dispatchStandIn(engine);
+
+        await sent.promise;
+        await engine.cancel(runId);
+
+        first.reject(Object.assign(new Error('busy'), { retryAfterMs: IDEMPOTENCY_TTL_MS }));
+        await engine.idle();
+
+        expect(peers.calls.start).toHaveLength(1);
+        expect(errors).toEqual([expect.objectContaining({ message: expect.stringContaining('may still run there') })]);
+    });
+
+    it('ends the wait for retryAfterMs on drain, without a resend or an error', async () => {
+        const {
+            engine,
+            clock,
+            peers,
+            errors,
+        } = setup();
+        const sent = Promise.withResolvers<void>();
+        const first = Promise.withResolvers<{ runId: string }>();
+
+        peers.script('start', () => {
+            sent.resolve();
+
+            return first.promise;
+        });
+
+        const runId = await dispatchStandIn(engine);
+
+        await sent.promise;
+        await engine.cancel(runId);
+
+        first.reject(Object.assign(new Error('busy'), { retryAfterMs: 60_000 }));
+        await settleMicrotasks();
+
+        const drained = engine.drain({ timeoutMs: 1_000 });
+
+        await settleMicrotasks();
+        clock.advance(1_000);
+        await drained;
+
+        expect(peers.calls.start).toHaveLength(1);
+        expect(errors).toEqual([]);
     });
 
     it('sends no resend after a cancel when the peer refused the start', async () => {

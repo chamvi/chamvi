@@ -71,14 +71,27 @@ function peerInvoker(id = 'dev-token', bindings: Invoker['bindings'] = [{ permis
 
 type Sent = { message: ChannelMessage; address: string };
 
-function chatChannel(): { channel: IChannel; sent: Sent[] } {
+/** `failures` rejects the next sends, in order, before anything is recorded. */
+function chatChannel(): {
+    channel: IChannel; 
+    sent: Sent[]; 
+    failures: Error[] 
+} {
     const sent: Sent[] = [];
+    const failures: Error[] = [];
 
     return {
         sent,
+        failures,
         channel: {
             name: 'chat',
             out: async (message, address) => {
+                const failure = failures.shift();
+
+                if (failure) {
+                    throw failure;
+                }
+
                 sent.push({ message, address });
             },
         },
@@ -92,6 +105,7 @@ type Setup = {
     peers: FakePeers;
     errors: unknown[];
     chat: Sent[];
+    chatFailures: Error[];
 };
 
 /**
@@ -184,6 +198,7 @@ function setup(options: { dev?: Partial<PeerSettings> } = {}): Setup {
         peers,
         errors,
         chat: chat.sent,
+        chatFailures: chat.failures,
     };
 }
 
@@ -709,6 +724,85 @@ describe('the receiver: ping and notification', () => {
 
         expect(chat).toHaveLength(1);
         expect(errors).toEqual([]);
+    });
+
+    it('sends a failed notification again on the next tick, then never again', async () => {
+        const {
+            engine,
+            chat,
+            chatFailures,
+            peers,
+            errors,
+        } = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+        const down = new Error('chat down');
+
+        chatFailures.push(down);
+
+        await engine.start();
+        await engine.dispatchPeer(envelope({ agent: 'gated', payload: {} }), fields({ role: 'default' }));
+        await engine.idle();
+
+        expect(chat).toHaveLength(0);
+        expect(errors).toEqual([down]);
+
+        await engine.tick();
+        await engine.idle();
+
+        expect(chat).toHaveLength(1);
+        expect(chat[0]!.address).toBe('dev-room');
+
+        await engine.tick();
+        await engine.idle();
+
+        expect(chat).toHaveLength(1);
+        // the wake is best effort: the caller polls anyway
+        expect(peers.calls.wake).toHaveLength(1);
+        expect(errors).toEqual([down]);
+    });
+
+    it('sends the failed notification of a grandchild approval again', async () => {
+        const {
+            engine, 
+            chat, 
+            chatFailures, 
+        } = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+
+        chatFailures.push(new Error('chat down'));
+
+        await engine.start();
+        await engine.dispatchPeer(envelope({ agent: 'top', payload: {} }), fields({ role: 'default' }));
+        await engine.idle();
+        await engine.tick();
+        await engine.idle();
+
+        expect(chat.map((sent) => sent.message.agent)).toEqual(['gated']);
+    });
+
+    it('sends no notification again for an approval that expired', async () => {
+        const {
+            engine,
+            store,
+            clock,
+            chat,
+            chatFailures,
+        } = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+
+        chatFailures.push(new Error('chat down'));
+
+        await engine.start();
+
+        const { runId } = await engine.dispatchPeer(envelope({ agent: 'gated', payload: {} }), fields({ role: 'default' }));
+
+        await engine.idle();
+
+        const { waiting } = await readRun(store, runId);
+
+        clock.advance(waiting!.expiresAt.getTime() - clock.now());
+        await engine.tick();
+        await engine.idle();
+
+        expect(chat).toHaveLength(0);
+        expect((await readRun(store, runId)).status).toBe(RunStatus.COMPLETED);
     });
 
     it('sends no notification without an approvals destination', async () => {

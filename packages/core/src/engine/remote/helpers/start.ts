@@ -12,7 +12,7 @@ import { ArtifactNotFoundError } from '../../../errors/index.ts';
 import { PEER_ORIGIN_MAX_LENGTH } from '@chamvi/core-kit';
 import { IDEMPOTENCY_TTL_MS } from '../../constants.ts';
 import type { RemoteStartAttempt, RemoteStartSource } from '../types.ts';
-import { peerRequest } from './request.ts';
+import { peerRequest, waitPeerDelay } from './request.ts';
 
 /**
  * The calling run the peer counts the start against: the stand-in's parent
@@ -118,17 +118,23 @@ export function readRemoteStartAnswer(answer: { runId: string } | undefined, pee
  * (ValidationError) created nothing; any other failure rejects (onError).
  * Past the peer's dedupe window (IDEMPOTENCY_TTL_MS after the first send)
  * the key no longer names that run: nothing is sent, and a ValidationError
- * reports the remote run that may be left (onError).
+ * reports the remote run that may be left (onError). `delayMs` (the peer's
+ * `retryAfterMs`) is waited for first, unless it passes that window.
  */
 export async function cancelLostRemoteStart(
     ctx: RemoteStartSource,
     run: Run,
     attempt: RemoteStartAttempt,
     signal: AbortSignal,
+    delayMs = 0,
 ): Promise<void> {
-    if (ctx.clock.now() - attempt.at >= IDEMPOTENCY_TTL_MS) {
+    if (ctx.clock.now() + delayMs - attempt.at >= IDEMPOTENCY_TTL_MS) {
         // a resend would create and cancel another run, not reach the one the lost start may have created
         throw new ValidationError(`The start of run "${run.id}" at peer "${attempt.peer}" was lost too long ago to find its remote run; it may still run there.`);
+    }
+
+    if (delayMs > 0) {
+        await waitPeerDelay(ctx.clock, signal, delayMs);
     }
 
     const transport = () => ctx.peers.transport(attempt.peer);

@@ -9,6 +9,7 @@ import { isObject } from 'smob';
 import type { IClock } from '../../../clock/types.ts';
 import { TimeoutError } from '../../../errors/index.ts';
 import { PEER_REQUEST_TIMEOUT_MS } from '../../../peer/constants.ts';
+import { untilAborted } from '../../../run/helpers.ts';
 
 /** The `retryAfterMs` a peer rejection carries (0 without one). */
 export function peerRetryAfterOf(error: unknown): number {
@@ -17,6 +18,20 @@ export function peerRetryAfterOf(error: unknown): number {
     }
 
     return Math.max(0, error.retryAfterMs);
+}
+
+/** Resolves after `ms` on `clock`; rejects with the abort reason once `signal` aborts. */
+export async function waitPeerDelay(clock: IClock, signal: AbortSignal, ms: number): Promise<void> {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const timer = clock.setTimeout(resolve, ms);
+
+    timer.unref?.();
+
+    try {
+        await untilAborted(promise, signal);
+    } finally {
+        timer.clear();
+    }
 }
 
 /**

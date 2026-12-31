@@ -57,26 +57,68 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
             return;
         }
 
-        // a run neither dispatched nor started by a peer has no peer up its lineage: no read
-        if (!pendingApprovalOf(run) || (run.parentRunId === undefined && !peerParentOf(run))) {
+        if (!this.mayNotify(run)) {
             return;
         }
 
         ctx.detach(async (signal) => {
-            const chain = await ancestorsOf({ runs: ctx.runService }, run.id);
-            const root = chain.find((r) => peerParentOf(r) !== undefined);
-            const parent = root ? peerParentOf(root) : undefined;
+            const caller = await this.findCaller(run);
 
-            if (!root || !parent) {
+            if (!caller) {
                 return;
             }
 
-            this.sendWake(root, parent);
-
-            if (ctx.peers.has(parent.peer)) {
-                await this.notifyApproval(chain[0] ?? run, parent.peer, signal);
-            }
+            this.sendWake(caller.root, caller.parent);
+            await this.notifyApproval(caller.holder, caller.parent.peer, signal);
         }, run);
+    }
+
+    retryNotifications(listed: readonly Run[], now: number): void {
+        const { ctx } = this;
+
+        const notifies = ctx.peers.names().some((name) => ctx.peers.settings(name).approvals);
+
+        if (!notifies) {
+            return;
+        }
+
+        for (const run of listed) {
+            const { waiting } = run;
+
+            if (!waiting || waiting.expiresAt.getTime() <= now || !this.mayNotify(run)) {
+                continue;
+            }
+
+            ctx.detach(async (signal) => {
+                const caller = await this.findCaller(run);
+
+                if (caller) {
+                    await this.notifyApproval(caller.holder, caller.parent.peer, signal);
+                }
+            }, run);
+        }
+    }
+
+    /** Whether an approval is pending in `run` and it was dispatched or started by a peer (any other has no peer up its lineage). */
+    protected mayNotify(run: Run): boolean {
+        return pendingApprovalOf(run) !== undefined && (run.parentRunId !== undefined || peerParentOf(run) !== undefined);
+    }
+
+    /** The run a peer started that is `run` or up its lineage, with its `parent`, and `run` as stored now (`holder`). */
+    protected async findCaller(run: Run): Promise<{
+        holder: Run; 
+        root: Run; 
+        parent: PeerParent 
+    } | undefined> {
+        const chain = await ancestorsOf({ runs: this.ctx.runService }, run.id);
+        const root = chain.find((r) => peerParentOf(r) !== undefined);
+        const parent = root ? peerParentOf(root) : undefined;
+
+        return root && parent ? {
+            holder: chain[0] ?? run, 
+            root, 
+            parent, 
+        } : undefined;
     }
 
     /** Sends the content-free wake of `parent.standIn` to its peer (detached, best effort), when this app calls that peer. */
@@ -105,7 +147,7 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
      */
     protected async notifyApproval(holder: Run, peer: string, signal: AbortSignal): Promise<void> {
         const { ctx } = this;
-        const destination = ctx.peers.settings(peer).approvals;
+        const destination = ctx.peers.has(peer) ? ctx.peers.settings(peer).approvals : undefined;
         const approval = pendingApprovalOf(holder);
 
         if (!destination || !approval) {
@@ -119,6 +161,12 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
         }
 
         const key = peerNotifyKey(peer, holder.id, approval);
+
+        // before the lock: a tick asks for every pending approval
+        if (await ctx.effectService.findOne(key)) {
+            return;
+        }
+
         // an approval of this app's own run links to this app; a remote one to the app that owns it
         const url = approval.runId === holder.id ?
             ctx.peers.approvalUrl?.({ runId: approval.runId, approvalId: approval.approvalId }) :
