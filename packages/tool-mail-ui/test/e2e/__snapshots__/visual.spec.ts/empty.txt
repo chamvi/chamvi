@@ -10,7 +10,7 @@ Mail
 127.0.0.1:4175
 E2
 e2e
-token · 14 permissions
+token · 15 permissions
 Accounts
 No accounts yet.
 + Add account

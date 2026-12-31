@@ -12,7 +12,7 @@ Demo page
 127.0.0.1:4173
 E2
 e2e
-token · 14 permissions
+token · 15 permissions
 agents / digest
 digest
 View all runs
