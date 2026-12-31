@@ -29,6 +29,7 @@ describe('public api', () => {
         'createTestDataSource',
         'createGitFixture',
         'describeAgentRevisionRepositoryContract',
+        'describeAgentSettingRepositoryContract',
         'describeArtifactRepositoryContract',
         'describeCheckpointRepositoryContract',
         'describeConnectionRepositoryContract',

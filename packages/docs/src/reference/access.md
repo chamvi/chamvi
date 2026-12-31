@@ -24,6 +24,7 @@ const Permission: {
     AGENT_READ: 'chamvi_agent_read';
     AGENT_RUN: 'chamvi_agent_run';
     AGENT_APPROVE: 'chamvi_agent_approve';
+    AGENT_WRITE: 'chamvi_agent_write';
     RUN_READ: 'chamvi_run_read';
     RUN_CANCEL: 'chamvi_run_cancel';
     STATE_READ: 'chamvi_state_read';
@@ -36,7 +37,7 @@ const Permission: {
     KNOWLEDGE_WRITE: 'chamvi_knowledge_write';
     COMPONENT_READ: 'chamvi_component_read';
 };
-const PERMISSION_NAMES: readonly string[];                     // the fourteen, in this order
+const PERMISSION_NAMES: readonly string[];                     // the fifteen, in this order
 
 function isPermissionBinding(value: unknown): value is PermissionBinding;            // upstream's isGrant
 function isPermissionAuthorization(value: unknown): value is PermissionAuthorization; // shallow shape check

@@ -11,10 +11,12 @@ import { isObject } from 'smob';
 import { describe, expect, it } from 'vitest';
 import type { IConnectionHandle } from '@chamvi/core';
 import {
+    AgentSettingsValidator,
     ApprovalValidator,
     AuthorizationValidator,
     ConnectionResetValidator,
     ConnectionValidator,
+    ModelDefaultValidator,
     PeerStartValidator,
     RunValidator,
     StateValidator,
@@ -61,6 +63,11 @@ const ROUTES: [string, string, string][] = [
     ['/me', 'get', 'me'],
     ['/authorization/check', 'post', 'authorization'],
     ['/agents', 'get', 'agent'],
+    ['/agents/{name}/settings', 'get', 'agent'],
+    ['/agents/{name}/settings', 'patch', 'agent'],
+    ['/models', 'get', 'model'],
+    ['/models/default', 'put', 'model'],
+    ['/models/default', 'delete', 'model'],
     ['/schedules', 'get', 'schedule'],
     ['/agents/{name}/state/kv', 'get', 'agent'],
     ['/agents/{name}/state/kv/{key}', 'get', 'agent'],
@@ -132,6 +139,8 @@ const UNREFERENCED_SCHEMAS = new Set<string>([
 ]);
 
 const BODY_ROUTES: [string, string][] = [
+    ['/agents/{name}/settings', 'patch'],
+    ['/models/default', 'put'],
     ['/authorization/check', 'post'],
     ['/agents/{name}/state/kv/{key}', 'patch'],
     ['/agents/{name}/runs', 'post'],
@@ -169,6 +178,8 @@ const OPEN_VALUES = new Set<string>([
 /** Per body route what its validator describes; `required` is the plain start's, which a peer start extends. */
 const BODY_CONTRACTS: Record<string, { body: Schema; required?: unknown }> = {
     'post /authorization/check': { body: new AuthorizationValidator().describe() },
+    'patch /agents/{name}/settings': { body: new AgentSettingsValidator().describe() },
+    'put /models/default': { body: new ModelDefaultValidator().describe() },
     'patch /agents/{name}/state/kv/{key}': { body: new StateValidator().describe() },
     'post /agents/{name}/runs': { body: new PeerStartValidator().describe(), required: new RunValidator().describe().required },
     'post /runs/{id}/approve': { body: new ApprovalValidator().describe() },

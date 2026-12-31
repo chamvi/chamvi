@@ -33,6 +33,7 @@ import type { IEffectService } from '../effect/types.ts';
 import type { IIdempotencyService } from '../idempotency/types.ts';
 import type { ILimitService } from '../limit/types.ts';
 import type { ILockService } from '../lock/types.ts';
+import type { EffectiveAgentSettings, IAgentSettingService } from '../agent-setting/types.ts';
 import type { IRunService } from '../run/types.ts';
 import type { IStateService } from '../state/types.ts';
 import type { IStepService } from '../step/types.ts';
@@ -76,6 +77,11 @@ export interface IEngine extends IContextProvider {
      */
     readonly limitService: ILimitService | undefined;
     /**
+     * What operators set of agents (their model and limits), when the store
+     * keeps it; without it every agent runs as its code says.
+     */
+    readonly agentSettingService: IAgentSettingService | undefined;
+    /**
      * Conversations over the conversation repository, when the store keeps
      * them; the conversation capability (`conversations`) needs it.
      */
@@ -115,6 +121,13 @@ export interface IEngine extends IContextProvider {
     resolveTranscriptionModel(ref: TranscriptionModelRef): TranscriptionModel;
     getAgent(name: string): Agent | undefined;
     listAgents(): Agent[];
+    /**
+     * What applies to a new run of each agent (default: every registered
+     * one), by name: the settings operators stored over the agent's code.
+     * One store read, none without an agent setting service. A model may be
+     * a LanguageModel object: never send the value to a client as it is.
+     */
+    effectiveSettings(agents?: readonly Agent[]): Promise<Map<string, EffectiveAgentSettings>>;
     channelContext(channel: IChannel): ChannelContext;
     getChannel(name: string): IChannel | undefined;
     listChannels(): IChannel[];
@@ -233,6 +246,11 @@ export type EngineOptions = {
      */
     limitService?: ILimitService;
     /**
+     * What operators set of agents (their model and limits), when the store
+     * keeps it (optional).
+     */
+    agentSettingService?: IAgentSettingService;
+    /**
      * Conversations, when the store keeps them (optional): required by the
      * conversation capability (`conversations`), built on the engine's
      * clock.
@@ -250,6 +268,12 @@ export type EngineOptions = {
      * through `models` at construction.
      */
     model?: ModelRef;
+    /**
+     * Whether an agent without any model is refused (`InvalidAgentDefinitionError`).
+     * `false` where an operator can still set one: until then its runs fail.
+     * Default true.
+     */
+    modelRequired?: boolean;
     /**
      * Resolves `'<provider>/<model id>'` strings. Registration (constructor,
      * putAgent) checks every string ref through it; without it a string ref is

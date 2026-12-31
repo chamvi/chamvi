@@ -6,6 +6,7 @@
  */
 
 import type { IModelResolver, ModelRef } from '@chamvi/core';
+import type { ModelProviderBuilder } from './provider.ts';
 import type { EmbeddingModel, TranscriptionModel, createProviderRegistry } from 'ai';
 
 // #region public
@@ -86,12 +87,37 @@ export type BuiltinProvider = {
 
 // #endregion public
 
+/** An AI SDK provider. */
+export type ModelProvider = ModelProviders[string];
+
+/** What a provider is built from; a `fetch` replaces the global one of its requests. */
+export type ModelProviderInput = Pick<ProviderSettings, 'name' | 'type' | 'apiKey' | 'baseURL'> & {
+    headers?: ProviderSettings['headers'];
+    fetch?: typeof fetch;
+};
+
+/** The providers operators stored, as they are now. */
+export interface IStoredModelProviders {
+    get(name: string): ModelProvider | undefined;
+    /** Why the stored provider `name` is not used (never a value); undefined for one that is, or an unknown one. */
+    problemOf(name: string): string | undefined;
+    /** Reads them again, begun after the call; never rejects. Calls share a read, at most one per MODEL_REFRESH_INTERVAL_MS. */
+    refresh(): Promise<void>;
+}
+
+/** Loads a provider package; default `(s) => import(s)`. */
+export type ModelPackageImporter = (specifier: string) => Promise<unknown>;
+
 /** createModelResolver's options. */
 export type ModelResolverOptions = {
     /** AI SDK providers by id; they win over the settings for their ids (no package imported). */
     models?: ModelProviders;
-    /** Loads a provider package; default `(s) => import(s)`. */
-    importer?: (specifier: string) => Promise<unknown>;
+    /** Shared with the stored providers; default an own one. */
+    builder?: ModelProviderBuilder;
+    /** Whether an unknown provider passes `check`: on a database an operator can store it later, only the runs naming it fail. */
+    unknownAllowed?: boolean;
+    /** The providers behind the declared ones. */
+    stored?: IStoredModelProviders;
 };
 
 /** The app's IModelResolver, with the providers that could not be built. */

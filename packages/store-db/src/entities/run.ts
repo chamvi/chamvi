@@ -16,6 +16,7 @@ import {
 import type { Relation } from 'typeorm';
 import type {
     Run,
+    RunSettings,
     RunStatusLiteral,
     RunTaint,
     Usage,
@@ -148,6 +149,14 @@ export class RunEntity {
         nullable: true,
     })
     agentRevision!: string | null;
+
+    @Column({
+        name: 'settings',
+        type: 'jsonb',
+        nullable: true,
+        transformer: OPTIONAL_JSON_TRANSFORMER,
+    })
+    settings!: RunSettings | null;
 
     @Column({
         name: 'cancel_requested',

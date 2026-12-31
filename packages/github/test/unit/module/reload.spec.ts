@@ -149,7 +149,7 @@ async function start(options: StartOptions = {}) {
     const { container } = harness;
     const engine = container.resolve(AppToken.ENGINE);
     const configs = createTestConnectionConfigStore(container);
-    const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!;
+    const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES).find(({ definition }) => definition.type === 'github')!.connections()[0]!;
 
     return {
         container,

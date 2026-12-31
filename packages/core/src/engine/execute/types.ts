@@ -78,8 +78,10 @@ export type ExecuteContext = {
     /** The executing agent: a remote agent's runs never execute here. */
     agent: ModelAgent | SimpleAgent;
     skills?: SkillContribution;
-    /** The model to run: the agent's, else the engine default; undefined fails the run. */
+    /** The model to run (what an operator set, the agent's, else the default); undefined fails the run. */
     model: ModelRef | undefined;
+    /** The engine's default model: with the agent's own, what the run would use without a setting. */
+    defaultModel?: ModelRef;
     /** Resolves a string model at execution start; without one a string goes to the AI SDK as is. */
     models?: IModelResolver;
     stepService: IStepService;

@@ -175,7 +175,7 @@ async function setup(
 }
 
 function connectionsOf(harness: ModuleHarness): readonly DeclaredConnection[] {
-    return harness.container.resolveAll(AppToken.CONNECTION_TYPES).flatMap((provider: IConnectionTypeProvider) => [...provider.connections()]);
+    return harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'github').flatMap((provider: IConnectionTypeProvider) => [...provider.connections()]);
 }
 
 function envOf(prefix: string): Record<string, string> {
@@ -784,7 +784,7 @@ describe('githubModule configuration', () => {
                 env: envOf('GITHUB_ACME_'),
             }),
         ]);
-        const providers = harness.container.resolveAll(AppToken.CONNECTION_TYPES);
+        const providers = harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'github');
 
         expect(providers).toHaveLength(1);
         expect(providers[0]!.definition.multiple).toBe(false);

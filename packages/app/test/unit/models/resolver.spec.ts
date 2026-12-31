@@ -17,6 +17,7 @@ import {
     expect,
     it,
 } from 'vitest';
+import { ModelProviderBuilder } from '../../../src/models/provider.ts';
 import { createModelResolver } from '../../../src/models/resolver.ts';
 import { readModelSettings } from '../../../src/models/settings/index.ts';
 import type { ModelSettings, ProviderConfig } from '../../../src/models/types.ts';
@@ -125,7 +126,7 @@ describe('createModelResolver', () => {
         const fake = fakeImporter({ '@ai-sdk/anthropic': 'createAnthropic' });
         const resolver = await createModelResolver(
             await settingsOf({ env: { ANTHROPIC_API_KEY: 'k' } }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         resolver.check('anthropic/m', 'triage');
@@ -138,6 +139,7 @@ describe('createModelResolver', () => {
             input: {
                 apiKey: 'k',
                 baseURL: 'https://api.anthropic.com/v1',
+                fetch: expect.any(Function),
                 headers: {},
             },
         }]);
@@ -158,11 +160,12 @@ describe('createModelResolver', () => {
                     },
                 },
             }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(fake.calls.map((call) => call.input)).toEqual([
             {
+                fetch: expect.any(Function),
                 apiKey: 'k',
                 baseURL: 'https://proxy.example.com/v1',
                 headers: { 'x-team': 'a' },
@@ -179,7 +182,7 @@ describe('createModelResolver', () => {
                     'team-b': { type: 'anthropic', apiKey: 'b' },
                 },
             }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(fake.imported).toEqual(['@ai-sdk/anthropic']);
@@ -195,7 +198,7 @@ describe('createModelResolver', () => {
 
         try {
             const fake = fakeImporter({ '@ai-sdk/anthropic': 'createAnthropic' });
-            const resolver = await createModelResolver(await settingsOf(), { importer: fake.importer });
+            const resolver = await createModelResolver(await settingsOf(), { builder: new ModelProviderBuilder(fake.importer) });
 
             const error = errorOf(() => resolver.check('anthropic/m', 'triage'));
 
@@ -217,7 +220,7 @@ describe('createModelResolver', () => {
     });
 
     it('names the provider variables of a custom name and words the default model', async () => {
-        const resolver = await createModelResolver(await settingsOf(), { importer: fakeImporter({}).importer });
+        const resolver = await createModelResolver(await settingsOf(), { builder: new ModelProviderBuilder(fakeImporter({}).importer) });
 
         expect(errorOf(() => resolver.check('team-a/m', 'triage')).message).toBe(
             'Agent "triage" uses provider "team-a", which is not configured. ' +
@@ -230,7 +233,7 @@ describe('createModelResolver', () => {
     });
 
     it('words a model a tool resolves neutrally', async () => {
-        const resolver = await createModelResolver(await settingsOf(), { importer: fakeImporter({}).importer });
+        const resolver = await createModelResolver(await settingsOf(), { builder: new ModelProviderBuilder(fakeImporter({}).importer) });
 
         expect(errorOf(() => resolver.resolve('team-a/m')).message).toBe(
             'The model "team-a/m" uses provider "team-a", which is not configured. ' +
@@ -254,11 +257,12 @@ describe('createModelResolver', () => {
                     },
                 },
             }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(fake.calls).toHaveLength(1);
         expect(fake.calls[0]?.input).toStrictEqual({
+            fetch: expect.any(Function),
             name: 'router',
             baseURL: 'https://router.example.com/v1',
             headers: { 'x-team': 'a' },
@@ -280,10 +284,11 @@ describe('createModelResolver', () => {
                     },
                 },
             }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(fake.calls[0]?.input).toStrictEqual({
+            fetch: expect.any(Function),
             name: 'router',
             apiKey: 'k',
             baseURL: 'https://router.example.com/v1',
@@ -299,7 +304,7 @@ describe('createModelResolver', () => {
         );
         const resolver = await createModelResolver(
             await settingsOf({ providers: { router: { type: 'openai-compatible', baseURL: 'https://router.example.com/v1' } } }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         resolver.check('router/cc/claude-opus-4-6', 'a');
@@ -310,7 +315,7 @@ describe('createModelResolver', () => {
         const fake = fakeImporter({ ai: 'createGateway' });
         const resolver = await createModelResolver(
             await settingsOf({ providers: { gw: { type: 'gateway', apiKey: 'k' } } }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(fake.calls).toEqual([{
@@ -319,6 +324,7 @@ describe('createModelResolver', () => {
             input: {
                 apiKey: 'k',
                 baseURL: 'https://ai-gateway.vercel.sh/v4/ai',
+                fetch: expect.any(Function),
                 headers: {},
             },
         }]);
@@ -342,7 +348,7 @@ describe('createModelResolver', () => {
         const resolver = await createModelResolver(
             await settingsOf({ env: { ANTHROPIC_API_KEY: 'k' } }),
             {
-                importer: fake.importer,
+                builder: new ModelProviderBuilder(fake.importer),
                 models: { anthropic: customProvider({ languageModels: { m: model } }) },
             },
         );
@@ -356,7 +362,7 @@ describe('createModelResolver', () => {
     it('resolves a models id no setting declares', async () => {
         const model = textModel();
         const resolver = await createModelResolver(await settingsOf(), {
-            importer: fakeImporter({}).importer,
+            builder: new ModelProviderBuilder(fakeImporter({}).importer),
             models: { local: customProvider({ languageModels: { m: model } }) },
         });
 
@@ -368,7 +374,7 @@ describe('createModelResolver', () => {
         const fake = fakeImporter({});
         const resolver = await createModelResolver(
             await settingsOf({ providers: { router: { type: 'openai-compatible', baseURL: 'https://router.example.com/v1' } } }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         const message = 'Provider type "openai-compatible" needs package @ai-sdk/openai-compatible.';
@@ -387,7 +393,7 @@ describe('createModelResolver', () => {
 
         await expect(createModelResolver(
             await settingsOf({ env: { ANTHROPIC_API_KEY: 'k' } }),
-            { importer },
+            { builder: new ModelProviderBuilder(importer) },
         )).rejects.toThrow('@ai-sdk/anthropic does not export createAnthropic().');
     });
 
@@ -399,12 +405,12 @@ describe('createModelResolver', () => {
 
         await expect(createModelResolver(
             await settingsOf({ env: { ANTHROPIC_API_KEY: 'k' } }),
-            { importer },
+            { builder: new ModelProviderBuilder(importer) },
         )).rejects.toBe(failure);
     });
 
     it('refuses a ref without a provider and model, naming the slash form of a colon ref', async () => {
-        const resolver = await createModelResolver(await settingsOf(), { importer: fakeImporter({}).importer });
+        const resolver = await createModelResolver(await settingsOf(), { builder: new ModelProviderBuilder(fakeImporter({}).importer) });
 
         expect(errorOf(() => resolver.check('gpt', 'a')).message).toBe('Agent "a": model "gpt" must be "<provider>/<model>".');
         expect(errorOf(() => resolver.check('openai:gpt', 'a')).message)

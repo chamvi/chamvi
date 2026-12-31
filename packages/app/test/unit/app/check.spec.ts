@@ -348,6 +348,7 @@ describe('App.check', () => {
     it('recognizes only a missing table or column as a behind schema', () => {
         expect(isSchemaBehindError({ driverError: { code: '42P01' } })).toBe(true);
         expect(isSchemaBehindError({ code: '42703' })).toBe(true);
+        expect(isSchemaBehindError({ code: 'database_unavailable', driverCode: '42P01' })).toBe(true);
         expect(isSchemaBehindError({ driverError: { code: '23505' } })).toBe(false);
         expect(isSchemaBehindError(new Error('boom'))).toBe(false);
         expect(isSchemaBehindError('42P01')).toBe(false);

@@ -8,45 +8,18 @@
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { NoSuchModelError } from 'ai';
 import type { EmbeddingModel, LanguageModel, TranscriptionModel } from 'ai';
-import { isObject } from 'smob';
-import { BUILTIN_PROVIDERS, MODEL_SEPARATOR, PROVIDER_TYPES } from './constants.ts';
-import { defaultImporter, isPackageNotFound, providerEnvName } from './helpers/index.ts';
+import { BUILTIN_PROVIDERS, MODEL_SEPARATOR } from './constants.ts';
+import { providerEnvName } from './helpers/index.ts';
+import { ModelProviderBuilder, missingPackageMessage } from './provider.ts';
 import type {
-    ModelProviders,
+    ModelProvider,
     ModelResolver,
     ModelResolverOptions,
     ModelSettings,
-    ProviderSettings,
 } from './types.ts';
-
-type Provider = ModelProviders[string];
-
-type Factory = (input: Record<string, unknown>) => Provider;
-
-/** The package's exports, or undefined when the package is not installed. */
-type Loaded = { exports?: unknown };
 
 function hasOwn(record: object, key: string): boolean {
     return Object.prototype.hasOwnProperty.call(record, key);
-}
-
-/** What a provider's factory gets: always an explicit base URL, so no factory reads process.env. */
-function factoryInput(provider: ProviderSettings): Record<string, unknown> {
-    const type = PROVIDER_TYPES[provider.type];
-    const input: Record<string, unknown> = {};
-
-    if (provider.type === 'openai-compatible') {
-        input.name = provider.name;
-    }
-
-    if (typeof provider.apiKey !== 'undefined') {
-        input.apiKey = provider.apiKey;
-    }
-
-    input.baseURL = provider.baseURL ?? type.defaultBaseURL;
-    input.headers = { ...provider.headers };
-
-    return input;
 }
 
 /**
@@ -97,11 +70,12 @@ function notConfigured(ref: string, provider: string, subject: Subject): Invalid
 }
 
 /**
- * The resolver model strings go through: every package the settings need is
- * imported up front, each provider name built once with explicit settings
- * (`apiKey`, `baseURL`, `headers`; `name` for openai-compatible), then
+ * The resolver model strings go through: each provider of the settings is
+ * built up front, then
  * `check`, `resolve`, `embedding` and `transcription` are synchronous.
- * `models` wins for its ids. A package that is not installed is recorded in
+ * `models` wins for its ids, the settings win over the `stored` providers,
+ * which are read per call (`refresh` reads them again for a provider nobody
+ * knows). A package that is not installed is recorded in
  * `errors` and thrown by each of them for that provider; a provider that
  * offers no embedding or transcription model of the id (the AI SDK's
  * NoSuchModelError, or no `transcriptionModel()` at all) is
@@ -111,35 +85,13 @@ export async function createModelResolver(
     settings: ModelSettings,
     options: ModelResolverOptions = {},
 ): Promise<ModelResolver> {
-    const importer = options.importer ?? defaultImporter;
+    const {
+        stored, 
+        builder = new ModelProviderBuilder(), 
+        unknownAllowed = false, 
+    } = options;
     const models = options.models ?? {};
-
-    const packages = new Map<string, Loaded>();
-    const load = async (specifier: string): Promise<Loaded> => {
-        const known = packages.get(specifier);
-
-        if (known) {
-            return known;
-        }
-
-        let loaded: Loaded;
-
-        try {
-            loaded = { exports: await importer(specifier) };
-        } catch (error) {
-            if (!isPackageNotFound(error, specifier)) {
-                throw error;
-            }
-
-            loaded = {};
-        }
-
-        packages.set(specifier, loaded);
-
-        return loaded;
-    };
-
-    const instances = new Map<string, Provider>();
+    const instances = new Map<string, ModelProvider>();
     const errors = new Map<string, string>();
 
     for (const [name, provider] of settings.providers) {
@@ -147,29 +99,22 @@ export async function createModelResolver(
             continue;
         }
 
-        const type = PROVIDER_TYPES[provider.type];
-        const loaded = await load(type.package);
+        const instance = await builder.build(provider);
 
-        if (!('exports' in loaded)) {
-            errors.set(name, `Provider type "${provider.type}" needs package ${type.package}.`);
-
-            continue;
+        if (instance) {
+            instances.set(name, instance);
+        } else {
+            errors.set(name, missingPackageMessage(provider.type));
         }
-
-        const factory = isObject(loaded.exports) ? loaded.exports[type.factory] : undefined;
-
-        if (typeof factory !== 'function') {
-            throw new InvalidAgentDefinitionError(`${type.package} does not export ${type.factory}().`);
-        }
-
-        instances.set(name, (factory as Factory)(factoryInput(provider)));
     }
 
-    const providerOf = (ref: string, subject: Subject): { instance: Provider; modelId: string } => {
+    const isDeclared = (provider: string) => hasOwn(models, provider) || instances.has(provider) || errors.has(provider);
+
+    const providerOf = (ref: string, subject: Subject): { instance: ModelProvider; modelId: string } => {
         const { provider, modelId } = splitRef(ref, subject);
 
         if (hasOwn(models, provider)) {
-            return { instance: models[provider] as Provider, modelId };
+            return { instance: models[provider] as ModelProvider, modelId };
         }
 
         const error = errors.get(provider);
@@ -178,10 +123,14 @@ export async function createModelResolver(
             throw new InvalidAgentDefinitionError(error);
         }
 
-        const instance = instances.get(provider);
+        const instance = instances.get(provider) ?? stored?.get(provider);
 
         if (!instance) {
-            throw notConfigured(ref, provider, subject);
+            const problem = stored?.problemOf(provider);
+
+            throw problem === undefined ?
+                notConfigured(ref, provider, subject) :
+                new InvalidAgentDefinitionError(`${subjectOf(ref, subject)} uses the stored provider "${provider}", which cannot be used: ${problem}`);
         }
 
         return { instance, modelId };
@@ -190,8 +139,23 @@ export async function createModelResolver(
     return {
         errors,
         check(ref: string, agent?: string): void {
-            providerOf(ref, checkSubject(agent));
+            const subject = checkSubject(agent);
+            const { provider } = splitRef(ref, subject);
+
+            // the app whose dashboard stores or repairs the provider must start; the runs fail with the problem
+            if (isDeclared(provider) || !unknownAllowed) {
+                providerOf(ref, subject);
+            }
         },
+        ...(stored && {
+            async refresh(ref: string): Promise<void> {
+                const { provider } = splitRef(ref, { kind: 'model' });
+
+                if (!isDeclared(provider) && !stored.get(provider)) {
+                    await stored.refresh();
+                }
+            },
+        }),
         resolve(ref: string): LanguageModel {
             const { instance, modelId } = providerOf(ref, { kind: 'model' });
 

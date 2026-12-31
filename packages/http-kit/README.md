@@ -89,12 +89,13 @@ The client has one API per domain. Every method takes a last `options` argument 
 |---|---|---|
 | `account` | `getMe()` | `GET /me`: `{ id, kind, name?, identity? }` |
 | `authorization` | `check(names?)` | `POST /authorization/check`: which `chamvi_*` permissions the principal may attempt |
-| `agent` | `getMany()`, `startRun(name, { payload, idempotencyKey? })` | `GET /agents` (`{ data, issues }`), `POST /agents/:name/runs` (`{ runId, deduplicated }`) |
+| `agent` | `getMany()`, `startRun(name, { payload, idempotencyKey? })`, `getSettings(name)`, `saveSettings(name, { changes })` | `GET /agents` (`{ data, issues }`), `POST /agents/:name/runs` (`{ runId, deduplicated }`), `/agents/:name/settings` |
 | `run` | `getMany(query?)`, `getOne(id)`, `cancel(id)`, `approve(id, body)`, `stream(id, { lastEventId? }, options?)` | `/runs`, `/runs/:id` (with its steps), `/runs/:id/cancel`, `/runs/:id/approve`, `/runs/:id/stream` |
 | `artifact` | `getMany(runId)`, `read(runId, artifactId)` | `/runs/:id/artifacts`, `/runs/:id/artifacts/:artifactId` (a `Blob`) |
 | `state` | `getKv(agent, query?)`, `getDocs(agent, collection, query?)` | `/agents/:name/state/kv`, `/agents/:name/state/collections/:collection` |
 | `schedule` | `getMany()` | `GET /schedules`: the cron subscriptions |
 | `component` | `getMany()` | `GET /components`: the background jobs |
+| `model` | `getMany()`, `saveDefault({ model, revision? })`, `deleteDefault(revision?)` | `GET /models`, `/models/default` |
 | `connection` | `getMany()`, `getOne(name)`, `getConfig(name)`, `create(type, body)`, `save(name, body)`, `resetConfig(name, { revision, generation? })`, `test(name)`, `reset(name)`, `delete(name)`, `stream(name, options?)` | `/connections`, `/connections/:name` with `/config`, `/config/reset`, `/test`, `/reset`, `/events`; `create` posts to `/connection-types/:type/connections`. `resetConfig()` discards stored secrets that cannot be read, `reset()` restarts a live session (WhatsApp) for a new pairing |
 | `connectionType` | `getMany()` | `GET /connection-types`: the connection types the app knows |
 | `uiPage` | `getMany()` | `GET /ui-pages`: the dashboard pages (`*-ui` packages) the app serves |

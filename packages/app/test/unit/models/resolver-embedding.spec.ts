@@ -18,6 +18,7 @@ import {
     expect,
     it,
 } from 'vitest';
+import { ModelProviderBuilder } from '../../../src/models/provider.ts';
 import { createModelResolver } from '../../../src/models/resolver.ts';
 import { readModelSettings } from '../../../src/models/settings/index.ts';
 import type { ModelSettings } from '../../../src/models/types.ts';
@@ -99,7 +100,7 @@ describe('createModelResolver: embedding()', () => {
         const fake = embeddingImporter({ 'text-embedding-3-small': small });
         const resolver = await createModelResolver(
             await settingsOf({ OPENAI_API_KEY: 'k' }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(resolver.embedding('openai/text-embedding-3-small')).toBe(small);
@@ -108,7 +109,7 @@ describe('createModelResolver: embedding()', () => {
 
     it('refuses an unconfigured provider with the message resolve() throws', async () => {
         const fake = embeddingImporter({});
-        const resolver = await createModelResolver(await settingsOf({}), { importer: fake.importer });
+        const resolver = await createModelResolver(await settingsOf({}), { builder: new ModelProviderBuilder(fake.importer) });
 
         const resolveError = errorOf(() => resolver.resolve('openai/m'));
         const embeddingError = errorOf(() => resolver.embedding('openai/m'));
@@ -119,7 +120,7 @@ describe('createModelResolver: embedding()', () => {
     });
 
     it('refuses a ref that is no "<provider>/<model>"', async () => {
-        const resolver = await createModelResolver(await settingsOf({}), { importer: embeddingImporter({}).importer });
+        const resolver = await createModelResolver(await settingsOf({}), { builder: new ModelProviderBuilder(embeddingImporter({}).importer) });
 
         const error = errorOf(() => resolver.embedding('text-embedding-3-small'));
 
@@ -131,7 +132,7 @@ describe('createModelResolver: embedding()', () => {
         const fake = embeddingImporter({});
         const resolver = await createModelResolver(
             await settingsOf({ OPENAI_API_KEY: 'k' }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         const error = errorOf(() => resolver.embedding('openai/nope'));
@@ -145,7 +146,7 @@ describe('createModelResolver: embedding()', () => {
         const fake = embeddingImporter({ broken: failure });
         const resolver = await createModelResolver(
             await settingsOf({ OPENAI_API_KEY: 'k' }),
-            { importer: fake.importer },
+            { builder: new ModelProviderBuilder(fake.importer) },
         );
 
         expect(errorOf(() => resolver.embedding('openai/broken'))).toBe(failure);
@@ -158,7 +159,7 @@ describe('createModelResolver: embedding()', () => {
         const resolver = await createModelResolver(
             await settingsOf({ OPENAI_API_KEY: 'k' }),
             {
-                importer: fake.importer,
+                builder: new ModelProviderBuilder(fake.importer),
                 models: { openai: customProvider({ embeddingModels: { e: overriding } }) },
             },
         );

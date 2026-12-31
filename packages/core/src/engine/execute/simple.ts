@@ -85,7 +85,7 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
 
     const { run: body } = agent.definition;
 
-    const budget = resolveBudget(agent);
+    const budget = resolveBudget(agent, run.settings);
     const timeout = budget.timeoutMs === undefined ? undefined : timeoutSignal(clock, budget.timeoutMs);
     // aborted on every exit, so work run() left behind sees the end of its execution
     const local = new AbortController();

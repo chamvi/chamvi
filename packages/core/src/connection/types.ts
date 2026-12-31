@@ -8,6 +8,7 @@
 import type { ConnectionEntryKeyPage, IConnectionRepository } from '@chamvi/store';
 import type {
     Connection,
+    ConnectionFieldCondition,
     ConnectionFieldKind,
     ConnectionFieldSource,
     ConnectionInput,
@@ -338,6 +339,8 @@ export type ConnectionField = {
     label: string;
     kind: ConnectionFieldKind;
     required?: boolean;
+    /** Required only while another field holds one of these values (a key only some provider types need). */
+    requiredWhen?: ConnectionFieldCondition;
     description?: string;
     /** The choices of a `select` field. */
     options?: readonly string[];

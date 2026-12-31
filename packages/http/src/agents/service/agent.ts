@@ -30,8 +30,11 @@ export class AgentService implements IAgentService {
         // an issue names an agent and its load error: the same row check as the agents
         const reached = await Promise.all(issues.map((issue) => isGranted(principal, Permission.RUN_READ, this.ctx.clock, { agent: issue.agent })));
 
+        const agents = await this.listedAgents(principal);
+        const settings = await this.ctx.engine.effectiveSettings(agents);
+
         return {
-            data: (await this.listedAgents(principal)).map((agent) => summarizeAgent(agent, this.ctx.basePath, hookChannels)),
+            data: agents.map((agent) => summarizeAgent(agent, settings.get(agent.name) ?? {}, this.ctx.basePath, hookChannels)),
             issues: issues.filter((_issue, index) => reached[index]),
         };
     }

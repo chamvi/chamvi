@@ -25,6 +25,7 @@ export const TableName = {
     DOCS: 'chamvi_docs',
     ARTIFACTS: 'chamvi_artifacts',
     AGENT_REVISIONS: 'chamvi_agent_revisions',
+    AGENT_SETTINGS: 'chamvi_agent_settings',
     CONNECTIONS: 'chamvi_connections',
     CONNECTION_ENTRIES: 'chamvi_connection_entries',
     CONNECTION_SECRETS: 'chamvi_connection_secrets',

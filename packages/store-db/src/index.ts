@@ -13,6 +13,7 @@ export * from './error/index.ts';
 export * from './migration/index.ts';
 export * from './query/index.ts';
 export * from './repositories/agent-revision/index.ts';
+export * from './repositories/agent-setting/index.ts';
 export * from './repositories/artifact/index.ts';
 export * from './repositories/checkpoint/index.ts';
 export * from './repositories/connection/index.ts';

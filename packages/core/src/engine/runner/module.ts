@@ -81,7 +81,7 @@ export class EngineRunner implements IEngineRunner {
 
         if (agent.kind === 'simple') {
             // a simple agent takes no conversation, so it skips admission
-            await executeSimpleRun(this.executeContext(run, agent, skills, signal));
+            await executeSimpleRun(await this.executeContext(run, agent, skills, signal));
 
             return;
         }
@@ -123,24 +123,33 @@ export class EngineRunner implements IEngineRunner {
             conversation = { capability, snapshot: admitted.snapshot };
         }
 
-        await executeRun(this.executeContext(run, agent, skills, signal, conversation));
+        await executeRun(await this.executeContext(run, agent, skills, signal, conversation));
     }
 
-    /** What one execution of `run` gets from this engine (an LLM and a simple run alike). */
-    executeContext(
-        run: Run,
+    /** What one execution of `claimed` gets from this engine (an LLM and a simple run alike); its settings are fixed here. */
+    async executeContext(
+        claimed: Run,
         agent: ModelAgent | SimpleAgent,
         skills: SkillContribution,
         signal: AbortSignal,
         conversation?: ExecuteContext['conversation'],
-    ): ExecuteContext {
+    ): Promise<ExecuteContext> {
+        const run = await this.ctx.settings.pin(claimed, agent);
+        const model = await this.ctx.settings.modelOf(run, agent, signal);
+        const execution = this.ctx.executions.get(run.id);
+
+        if (execution) {
+            execution.model = model;
+        }
+
         return {
             engine: this.ctx.engine,
             conversation,
             run,
             agent,
             skills,
-            model: agent.definition.model ?? this.ctx.model,
+            model,
+            defaultModel: this.ctx.model,
             models: this.ctx.models,
             stepService: this.ctx.stepService,
             checkpointService: this.ctx.checkpointService,

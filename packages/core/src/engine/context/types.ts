@@ -8,6 +8,7 @@
 import type { Run } from '@chamvi/core-kit';
 import type { Agent } from '../../agent/types.ts';
 import type { IAgentRevisionService } from '../../agent-revision/types.ts';
+import type { IAgentSettingService } from '../../agent-setting/types.ts';
 import type { IArtifactService } from '../../artifact/types.ts';
 import type { IChannel } from '../../channel/types.ts';
 import type { ICheckpointService } from '../../checkpoint/types.ts';
@@ -24,6 +25,7 @@ import type { IRunService } from '../../run/types.ts';
 import type { IStateService } from '../../state/types.ts';
 import type { IStepService } from '../../step/types.ts';
 import type { CancelReason } from '../registry/types.ts';
+import type { ModelRef } from '../../model/types.ts';
 import type { EngineEvent } from '../types.ts';
 
 /**
@@ -35,6 +37,8 @@ export type EngineExecution = {
     controller: AbortController;
     done: Promise<void>;
     stop?: 'cancel' | 'drain' | 'lease-lost';
+    /** The model it runs on: what resolveModel(ctx) gives its tools. */
+    model?: ModelRef;
     /** What a cancel by the registry stores on the run when it settles `cancelled`. */
     cancelReason?: CancelReason;
 };
@@ -52,6 +56,7 @@ export type EngineContextInput = {
     idempotencyService: IIdempotencyService;
     connectionService: IConnectionService | undefined;
     limitService: ILimitService | undefined;
+    agentSettingService: IAgentSettingService | undefined;
     conversationService: IConversationService | undefined;
     peers: IPeerResolver | undefined;
     clock: IClock;
@@ -72,7 +77,8 @@ export type EngineContextInput = {
 export type EngineServices = Pick<
     EngineContextInput,
     'runService' | 'stepService' | 'checkpointService' | 'effectService' | 'artifactService' | 'stateService' |
-    'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' | 'limitService'
+    'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' | 'limitService' |
+    'agentSettingService'
 >;
 
 /**

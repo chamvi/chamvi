@@ -11,7 +11,7 @@ export type TestEngineOptions = Omit<
     EngineOptions,
     'runService' | 'stepService' | 'checkpointService' | 'effectService' | 'artifactService' | 'stateService' |
     'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' |
-    'limitService'
+    'limitService' | 'agentSettingService'
 > & {
     /**
      * Another engine to be a replica of: the new engine runs on every one

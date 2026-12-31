@@ -133,12 +133,20 @@ export type ConnectionDetailView = ConnectionView & {
     canReset?: boolean;
 };
 
+/** A requirement another field decides: the field needs a value while `field` holds one of `in`. */
+export type ConnectionFieldCondition = {
+    field: string;
+    in: readonly string[];
+};
+
 /** A field of `GET /connection-types`: what a form needs. */
 export type ConnectionTypeFieldView = {
     key: string;
     label: string;
     kind: ConnectionFieldKind;
     required?: boolean;
+    /** Required only while another field holds one of these values. */
+    requiredWhen?: ConnectionFieldCondition;
     description?: string;
     options?: readonly string[];
     multiline?: boolean;

@@ -7,6 +7,7 @@
 
 import {
     MemoryAgentRevisionRepository,
+    MemoryAgentSettingRepository,
     MemoryArtifactRepository,
     MemoryCheckpointRepository,
     MemoryConnectionRepository,
@@ -50,6 +51,10 @@ export function registerMemoryRepositories(
     container.register(AppToken.LIMIT_REPOSITORY, { useValue: new MemoryLimitRepository({ registry }) });
     container.register(AppToken.AGENT_REVISION_REPOSITORY, { useValue: new MemoryAgentRevisionRepository({ registry }) });
 
+    if (aggregates.agentSettings !== false) {
+        container.register(AppToken.AGENT_SETTING_REPOSITORY, { useValue: new MemoryAgentSettingRepository({ registry }) });
+    }
+
     if (aggregates.connections !== false) {
         container.register(AppToken.CONNECTION_REPOSITORY, { useValue: new MemoryConnectionRepository({ registry }) });
     }
@@ -67,6 +72,7 @@ export function registerMemoryRepositories(
 export async function registerDatabaseRepositories(container: IContainer, dataSource: DataSource): Promise<void> {
     const {
         DatabaseAgentRevisionRepository,
+        DatabaseAgentSettingRepository,
         DatabaseArtifactRepository,
         DatabaseCheckpointRepository,
         DatabaseConnectionRepository,
@@ -93,6 +99,7 @@ export async function registerDatabaseRepositories(container: IContainer, dataSo
     container.register(AppToken.IDEMPOTENCY_REPOSITORY, { useValue: new DatabaseIdempotencyRepository(dataSource) });
     container.register(AppToken.LIMIT_REPOSITORY, { useValue: new DatabaseLimitRepository(dataSource) });
     container.register(AppToken.AGENT_REVISION_REPOSITORY, { useValue: new DatabaseAgentRevisionRepository(dataSource) });
+    container.register(AppToken.AGENT_SETTING_REPOSITORY, { useValue: new DatabaseAgentSettingRepository(dataSource) });
     container.register(AppToken.CONNECTION_REPOSITORY, { useValue: new DatabaseConnectionRepository(dataSource) });
     container.register(AppToken.CONVERSATION_REPOSITORY, { useValue: new DatabaseConversationRepository(dataSource) });
 }

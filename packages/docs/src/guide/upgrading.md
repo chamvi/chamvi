@@ -22,6 +22,18 @@ When a provider refuses a call because the input exceeds the context window, the
 
 A `CompactionStepOutput` has no `contextWindow` when none was known.
 
+### Agent settings and stored model providers
+
+An agent's model and limits and the model providers can be changed at run time, see [Agent Settings & Models](/guide/agent-settings). What to look at:
+
+- The store migration `AgentSettings1798710626812` runs like any other.
+- Create the permission `chamvi_agent_write` in authup and give it to the roles that may change agents. `"permissions": "*"` of a static token covers it.
+- On a database, an agent without a model, or with a model whose provider is not configured, no longer fails the start: it starts with a warning, its runs fail until that is set, and `chamvi start --check` reports it.
+- `GET /connection-types` lists the type `model-provider`.
+- `PUT /connections/:name/config` refuses a key in `secrets` other than `set` and `clear` with 400. `{ "secrets": { "apiKey": "..." } }` answered 200 and stored nothing.
+- A provider key or header with a line break or another character no header can carry fails the start.
+- An account named `model-provider-<name>` belongs to that type.
+
 ### Stored connections can move to a new encryption key
 
 `chamvi connections rewrap` moves every stored connection to the first key of `ENCRYPTION_KEYS`, so an older key can be removed. See [Encryption keys](/deployment/replicas#encryption-keys). An own `IKeyring` needs `wrap(key, context)`, an own `IConnectionService` needs `rewrapKey(name, key, { wrappedKey })`.

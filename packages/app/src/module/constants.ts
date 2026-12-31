@@ -47,6 +47,8 @@ export const AppToken = {
     LIMIT_SERVICE: token('LIMIT_SERVICE'),
     AGENT_REVISION_REPOSITORY: token('AGENT_REVISION_REPOSITORY'),
     AGENT_REVISION_SERVICE: token('AGENT_REVISION_SERVICE'),
+    AGENT_SETTING_REPOSITORY: token('AGENT_SETTING_REPOSITORY'),
+    AGENT_SETTING_SERVICE: token('AGENT_SETTING_SERVICE'),
     CONNECTION_REPOSITORY: token('CONNECTION_REPOSITORY'),
     CONNECTION_SERVICE: token('CONNECTION_SERVICE'),
     CONVERSATION_REPOSITORY: token('CONVERSATION_REPOSITORY'),
@@ -121,8 +123,11 @@ export const APP_ERROR_CODE = {
     PACKAGE_AGENT_FAILED: 'package_agent_failed',
 } as const;
 
+/** PostgreSQL's undefined_table. */
+export const MISSING_TABLE_SQLSTATE = '42P01';
+
 /** PostgreSQL's undefined_table and undefined_column. */
-export const SCHEMA_BEHIND_SQLSTATES: readonly string[] = ['42P01', '42703'];
+export const SCHEMA_BEHIND_SQLSTATES: readonly string[] = [MISSING_TABLE_SQLSTATE, '42703'];
 
 /** The authup realm (name or id) the server and dashboard clients live in, unless `AUTHUP_REALM` names another. */
 export const AUTHUP_REALM_DEFAULT = 'master';

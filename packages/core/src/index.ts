@@ -9,6 +9,7 @@ export * from './actor/index.ts';
 export * from './address/index.ts';
 export * from './agent/index.ts';
 export * from './agent-revision/index.ts';
+export * from './agent-setting/index.ts';
 export * from './approval/index.ts';
 export * from './artifact/index.ts';
 export * from './checkpoint/index.ts';

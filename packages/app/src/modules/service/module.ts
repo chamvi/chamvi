@@ -7,6 +7,7 @@
 
 import {
     AgentRevisionService,
+    AgentSettingService,
     ArtifactService,
     CheckpointService,
     ConnectionService,
@@ -26,7 +27,7 @@ import { AppToken, ModuleName } from '../../module/constants.ts';
 import { PURGE_COMPONENT_NAME } from './constants.ts';
 import { createPurgeComponent } from './purge.ts';
 
-/** The repository tokens every store module registers (connections and conversations are optional). */
+/** The repository tokens every store module registers (agent settings, connections and conversations are optional). */
 const REQUIRED_REPOSITORIES = [
     'RUN_REPOSITORY',
     'STEP_REPOSITORY',
@@ -87,6 +88,17 @@ function registerServices(container: IContainer): void {
     const agentRevisionService = new AgentRevisionService({ repository: container.resolve(AppToken.AGENT_REVISION_REPOSITORY) });
 
     container.register(AppToken.AGENT_REVISION_SERVICE, { useValue: agentRevisionService });
+
+    // optional: a store without an agent setting repository keeps none, every agent runs as its code says
+    if (container.has(AppToken.AGENT_SETTING_REPOSITORY)) {
+        const agentSettingService = new AgentSettingService({
+            repository: container.resolve(AppToken.AGENT_SETTING_REPOSITORY),
+            clock,
+            onError: (error) => logger.warn(Error.isError(error) ? error.message : String(error)),
+        });
+
+        container.register(AppToken.AGENT_SETTING_SERVICE, { useValue: agentSettingService });
+    }
 
     // optional: a store without a connection repository keeps no connections (features ask `container.has()`)
     if (container.has(AppToken.CONNECTION_REPOSITORY)) {

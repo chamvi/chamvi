@@ -15,7 +15,13 @@ import {
     DSecurity,
     DTags,
 } from '@routup/decorators';
-import type { AgentListView, KvEntry, KvWriteBody } from '@chamvi/core-kit';
+import type {
+    AgentListView,
+    AgentSettingsBody,
+    AgentSettingsView,
+    KvEntry,
+    KvWriteBody,
+} from '@chamvi/core-kit';
 import type { IAppEvent } from 'routup';
 import { usePrincipal } from '../../auth/helpers/index.ts';
 import { DQuerySchema } from '../../decorators/index.ts';
@@ -23,6 +29,7 @@ import { ForceLoggedInMiddleware, RequiredJsonBodyMiddleware } from '../../middl
 import type {
     AgentControllerContext,
     IAgentService,
+    IAgentSettingsService,
     IAgentStateService,
     KvView,
     StateDocumentView,
@@ -34,10 +41,13 @@ import type {
 export class AgentController {
     protected service: IAgentService;
 
+    protected settings: IAgentSettingsService;
+
     protected state: IAgentStateService;
 
     constructor(ctx: AgentControllerContext) {
         this.service = ctx.service;
+        this.settings = ctx.settings;
         this.state = ctx.state;
     }
 
@@ -45,6 +55,25 @@ export class AgentController {
     @DGet('', [ForceLoggedInMiddleware])
     async list(@DContext() event: IAppEvent): Promise<AgentListView> {
         return this.service.list(await usePrincipal(event));
+    }
+
+    /** What a new run of the agent gets: each setting with its source and what a reset gives. */
+    @DGet('/:name/settings', [ForceLoggedInMiddleware])
+    async getSettings(
+        @DPath('name') name: string,
+        @DContext() event: IAppEvent,
+    ): Promise<AgentSettingsView> {
+        return this.settings.get(name, await usePrincipal(event));
+    }
+
+    /** Stores or resets settings, all or none; runs that started keep theirs. */
+    @DPatch('/:name/settings', [ForceLoggedInMiddleware, RequiredJsonBodyMiddleware])
+    async saveSettings(
+        @DPath('name') name: string,
+        @DBody() data: AgentSettingsBody,
+        @DContext() event: IAppEvent,
+    ): Promise<AgentSettingsView> {
+        return this.settings.save(name, data, await usePrincipal(event));
     }
 
     /** A page of the agent's key-value entries, in key order. */

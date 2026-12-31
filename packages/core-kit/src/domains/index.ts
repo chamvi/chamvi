@@ -7,6 +7,7 @@
 
 export * from './account/index.ts';
 export * from './agent-revision/index.ts';
+export * from './agent-setting/index.ts';
 export * from './agent/index.ts';
 export * from './approval/index.ts';
 export * from './artifact/index.ts';
@@ -20,6 +21,7 @@ export * from './effect/index.ts';
 export * from './idempotency/index.ts';
 export * from './limit/index.ts';
 export * from './lock/index.ts';
+export * from './model/index.ts';
 export * from './peer/index.ts';
 export * from './run/index.ts';
 export * from './state/index.ts';

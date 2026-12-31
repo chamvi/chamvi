@@ -25,7 +25,12 @@ import type {
     ConnectionTypeWire,
     IClient,
 } from '@chamvi/http-kit';
-import { secretDestinationOf, toDraft, toSetting } from './drafts.ts';
+import {
+    secretDestinationOf,
+    toDraft,
+    toFormField,
+    toSetting,
+} from './drafts.ts';
 import type {
     ConnectionFormConfirmation,
     ConnectionFormField,
@@ -46,17 +51,6 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
 
 function statusOf(error: ApiError): string {
     return error.status === 409 ? error.message : `${error.code} · ${error.message}`;
-}
-
-function toField(field: ConnectionTypeWire['fields'][number], view: ConnectionSettingsWire | undefined): ConnectionFormField {
-    const current = view?.fields.find((entry) => entry.key === field.key);
-    const source = current?.source;
-
-    return {
-        ...field,
-        ...((source?.kind === 'env' || source?.kind === 'code') && { lock: source }),
-        secretSet: current?.set === true,
-    };
 }
 
 /**
@@ -87,7 +81,7 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
     /** After a reset: a field nobody touched keeps its issue to itself until a save is tried. */
     const quiet = shallowRef(false);
 
-    const fields = computed<ConnectionFormField[]>(() => (definition.value?.fields ?? []).map((field) => toField(field, view.value)));
+    const fields = computed<ConnectionFormField[]>(() => (definition.value?.fields ?? []).map((field) => toFormField(field, view.value, values)));
     const plainFields = () => fields.value.filter((field) => field.kind !== 'secret' && !field.lock);
     const adding = name === undefined;
     const container = computed(() => buildConnectionContainer(fields.value, adding));

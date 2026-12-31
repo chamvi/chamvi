@@ -55,6 +55,11 @@ function fullRun(id: string): Run {
         cancelRequested: true,
         crashes: 2,
         agentRevision: 'a'.repeat(64),
+        settings: {
+            model: 'litellm/anthropic/claude-opus-5-6',
+            maxSteps: 40,
+            maxTokens: false,
+        },
         startedAt: new Date(1_500),
         finishedAt: new Date(2_500),
     });

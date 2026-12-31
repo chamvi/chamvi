@@ -8,6 +8,7 @@
 import type { DataSource } from 'typeorm';
 import {
     AgentRevisionService,
+    AgentSettingService,
     ArtifactService,
     CheckpointService,
     ConnectionService,
@@ -23,6 +24,7 @@ import {
 import type { IClock } from '@chamvi/core';
 import {
     DatabaseAgentRevisionRepository,
+    DatabaseAgentSettingRepository,
     DatabaseArtifactRepository,
     DatabaseCheckpointRepository,
     DatabaseConnectionRepository,
@@ -54,6 +56,7 @@ export function createTestServices(options: { dataSource: DataSource; clock?: IC
         agentRevisionService: new AgentRevisionService({ repository: new DatabaseAgentRevisionRepository(dataSource) }),
         lockService: new LockService({ repository: new DatabaseLockRepository(dataSource), clock }),
         idempotencyService: new IdempotencyService({ repository: new DatabaseIdempotencyRepository(dataSource), clock }),
+        agentSettingService: new AgentSettingService({ repository: new DatabaseAgentSettingRepository(dataSource), clock }),
         connectionService: new ConnectionService({ repository: new DatabaseConnectionRepository(dataSource), clock }),
         conversationService: new ConversationService({ repository: new DatabaseConversationRepository(dataSource), clock }),
     };

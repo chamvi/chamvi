@@ -67,7 +67,7 @@ describe('ConnectionValidator (ValidatorGroup.UPDATE, the save body)', () => {
     /* eslint-disable @stylistic/object-curly-newline -- one issue per line keeps the pinned issues readable */
     const rows: Row[] = [
         { title: 'accepts a save of the settings', input: { revision: 1, generation: '0198a7c0-0000-7000-8000-000000000000', settings: { host: 'h2.test' } }, output: { revision: 1, generation: '0198a7c0-0000-7000-8000-000000000000', settings: { host: 'h2.test' } } },
-        { title: 'accepts a save of secrets and drops an account', input: { revision: 1, account: 'work', secrets: { set: { password: SECRET }, clear: [], other: 1 } }, output: { secrets: { set: { password: SECRET }, clear: [] }, revision: 1 } },
+        { title: 'accepts a save of secrets and drops an account', input: { revision: 1, account: 'work', secrets: { set: { password: SECRET }, clear: [] } }, output: { secrets: { set: { password: SECRET }, clear: [] }, revision: 1 } },
         { title: 'an empty body', input: {}, issues: [{ type: 'item', path: ['revision'], message: 'must be a non-negative integer', code: 'value_invalid' }] },
         { title: 'revision: missing', input: omit(save(), 'revision'), issues: [{ type: 'item', path: ['revision'], message: 'must be a non-negative integer', code: 'value_invalid' }] },
         { title: 'revision: -1', input: save({ revision: -1 }), issues: [{ type: 'item', path: ['revision'], message: 'must be a non-negative integer', code: 'value_invalid' }] },
@@ -81,6 +81,7 @@ describe('ConnectionValidator (ValidatorGroup.UPDATE, the save body)', () => {
         { title: 'settings: an array', input: save({ settings: [] }), issues: [{ type: 'item', path: ['settings'], message: 'must be an object', code: 'value_invalid', meta: { optional: true } }] },
         { title: 'secrets: a string', input: save({ secrets: SECRET }), issues: [{ type: 'item', path: ['secrets'], message: 'must be an object', code: 'value_invalid', meta: { optional: true } }] },
         { title: 'secrets: an array', input: save({ secrets: [SECRET] }), issues: [{ type: 'item', path: ['secrets'], message: 'must be an object', code: 'value_invalid', meta: { optional: true } }] },
+        { title: 'secrets: a secret beside set', input: save({ secrets: { password: SECRET } }), issues: [{ type: 'item', path: ['secrets'], message: 'must hold only set and clear', code: 'value_invalid', meta: { optional: true } }] },
         { title: 'secrets.set: a string', input: save({ secrets: { set: SECRET } }), issues: [{ type: 'item', path: ['secrets'], message: 'set must be an object', code: 'value_invalid', meta: { optional: true } }] },
         { title: 'secrets.set: an array', input: save({ secrets: { set: [SECRET] } }), issues: [{ type: 'item', path: ['secrets'], message: 'set must be an object', code: 'value_invalid', meta: { optional: true } }] },
         { title: 'secrets.clear: a string', input: save({ secrets: { clear: 'password' } }), issues: [{ type: 'item', path: ['secrets'], message: 'clear must be an array of field names', code: 'value_invalid', meta: { optional: true } }] },

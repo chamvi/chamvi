@@ -56,7 +56,8 @@ export class EngineRegistry implements IEngineRegistry {
         this.modelContext = {
             model: ctx.model,
             models: ctx.models,
-            agentModel: (name) => this.state.agents.get(name)?.definition.model,
+            agentModel: (name, runId) => (runId === undefined ? undefined : ctx.executions.get(runId)?.model) ??
+                this.state.agents.get(name)?.definition.model,
         };
 
         if (this.state.agents.size === agents.length) {
@@ -277,7 +278,11 @@ export class EngineRegistry implements IEngineRegistry {
         assertAgentKind(agent);
 
         if (agent.kind === 'model') {
-            checkAgentModel(agent, { model: this.ctx.model, models: this.ctx.models });
+            checkAgentModel(agent, {
+                model: this.ctx.model,
+                models: this.ctx.models,
+                required: this.ctx.modelRequired,
+            });
         }
 
         if (agent.kind !== 'remote') {

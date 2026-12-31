@@ -7,6 +7,7 @@
 
 import {
     AgentRevisionService,
+    AgentSettingService,
     AppToken,
     ArtifactService,
     CheckpointService,
@@ -30,6 +31,7 @@ import type {
 } from '@chamvi/app';
 import {
     MemoryAgentRevisionRepository,
+    MemoryAgentSettingRepository,
     MemoryArtifactRepository,
     MemoryCheckpointRepository,
     MemoryConnectionRepository,
@@ -44,7 +46,7 @@ import {
     MemoryStateRepository,
     MemoryStepRepository,
 } from '@chamvi/store-memory';
-import type { IConnectionRepository, IConversationRepository } from '@chamvi/store';
+import type { IAgentSettingRepository, IConnectionRepository, IConversationRepository } from '@chamvi/store';
 
 /**
  * Memory repositories on one registry and the services on them: the specs
@@ -65,6 +67,7 @@ export function createTestStore(options: { clock?: IClock } = {}) {
     const idempotencyRepository = new MemoryIdempotencyRepository({ registry });
     const limitRepository = new MemoryLimitRepository({ registry });
     const agentRevisionRepository = new MemoryAgentRevisionRepository({ registry });
+    const agentSettingRepository = new MemoryAgentSettingRepository({ registry });
     const connectionRepository = new MemoryConnectionRepository({ registry });
     const conversationRepository = new MemoryConversationRepository({ registry });
 
@@ -81,6 +84,7 @@ export function createTestStore(options: { clock?: IClock } = {}) {
         idempotencyRepository,
         limitRepository,
         agentRevisionRepository,
+        agentSettingRepository,
         connectionRepository,
         conversationRepository,
         runService: new RunService({ repository: runRepository, clock }),
@@ -93,6 +97,7 @@ export function createTestStore(options: { clock?: IClock } = {}) {
         idempotencyService: new IdempotencyService({ repository: idempotencyRepository, clock }),
         limitService: new LimitService({ repository: limitRepository, clock }),
         agentRevisionService: new AgentRevisionService({ repository: agentRevisionRepository }),
+        agentSettingService: new AgentSettingService({ repository: agentSettingRepository, clock }),
         connectionService: new ConnectionService({ repository: connectionRepository, clock }),
         conversationService: new ConversationService({ repository: conversationRepository, clock }),
     };
@@ -104,11 +109,13 @@ export type TestStore = ReturnType<typeof createTestStore>;
  * A module replacing the store module, as a third-party store would: it
  * registers the test store's repositories under their tokens, and the app
  * builds the services from them. `connectionRepository: null` keeps no
- * connections, `conversationRepository: null` no conversations.
+ * connections, `conversationRepository: null` no conversations,
+ * `agentSettingRepository: null` no agent settings.
  */
-export function storeModuleOf(store: Omit<TestStore, 'connectionRepository' | 'conversationRepository'> & {
+export function storeModuleOf(store: Omit<TestStore, 'connectionRepository' | 'conversationRepository' | 'agentSettingRepository'> & {
     connectionRepository: IConnectionRepository | null;
     conversationRepository?: IConversationRepository | null;
+    agentSettingRepository?: IAgentSettingRepository | null;
 }): IModule {
     return {
         name: ModuleName.STORE,
@@ -127,6 +134,10 @@ export function storeModuleOf(store: Omit<TestStore, 'connectionRepository' | 'c
             container.register(AppToken.LIMIT_REPOSITORY, { useValue: store.limitRepository });
             container.register(AppToken.AGENT_REVISION_REPOSITORY, { useValue: store.agentRevisionRepository });
 
+            if (store.agentSettingRepository) {
+                container.register(AppToken.AGENT_SETTING_REPOSITORY, { useValue: store.agentSettingRepository });
+            }
+
             if (store.connectionRepository) {
                 container.register(AppToken.CONNECTION_REPOSITORY, { useValue: store.connectionRepository });
             }
@@ -142,7 +153,8 @@ export function storeModuleOf(store: Omit<TestStore, 'connectionRepository' | 'c
 
 /** The services of an engine over a test store (each by its own name). */
 type EngineServices = 'runService' | 'stepService' | 'checkpointService' | 'effectService' | 'artifactService' | 'stateService' |
-    'lockService' | 'idempotencyService' | 'agentRevisionService' | 'connectionService' | 'conversationService' | 'limitService';
+    'lockService' | 'idempotencyService' | 'agentRevisionService' | 'connectionService' | 'conversationService' | 'limitService' |
+    'agentSettingService';
 
 /**
  * An engine over a test store and its services, as another replica of the
@@ -162,6 +174,7 @@ export function engineOver(store: TestStore, options: Omit<EngineOptions, Engine
         idempotencyService: store.idempotencyService,
         limitService: store.limitService,
         agentRevisionService: store.agentRevisionService,
+        agentSettingService: store.agentSettingService,
         connectionService: store.connectionService,
         conversationService: store.conversationService,
     });

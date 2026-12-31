@@ -9,6 +9,7 @@ export const ErrorCode = {
     AGENT_NOT_FOUND: 'agent_not_found',
     AGENT_REMOVED: 'agent_removed',
     AGENT_REPLACED: 'agent_replaced',
+    AGENT_SETTING_CHANGED: 'agent_setting_changed',
     ARTIFACT_NOT_FOUND: 'artifact_not_found',
     BAD_REQUEST: 'bad_request',
     BUDGET_EXCEEDED: 'BudgetExceeded',

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { AgentSettingSource } from '../agent-setting/types.ts';
 import type { Budget } from '../run/types.ts';
 
 /** What a cron tick does while a run of the same subscription is active (as `@chamvi/channel-cron` defines it). */
@@ -28,7 +29,16 @@ export type AgentSummary = {
         id: string;
         hook?: string;
     }>;
+    /** What a new run gets, the settings operators stored included. */
     budget: Budget;
+    /** The runs it may have at once, a stored setting included; absent without a limit. */
+    concurrencyMaxRuns?: number;
+    /** The model a new run gets; absent for an agent without one (another kind, or nothing sets one). */
+    model?: {
+        /** `<provider>/<model id>`; for a model object of the code a label. */
+        ref: string;
+        source: AgentSettingSource;
+    };
     /** Declared state collections. */
     state: string[];
     /** A private agent: reading its runs and state needs `chamvi_agent_read` for it. */

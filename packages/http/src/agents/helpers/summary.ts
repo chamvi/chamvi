@@ -6,17 +6,30 @@
  */
 
 import { DEFAULT_MAX_STEPS } from '@chamvi/core';
-import type { Agent } from '@chamvi/core';
+import type { Agent, EffectiveAgentSettings } from '@chamvi/core';
 import { CronExpressionParser } from 'cron-parser';
 import { webhookUrl } from '../../channels/helpers.ts';
+import { describeModel } from '../../models/helpers.ts';
 import type { AgentSummary, ScheduleOverlap, ScheduleSummary } from '@chamvi/core-kit';
 
 /**
  * An agent as `GET /agents` lists it; a subscription to one of `hookChannels`
  * (the webhook channels the app mounts) carries its `hook` URL.
  */
-export function summarizeAgent(agent: Agent, basePath: string, hookChannels: ReadonlySet<string> = new Set()): AgentSummary {
+export function summarizeAgent(
+    agent: Agent,
+    settings: EffectiveAgentSettings,
+    basePath: string,
+    hookChannels: ReadonlySet<string> = new Set(),
+): AgentSummary {
     const { definition } = agent;
+    const {
+        model,
+        maxSteps,
+        maxTokens,
+        timeoutMs,
+        concurrencyMaxRuns,
+    } = settings;
 
     return {
         name: agent.name,
@@ -29,7 +42,15 @@ export function summarizeAgent(agent: Agent, basePath: string, hookChannels: Rea
             } :
             { channel: subscription.channel, id: subscription.id })),
         // defineModelAgent applied the defaults; the type keeps them optional
-        budget: { maxSteps: DEFAULT_MAX_STEPS, ...definition.budget },
+        budget: {
+            maxSteps: DEFAULT_MAX_STEPS,
+            ...definition.budget,
+            ...(maxSteps && { maxSteps: maxSteps.value }),
+            ...(maxTokens && { maxTokens: maxTokens.value || undefined }),
+            ...(timeoutMs && { timeoutMs: timeoutMs.value }),
+        },
+        ...(concurrencyMaxRuns?.value && { concurrencyMaxRuns: concurrencyMaxRuns.value }),
+        ...(model?.value !== undefined && { model: { ref: describeModel(model.value).label, source: model.source } }),
         state: Object.keys(definition.state ?? {}),
         private: definition.private === true,
         ...(agent.kind === 'remote' ? { remote: { peer: agent.definition.peer, agent: agent.definition.agent } } : {}),

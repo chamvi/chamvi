@@ -371,12 +371,11 @@ describe('readStoredConnections()', () => {
 
     it('outside a check a behind schema fails', async () => {
         const store = createTestStore();
+        const harness = await harnessOf(store);
 
         store.connectionRepository.findMany = async () => {
             throw behindSchemaError();
         };
-
-        const harness = await harnessOf(store);
 
         await expect(readStoredConnections(harness.container, 'mail')).rejects.toThrow('does not exist');
     });

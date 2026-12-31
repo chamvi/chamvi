@@ -5,9 +5,27 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { parseConnectionNumberDraft } from '@chamvi/core-kit';
-import type { ConnectionSettingsWire } from '@chamvi/http-kit';
+import { isConnectionFieldRequired, parseConnectionNumberDraft } from '@chamvi/core-kit';
+import type { ConnectionSettingsWire, ConnectionTypeWire } from '@chamvi/http-kit';
 import type { ConnectionFormField, ConnectionFormValues } from './types.ts';
+
+/** A field as the form shows it for `view` and the text of its controls. */
+export function toFormField(
+    field: ConnectionTypeWire['fields'][number],
+    view: ConnectionSettingsWire | undefined,
+    values: ConnectionFormValues,
+): ConnectionFormField {
+    const current = view?.fields.find((entry) => entry.key === field.key);
+    const source = current?.source;
+
+    return {
+        ...field,
+        // as the form shows it now: another field may decide
+        required: isConnectionFieldRequired(field, values),
+        ...((source?.kind === 'env' || source?.kind === 'code') && { lock: source }),
+        secretSet: current?.set === true,
+    };
+}
 
 /** The text a control shows for a stored value. */
 export function toDraft(value: unknown): string {

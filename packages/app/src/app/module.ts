@@ -20,10 +20,12 @@ import type { IModule } from 'orkos';
 import { isObject } from 'smob';
 import type { Env } from '../env/types.ts';
 import type { ModelProviders, ProviderConfig } from '../models/types.ts';
+import { HTTP_MODELS } from '../models/inventory.ts';
 import { AppToken } from '../module/constants.ts';
 import {
     connectionIssuesOf,
     createStoppedError,
+    modelIssuesOf,
     reportingModule,
     runHooks,
     teardownApplication,
@@ -340,15 +342,32 @@ export class App implements IApp {
         return result;
     }
 
-    /** setup() without the start steps, the agent folders' and the incomplete connections' issues, then the teardown. */
+    /** setup() without the start steps, the issues (agent folders, connections, agents without a model), then the teardown. */
     protected async checkOnce(lifecycle: Lifecycle): Promise<AppCheckResult> {
+        const { application, container } = lifecycle;
+        // a check registers no folder or package agent: this sees each one, and those passed in code
+        const agents: Agent[] = [];
+
+        container.registerMany(AppToken.AGENT_CHECKS, {
+            useValue: (agent) => {
+                agents.push(agent);
+            },
+        });
         await this.setup(lifecycle);
 
-        const { container } = lifecycle;
-        const issues = [
-            ...container.has(AppToken.AGENT_ISSUES) ? container.resolve(AppToken.AGENT_ISSUES)() : [],
-            ...connectionIssuesOf(container),
-        ];
+        let issues: AppCheckResult['issues'];
+
+        try {
+            issues = [
+                ...container.has(AppToken.AGENT_ISSUES) ? container.resolve(AppToken.AGENT_ISSUES)() : [],
+                ...connectionIssuesOf(container),
+                ...await modelIssuesOf(container.resolve(AppToken.ENGINE), agents, container.resolve(HTTP_MODELS).default?.ref),
+            ];
+        } catch (error) {
+            await application.teardown();
+
+            throw error;
+        }
 
         await this.teardown(lifecycle);
 

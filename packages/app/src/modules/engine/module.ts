@@ -20,11 +20,14 @@ import type {
 } from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
+import { StoredModelProviders } from '../../models/connection/index.ts';
+import { HTTP_MODELS, describeModels } from '../../models/inventory.ts';
+import { ModelProviderBuilder } from '../../models/provider.ts';
 import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
-import { resolveConnectionConfigService, runHooks } from '../../module/helpers/index.ts';
+import { modelIssuesOf, resolveConnectionConfigService, runHooks } from '../../module/helpers/index.ts';
 import { registerStartStep } from '../../module/start.ts';
 import type { EngineModuleOptions } from './types.ts';
 
@@ -38,11 +41,18 @@ export function unknownContextWindowMessage(name: string, ref?: string): string 
     return `Agent "${name}": no context window is known for its model, so its runs are compacted only after a call overflowed it. Set ${setting}context.contextWindow on the agent.`;
 }
 
+/** Whether an operator can still give an agent a model, or a model its provider: with a database, where both are kept. */
+function hasOperatorModels(container: IContainer): boolean {
+    return container.has(AppToken.AGENT_SETTING_SERVICE) &&
+        container.has(AppToken.STORE_KIND) && container.resolve(AppToken.STORE_KIND) === 'database';
+}
+
 /**
  * Builds the `Engine` (start and job mode; nothing in migrate mode). `setup`
  * reads the model settings (env over the config file over createApp's
  * `model`/`providers`; every issue in one InvalidAgentDefinitionError) and
- * builds the model resolver (registered as `MODELS`), and contributes `agentChannel()` (channel
+ * builds the model resolver (registered as `MODELS`) over them and the
+ * providers stored as `model-provider` connections, and contributes `agentChannel()` (channel
  * `agent`, the one dispatched runs come in on) to `CHANNELS`; `onReady` builds the engine with the default
  * model, the resolver (which refuses an agent whose model cannot resolve),
  * the `PEERS` resolver when a module registered one (else a remote agent is
@@ -99,10 +109,24 @@ export class EngineModule implements IModule {
             throw new InvalidAgentDefinitionError(`The model settings have ${issues.length} issue(s):\n${lines.join('\n')}`);
         }
 
+        const builder = new ModelProviderBuilder();
+        const stored = new StoredModelProviders(container, builder);
+
+        await stored.load(settings);
+
         this.model = settings.model?.ref;
-        this.models = await createModelResolver(settings, { ...(context.models !== undefined && { models: context.models }) });
+
+        const resolver = await createModelResolver(settings, {
+            ...(context.models !== undefined && { models: context.models }),
+            stored,
+            builder,
+            unknownAllowed: hasOperatorModels(container),
+        });
+
+        this.models = resolver;
         // the resolver other modules resolve model strings through (embedding models included)
         container.register(AppToken.MODELS, { useValue: this.models });
+        container.register(HTTP_MODELS, { useValue: describeModels(settings, context.models ?? {}, resolver, stored) });
     }
 
     async onReady(container: IContainer): Promise<void> {
@@ -126,6 +150,8 @@ export class EngineModule implements IModule {
             idempotencyService: container.resolve(AppToken.IDEMPOTENCY_SERVICE),
             limitService: container.resolve(AppToken.LIMIT_SERVICE),
             agentRevisionService: container.resolve(AppToken.AGENT_REVISION_SERVICE),
+            // optional: a store without agent settings registers no service for them
+            ...(container.has(AppToken.AGENT_SETTING_SERVICE) && { agentSettingService: container.resolve(AppToken.AGENT_SETTING_SERVICE) }),
             // optional: a store without connections registers no connection service
             ...(container.has(AppToken.CONNECTION_SERVICE) && { connectionService: container.resolve(AppToken.CONNECTION_SERVICE) }),
             // always: without stored connections it still lists the declared ones
@@ -136,6 +162,7 @@ export class EngineModule implements IModule {
             agents: [...context.agents],
             ...(context.skills !== undefined && { skills: context.skills }),
             ...(this.model !== undefined && { model: this.model }),
+            modelRequired: !hasOperatorModels(container),
             ...(this.models !== undefined && { models: this.models }),
             // optional: registered only by a peers module (peerModule() of @chamvi/peer/module)
             ...(container.has(AppToken.PEERS) && { peers: container.resolve(AppToken.PEERS) }),
@@ -171,7 +198,14 @@ export class EngineModule implements IModule {
 
         if (context.mode === 'start') {
             // started once every onReady checked its configuration (authenticators, routes); starts the channels
-            registerStartStep(container, ModuleName.ENGINE, () => engine.start({ signal: context.signal }));
+            registerStartStep(container, ModuleName.ENGINE, async () => {
+                await engine.start({ signal: context.signal });
+
+                // the agent folders are registered by now
+                for (const { message } of await modelIssuesOf(engine)) {
+                    logger.warn(message);
+                }
+            });
         }
     }
 
@@ -206,6 +240,11 @@ export class EngineModule implements IModule {
             }
 
             const ref = agent.definition.model ?? options.model;
+
+            // modelIssuesOf() names an agent without a model
+            if (ref === undefined) {
+                return;
+            }
 
             warned.add(agent.name);
             logger.warn(unknownContextWindowMessage(agent.name, typeof ref === 'string' ? ref : undefined));

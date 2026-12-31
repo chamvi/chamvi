@@ -17,12 +17,13 @@ These are the names chamvi checks, exported as `Permission` (`Permission.AGENT_R
 | `chamvi_agent_run` | `name`, `private` | Start the agent's runs (REST, MCP `run_<name>`, `webhookChannel()` deliveries, a cross-agent [dispatch](/guide/dispatch)) and read them when the agent is not private |
 | `chamvi_agent_read` | `name`, `private` | Read the agent's runs and, for a [private agent](/guide/http#private-agents), its state; unrestricted, list every run |
 | `chamvi_agent_approve` | `name`, `private` | Answer the agent's approvals (`POST /runs/:id/approve`, MCP `approve_run`) |
+| `chamvi_agent_write` | `name`, `private` | Read and change the agent's [settings](/guide/agent-settings) (model, limits); unrestricted, also see the model providers and change the default model (`/models`). Storing a provider is a `chamvi_connection_*` matter |
 | `chamvi_run_read` | `agent` | Read and list a public agent's runs; list the agents and schedules |
 | `chamvi_run_cancel` | `agent` | Cancel the agent's runs |
 | `chamvi_state_read` | `name` (the agent) | Read the agent's state |
 | `chamvi_state_write` | `name` (the agent) | Write the agent's state |
 | `chamvi_connection_read` | `name`, `type` | See a connection, its status and its configuration |
-| `chamvi_connection_write` | `name`, `type` | Also its widgets (a pairing QR), its live stream, reset, edit, test and delete; implies read |
+| `chamvi_connection_write` | `name`, `type` | Also its widgets (a pairing QR), its live stream, reset, edit, test and delete; implies read. For a [model provider](/guide/agent-settings#permission) it decides where the prompts of its agents are sent |
 | `chamvi_connection_create` | `type` | Add an account of a multi-account type (mail, calendar) |
 | `chamvi_tool_use` | `agent`, `name` (the tool) | Read by [`requireToolPermission()`](/guide/tools#restricting-tools-per-invoker): the agent offers the tool to the invoker's runs |
 | `chamvi_knowledge_read` | `name` (the collection) | Read the [knowledge](/guide/knowledge) collections and their documents (`GET /knowledge/...`) |
@@ -73,7 +74,7 @@ With `@chamvi/app`, `authupModule()` reads `AUTHUP_URL`, `AUTHUP_SERVER_CLIENT_S
 
 ### Provisioning
 
-A ready [authup provisioning file](https://authup.org/guide/deployment/provisioning) for the fourteen permissions, chamvi's client `chamvi-server`, the dashboard client `chamvi`, an unrestricted role and a role restricted to the agent `triage`:
+A ready [authup provisioning file](https://authup.org/guide/deployment/provisioning) for the fifteen permissions, chamvi's client `chamvi-server`, the dashboard client `chamvi`, an unrestricted role and a role restricted to the agent `triage`:
 
 ```yaml
 # provisioning/chamvi.yaml
@@ -81,6 +82,7 @@ permissions:
   - attributes: { name: chamvi_agent_read }
   - attributes: { name: chamvi_agent_run }
   - attributes: { name: chamvi_agent_approve }
+  - attributes: { name: chamvi_agent_write }
   - attributes: { name: chamvi_run_read }
   - attributes: { name: chamvi_run_cancel }
   - attributes: { name: chamvi_state_read }
@@ -110,6 +112,7 @@ roles:
         - chamvi_agent_read
         - chamvi_agent_run
         - chamvi_agent_approve
+        - chamvi_agent_write
         - chamvi_run_read
         - chamvi_run_cancel
         - chamvi_state_read
@@ -172,7 +175,7 @@ A user of the client's realm (`master` here) with `chamvi-triage` then starts, r
 
 By default the permissions are global or owned by chamvi's realm (the file above). Several chamvi deployments sharing one realm then share the definitions too: a grant of `chamvi_run_read` given for one deployment applies in all of them.
 
-Client ownership gives each deployment its own. Set `AUTHUP_PERMISSION_OWNER=client` (or `authupModule({ permissionOwner: 'client' })`; the default is `realm`, any other value fails the start): the dashboard client users sign in with owns the permissions, the one `AUTHUP_CLIENT_ID` names (default `chamvi`; or `uiModule({ auth })` in code), not chamvi's own `AUTHUP_SERVER_CLIENT_ID`. Then every name chamvi checks on an authup login, the fourteen `chamvi_*` ones and an app's own such as `release_manage`, is checked only as the definition owned by that client in chamvi's realm. Global and realm-owned definitions grant nothing, so a leftover never applies. authup applies a user's client-owned grants only through tokens issued to that client (or to no client, and chamvi does the same), so the same user signs in to every deployment and holds grants per deployment.
+Client ownership gives each deployment its own. Set `AUTHUP_PERMISSION_OWNER=client` (or `authupModule({ permissionOwner: 'client' })`; the default is `realm`, any other value fails the start): the dashboard client users sign in with owns the permissions, the one `AUTHUP_CLIENT_ID` names (default `chamvi`; or `uiModule({ auth })` in code), not chamvi's own `AUTHUP_SERVER_CLIENT_ID`. Then every name chamvi checks on an authup login, the fifteen `chamvi_*` ones and an app's own such as `release_manage`, is checked only as the definition owned by that client in chamvi's realm. Global and realm-owned definitions grant nothing, so a leftover never applies. authup applies a user's client-owned grants only through tokens issued to that client (or to no client, and chamvi does the same), so the same user signs in to every deployment and holds grants per deployment.
 
 | | Realm mode (default) | Client mode |
 |---|---|---|
@@ -221,7 +224,7 @@ The permission strings of earlier releases (`agent:<name>:run`, `run:read`, `con
 
 1. Let running and waiting runs finish (drain the app) before the upgrade: a stored run's invoker that carries old strings is read as holding no permissions, so its `requireToolPermission()` tools and cross-agent dispatches are refused.
 2. Rewrite every `TOKENS` entry: `["*"]` becomes `"*"`, any other list a list of bindings. The start fails until then. `"*"` covers every `chamvi_*` name, the two knowledge permissions included (as `*` did): a token that must not read or write knowledge collections gets explicit bindings without them.
-3. In authup, create the fourteen permissions (the file above) and give roles the new names; remove the old ones. A restriction to one agent or connection is a policy on the grant.
+3. In authup, create the fifteen permissions (the file above) and give roles the new names; remove the old ones. A restriction to one agent or connection is a policy on the grant.
 4. An `oidc()` mapper returns `bindings`; an app's own `hasPermission(invoker.permissions, ...)` becomes `await can(invoker, ...)`.
 5. Upgrade the authup server to 1.0.0-beta.75 or later before chamvi: a policy type newer than the checking side denies. A run stored before this release carries its grants under `permissions` and no `bindings` or `authorization`: it grants nothing, so drain the app first (step 1).
 

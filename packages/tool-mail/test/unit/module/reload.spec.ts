@@ -172,7 +172,7 @@ async function start(options: StartOptions = {}) {
     const { container } = harness;
     const engine = container.resolve(AppToken.ENGINE);
     const configs = createTestConnectionConfigStore(container);
-    const [provider] = container.resolveAll(AppToken.CONNECTION_TYPES);
+    const [provider] = container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'mail');
     const dispatch = async (tool: string, input: unknown = {}) => (await engine.dispatch({
         agent: 'assistant',
         trigger: 'http',

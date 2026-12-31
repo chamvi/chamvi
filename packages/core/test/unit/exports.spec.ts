@@ -19,6 +19,7 @@ import type * as sdk from 'ai';
 import type {
     ConnectionEntryKeyPage,
     IAgentRevisionRepository,
+    IAgentSettingRepository,
     IArtifactRepository,
     ICheckpointRepository,
     IConnectionRepository,
@@ -210,6 +211,16 @@ describe('public api', () => {
         }
     });
 
+    it('serves agent settings through an optional service over the repository port of @chamvi/store', () => {
+        expectTypeOf<core.EngineOptions['agentSettingService']>().toEqualTypeOf<core.IAgentSettingService | undefined>();
+        expectTypeOf<core.IEngine['agentSettingService']>().toEqualTypeOf<core.IAgentSettingService | undefined>();
+        expectTypeOf<core.AgentSettingServiceContext['repository']>().toEqualTypeOf<IAgentSettingRepository>();
+        expectTypeOf<core.IAgentSettingService['find']>().toEqualTypeOf<(agent?: string) => Promise<kit.AgentSetting[]>>();
+        expectTypeOf<Parameters<core.IAgentSettingService['save']>>()
+            .toEqualTypeOf<[agent: string, changes: core.AgentSettingChange[], updatedBy?: string]>();
+        expectTypeOf<core.AgentSettingChange['value']>().toEqualTypeOf<kit.AgentSetting['value'] | null>();
+    });
+
     it.each([
         'defineModelAgent',
         'defineSimpleAgent',
@@ -220,6 +231,8 @@ describe('public api', () => {
         'ConnectionService',
         'ConversationService',
         'AgentRevisionService',
+        'AgentSettingChangedError',
+        'AgentSettingService',
         'ArtifactService',
         'CheckpointService',
         'EffectService',
@@ -302,6 +315,7 @@ describe('public api', () => {
         'parseAddress',
         'pinnedLookup',
         'resolveHostAddresses',
+        'requiredConnectionFields',
         'resolveConnection',
         'rewrapConnectionKeys',
         'declareConnection',

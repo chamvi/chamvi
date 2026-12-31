@@ -48,7 +48,7 @@ Synchronous and side-effect free. `agents` may be omitted or empty: the agents c
 | `app_in_use` | A second lifecycle (`start`, `runJob`, `migrate`, `rewrapConnections` or `check`) on the same app |
 | `app_stop_failed` | `stop()` (or a job's teardown) after one or more teardown errors, each logged |
 
-Configuration errors (a malformed or missing variable, a model string naming a provider that is not configured, an agent with no model and no default, a duplicate module name) are core `InvalidAgentDefinitionError`s; they name the variable and never echo its value.
+Configuration errors (a malformed or missing variable, without a database a model string naming a provider that is not configured or an agent with no model and no default, a duplicate module name) are core `InvalidAgentDefinitionError`s; they name the variable and never echo its value.
 
 ## Environment
 
@@ -272,7 +272,7 @@ function hashAgentPackage(root: string, options?: HashAgentPackageOptions): Prom
 const BUILTIN_PROVIDERS: readonly BuiltinProvider[]; // anthropic, openai, google, mistral, xai: the implicit providers
 ```
 
-See [Pick a Model](/guide/models) for the whole picture. `createApp({ model, providers, models })` sets the default model, the named providers and AI SDK provider objects by id; `MODEL`, `CONFIG_FILE` (else `./chamvi.json`) and `PROVIDER_<NAME>_*` set the same from the deployment. Sources, highest first: env, the config file, code; providers merge per name and field, a higher source with another `type` replaces the provider, a `PROVIDER_<NAME>_*` variable without `_TYPE` needs another source to declare `<name>`, and a declared provider replaces the implicit one of its name. `models` wins over everything for its ids (no package imported), the test seam.
+See [Pick a Model](/guide/models) for the whole picture and [Agent Settings & Models](/guide/agent-settings) for what is stored over it. `createApp({ model, providers, models })` sets the default model, the named providers and AI SDK provider objects by id; `MODEL`, `CONFIG_FILE` (else `./chamvi.json`) and `PROVIDER_<NAME>_*` set the same from the deployment. Sources, highest first: env, the config file, code; providers merge per name and field, a higher source with another `type` replaces the provider, a `PROVIDER_<NAME>_*` variable without `_TYPE` needs another source to declare `<name>`, and a declared provider replaces the implicit one of its name. `models` wins over everything for its ids (no package imported), the test seam.
 
 Model strings are split at the first `/`. Every provider gets an explicit key and base URL (the type's public URL when none is set), read from the app's `env` only, never from `process.env` behind its back; `{ file }` secrets are read relative to the working directory with one trailing newline trimmed. The config file refuses a literal `apiKey` and literal credential headers. Errors name the variable or file field and never echo a value: `Agent "<a>" uses provider "<p>", which is not configured. Set PROVIDER_<P>_TYPE and PROVIDER_<P>_API_KEY, or declare it in chamvi.json.`, `Provider "<p>" (<type>) needs PROVIDER_<P>_API_KEY.`, `Provider type "<type>" needs package <pkg>.` Nothing reads or sets the AI SDK's global default provider, so two apps in one process keep their own providers.
 

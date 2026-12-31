@@ -354,7 +354,7 @@ describe('the destination of a mail account that exists only in the store (#239)
             .map((step) => [step.name, step]));
     }
 
-    const resolvedOf = (harness: ModuleHarness) => harness.container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!.resolved;
+    const resolvedOf = (harness: ModuleHarness) => harness.container.resolveAll(AppToken.CONNECTION_TYPES).find(({ definition }) => definition.type === 'mail')!.connections()[0]!.resolved;
 
     it('lists a stored account with security plain as incomplete with the cleartext sentence and does not use it', async () => {
         const host = await fake();

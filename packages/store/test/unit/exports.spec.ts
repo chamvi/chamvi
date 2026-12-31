@@ -27,6 +27,7 @@ describe('public api', () => {
         expectTypeOf<store.ICheckpointRepository>().toExtend<store.IEntityRepository<kit.CheckpointRecord>>();
         expectTypeOf<store.IEffectRepository>().toExtend<store.IEntityRepository<kit.EffectRecord>>();
         expectTypeOf<store.IAgentRevisionRepository>().toExtend<store.IEntityRepository<kit.AgentRevisionRecord>>();
+        expectTypeOf<store.IAgentSettingRepository>().toExtend<store.IEntityRepository<kit.AgentSettingRecord>>();
         expectTypeOf<store.IArtifactRepository>().toExtend<store.IEntityRepository<kit.ArtifactRecord>>();
         expectTypeOf<store.IArtifactRepository['readData']>().toEqualTypeOf<(id: string) => Promise<Uint8Array | null>>();
         expectTypeOf<store.IStateRepository>().toExtend<store.IEntityRepository<kit.StateEntry>>();
@@ -67,9 +68,9 @@ describe('public api', () => {
         expectTypeOf<store.IConnectionEntryRepository['findKeys']>()
             .toEqualTypeOf<(connectionId: string, page: store.ConnectionEntryKeyPage) => Promise<string[]>>();
         expectTypeOf<store.ConnectionEntryKeyPage>().toEqualTypeOf<{
-            prefix: string; 
-            after?: string; 
-            limit: number 
+            prefix: string;
+            after?: string;
+            limit: number
         }>();
         expectTypeOf<store.IConnectionSecretRepository>().toExtend<store.IEntityRepository<kit.ConnectionSecretRecord>>();
         expectTypeOf<store.IConnectionRepository['findFence']>().toEqualTypeOf<(name: string) => Promise<kit.Lock | null>>();

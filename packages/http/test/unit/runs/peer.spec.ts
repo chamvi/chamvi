@@ -654,10 +654,10 @@ describe('GET /agents of a remote agent', () => {
             agent: 'coder',
         });
 
-        expect(summarizeAgent(developer, '')).toEqual(expect.objectContaining({
+        expect(summarizeAgent(developer, {}, '')).toEqual(expect.objectContaining({
             kind: 'remote',
             remote: { peer: 'dev', agent: 'coder' },
         }));
-        expect(summarizeAgent(defineSimpleAgent({ name: 'fan', run: () => 'ok' }), '')).not.toHaveProperty('remote');
+        expect(summarizeAgent(defineSimpleAgent({ name: 'fan', run: () => 'ok' }), {}, '')).not.toHaveProperty('remote');
     });
 });

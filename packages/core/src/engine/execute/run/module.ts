@@ -170,7 +170,7 @@ export class RunExecution {
     constructor(ctx: ExecuteContext, gate: ExecutionGate) {
         this.ctx = ctx;
         this.gate = gate;
-        this.budget = resolveBudget(ctx.agent);
+        this.budget = resolveBudget(ctx.agent, ctx.run.settings);
     }
 
     /** The steps the budget leaves. */

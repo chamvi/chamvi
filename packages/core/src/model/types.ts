@@ -31,6 +31,12 @@ export interface IModelResolver {
      * default model.
      */
     check(ref: string, agent?: string): void;
+    /**
+     * Called once by an execution before it gives up on a `ref` resolve()
+     * refuses: a chance to read a provider added since. Resolves also when
+     * there is none. Optional: a resolver with fixed providers needs none.
+     */
+    refresh?(ref: string): Promise<void>;
     /** The LanguageModel for `ref`; InvalidAgentDefinitionError when it cannot resolve. */
     resolve(ref: string): LanguageModel;
     /**
@@ -57,6 +63,8 @@ export interface IModelResolver {
 export type ModelCheckOptions = {
     model?: ModelRef;
     models?: IModelResolver;
+    /** `false`: an agent without any model passes (EngineOptions.modelRequired). Default true. */
+    required?: boolean;
 };
 // #endregion public
 
@@ -64,6 +72,6 @@ export type ModelCheckOptions = {
 export type ModelContext = {
     model?: ModelRef;
     models?: IModelResolver;
-    /** The model of the agent registered under `name` now (the live registry). */
-    agentModel(name: string): ModelRef | undefined;
+    /** The model `runId` executes on here, else that of the agent registered under `name` now (the live registry). */
+    agentModel(name: string, runId?: string): ModelRef | undefined;
 };

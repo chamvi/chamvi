@@ -25,6 +25,7 @@ import { createTestServices } from '../../utils/store.ts';
 const UUID_IDS = 'UuidIds1795856376161';
 const STEP_KIND_LENGTH = 'StepKindLength1798119362728';
 const RUN_CRASHES = 'RunCrashes1798641139804';
+const AGENT_SETTINGS = 'AgentSettings1798710626812';
 
 /** The released chain: every migration up to the latest one tag v0.12.0 contains. */
 const RELEASED = 'LimitUses1795552285096';
@@ -154,7 +155,7 @@ describePostgres('uuid ids migration', () => {
             await runner.release();
         }
 
-        expect(await pendingMigrations(ds)).toEqual([UUID_IDS, STEP_KIND_LENGTH, RUN_CRASHES]);
+        expect(await pendingMigrations(ds)).toEqual([UUID_IDS, STEP_KIND_LENGTH, RUN_CRASHES, AGENT_SETTINGS]);
 
         return ds;
     };
@@ -169,7 +170,8 @@ describePostgres('uuid ids migration', () => {
         await ds.undoLastMigration({ transaction: 'each' });
         await ds.undoLastMigration({ transaction: 'each' });
         await ds.undoLastMigration({ transaction: 'each' });
-        expect(await pendingMigrations(ds)).toEqual([UUID_IDS, STEP_KIND_LENGTH, RUN_CRASHES]);
+        await ds.undoLastMigration({ transaction: 'each' });
+        expect(await pendingMigrations(ds)).toEqual([UUID_IDS, STEP_KIND_LENGTH, RUN_CRASHES, AGENT_SETTINGS]);
     };
 
     const stepRows = async (ds: DataSource, order: string, id = 'id'): Promise<StepRow[]> => ds.query(
@@ -228,7 +230,7 @@ describePostgres('uuid ids migration', () => {
     it('is the first migration after the released chain', () => {
         const names = STORE_MIGRATIONS.map((migration) => migration.name);
 
-        expect(names.slice(names.indexOf(RELEASED) + 1)).toEqual([UUID_IDS, STEP_KIND_LENGTH, RUN_CRASHES]);
+        expect(names.slice(names.indexOf(RELEASED) + 1)).toEqual([UUID_IDS, STEP_KIND_LENGTH, RUN_CRASHES, AGENT_SETTINGS]);
     });
 
     it('moves stored steps, items and the lock token to uuid ids with every row, foreign key and read order, and reverts', async () => {

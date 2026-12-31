@@ -140,6 +140,7 @@ export default defineConfig({
                     items: [
                         { text: 'Apps & Modules', link: '/guide/app' },
                         { text: 'Pick a Model', link: '/guide/models' },
+                        { text: 'Agent Settings & Models', link: '/guide/agent-settings' },
                         { text: 'Agent Folders', link: '/guide/agent-folders' },
                         { text: 'Agent Packages', link: '/guide/agent-packages' },
                         { text: 'Concurrency, Leases & Multi-Replica', link: '/guide/concurrency' },

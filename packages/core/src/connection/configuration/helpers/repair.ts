@@ -7,9 +7,11 @@
 
 import { ConflictError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError, LeaseLostError } from '../../../errors/index.ts';
-import type { ConnectionConfigUpdate, ConnectionField } from '../../types.ts';
+import { requiredConnectionFields } from '../../resolve.ts';
+import type { ConnectionConfigUpdate, ConnectionConfigView, ConnectionField } from '../../types.ts';
 import type { ConnectionConfigServiceContext } from '../types.ts';
 import { connectionFieldLock } from './declared.ts';
+import { connectionIdentityValues } from './identity.ts';
 import type { ConnectionTarget } from './types.ts';
 
 /**
@@ -20,13 +22,16 @@ import type { ConnectionTarget } from './types.ts';
  */
 export function missingRepairFields(
     target: ConnectionTarget,
+    stored: Pick<ConnectionConfigView, 'settings'>,
     unreadable: readonly string[],
     update: ConnectionConfigUpdate,
 ): ConnectionField[] {
+    const required = requiredConnectionFields(target.definition, connectionIdentityValues(target, update.settings ?? stored.settings));
+
     return target.definition.fields.filter((field) => unreadable.includes(field.key) &&
         !connectionFieldLock(target.declared, field) &&
         update.secrets?.set?.[field.key] === undefined &&
-        (field.required || !update.secrets?.clear?.includes(field.key)));
+        (required.includes(field) || !update.secrets?.clear?.includes(field.key)));
 }
 
 /**

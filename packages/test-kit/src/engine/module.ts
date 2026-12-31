@@ -7,6 +7,7 @@
 
 import {
     AgentRevisionService,
+    AgentSettingService,
     ArtifactService,
     CheckpointService,
     ConnectionService,
@@ -24,6 +25,7 @@ import {
 } from '@chamvi/core';
 import {
     MemoryAgentRevisionRepository,
+    MemoryAgentSettingRepository,
     MemoryArtifactRepository,
     MemoryCheckpointRepository,
     MemoryConnectionRepository,
@@ -48,7 +50,8 @@ import type { TestEngineOptions } from './types.ts';
  * (`engine.connectionService`) is on the same registry, so its fence reads
  * the leases of `engine.lockService`; its conversation service
  * (`engine.conversationService`) too, so its rows reference the runs there;
- * and its limit service (`engine.limitService`), so agents with `limits` register.
+ * and its limit service (`engine.limitService`), so agents with `limits` register;
+ * its agent setting service (`engine.agentSettingService`) is on it too.
  * `replicaOf` builds a replica of another engine.
  */
 export function createTestEngine(options: TestEngineOptions): Engine {
@@ -85,6 +88,7 @@ export function createTestEngine(options: TestEngineOptions): Engine {
             ...(replicaOf.connectionService && { connectionService: replicaOf.connectionService }),
             ...(replicaOf.conversationService && { conversationService: replicaOf.conversationService }),
             ...(replicaOf.limitService && { limitService: replicaOf.limitService }),
+            ...(replicaOf.agentSettingService && { agentSettingService: replicaOf.agentSettingService }),
         });
     }
 
@@ -111,5 +115,6 @@ export function createTestEngine(options: TestEngineOptions): Engine {
         connectionService: new ConnectionService({ repository: new MemoryConnectionRepository({ registry }), clock }),
         conversationService: wrap ? wrap(conversationService) : conversationService,
         limitService: new LimitService({ repository: new MemoryLimitRepository({ registry }), clock }),
+        agentSettingService: new AgentSettingService({ repository: new MemoryAgentSettingRepository({ registry }), clock }),
     });
 }

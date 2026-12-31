@@ -12,6 +12,7 @@ describe('public api', () => {
     it('exports exactly the registry, the repository base and the aggregate repositories', () => {
         expect(Object.keys(store).sort()).toEqual([
             'MemoryAgentRevisionRepository',
+            'MemoryAgentSettingRepository',
             'MemoryArtifactRepository',
             'MemoryCheckpointRepository',
             'MemoryConnectionEntryRepository',

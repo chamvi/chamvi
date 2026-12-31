@@ -65,9 +65,10 @@ export function connectionIssuesOf(container: IContainer): AgentIssue[] {
                 reason,
                 state,
             } = connection.resolved;
+            const gap = missing.length > 0 ? `missing ${missing.join(', ')}.` : reason;
             const message = state === 'failed' ?
                 `The connection "${connection.name}" cannot be used: ${reason ?? 'its stored values cannot be read.'}` :
-                `The connection "${connection.name}" is incomplete${missing.length > 0 ? `: missing ${missing.join(', ')}` : ''}.`;
+                `The connection "${connection.name}" is incomplete${gap === undefined ? '.' : `: ${gap}`}`;
 
             return {
                 agent: connection.name,

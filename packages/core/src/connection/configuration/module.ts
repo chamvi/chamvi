@@ -18,7 +18,7 @@ import type { ActorContext } from '../../actor/types.ts';
 import { ConnectionChangedError, DecryptionFailedError } from '../../errors/index.ts';
 import { assertConnectionCreate, canReadConnection, connectionResource } from '../../permission/connection.ts';
 import { validateBody } from '../../service/helpers.ts';
-import { storedConnectionName } from '../resolve.ts';
+import { requiredConnectionFields, storedConnectionName } from '../resolve.ts';
 import type {
     ConnectionConfigUpdate,
     ConnectionConfigView,
@@ -234,7 +234,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
         const locked = lockedConnectionValues(target);
         const values: ConnectionValues = { ...stored?.values, ...locked };
         const context: ConnectionTestContext = { stored: Object.keys(stored?.values ?? {}).filter((key) => !Object.hasOwn(locked, key)) };
-        const missing = definition.fields.filter((field) => field.required && !Object.hasOwn(values, field.key));
+        const missing = requiredConnectionFields(definition, values).filter((field) => !Object.hasOwn(values, field.key));
 
         if (missing.length > 0) {
             // a built App passed in code holds no values this process could test with
@@ -305,7 +305,7 @@ export class ConnectionConfigService implements IConnectionConfigService {
         const { set = {}, clear = [] } = update.secrets ?? {};
         const expected = { revision: stored.revision, generation: stored.generation };
         const unreadable = Object.keys(set).length > 0 ? await configs.findUnreadableSecrets(name) : [];
-        const missing = missingRepairFields(target, unreadable, update);
+        const missing = missingRepairFields(target, stored, unreadable, update);
 
         if (missing.length > 0) {
             const labels = missing.map((field) => field.label).join(', ');

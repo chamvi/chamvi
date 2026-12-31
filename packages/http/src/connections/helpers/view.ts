@@ -32,6 +32,7 @@ export function serializeType(ctx: Pick<ConnectionConfigHttpServiceContext, 'con
             label: field.label,
             kind: field.kind,
             ...(field.required !== undefined && { required: field.required }),
+            ...(field.requiredWhen !== undefined && { requiredWhen: field.requiredWhen }),
             ...(field.description !== undefined && { description: field.description }),
             ...(field.options !== undefined && { options: field.options }),
             ...(field.multiline !== undefined && { multiline: field.multiline }),

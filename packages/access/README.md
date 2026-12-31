@@ -74,6 +74,7 @@ Any name is checkable (an app may check its own, such as `release_manage`). Thes
 | `chamvi_agent_read` | `name`, `private` |
 | `chamvi_agent_run` | `name`, `private` |
 | `chamvi_agent_approve` | `name`, `private` |
+| `chamvi_agent_write` | `name`, `private` |
 | `chamvi_run_read` | `agent` |
 | `chamvi_run_cancel` | `agent` |
 | `chamvi_state_read` | `name` (the agent) |

@@ -90,10 +90,12 @@ export type PutAgentOptions = {
 export type EngineRegistryContext = Pick<
     EngineContext,
     'agentRevisionService' | 'lockService' | 'runService' | 'clock' | 'claimTtlMs' | 'onError' | 'emit' | 'getChannel' | 'peers' |
-    'limitService'
+    'limitService' | 'executions'
 > & {
     /** The default model of agents without one. */
     model?: ModelRef;
+    /** `false`: an agent without any model may register. */
+    modelRequired?: boolean;
     /** Resolves string model refs. */
     models?: IModelResolver;
     skills: IEngineSkills;

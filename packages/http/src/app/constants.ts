@@ -62,6 +62,7 @@ export const RESERVED_ROUTE_SEGMENTS: readonly string[] = [
     'healthz',
     'mcp',
     'me',
+    'models',
     'openapi.json',
     'readyz',
     'runs',

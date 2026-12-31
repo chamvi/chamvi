@@ -12,6 +12,7 @@ import { inspect } from 'node:util';
 import {
     APPROVAL_TIMEOUT_MAX_MS,
     AgentRevisionService,
+    AgentSettingService,
     ArtifactService,
     CheckpointService,
     ConnectionService,
@@ -26,6 +27,7 @@ import {
 } from '@chamvi/core';
 import {
     DatabaseAgentRevisionRepository,
+    DatabaseAgentSettingRepository,
     DatabaseArtifactRepository,
     DatabaseCheckpointRepository,
     DatabaseConnectionRepository,
@@ -254,6 +256,7 @@ describePostgres('storeModule on Postgres', () => {
         expect(container.resolve(AppToken.IDEMPOTENCY_REPOSITORY)).toBeInstanceOf(DatabaseIdempotencyRepository);
         expect(container.resolve(AppToken.LIMIT_REPOSITORY)).toBeInstanceOf(DatabaseLimitRepository);
         expect(container.resolve(AppToken.AGENT_REVISION_REPOSITORY)).toBeInstanceOf(DatabaseAgentRevisionRepository);
+        expect(container.resolve(AppToken.AGENT_SETTING_REPOSITORY)).toBeInstanceOf(DatabaseAgentSettingRepository);
         expect(container.resolve(AppToken.CONNECTION_REPOSITORY)).toBeInstanceOf(DatabaseConnectionRepository);
         expect(container.resolve(AppToken.CONVERSATION_REPOSITORY)).toBeInstanceOf(DatabaseConversationRepository);
 
@@ -266,6 +269,7 @@ describePostgres('storeModule on Postgres', () => {
         expect(container.resolve(AppToken.LOCK_SERVICE)).toBeInstanceOf(LockService);
         expect(container.resolve(AppToken.IDEMPOTENCY_SERVICE)).toBeInstanceOf(IdempotencyService);
         expect(container.resolve(AppToken.AGENT_REVISION_SERVICE)).toBeInstanceOf(AgentRevisionService);
+        expect(container.resolve(AppToken.AGENT_SETTING_SERVICE)).toBeInstanceOf(AgentSettingService);
         expect(container.resolve(AppToken.CONNECTION_SERVICE)).toBeInstanceOf(ConnectionService);
         expect(container.resolve(AppToken.CONVERSATION_SERVICE)).toBeInstanceOf(ConversationService);
 

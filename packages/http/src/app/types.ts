@@ -22,6 +22,7 @@ import type { AppOptionsInput } from 'routup';
 import type { AgentIssue, UiPage } from '@chamvi/core-kit';
 import type { Authenticator, Principal } from '../auth/types.ts';
 import type { HttpComponent } from '../components/types.ts';
+import type { HttpModels } from '../models/types.ts';
 import type { OpenApiOptions } from '../openapi/types.ts';
 import type { IShutdown } from '../shutdown/types.ts';
 
@@ -189,6 +190,11 @@ export type HttpAppOptions = {
      * channels with a `status()`, read per request. Default: none.
      */
     components?: () => readonly HttpComponent[];
+    /**
+     * The model configuration `/models` shows next to the settings operators
+     * stored. Default: no providers and no configured default.
+     */
+    models?: HttpModels;
 };
 
 // #endregion options
@@ -317,6 +323,8 @@ export type HttpContext = {
     uiPages: () => readonly UiPage[];
     /** The background jobs of `GET /components`, read per request. */
     components: () => readonly HttpComponent[];
+    /** The model configuration of `/models`. */
+    models: HttpModels;
     onError: (error: unknown) => void;
     /** The `logger` option; absent, the MCP SDK writes to `console`. */
     logger?: ILogger;

@@ -7,6 +7,8 @@
 
 import type {
     AgentListView,
+    AgentSettingsBody,
+    AgentSettingsView,
     KvEntry,
     KvWriteBody,
     ScheduleSummary,
@@ -29,13 +31,26 @@ export type KvView = {
 export type StateDocumentView = Record<string, unknown>;
 
 /** What `AgentService` needs of the http context. */
-export type AgentServiceContext = Pick<HttpContext, 'agents' | 'agentIssues' | 'channels' | 'basePath' | 'clock'>;
+export type AgentServiceContext = Pick<HttpContext, 'agents' | 'agentIssues' | 'channels' | 'basePath' | 'clock' | 'engine'>;
 
 export interface IAgentService {
     /** `chamvi_run_read` for some agent, then the agents and issues it reads (per agent). */
     list(principal: Principal): Promise<AgentListView>;
     /** `chamvi_run_read` for some agent, then the cron subscriptions of the agents it reads. */
     schedules(principal: Principal): Promise<{ data: ScheduleSummary[] }>;
+}
+
+/** What `AgentSettingsService` needs of the http context. */
+export type AgentSettingsServiceContext = Pick<HttpContext, 'agents' | 'clock' | 'engine' | 'models'>;
+
+/**
+ * Agent settings. Each method checks `chamvi_agent_write` for
+ * `{ name, private }`, then the agent (404), then its input.
+ */
+export interface IAgentSettingsService {
+    get(name: string, principal: Principal): Promise<AgentSettingsView>;
+    /** `data` is untrusted, validated here. Every change applies, or none. */
+    save(name: string, data: AgentSettingsBody, principal: Principal): Promise<AgentSettingsView>;
 }
 
 /** What `AgentStateService` needs of the http context. */
@@ -55,6 +70,7 @@ export interface IAgentStateService {
 
 export type AgentControllerContext = {
     service: IAgentService;
+    settings: IAgentSettingsService;
     state: IAgentStateService;
 };
 

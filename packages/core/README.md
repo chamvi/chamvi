@@ -438,6 +438,7 @@ A missing value throws `ContextNotProvidedError` (`context_not_provided`, naming
 | `checkpointService`, `effectService`, `artifactService`, `stateService` | the services | required | Checkpoints, effect results, run files, agent state |
 | `lockService`, `idempotencyService` | `LockService`, `IdempotencyService` | required | Leases (keyed runs, admission, the registry, approval deliveries) and dispatch idempotency keys, on the same clock as the engine |
 | `agentRevisionService` | `AgentRevisionService` | required | The revision markers of folder agents (the live registry and the execution guard) |
+| `agentSettingService` | `AgentSettingService` | none | What operators set of agents (their model and limits); without it every agent runs as its code says |
 | `connectionService` | `ConnectionService` | none | The connections of the store, when it keeps them; the engine uses none and exposes it (`engine.connectionService`) |
 | `connectionConfigService` | `ConnectionConfigService` | none | The configuration rules of the app's connections, the one writer of their settings and secrets; exposed (`engine.connectionConfigService`) for `createHttpApp` and other callers |
 | `conversationService` | `ConversationService` | none | The conversations of the store, when it keeps them; required by `conversations`, exposed as `engine.conversationService` |
@@ -445,6 +446,7 @@ A missing value throws `ContextNotProvidedError` (`context_not_provided`, naming
 | `channels` | `IChannel[]` | `[]` | Channels by unique name, started by `start()` and stopped first by `drain()`/`stop()`; tools reach them through `ctx.channels` |
 | `concurrencyMaxRuns` | `number` | `4` | Runs executing at once in this process |
 | `model` | `ModelRef` | none | The model of agents without one; a string is checked through `models` at construction |
+| `modelRequired` | `boolean` | `true` | Refuses an agent without a model at registration; `false` lets it register, and its runs fail until an agent setting names one |
 | `models` | `IModelResolver` | none | Resolves `'<provider>/<model id>'` strings; registration checks every string ref through it; without it a string ref is an `InvalidAgentDefinitionError` (pass a `LanguageModel` object) |
 | `claimTtlMs` | `number` | `60_000` | Lease on a running run, renewed every `claimTtlMs / 3`; the poll for new work, expired approvals and abandoned runs uses the same interval |
 | `recoveryMaxCrashes` | `number \| false` | `5` | The crash (a process that died or lost its lease while executing the run) at which recovery fails a run with `crash_limit` instead of requeueing it; `false` for no limit |
@@ -496,11 +498,12 @@ See the [instructions guide](https://chamvi.dev/guide/agents#instructions) for t
 | `UserContent`, `AssistantContent`, `TextPart`, `ImagePart`, `FilePart` | type | Native SDK content and part types |
 | `defineModelAgent` | function | Validates an agent definition and applies defaults |
 | `DEFAULT_MAX_STEPS`, `DEFAULT_TIMEOUT_MS` | constant | The default budget: `20` steps, `900_000` ms |
-| `Engine` | class | `runService`, `stepService`, `checkpointService`, `effectService`, `artifactService`, `stateService`, `lockService`, `idempotencyService`, `agentRevisionService`, `clock`, `getAgent`, `listAgents`, `putAgent`, `removeAgent`, `getChannel`, `listChannels`, `provide`, `start`, `dispatch`, `getRun`, `on`, `approve`, `cancel`, `recover`, `tick`, `idle`, `stop`, `drain` |
+| `Engine` | class | `runService`, `stepService`, `checkpointService`, `effectService`, `artifactService`, `stateService`, `lockService`, `idempotencyService`, `agentRevisionService`, `clock`, `getAgent`, `listAgents`, `effectiveSettings`, `putAgent`, `removeAgent`, `getChannel`, `listChannels`, `provide`, `start`, `dispatch`, `getRun`, `on`, `approve`, `cancel`, `recover`, `tick`, `idle`, `stop`, `drain` |
 | `RunService`, `StepService` | class | The rules of runs (creation, guarded updates, claims, queries) and steps, over the run and step repository ports of `@chamvi/store` |
 | `CheckpointService`, `EffectService`, `ArtifactService`, `StateService` | class | The latest checkpoint per run, recorded effect results, run files (insert-if-absent, keyed replace) and agent state (keys, documents), over their repository ports of `@chamvi/store` |
 | `LockService`, `IdempotencyService` | class | Leases on keys (acquire, takeover of an expired lease, renew, release, purge) and dispatch idempotency keys (first claim wins, purge), over the lock and idempotency key ports of `@chamvi/store` |
 | `AgentRevisionService` | class | The revision marker of each folder agent (upsert by agent, delete, list in code-point order), over the agent revision port of `@chamvi/store` |
+| `AgentSettingService` | class | What operators set of agents, one row per agent and name: a save applies all of its changes or none, each naming the revision it read, else `AgentSettingChangedError`; over the agent setting port of `@chamvi/store` |
 | `defineTool` | function | An AI SDK `tool()` whose `execute` gets the run's `ToolContext` as `context` |
 | `toolCallKey` | function | Opaque run/step/call identity, stable on replay; requires the run's active tool-call frame |
 | `toolPrepared` | function | What the tool's `prepare` recorded before a hook or the outbound gate asked, the same on every replay of the call |

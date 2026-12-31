@@ -7,6 +7,7 @@
 
 import {
     AgentRevisionEntity,
+    AgentSettingEntity,
     ArtifactEntity,
     CheckpointEntity,
     ConnectionEntity,
@@ -28,6 +29,7 @@ import {
     StepEntity,
 } from '../entities/index.ts';
 import {
+    AgentSettings1798710626812,
     ConnectionsRevisionsItemBytes1794230765000,
     LimitUses1795552285096,
     LockTokens1795093873329,
@@ -57,6 +59,7 @@ export const STORE_ENTITIES = [
     ConnectionEntryEntity,
     ConnectionSecretEntity,
     LimitUseEntity,
+    AgentSettingEntity,
 ];
 
 export const STORE_MIGRATIONS = [
@@ -67,6 +70,7 @@ export const STORE_MIGRATIONS = [
     UuidIds1795856376161,
     StepKindLength1798119362728,
     RunCrashes1798641139804,
+    AgentSettings1798710626812,
 ];
 
 export const MIGRATION_LOCK_NAME = 'chamvi:migrations';

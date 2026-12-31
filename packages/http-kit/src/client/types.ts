@@ -14,6 +14,7 @@ import type {
     IComponentAPI,
     IConnectionAPI,
     IConnectionTypeAPI,
+    IModelAPI,
     IRunAPI,
     IScheduleAPI,
     IStateAPI,
@@ -39,6 +40,7 @@ export interface IClient extends IBaseClient {
     readonly component: IComponentAPI;
     readonly connection: IConnectionAPI;
     readonly connectionType: IConnectionTypeAPI;
+    readonly model: IModelAPI;
     readonly run: IRunAPI;
     readonly schedule: IScheduleAPI;
     readonly state: IStateAPI;

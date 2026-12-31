@@ -14,6 +14,7 @@ import {
     ComponentAPI,
     ConnectionAPI,
     ConnectionTypeAPI,
+    ModelAPI,
     RunAPI,
     ScheduleAPI,
     StateAPI,
@@ -46,6 +47,8 @@ export class Client extends BaseClient implements IClient {
     readonly connection: ConnectionAPI;
 
     readonly connectionType: ConnectionTypeAPI;
+
+    readonly model: ModelAPI;
 
     readonly run: RunAPI;
 
@@ -82,6 +85,7 @@ export class Client extends BaseClient implements IClient {
         this.component = new ComponentAPI({ client: this });
         this.connection = new ConnectionAPI({ client: this });
         this.connectionType = new ConnectionTypeAPI({ client: this });
+        this.model = new ModelAPI({ client: this });
         this.run = new RunAPI({ client: this });
         this.schedule = new ScheduleAPI({ client: this });
         this.state = new StateAPI({ client: this });

@@ -7,6 +7,7 @@
 
 import {
     MemoryAgentRevisionRepository,
+    MemoryAgentSettingRepository,
     MemoryArtifactRepository,
     MemoryCheckpointRepository,
     MemoryConnectionRepository,
@@ -43,6 +44,8 @@ import type { ILimitService, LimitServiceContext } from '../../src/limit/index.t
 import { LimitService } from '../../src/limit/index.ts';
 import type { ILockService, LockServiceContext  } from '../../src/lock/index.ts';
 import { LockService } from '../../src/lock/index.ts';
+import type { IAgentSettingService } from '../../src/agent-setting/index.ts';
+import { AgentSettingService } from '../../src/agent-setting/index.ts';
 import type { IRunService, RunServiceContext  } from '../../src/run/index.ts';
 import { RunService } from '../../src/run/index.ts';
 import type { IStateService, StateServiceContext  } from '../../src/state/index.ts';
@@ -54,7 +57,8 @@ import { StepService } from '../../src/step/index.ts';
 export type TestServices = Pick<
     EngineOptions,
     'runService' | 'stepService' | 'checkpointService' | 'effectService' | 'artifactService' | 'stateService' |
-    'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' | 'limitService'
+    'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' | 'limitService' |
+    'agentSettingService'
 >;
 
 /**
@@ -66,6 +70,7 @@ export type TestServiceSet = TestServices & {
     connectionService: IConnectionService;
     conversationService: IConversationService;
     limitService: ILimitService;
+    agentSettingService: IAgentSettingService;
 };
 
 export type TestServicesOptions = {
@@ -129,6 +134,7 @@ export function createTestServices(options: TestServicesOptions = {}): TestServi
         connectionService: options.connectionService?.(connection) ?? new ConnectionService(connection),
         conversationService: options.conversationService?.(conversation) ?? new ConversationService(conversation),
         limitService: options.limitService?.(limit) ?? new LimitService(limit),
+        agentSettingService: new AgentSettingService({ repository: new MemoryAgentSettingRepository({ registry }), clock }),
     };
 }
 
@@ -155,6 +161,7 @@ export function servicesOf(source: TestServices): TestServices {
         ...(source.connectionService && { connectionService: source.connectionService }),
         ...(source.conversationService && { conversationService: source.conversationService }),
         ...(source.limitService && { limitService: source.limitService }),
+        ...(source.agentSettingService && { agentSettingService: source.agentSettingService }),
     };
 }
 

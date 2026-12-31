@@ -8,12 +8,19 @@
 import { InvalidAgentDefinitionError } from '../errors/index.ts';
 import type {
     ConnectionField,
+    ConnectionTypeDefinition,
     ConnectionValue,
     ConnectionValues,
     ResolveConnectionInput,
     ResolvedConnection,
 } from './types.ts';
+import { isConnectionFieldRequired } from '@chamvi/core-kit';
 import type { ConnectionFieldSource, ConnectionState } from '@chamvi/core-kit';
+
+/** The fields of a connection with `values` that need a value: the `required` ones and those whose `requiredWhen` holds. */
+export function requiredConnectionFields(definition: ConnectionTypeDefinition, values: ConnectionValues): ConnectionField[] {
+    return definition.fields.filter((field) => isConnectionFieldRequired(field, values));
+}
 
 type ResolvedField = { value: ConnectionValue; source: ConnectionFieldSource };
 
@@ -105,7 +112,6 @@ function resolveField(field: ConnectionField, input: ResolveConnectionInput): Re
 export function resolveConnection(input: ResolveConnectionInput): ResolvedConnection {
     const values: ConnectionValues = {};
     const sources: Record<string, ConnectionFieldSource> = {};
-    const missing: ConnectionField[] = [];
 
     for (const field of input.definition.fields) {
         const resolved = resolveField(field, input);
@@ -115,12 +121,10 @@ export function resolveConnection(input: ResolveConnectionInput): ResolvedConnec
             define(sources, field.key, resolved.source);
         } else {
             define(sources, field.key, { kind: 'unset' });
-
-            if (field.required) {
-                missing.push(field);
-            }
         }
     }
+
+    const missing = requiredConnectionFields(input.definition, values).filter((field) => !Object.hasOwn(values, field.key));
 
     const envTouched = Object.values(sources).some((source) => source.kind === 'env');
 

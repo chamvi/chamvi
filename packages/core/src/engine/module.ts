@@ -35,6 +35,7 @@ import type { IConnectionService } from '../connection/types.ts';
 import type { IIdempotencyService } from '../idempotency/types.ts';
 import type { ILimitService } from '../limit/types.ts';
 import type { ILockService } from '../lock/types.ts';
+import type { EffectiveAgentSettings, IAgentSettingService } from '../agent-setting/types.ts';
 import type { IRunService } from '../run/types.ts';
 import type { IStateService } from '../state/types.ts';
 import type { IStepService } from '../step/types.ts';
@@ -56,6 +57,7 @@ import type { IEnginePeerReceiver } from './remote/receiver/types.ts';
 import type { RunQueue } from './queue/module.ts';
 import type { CancelReason, IEngineRegistry, PutAgentOptions } from './registry/types.ts';
 import type { IEngineRunner, RunPatch } from './runner/types.ts';
+import type { IEngineSettings } from './settings/types.ts';
 import type { IEngineSettlement } from './settlement/types.ts';
 import type {
     ApprovalAnswer,
@@ -101,6 +103,9 @@ export class Engine implements IEngine {
 
     /** The counted uses of tool limits, when the engine has them (agents with `limits` need it). */
     readonly limitService: ILimitService | undefined;
+
+    /** What operators set of agents (their model and limits), when the store keeps it. */
+    readonly agentSettingService: IAgentSettingService | undefined;
 
     /** Conversations over the conversation repository, when the store keeps them (the conversation capability needs it). */
     readonly conversationService: IConversationService | undefined;
@@ -176,6 +181,9 @@ export class Engine implements IEngine {
     /** Executes claimed runs and settles them. */
     protected readonly runner: IEngineRunner;
 
+    /** What operators set of agents, applied to the runs. */
+    protected readonly settings: IEngineSettings;
+
     /** What follows a write that settled a run. */
     protected readonly settlement: IEngineSettlement;
 
@@ -197,6 +205,7 @@ export class Engine implements IEngine {
         this.connectionService = opts.connectionService;
         this.connectionConfigService = opts.connectionConfigService;
         this.limitService = opts.limitService;
+        this.agentSettingService = opts.agentSettingService;
         this.conversationService = opts.conversationService;
         this.clock = opts.clock ?? systemClock;
         this.peers = opts.peers;
@@ -227,6 +236,7 @@ export class Engine implements IEngine {
         this.intake = parts.intake;
         this.remote = parts.remote;
         this.peerReceiver = parts.peerReceiver;
+        this.settings = parts.settings;
         this.settlement = parts.settlement;
         this.queue = parts.queue;
         this.cancellation = parts.cancellation;
@@ -326,6 +336,15 @@ export class Engine implements IEngine {
     /** The registered agents in registration order, as a new array. */
     listAgents(): Agent[] {
         return this.registry.listAgents();
+    }
+
+    /**
+     * What applies to a new run of each agent (default: every registered
+     * one), by name: the settings operators stored over the agent's code.
+     * One store read, none without an agent setting service.
+     */
+    effectiveSettings(agents: readonly Agent[] = this.listAgents()): Promise<Map<string, EffectiveAgentSettings>> {
+        return this.settings.effective(agents);
     }
 
     /** Gives a transport a context for the exact registered channel object. */

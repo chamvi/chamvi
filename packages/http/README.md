@@ -166,6 +166,10 @@ Paths are relative to `basePath` (default none).
 | `POST /channels/<name>[/...]` | the channel's own | Whatever the channel's `in` answers; only for the channels in the `channels` option (see [Channels](#channels)) |
 | `GET /agents` | `chamvi_run_read` (lists the agents it reaches) | `200 { data: AgentSummary[], issues }`: subscriptions `{ channel, id, hook? }` (`hook`: the path of a subscription to a webhook channel this app mounts), budget, state collections; `issues` lists agents that failed to load |
 | `GET /schedules` | `chamvi_run_read` (of the agents it reaches) | `200 { data: ScheduleSummary[] }`: every cron subscription (`@chamvi/channel-cron`'s `cron.on()`) with its channel and next fire time (from the definitions, not from a running scheduler) |
+| `GET /agents/:name/settings` | `chamvi_agent_write` | `200 { agent, registered, data }`: per setting its `value`, `source`, `overridden` and `revision` |
+| `PATCH /agents/:name/settings` | `chamvi_agent_write` | The same answer; body `{ changes: [{ name, value, revision? }] }`, all or none, `null` resets; a stale `revision` is a 409 `agent_setting_changed` |
+| `GET /models` | `chamvi_agent_write`, unrestricted | `200 { providers, default, agents }`, never a key |
+| `PUT /models/default`, `DELETE /models/default?revision=` | `chamvi_agent_write`, unrestricted | `200` with the default model; body `{ model, revision? }` |
 | `GET /agents/:name/state/kv` | `chamvi_state_read` | `200 { data: Array<{ key, value }> }` in key code-point order; `page[limit]` (default 50, at most 100), `page[offset]` |
 | `GET /agents/:name/state/kv/:key` | `chamvi_state_read` | `200 { key, value }` (`null` when unset) |
 | `PATCH /agents/:name/state/kv/:key` | `chamvi_state_write` | `200 { key, value }`; body `{ value }` |
@@ -204,6 +208,7 @@ A principal holds permission bindings (`bindings`: `{ permission: { name }, poli
 |---|---|---|
 | `chamvi_agent_run` | `name`, `private` | Start runs of the agent (REST, `webhookChannel()` deliveries, MCP `run_<name>`) and read them when the agent is not private |
 | `chamvi_agent_approve` | `name`, `private` | Answer the agent's approvals (`POST /runs/:id/approve`, MCP `approve_run`) |
+| `chamvi_agent_write` | `name`, `private` | Read and change the agent's settings; unrestricted, also `/models` (the providers to read, the default model to change) |
 | `chamvi_agent_read` | `name`, `private` | Read the agent's runs and, for a private agent, its state; unrestricted, list every run |
 | `chamvi_run_read` | `agent` | Read and list the runs of a public agent; list the agents and schedules |
 | `chamvi_run_cancel` | `agent` | Cancel the agent's runs |
@@ -346,6 +351,7 @@ process.once('SIGTERM', () => {
 | `channels` | `IChannel[]` | none | Channels served at `POST /channels/<name>` and below (see [Channels](#channels)); each needs an `in` and must be the object the engine holds under its name |
 | `controllers` | `object[]` | none | Instances of `@routup/decorators` controller classes (see [Controllers](#controllers)) |
 | `components` | `() => readonly HttpComponent[]` | none | Background jobs `GET /components` lists, read per request (`{ name, status() }`, `status()` answering epoch-ms times) |
+| `models` | `HttpModels` | none | What `GET /models` shows of the providers and the configured default (`{ providers(), default?, refresh? }`) |
 | `routes` | `HttpRoute[]` | none | Extra routes other packages contribute (e.g. `@chamvi/ui`'s dashboard), served under `basePath` without `auth` unless the handler calls `request.authorize(permission?)` (401/403 like the built-in routes); static paths, never under a built-in route's first segment or the metrics path (case-insensitive), `rateLimit: false` skips the limiter; `prefix: true` also serves every path below `path/` (the rest as `request.subpath`, raw and case kept; metrics label `<path>/*`; no other route of that method at or under it, never at or above the metrics path); a result may carry `headers` and a `Uint8Array` body (sent as is, `application/octet-stream` by default); the route context has `basePath` |
 
 `createShutdown(options)`:

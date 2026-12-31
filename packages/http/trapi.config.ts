@@ -132,6 +132,10 @@ const QUERY_PARAMETERS: Record<string, () => Parameter[]> = {
             in: 'header',
         },
     ],
+    // `ModelController.deleteDefault()`
+    modelDefault: () => [
+        queryParameter('revision', STRING, 'The `revision` of the default read; left out when none was stored. Another one is rejected with 409.'),
+    ],
     documents: () => [
         queryParameter('filter[<field>]', STRING, [
             'Not a literal name: one parameter per document field, `filter[color]=red&filter[qty]=3`,',
