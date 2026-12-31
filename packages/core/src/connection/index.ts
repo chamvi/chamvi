@@ -11,6 +11,7 @@ export * from './constants.ts';
 export * from './declare.ts';
 export * from './module.ts';
 export * from './resolve.ts';
+export * from './rewrap.ts';
 export * from './service.ts';
 export * from './swappable.ts';
 export type * from './types.ts';

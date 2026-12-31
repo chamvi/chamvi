@@ -46,18 +46,24 @@ describe('public api', () => {
         'createHttpApp',
         'createShutdown',
         'httpChannel',
-        'isFileLike',
-        'loadBuild',
         'mcpChannel',
         'oidc',
-        'renderStaticIndex',
-        'resolveBuildPath',
         'staticRoutes',
         'staticTokens',
         'webhookChannel',
     ])('exports %s', (name) => {
         expect(http).toHaveProperty(name);
         expect(http[name as keyof typeof http]).toBeTypeOf('function');
+    });
+
+    it.each([
+        'STATIC_SECURITY_HEADERS',
+        'isFileLike',
+        'loadBuild',
+        'renderStaticIndex',
+        'resolveBuildPath',
+    ])('keeps the static helper %s internal', (name) => {
+        expect(http).not.toHaveProperty(name);
     });
 
     it.each([

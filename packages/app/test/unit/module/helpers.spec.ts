@@ -139,7 +139,7 @@ describe('throwIfStopped', () => {
 });
 
 describe('reportingModule', () => {
-    it('reports a teardown throw and resolves', async () => {
+    it('reports a teardown throw and rethrows it to orkos', async () => {
         const boom = new Error('teardown failed');
         const reported: Array<{ error: unknown; context?: Record<string, unknown> }> = [];
         const wrapped = reportingModule({
@@ -154,12 +154,13 @@ describe('reportingModule', () => {
 
         const harness = buildHarness();
 
-        await expect(wrapped.teardown!(harness.container)).resolves.toBeUndefined();
+        await expect(wrapped.teardown!(harness.container)).rejects.toBe(boom);
         expect(reported).toEqual([{ error: boom, context: { module: 'test:broken' } }]);
     });
 
-    it('reports a teardown throw through an application', async () => {
+    it('reports a teardown throw through an application once, marks the module failed and tells it', async () => {
         const boom = new Error('teardown failed');
+        const told: unknown[] = [];
         const harness = await createHarness({
             modules: [{
                 name: 'test:broken',
@@ -167,11 +168,16 @@ describe('reportingModule', () => {
                 async teardown() {
                     throw boom;
                 },
+                async onError(error) {
+                    told.push(error);
+                },
             }],
         });
 
         await harness.stop();
         expect(harness.reported).toEqual([{ error: boom, context: { module: 'test:broken' } }]);
+        expect(harness.application.getModuleStatus('test:broken')).toBe('failed');
+        expect(told).toEqual([boom]);
     });
 
     it('sets a sub-module up through an application and reports its teardown throw', async () => {

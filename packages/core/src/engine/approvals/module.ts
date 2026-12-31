@@ -127,6 +127,9 @@ export class EngineApprovals implements IEngineApprovals {
             resumed = true;
         }
 
+        // a notification to a calling peer's destination that failed or was lost to a crash: sent again detached
+        this.ctx.peerReceiver?.retryNotifications(data, now);
+
         // a cancel cascade lost to a failure (onRunSettled is best effort); no role, no parent
         const hasRoles = this.ctx.engine.listAgents().some((agent) => declaresDispatchRole(agent));
 

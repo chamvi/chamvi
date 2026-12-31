@@ -120,6 +120,13 @@ async function serve(dav: FakeCalDav): Promise<(method: string, path: string, bo
 }
 
 describe('the calendar connection test', () => {
+    it('offers the test', async () => {
+        const call = await serve(createFakeCalDav());
+        const body = await (await call('GET', '/connection-types')).json() as { data: { type: string; testable: boolean }[] };
+
+        expect(body.data.find((type) => type.type === 'calendar')?.testable).toBe(true);
+    });
+
     it('sends an authenticated PROPFIND with the saved values, and only reads', async () => {
         const dav = createFakeCalDav();
         const call = await serve(dav);
@@ -144,6 +151,20 @@ describe('the calendar connection test', () => {
         expect(text).not.toContain(PASSWORD);
         expect(text).not.toContain('denied for this user');
         expect(logLines.join('\n')).not.toContain(PASSWORD);
+    });
+
+    it('reports an unreachable server without its address', async () => {
+        const call = await serve({
+            ...createFakeCalDav(),
+            fetch: async () => {
+                throw new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 10.1.2.3:443') });
+            },
+        });
+
+        const text = await (await call('POST', '/connections/calendar-work/test')).text();
+
+        expect(JSON.parse(text)).toEqual({ ok: false, message: 'The CalDAV server cannot be reached, or the URL is no CalDAV server.' });
+        expect(text).not.toContain('10.1.2.3');
     });
 
     it('blames the credentials only for the response that ended the login, not for a refused discovery probe', async () => {
@@ -198,6 +219,18 @@ describe('the calendar connection test', () => {
         controller.abort(reason);
 
         await expect(pending).rejects.toBe(reason);
+    });
+
+    it('does not start on an aborted signal', async () => {
+        const dav = createFakeCalDav();
+
+        await expect(verifyCalendarLogin({
+            id: 'test',
+            url: FAKE_CALDAV_URL,
+            user: 'bob',
+            password: PASSWORD,
+        }, { signal: AbortSignal.abort(), fetch: dav.fetch })).rejects.toMatchObject({ name: 'AbortError' });
+        expect(dav.requests).toEqual([]);
     });
 });
 
@@ -255,6 +288,13 @@ describe('the destination check of the calendar connection test', () => {
 
         await expect(test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: ['password'] })).resolves.toBeUndefined();
         expect(destinationGuard.hosts).toEqual([]);
+    });
+
+    it('tests a private stored URL without a guard (CONNECTIONS_ALLOW_PRIVATE)', async () => {
+        const dav = createFakeCalDav();
+
+        await expect(calendarConnectionDefinition({ fetch: dav.fetch }).test!(valuesOf(FAKE_CALDAV_URL), signal, { stored: ['url', 'password'] }))
+            .resolves.toBeUndefined();
     });
 
     it('takes the URL as stored when no context says whether it is', async () => {

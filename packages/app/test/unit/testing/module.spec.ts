@@ -135,6 +135,26 @@ describe('module harness', () => {
         expect(events).toContain('config teardown');
     });
 
+    it('keeps the setup error when a teardown after it fails too', async () => {
+        const failure = new Error('boom');
+        const late = new Error('teardown failed');
+        const harness = buildModuleHarness({
+            modules: [{
+                name: 'broken',
+                setup: async () => undefined,
+                async onReady() {
+                    throw failure;
+                },
+                async teardown() {
+                    throw late;
+                },
+            }],
+        });
+
+        expect(await rejectionOf(harness.setup())).toBe(failure);
+        expect(harness.reported).toEqual([{ error: late, context: { module: 'broken' } }]);
+    });
+
     it('stop aborts with app_stopped and tears down', async () => {
         const events: string[] = [];
         const clock = new ControllableClock(new Date('2026-10-22T00:00:00Z'));

@@ -155,9 +155,9 @@ export async function startRemoteRun(ctx: RemoteExecuteContext): Promise<string 
             // so the settle below sends nothing more for it
             ctx.handOffStart();
             ctx.detach((signal) => cancelRemoteStart(ctx, {
-                peer: attempt.peer,
-                pending,
+                attempt,
                 input,
+                pending,
                 request,
             }, signal));
             await ctx.finish({ status: RunStatus.CANCELLED });

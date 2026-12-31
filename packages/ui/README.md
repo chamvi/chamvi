@@ -169,8 +169,6 @@ export default createApp({ agents, modules: [uiModule()] });
 |---|---|---|
 | `uiRoutes` | function | The dashboard route for `createHttpApp({ routes })` |
 | `DEFAULT_UI_BASE_PATH` | constant | `'/ui'` |
-| `ASSET_CACHE_CONTROL` | constant | `'public, max-age=31536000, immutable'` |
-| `DOCUMENT_CACHE_CONTROL` | constant | `'no-cache'` |
 | `CONFIG_ELEMENT_ID` | constant | `'chamvi-config'`, the id of the injected config block |
 
 Types: `UiRoutesOptions`, `UiConfig`, `UiAuthupConfig`.

@@ -10,6 +10,7 @@ import type { ArtifactInput, PeerStartInput, Run } from '@chamvi/core-kit';
 import type { IArtifactService } from '../../../artifact/types.ts';
 import { ArtifactNotFoundError } from '../../../errors/index.ts';
 import { PEER_ORIGIN_MAX_LENGTH } from '@chamvi/core-kit';
+import { untilAborted } from '../../../run/helpers.ts';
 import { IDEMPOTENCY_TTL_MS } from '../../constants.ts';
 import type { RemoteStartAttempt, RemoteStartSource } from '../types.ts';
 import { peerRequest } from './request.ts';
@@ -114,8 +115,10 @@ export function readRemoteStartAnswer(answer: { runId: string } | undefined, pee
  * (no recorded answer) may have created: the start is sent once more under
  * the same idempotency key, which the peer answers with the existing run,
  * then that run is cancelled. A peer that never got the first start creates
- * the run here and has it cancelled at once. A refused resend
- * (ValidationError) created nothing; any other failure rejects (onError).
+ * the run here and has it cancelled at once. Any failure rejects (onError),
+ * a refused resend too: it says nothing about the run the first start may
+ * have created. `prepared` is the input of that start when the caller still
+ * holds it; without it the attachments are read again.
  * Past the peer's dedupe window (IDEMPOTENCY_TTL_MS after the first send)
  * the key no longer names that run: nothing is sent, and a ValidationError
  * reports the remote run that may be left (onError).
@@ -125,6 +128,7 @@ export async function cancelLostRemoteStart(
     run: Run,
     attempt: RemoteStartAttempt,
     signal: AbortSignal,
+    prepared?: PeerStartInput,
 ): Promise<void> {
     if (ctx.clock.now() - attempt.at >= IDEMPOTENCY_TTL_MS) {
         // a resend would create and cancel another run, not reach the one the lost start may have created
@@ -132,19 +136,8 @@ export async function cancelLostRemoteStart(
     }
 
     const transport = () => ctx.peers.transport(attempt.peer);
-    const input = await buildRemoteStartInput(run, attempt, ctx.artifactService);
-    let answer: { runId: string };
-
-    try {
-        answer = await peerRequest(ctx.clock, signal, (requestSignal) => transport().start(input, { signal: requestSignal }));
-    } catch (error) {
-        if (error instanceof ValidationError) {
-            return;
-        }
-
-        throw error;
-    }
-
+    const input = prepared ?? await untilAborted(buildRemoteStartInput(run, attempt, ctx.artifactService), signal);
+    const answer = await peerRequest(ctx.clock, signal, (requestSignal) => transport().start(input, { signal: requestSignal }));
     const remoteRunId = readRemoteStartAnswer(answer, attempt.peer, run.id);
 
     await peerRequest(ctx.clock, signal, (requestSignal) => transport().cancel(remoteRunId, { signal: requestSignal }));

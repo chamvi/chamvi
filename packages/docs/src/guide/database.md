@@ -34,6 +34,7 @@ What the module does depends on `DATABASE_URL` and on what the app is doing:
 |---|---|---|
 | `start`, `runJob` | Connects, runs the pending migrations under the lock `chamvi:db:<name>` (with `MIGRATE=false` a pending migration fails the start) | Creates the tables from the entities; the rows live as long as the process. Refused when `NODE_ENV` is `production` |
 | `migrate` (`chamvi migrate`) | Migrates after chamvi's store | Refused: `DATABASE_URL` is required |
+| `rewrapConnections` (`chamvi connections rewrap`) | As `runJob` | As `runJob`; a chamvi store in memory is refused |
 | `check` (`chamvi start --check`) | Connects and writes nothing; pending migrations fail only with `MIGRATE=false`, as the store's do | As at start |
 
 The data source closes after the engine drained, so a module may still use it in its own `drained` hook (register that hook in `setup`). A database failure is a `DatabaseUnavailableError` naming the operation and the driver's code, never the URL, a statement's parameters or a row; a configuration mistake (a refused option, SQLite in production, an entity TypeORM refuses, a date column whose type could not be derived) is an `InvalidAgentDefinitionError` and makes `chamvi start` and `chamvi start --check` exit 2.

@@ -22,6 +22,7 @@ import {
 import { icsSummary, stripHtml } from '../text/module.ts';
 import { requestError } from './asserts.ts';
 import {
+    MAIL_ADDRESS_HEADERS,
     MAIL_SEARCH_DEFAULT_LIMIT,
     MAIL_STALE_ID_MESSAGE,
     MAIL_SUMMARY_QUERY,
@@ -110,7 +111,7 @@ class MailClient implements IMailClient {
         const fetched = await this.pool.run('mail_get', account, signal, async (connection) => this.inMail(connection, account, parts, async () => {
             const meta = await fetchMailMessage(connection, parts, {
                 ...MAIL_SUMMARY_QUERY,
-                headers: ['references'],
+                headers: [...MAIL_ADDRESS_HEADERS, 'references'],
             });
             const size = meta.size ?? 0;
 
@@ -160,9 +161,9 @@ class MailClient implements IMailClient {
             account: account.id,
             folder: parts.folder,
             date: dateOf(meta).toISOString(),
-            from: addressListOf(envelope.from),
-            to: addressListOf(envelope.to),
-            cc: addressListOf(envelope.cc),
+            from: addressListOf(meta.headers, 'from'),
+            to: addressListOf(meta.headers, 'to'),
+            cc: addressListOf(meta.headers, 'cc'),
             subject: subjectOf(envelope.subject),
             ...(envelope.messageId && { messageId: envelope.messageId }),
             ...(envelope.inReplyTo && { inReplyTo: envelope.inReplyTo }),

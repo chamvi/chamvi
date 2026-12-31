@@ -53,5 +53,5 @@ Folders without an `index.ts` export nothing public; other modules import the fi
 | `openapi/` | `registerOpenApiRoutes()` (`module.ts`), `resolveOpenApiDocumentPath()`, `loadOpenApiDocument()` (`helpers.ts`), `mergeOpenApiDocuments()` (`merge.ts`), the paths (`constants.ts`, internal), `OpenApiOptions` (`types.ts`, the only export) |
 | `decorators/` | `DQuerySchema()`: a build-time marker for `trapi.config.ts`, not in `src/index.ts` |
 | `plugins/` | No barrel: `installPlugins()` (CORS, Prometheus, rate limit) |
-| `static/` | `staticRoutes()` (`module.ts`), `resolveBuildPath()`, `loadBuild()`, `isFileLike()`, `renderStaticIndex()`, `buildCsp()` (`helpers.ts`, public for `@chamvi/ui`), `STATIC_SECURITY_HEADERS` (`constants.ts`), `UiPage`, `BuildFile`, `StaticRoutesOptions` (`types.ts`) |
+| `static/` | `staticRoutes()` (`module.ts`, also under `uiRoutes()`), `buildCsp()` (`helpers.ts`, public), the internal build and index helpers (`helpers.ts`), `StaticRoutesOptions`, `StaticCspConfig` (`types.ts`) |
 | `shutdown/` | `createShutdown()`, `IShutdown`, `ShutdownOptions`, the timeout defaults |

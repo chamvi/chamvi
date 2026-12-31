@@ -234,19 +234,28 @@ export function icsSummary(data: string): string {
     return lines.join('\n');
 }
 
+/** A display name quoted when it holds what separates or marks an address, so a name never reads as a second mailbox. */
+function displayNameOf(name: string): string {
+    return /[,;<>@"|]/.test(name) ? `"${name.replace(/["\\]/g, '\\$&')}"` : name;
+}
+
 function flatten(entry: MailAddress): string[] {
     if (entry.group) {
         return entry.group.flatMap(flatten);
     }
 
-    if (entry.name) {
-        return [`${entry.name} <${entry.address}>`];
+    // no address: the entry names no mailbox, its name is the text the parser refused
+    if (!entry.address) {
+        return [];
     }
 
-    return [entry.address ?? ''];
+    return [entry.name ? `${displayNameOf(entry.name)} <${entry.address}>` : entry.address];
 }
 
-/** A comma-separated address list: groups flattened, `Name <address>` or the bare address, empty entries dropped. */
+/**
+ * A comma-separated address list: groups flattened, `Name <address>` (the name quoted where it could pass for
+ * an address) or the bare address, entries without an address dropped.
+ */
 export function addresses(list: MailAddress | MailAddress[] | undefined): string {
     let entries: MailAddress[];
 
@@ -256,5 +265,5 @@ export function addresses(list: MailAddress | MailAddress[] | undefined): string
         entries = list ? [list] : [];
     }
 
-    return entries.flatMap(flatten).filter(Boolean).join(', ');
+    return entries.flatMap(flatten).join(', ');
 }

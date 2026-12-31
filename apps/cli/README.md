@@ -5,7 +5,7 @@
 <h1 align="center">@chamvi/cli</h1>
 
 <p align="center">
-    <b>The chamvi command line: dev, build, start (and start --check), run-job, migrate and migration for an app built with <a href="https://www.npmjs.com/package/@chamvi/app">@chamvi/app</a>.</b>
+    <b>The chamvi command line: dev, build, start (and start --check), run-job, migrate, migration and connections for an app built with <a href="https://www.npmjs.com/package/@chamvi/app">@chamvi/app</a>.</b>
 </p>
 
 <p align="center">
@@ -78,6 +78,7 @@ export default createApp({ agents: [echo] });
 | `run-job` | `<agent>`, `[subscriptionId]`, `--entry` | Fires one cron subscription once and waits for its run (a Kubernetes CronJob; no channel is started); `subscriptionId` defaults to the agent's only cron subscription |
 | `migrate` | `--entry` | Migrates the Postgres store (`DATABASE_URL` required) |
 | `migration` | `<generate\|run\|revert\|status\|drift>`, `--database <name>`, `--name <Name>`, `--entry` | The migrations of an app's database module, or of chamvi's own store with `--database store`: `generate` (in the throwaway database `MIGRATION_DATABASE_URL`, refused when it names `DATABASE_URL`'s database), `run`, `revert`, `status` (exit 1 with pending migrations) and `drift` (exit 1 on drift) on `DATABASE_URL`; see the [CLI reference](https://chamvi.dev/reference/cli#migrations) |
+| `connections` | `rewrap`, `--entry` | Wraps the data key of every stored connection under the first key of `ENCRYPTION_KEYS`, so an older key can be removed (exit 1 when one does not open); see [key rotation](https://chamvi.dev/deployment/replicas#encryption-keys) |
 
 The entry is `--entry`, else for the source commands (`dev`, `build`, `start --dev`) the `package.json` field `"chamvi": { "entry": "<path>" }`, else `src/index.ts`. The built commands (`start`, `run-job`, `migrate`) never read that field and default to `dist/index.mjs`, so an image built from a repository that sets it still starts; a `.ts` entry passed to them loads through the [TypeScript hooks](#typescript-entries) too. With none of them (no `--entry`, no `chamvi.entry`, no default file), `dev`, `start`, `run-job` and `migrate` run the default app, `createApp({})` configured by env alone, with its agents from `./agents` (or `AGENTS_DIR`), and say so on stderr; `build` exits 2 (nothing to build). A missing `dist/index.mjs` beside a `src/index.ts` still exits 2 with the build hint.
 
@@ -113,7 +114,7 @@ The CLI sets `process.exitCode` and lets Node exit; it calls `process.exit()` on
 - A second signal exits 1 at once. A signal within 1 s of the first counts as the same one, since `npm run dev` and `npm start` deliver one Ctrl-C twice (npm forwards SIGINT to the script while the terminal signals the whole group).
 - `FORCE_EXIT_MS` (default 90000) after the first signal, a stop still running exits 1.
 
-`migrate` and `migration` install no handlers: Node's default ends them.
+`migrate`, `migration` and `connections` install no handlers: Node's default ends them.
 
 On Kubernetes keep `preStop + FORCE_EXIT_MS < terminationGracePeriodSeconds`. With a 5 s `preStop` sleep and a grace period of 120 s the worst case is 5 + 30 (drain) + 5 (close) + 30 (workspaces) = 70 s, the forced exit comes at 95 s and SIGKILL at 120 s.
 

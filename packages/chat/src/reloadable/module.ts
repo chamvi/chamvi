@@ -256,6 +256,9 @@ export function createReloadableChatChannel(options: ReloadableChatChannelOption
     const channel = markChatChannel<IReloadableChatChannel>({
         name,
         untrusted: options.untrusted !== false,
+        get transcriptionModel() {
+            return installed?.transcriptionModel;
+        },
         start: async (ctx) => {
             if (context) {
                 throw new InvalidRunStateError(`Chat channel "${name}" is already started.`);
