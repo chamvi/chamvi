@@ -57,8 +57,19 @@ const OUTPUT_LOG_MAX_BYTES: 67_108_864; // 64 MiB, the default outputLogMaxBytes
 
 There is no cross-call cache: new reads reflect current worktree instructions, while previous tool results remain in steps and checkpoints through pauses and restarts. Before direct edits or shell work in a new subtree, request its context through `read_file` or the manager's `read_repository_instructions` tool. Repository guidance or a system prompt grants no operator authorization, permissions, credentials, skill installation or publication rights. `write_file`, `edit_file`, `multi_edit` and arbitrary `bash` do not enforce instruction scope, and bash bypasses file-tool-only enforcement. Discovery's observed symlink, special-file, `.git` and escape refusal is best-effort; race-free confinement remains [#92](https://github.com/chamvi/chamvi/issues/92).
 
+## codingTaskTools()
+
+```ts
+function codingTaskTools(workspaces: CodingWorkspaces, backend: ICodingBackend): ToolSet; // coding_task
+function workspaceDiff(workspace: IWorkspace, options: { signal: AbortSignal }): Promise<string>;
+```
+
+`coding_task` takes `{ task, workspace? }`, hands the task to `backend` and returns its `{ status, summary, diff }`. The result taints the run. It is no effect tool: a crash during it repeats the task on the workspace as it is then.
+
+`workspaceDiff()` is what a backend answers as `diff`: everything since the checkout, commits, staged, unstaged and untracked files included, ignored ones not. A diff above 32 KiB is cut in the middle and names the log that holds the whole of it, which `read_file` reads.
+
 ## ICodingBackend
 
-The contract for something that solves a coding task in a workspace with its own tool loop. Only the contract ships; backends (the own tools in a nested loop, Claude Code) are planned.
+The contract for something that solves a coding task in a workspace with its own tool loop. [`claudeCode()`](/guide/claude-code) runs Claude Code.
 
 <<< ../../../coding/src/backend/types.ts{ts}

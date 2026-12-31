@@ -209,3 +209,7 @@ Checked 2026-12-25 against this file's contract map, not a chart checkout: no CL
 ## Agent settings and stored model providers (unreleased)
 
 Checked 2026-12-31 against this file's contract map, not a chart checkout: no CLI argument, exit code, signal, env name or default, port, probe, image or sandbox RBAC changes, so the chart needs no change. New routes under `basePath` (`/agents/:name/settings`, `/models`), one permission (`chamvi_agent_write`) and one store migration, run like any other. An agent without a model or with an unknown provider no longer fails the start on a database; `chamvi start --check` still exits 2 for it.
+
+## Model gateway contract check (2026-12-31, unreleased)
+
+Checked against this file's contract map only. New optional variable `MODEL_GATEWAY_URL`, read only by `modelGatewayModule()` (default `PUBLIC_URL` + `BASE_PATH`); it needs `ENCRYPTION_KEYS`. New route `POST <basePath>/model-gateway/<provider>/v1/messages[/count_tokens]`, authenticated by a run token. New sandbox image `ghcr.io/chamvi/sandbox-claude-code`. Required downstream action after the release: the sandbox egress policy must allow the app's port when the gateway is used (a new value, default off), which opens the whole port to the sandboxes, `/metrics` and the webhook mount included; `MODEL_GATEWAY_URL` from the release's Service.

@@ -21,7 +21,8 @@ Last checked against the codebase and GitHub on **2026-10-30**.
 | `@chamvi/chat-whatsapp` | WhatsApp Web on Baileys as a chat channel: a sender and group policy, a caller-supplied auth lease, reconnect backoff and QR pairing. See [WhatsApp](/deployment/whatsapp) |
 | `@chamvi/chat-discord` | Discord as a chat channel: a Gateway connection, a policy by guild, channel, user and role ids, mention or reply addressing, REST replies without pings and a nonce per message. Unreleased. See [Discord](/deployment/discord) |
 | `@chamvi/chat-telegram` | A Telegram bot as a chat channel: a long poll under a store lock per bot, a policy by user and group ids, topics as conversations, voice notes, text replies. Unreleased. See [Telegram](/deployment/telegram) |
-| `@chamvi/coding` | Coding tools (`read_file`, `write_file`, `edit_file`, `grep`, `list_files`, `bash`, `git_diff`) over a run's workspaces and the `ICodingBackend` contract |
+| `@chamvi/coding` | Coding tools (`read_file`, `write_file`, `edit_file`, `grep`, `list_files`, `bash`, `git_diff`) over a run's workspaces, and `coding_task` over an `ICodingBackend` |
+| `@chamvi/coding-claude-code`, `@chamvi/model-gateway` | Claude Code as a coding backend in the sandbox, and the gateway that gives it a model without the provider key. Unreleased. See [Claude Code](/guide/claude-code) |
 | `@chamvi/tool-web` | `web_fetch` behind an address check, through a hapic client with the proxy from the environment. See [Web research tools](/guide/tools#web-research-tools) |
 | `@chamvi/tool-mail`, `@chamvi/tool-calendar` | Read-only mail (IMAP: search, read, threads, attachment text) and calendar (CalDAV: events with recurrences expanded) tools with app modules reading accounts from the environment. Unreleased. See [Mail and calendar tools](/guide/tools#mail-and-calendar-tools) |
 | `@chamvi/ui` | Vue 3 dashboard served by `uiRoutes()`: an agents overview, runs started from the agent page, runs with live steps, an approvals inbox, agent state, schedules |
@@ -53,14 +54,13 @@ Every morning, and on request through OpenClaw, the owner gets a short digest: w
 
 ### M3: dependency upgrade <Badge type="warning" text="Planned" />
 
-When Renovate opens a pull request, an agent reads the changelog of the bumped package, fixes breaking changes in a sandbox, runs the tests and pushes commits. It pings the owner only when it is stuck. M3 adds long coding runs, a Claude Code coding backend and stuck detection.
+When Renovate opens a pull request, an agent reads the changelog of the bumped package, fixes breaking changes in a sandbox, runs the tests and pushes commits. It pings the owner only when it is stuck. M3 adds long coding runs and stuck detection.
 
 ## Planned packages
 
 | Package | Status | Purpose |
 |---|---|---|
 | Coding backend on the own tools | Planned (M1) | An `ICodingBackend` that runs the coding tools in a nested tool loop |
-| `@chamvi/coding-claude-code` | Planned (M3) | A coding backend that runs Claude Code inside the sandbox |
 | `@chamvi/mail` | Planned (M2) | IMAP channel (the read tools ship in `@chamvi/tool-mail`) |
 
 ## Remaining framework work

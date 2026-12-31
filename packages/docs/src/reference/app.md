@@ -93,6 +93,7 @@ Read by `readConfig(env, { mode, dev })` once per lifecycle; the optional module
 | `SANDBOX_PROVIDER` | `sandboxModule` | `local`, `docker`, `kubernetes` | the `provider` option, else `local` | never |
 | `SANDBOX_NAMESPACE` | `sandboxModule` | string | none | provider `kubernetes` |
 | `SANDBOX_IMAGE` | `sandboxModule` | image ref | `ghcr.io/chamvi/sandbox-dev:trixie` | never |
+| `MODEL_GATEWAY_URL` | [`modelGatewayModule`](/guide/claude-code) | http(s) URL a sandbox reaches the app at, base path included | `PUBLIC_URL` and `BASE_PATH` | a run token is issued without `PUBLIC_URL` |
 | `SANDBOX_IMAGES` | `sandboxModule` | comma list of image refs | none (also a list without an entry): `create_workspace` offers no `image` | never |
 | `SANDBOX_SUSPEND_AFTER_MS` | `sandboxModule` | int (ms) | the `suspendAfterMs` option, else `1800000` (30 min); `0` turns off the default rule (an `isSuspendable` option replaces the rule and still applies) | never |
 | `SANDBOX_PERSISTENCE` | `sandboxModule` | `true`, `false`, `1`, `0` | whether the `persistence` option is set; read only for provider `kubernetes` | never |

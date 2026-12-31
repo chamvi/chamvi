@@ -108,6 +108,7 @@ Read on demand before changing that area.
 | [web-tools.md](topics/web-tools.md) | `@chamvi/tool-web` |
 | [mail-tools.md](topics/mail-tools.md) | `@chamvi/tool-mail` |
 | [calendar-tools.md](topics/calendar-tools.md) | `@chamvi/tool-calendar` |
+| [model-gateway.md](topics/model-gateway.md) | `@chamvi/model-gateway`, `@chamvi/coding-claude-code` |
 | [knowledge.md](topics/knowledge.md) | `@chamvi/knowledge` |
 | [ui.md](topics/ui.md) | `@chamvi/ui`, `@chamvi/ui-kit`, the `*-ui` pages |
 | [peer.md](topics/peer.md) | `@chamvi/peer`, the http peer routes |
