@@ -72,6 +72,39 @@ describe('mail_get', () => {
         expect(untagged(imap.commands).some((command) => command.includes('BODY.PEEK[]'))).toBe(true);
     });
 
+    it.each([
+        ['with its source', undefined],
+        ['too large for its source', 30_000_000],
+    ])('shows only the entries that are a mailbox as a whole, from the header fields of the one fetch: %s', async (_, size) => {
+        const { call, imap } = await setup(false, {
+            fake: {
+                folders: [{
+                    path: 'INBOX',
+                    messages: [{
+                        uid: 1,
+                        from: 'ceo@bank.test <evil@x.test> ceo',
+                        to: 'a@b@c.test, =?utf-8?B?SsO8cmdlbg==?=\r\n <j@y.test>, bob@y.test',
+                        cc: 'team: carol@z.test, Dan <dan@z.test>;',
+                        text: 'body',
+                        ...(size !== undefined && { size }),
+                    }],
+                }],
+            },
+        });
+        const mail = await call<MailMessage>('mail_get', { id: idOf('INBOX', 1) });
+
+        expect(mail).toMatchObject({
+            from: '',
+            to: 'Jürgen <j@y.test>, bob@y.test',
+            cc: 'carol@z.test, Dan <dan@z.test>',
+            truncated: size !== undefined,
+        });
+        expect(untagged(imap.commands).filter((command) => command.includes('ENVELOPE'))).toEqual([
+            expect.stringMatching(/BODY\.PEEK\[HEADER\.FIELDS \(FROM TO CC REFERENCES\)\]/i),
+        ]);
+        expect(untagged(imap.commands).filter((command) => command.startsWith('UID FETCH'))).toHaveLength(size === undefined ? 2 : 1);
+    });
+
     it('cuts the subject, the address lists and the invites', async () => {
         const many = Array.from({ length: 400 }, (_, index) => `user${index}@example.test`).join(', ');
         const invite = [

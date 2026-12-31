@@ -239,14 +239,15 @@ function flatten(entry: MailAddress): string[] {
         return entry.group.flatMap(flatten);
     }
 
-    if (entry.name) {
-        return [`${entry.name} <${entry.address}>`];
+    // no address: the entry names no mailbox, its name is the text the parser refused
+    if (!entry.address) {
+        return [];
     }
 
-    return [entry.address ?? ''];
+    return [entry.name ? `${entry.name} <${entry.address}>` : entry.address];
 }
 
-/** A comma-separated address list: groups flattened, `Name <address>` or the bare address, empty entries dropped. */
+/** A comma-separated address list: groups flattened, `Name <address>` or the bare address, entries without an address dropped. */
 export function addresses(list: MailAddress | MailAddress[] | undefined): string {
     let entries: MailAddress[];
 
@@ -256,5 +257,5 @@ export function addresses(list: MailAddress | MailAddress[] | undefined): string
         entries = list ? [list] : [];
     }
 
-    return entries.flatMap(flatten).filter(Boolean).join(', ');
+    return entries.flatMap(flatten).join(', ');
 }
