@@ -270,28 +270,6 @@ describe('the model of a run', () => {
         expect(w.calls).toEqual(['old/m', 'new/m']);
     });
 
-    it('is the code\'s for a run paused before settings existed, whatever is set now', async () => {
-        const w = setup();
-        const agent = modelAgent({
-            model: 'code/m',
-            tools: { ask },
-            budget: { maxSteps: 2 },
-        });
-        const before = w.engine([agent], { services: { ...w.services, agentSettingService: undefined } });
-        const waiting = await w.run(before);
-
-        expect(waiting.status).toBe('waiting');
-        expect(waiting).not.toHaveProperty('settings');
-
-        await before.stop();
-        await w.set('ops', { model: 'set/m', maxSteps: 1 });
-
-        const resumed = await w.answer(w.engine([agent]), waiting.id);
-
-        expect(resumed).toMatchObject({ status: 'completed', output: 'code/m' });
-        expect(resumed).not.toHaveProperty('settings');
-    });
-
     it('given as an object is not kept, and a later setting does not reach the resumed run', async () => {
         const w = setup();
         const object = mockModel([toolCall('ask'), text('object')]);
@@ -381,6 +359,48 @@ describe('the model of a run', () => {
         expect(failed.error!.message).toContain('Provider of "gone/m" is not configured.');
         expect(refresh).toHaveBeenCalledTimes(2);
         expect(w.calls).toEqual(['late/a/b', 'late/a/b']);
+    });
+
+    it('is not waited for past the timeout of the run, nor past a cancel', async () => {
+        const w = setup();
+        const pending = Promise.withResolvers<void>();
+        const refresh = vi.fn(() => pending.promise);
+        const body = vi.fn(async () => 'done');
+        const agents = [
+            modelAgent({ model: 'gone/m' }),
+            defineSimpleAgent({ name: 'job', run: body }),
+        ];
+        const engine = w.engine(agents, {
+            model: 'gone/m',
+            models: {
+                ...w.resolverOf([]), 
+                check() {}, 
+                refresh, 
+            }, 
+        });
+
+        await w.set('ops', { timeoutMs: 50 });
+        await w.set('job', { timeoutMs: 50 });
+        await engine.start();
+
+        for (const [index, agent] of ['ops', 'job'].entries()) {
+            const late = await engine.dispatch({ ...envelope, agent });
+
+            await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2 * index + 1));
+            await w.clock.advance(50);
+            await engine.idle();
+            expect(await engine.getRun(late.runId)).toMatchObject({ status: 'failed', error: { code: 'Timeout' } });
+
+            const cancelled = await engine.dispatch({ ...envelope, agent });
+
+            await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(2 * index + 2));
+            await engine.cancel(cancelled.runId);
+            expect(await engine.getRun(cancelled.runId)).toMatchObject({ status: 'cancelled' });
+        }
+
+        expect(body).not.toHaveBeenCalled();
+        expect(w.calls).toEqual([]);
+        pending.resolve();
     });
 
     it.each([

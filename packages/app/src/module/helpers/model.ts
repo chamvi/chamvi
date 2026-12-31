@@ -5,9 +5,9 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { Agent, IEngine } from '@chamvi/core';
+import type { Agent, IEngine, ModelRef } from '@chamvi/core';
 import type { AgentIssue } from '@chamvi/core-kit';
-import { isSchemaBehindError } from './schema.ts';
+import { isMissingTableError, isSchemaBehindError } from './schema.ts';
 
 /** Why `ref` does not resolve; undefined for one that does. */
 function modelProblemOf(engine: IEngine, ref: string): string | undefined {
@@ -20,12 +20,32 @@ function modelProblemOf(engine: IEngine, ref: string): string | undefined {
     }
 }
 
+/** The model a new run of each agent uses; on a database without the settings table none is set, so the code and `fallback` decide. */
+async function readModels(engine: IEngine, agents: readonly Agent[], fallback: ModelRef | undefined): Promise<Map<string, ModelRef | undefined>> {
+    try {
+        const effective = await engine.effectiveSettings(agents);
+
+        return new Map(agents.map(({ name }) => [name, effective.get(name)?.model?.value]));
+    } catch (error) {
+        if (!isMissingTableError(error)) {
+            throw error;
+        }
+
+        return new Map(agents.map(({ name, definition }) => [name, definition.model ?? fallback]));
+    }
+}
+
 /**
  * The `loaded` agents nothing gives a model, or one no provider answers: they
  * may register while the store is a database, and their runs fail until it is
- * set. None on a store whose migrations have not run (a check): the start tells.
+ * set. `fallback` is the configured default model. None on a store whose settings
+ * table is of another version (a check): the start tells.
  */
-export async function modelIssuesOf(engine: IEngine, loaded: readonly Agent[] = engine.listAgents()): Promise<AgentIssue[]> {
+export async function modelIssuesOf(
+    engine: IEngine,
+    loaded: readonly Agent[] = engine.listAgents(),
+    fallback?: ModelRef,
+): Promise<AgentIssue[]> {
     const agents = loaded.filter((agent) => agent.kind === 'model');
 
     if (agents.length === 0) {
@@ -33,10 +53,10 @@ export async function modelIssuesOf(engine: IEngine, loaded: readonly Agent[] = 
     }
 
     try {
-        const effective = await engine.effectiveSettings(agents);
+        const models = await readModels(engine, agents, fallback);
 
         return agents.flatMap(({ name, definition }) => {
-            const model = effective.get(name)?.model?.value;
+            const model = models.get(name);
             const summary = definition.context ? definition.context.summaryModel : undefined;
             const problems = model === undefined ?
                 [' has no model, so its runs fail: set one in the dashboard, on the agent or as the default (MODEL).'] :

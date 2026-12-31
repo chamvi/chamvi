@@ -15,7 +15,7 @@ import type { EngineContext } from '../context/types.ts';
 export type AgentRunCap = (agent: Agent) => number | false | undefined;
 
 /** What EngineSettings needs from the engine (internal). */
-export type EngineSettingsContext = Pick<EngineContext, 'agentSettingService' | 'checkpointService'> & {
+export type EngineSettingsContext = Pick<EngineContext, 'agentSettingService' | 'clock'> & {
     /** The default model of agents without one. */
     model?: ModelRef;
     /** Resolves string model refs. */
@@ -36,15 +36,14 @@ export interface IEngineSettings {
     /**
      * The run with the settings it keeps: the stored ones its first execution
      * reads, left as they are by every later one (`{}` too). What no setting
-     * gave follows the code and the default, also over a deploy. A run with a
-     * checkpoint and none stored started before it could keep any: it follows
-     * the code.
+     * gave follows the code and the default, also over a deploy.
      */
     pin(run: Run, agent: ModelAgent | SimpleAgent): Promise<Run>;
     /**
      * The model `run` runs on. A string the resolver refuses is refreshed
      * once (another replica may have added its provider); the execution
-     * reports one that still does not resolve.
+     * reports one that still does not resolve. Waits no longer than the run's
+     * timeout (TimeoutError) and its `signal` (resolves).
      */
-    modelOf(run: Run, agent: ModelAgent | SimpleAgent): Promise<ModelRef | undefined>;
+    modelOf(run: Run, agent: ModelAgent | SimpleAgent, signal: AbortSignal): Promise<ModelRef | undefined>;
 }

@@ -20,6 +20,7 @@ import type { IModule } from 'orkos';
 import { isObject } from 'smob';
 import type { Env } from '../env/types.ts';
 import type { ModelProviders, ProviderConfig } from '../models/types.ts';
+import { HTTP_MODELS } from '../models/inventory.ts';
 import { AppToken } from '../module/constants.ts';
 import {
     connectionIssuesOf,
@@ -360,7 +361,7 @@ export class App implements IApp {
             issues = [
                 ...container.has(AppToken.AGENT_ISSUES) ? container.resolve(AppToken.AGENT_ISSUES)() : [],
                 ...connectionIssuesOf(container),
-                ...await modelIssuesOf(container.resolve(AppToken.ENGINE), agents),
+                ...await modelIssuesOf(container.resolve(AppToken.ENGINE), agents, container.resolve(HTTP_MODELS).default?.ref),
             ];
         } catch (error) {
             await application.teardown();

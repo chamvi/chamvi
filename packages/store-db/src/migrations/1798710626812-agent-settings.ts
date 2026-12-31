@@ -31,6 +31,10 @@ export class AgentSettings1798710626812 implements MigrationInterface {
             ALTER TABLE "chamvi_runs"
             ADD "settings" jsonb
         `);
+        // a run that started without settings keeps following the code
+        await queryRunner.query(`
+            UPDATE "chamvi_runs" SET "settings" = '{}' WHERE "started_at" IS NOT NULL AND "finished_at" IS NULL
+        `);
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {

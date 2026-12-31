@@ -10,6 +10,8 @@ import type { Agent, ModelAgent, SimpleAgent } from '../../agent/types.ts';
 import { groupAgentSettings, resolveAgentSettings, toRunSettings } from '../../agent-setting/effective.ts';
 import type { EffectiveAgentSettings } from '../../agent-setting/types.ts';
 import type { ModelRef } from '../../model/types.ts';
+import { untilAborted } from '../../run/helpers.ts';
+import { resolveBudget, timeoutSignal } from '../budget.ts';
 import type { AgentRunCap, EngineSettingsContext, IEngineSettings } from './types.ts';
 
 export class EngineSettings implements IEngineSettings {
@@ -32,14 +34,14 @@ export class EngineSettings implements IEngineSettings {
     }
 
     async pin(run: Run, agent: ModelAgent | SimpleAgent): Promise<Run> {
-        if (run.settings || !this.ctx.agentSettingService || await this.ctx.checkpointService.findOne(run.id)) {
+        if (run.settings || !this.ctx.agentSettingService) {
             return run;
         }
 
         return this.ctx.update(run.id, { settings: toRunSettings(agent, await this.read()) });
     }
 
-    async modelOf(run: Run, agent: ModelAgent | SimpleAgent): Promise<ModelRef | undefined> {
+    async modelOf(run: Run, agent: ModelAgent | SimpleAgent, signal: AbortSignal): Promise<ModelRef | undefined> {
         const { model, models } = this.ctx;
         const ref = run.settings?.model ?? agent.definition.model ?? model;
 
@@ -47,11 +49,27 @@ export class EngineSettings implements IEngineSettings {
             try {
                 models.resolve(ref);
             } catch {
-                await models.refresh(ref);
+                await this.refresh(models.refresh(ref), resolveBudget(agent, run.settings).timeoutMs, signal);
             }
         }
 
         return ref;
+    }
+
+    /** Waits for a refresh other runs may share, so it is left running: at most `timeoutMs`, and not past the run's `signal`. */
+    protected async refresh(work: Promise<void>, timeoutMs: number | undefined, signal: AbortSignal): Promise<void> {
+        const timeout = timeoutMs === undefined ? undefined : timeoutSignal(this.ctx.clock, timeoutMs);
+
+        try {
+            await untilAborted(work, timeout ? AbortSignal.any([signal, timeout.signal]) : signal);
+        } catch (error) {
+            // the execution settles a stopped run itself, by what stopped it
+            if (!signal.aborted) {
+                throw error;
+            }
+        } finally {
+            timeout?.clear();
+        }
     }
 
     protected async read(): Promise<Map<string, AgentSettings>> {
