@@ -10,6 +10,7 @@ export const Permission = {
     AGENT_READ: 'chamvi_agent_read',
     AGENT_RUN: 'chamvi_agent_run',
     AGENT_APPROVE: 'chamvi_agent_approve',
+    AGENT_WRITE: 'chamvi_agent_write',
     RUN_READ: 'chamvi_run_read',
     RUN_CANCEL: 'chamvi_run_cancel',
     STATE_READ: 'chamvi_state_read',

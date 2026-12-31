@@ -9,9 +9,9 @@ import { describe, expect, it } from 'vitest';
 import { Permission } from '@chamvi/access';
 import { defineModelAgent } from '@chamvi/core';
 import type { Agent } from '@chamvi/core';
-import { ControllableClock } from '@chamvi/test-kit';
+import { ControllableClock, createTestEngine } from '@chamvi/test-kit';
 import { AgentService } from '../../../src/agents/service/index.ts';
-import { cronOn, restricted } from '../../utils/app.ts';
+import { cronOn, restricted, testChannels } from '../../utils/app.ts';
 import { inventoryAgents } from '../../utils/agents.ts';
 import { textModel } from '../../utils/model.ts';
 import { principalOf } from '../../utils/principal.ts';
@@ -49,6 +49,11 @@ function setup() {
         channels: [],
         basePath: '',
         clock,
+        engine: createTestEngine({
+            agents, 
+            clock, 
+            channels: testChannels(), 
+        }),
     });
 
     return { service, issues };

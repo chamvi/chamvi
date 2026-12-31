@@ -13,6 +13,7 @@ export * from './channels/index.ts';
 export * from './components/index.ts';
 export * from './mcp/index.ts';
 export * from './middleware/index.ts';
+export * from './models/index.ts';
 export * from './openapi/index.ts';
 export * from './query/index.ts';
 export * from './request/index.ts';

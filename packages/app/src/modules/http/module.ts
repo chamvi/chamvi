@@ -18,6 +18,7 @@ import type { IShutdown } from '@chamvi/http';
 import type { IContainer } from 'eldin';
 import type { IModule, ModuleDependency } from 'orkos';
 import { serve } from 'routup';
+import { HTTP_MODELS } from '../../models/connection/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
 import { runHooks, throwIfStopped } from '../../module/helpers/index.ts';
@@ -174,6 +175,8 @@ export class HttpModule implements IModule {
             ...((engine.connectionConfigService || connectionTypes.length > 0) && { connectionTypes: () => connectionTypes }),
             uiPages: () => uiPages,
             components: () => components,
+            // an app's own engine module contributes none
+            ...(container.has(HTTP_MODELS) && { models: container.resolve(HTTP_MODELS) }),
             ...(container.has(AppToken.AGENT_ISSUES) && { agentIssues: container.resolve(AppToken.AGENT_ISSUES) }),
             onError: (error) => logger.error('http error', error),
             logger,

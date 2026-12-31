@@ -30,6 +30,15 @@ export const AGENT_SETTING_NAMES: Record<'model' | 'simple' | 'remote', readonly
     remote: [AgentSettingName.CONCURRENCY_MAX_RUNS],
 };
 
+/** Changes one save takes. */
+export const AGENT_SETTING_CHANGES_MAX = 32;
+
+/** The longest setting name a reset takes: another version may have stored names this one does not know. */
+export const AGENT_SETTING_NAME_MAX_LENGTH = 64;
+
+/** The longest revision a change sends back. */
+export const AGENT_SETTING_REVISION_MAX_LENGTH = 64;
+
 /** The longest model string a setting holds. */
 export const MODEL_STRING_MAX_LENGTH = 255;
 

@@ -196,6 +196,8 @@ const PRINCIPALS: [string, string | undefined][] = [
     ['connection_create{type:mail}', tokenFor(restricted(Permission.CONNECTION_CREATE, { type: 'mail' }))],
     ['agent_run{name:echo}', tokenFor(restricted(Permission.AGENT_RUN, { name: 'echo' }))],
     ['agent_approve{private:false}', tokenFor(restricted(Permission.AGENT_APPROVE, { private: false }))],
+    ['agent_write{name:echo}', tokenFor(restricted(Permission.AGENT_WRITE, { name: 'echo' }))],
+    ['agent_write{private:false}', tokenFor(restricted(Permission.AGENT_WRITE, { private: false }))],
     ['run_read+agent_read', tokenFor(Permission.RUN_READ, Permission.AGENT_READ)],
 ];
 
@@ -244,6 +246,8 @@ const REQUESTS: Request[] = [
     { method: 'GET', path: '/agents/vault/state/collections/none' },
     { method: 'GET', path: '/agents' },
     { method: 'GET', path: '/schedules' },
+    ...['echo', 'vault', 'outside', 'missing'].map((agent): Request => ({ method: 'GET', path: `/agents/${agent}/settings` })),
+    { method: 'GET', path: '/models' },
     { method: 'GET', path: '/components' },
     { method: 'GET', path: '/me' },
     {
@@ -251,6 +255,17 @@ const REQUESTS: Request[] = [
         path: '/authorization/check',
         body: {},
     },
+    ...['echo', 'vault', 'missing'].map((agent): Request => ({
+        method: 'PATCH',
+        path: `/agents/${agent}/settings`,
+        body: { changes: [] },
+    })),
+    {
+        method: 'PUT',
+        path: '/models/default',
+        body: {},
+    },
+    { method: 'DELETE', path: '/models/default' },
     { method: 'GET', path: '/connections' },
     { method: 'GET', path: '/connections/mail-work' },
     { method: 'GET', path: '/connections/unknown' },

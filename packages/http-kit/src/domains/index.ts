@@ -13,6 +13,7 @@ export * from './base.ts';
 export * from './component/index.ts';
 export * from './connection/index.ts';
 export * from './connection-type/index.ts';
+export * from './model/index.ts';
 export * from './run/index.ts';
 export * from './schedule/index.ts';
 export * from './state/index.ts';

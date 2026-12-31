@@ -35,11 +35,12 @@ describe('public api', () => {
         expect(access[name as keyof typeof access]).toBeTypeOf('function');
     });
 
-    it('names the fourteen chamvi permissions in order', () => {
+    it('names the fifteen chamvi permissions in order', () => {
         expect(access.PERMISSION_NAMES).toEqual([
             'chamvi_agent_read',
             'chamvi_agent_run',
             'chamvi_agent_approve',
+            'chamvi_agent_write',
             'chamvi_run_read',
             'chamvi_run_cancel',
             'chamvi_state_read',

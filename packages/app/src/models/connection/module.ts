@@ -7,6 +7,7 @@
 
 import { InvalidAgentDefinitionError, TimeoutError } from '@chamvi/core';
 import type { ConnectionValue, IConnectionTypeProvider } from '@chamvi/core';
+import type { ModelProviderView } from '@chamvi/core-kit';
 import { isChamviError } from '@chamvi/errors';
 import type { IContainer } from 'eldin';
 import { AppToken } from '../../module/constants.ts';
@@ -138,7 +139,25 @@ export class StoredModelProviders implements IStoredModelProviders {
 
         const { missing, reason } = connection.resolved;
 
-        return reason ?? `missing ${missing.join(', ')}.`;
+        const labels = this.type?.definition.fields.filter(({ key }) => missing.includes(key)).map(({ label }) => label) ?? [];
+
+        return reason ?? `missing ${labels.join(', ')}.`;
+    }
+
+    /** The stored providers for a list; a row the deployment declares is not one. */
+    describe(): ModelProviderView[] {
+        return (this.type?.connections() ?? [])
+            .filter(({ deletable }) => deletable)
+            .map(({ account = '', resolved }) => {
+                const problem = this.problemOf(account);
+
+                return {
+                    name: account,
+                    ...(typeof resolved.values.type === 'string' && { type: resolved.values.type }),
+                    source: 'store',
+                    ...(problem !== undefined && { problem }),
+                };
+            });
     }
 
     refresh(): Promise<void> {

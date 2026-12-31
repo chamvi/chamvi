@@ -5,6 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { HttpModels } from '@chamvi/http';
+import { TypedToken } from 'eldin';
+
+/** What `/models` shows, built by the engine module for the http module (internal, not exported). */
+export const HTTP_MODELS = new TypedToken<HttpModels>('chamvi.http-models');
+
 /** The connection type of a stored model provider; its stored name is `model-provider-<name>`. */
 export const MODEL_PROVIDER_CONNECTION_TYPE = 'model-provider';
 

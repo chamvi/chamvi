@@ -44,6 +44,11 @@ export function toInvoker(principal: Principal): Invoker {
     };
 }
 
+/** Who made a change, as stored with it: `<kind>:<id>`, never a name or an email. */
+export function principalKeyOf({ kind, id }: Principal): string {
+    return `${kind}:${id}`;
+}
+
 /**
  * The bearer token of a request: `undefined` without an authorization
  * header, 401 for another scheme or an empty value.

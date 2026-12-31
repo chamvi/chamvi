@@ -9,7 +9,7 @@ import { NotFoundError } from '@chamvi/errors';
 import { decorators } from '@routup/decorators';
 import { App, defineCoreHandler } from 'routup';
 import { AgentController, ScheduleController } from '../agents/controller/index.ts';
-import { AgentService, AgentStateService } from '../agents/service/index.ts';
+import { AgentService, AgentSettingsService, AgentStateService } from '../agents/service/index.ts';
 import { AuthorizationController } from '../authorization/controller.ts';
 import { AuthorizationService } from '../authorization/service.ts';
 import { registerChannelRoutes } from '../channels/module.ts';
@@ -22,6 +22,8 @@ import { HealthController } from '../health/controller.ts';
 import { HealthService } from '../health/service.ts';
 import { registerMcpRoutes } from '../mcp/module.ts';
 import { MeController } from '../me/controller.ts';
+import { ModelController } from '../models/controller.ts';
+import { ModelService } from '../models/service.ts';
 import { registerOpenApiRoutes } from '../openapi/module.ts';
 import { installPlugins } from '../plugins/module.ts';
 import { assertNoNul } from '../request/helpers/index.ts';
@@ -62,8 +64,13 @@ export function createHttpApp(options: HttpAppOptions): App {
             new HealthController({ service: new HealthService(ctx) }),
             new MeController(),
             new AuthorizationController({ service: new AuthorizationService({ clock: ctx.clock }) }),
-            new AgentController({ service: agentService, state: new AgentStateService(ctx) }),
+            new AgentController({
+                service: agentService,
+                settings: new AgentSettingsService(ctx),
+                state: new AgentStateService(ctx),
+            }),
             new ScheduleController({ service: agentService }),
+            new ModelController({ service: new ModelService(ctx) }),
             new RunController({ service: runService }),
             new ConnectionController({ service: new ConnectionHttpService(ctx), config: connectionConfigService }),
             new ConnectionTypeController({ config: connectionConfigService }),

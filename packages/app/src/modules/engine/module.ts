@@ -20,7 +20,8 @@ import type {
 } from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
-import { StoredModelProviders } from '../../models/connection/index.ts';
+import { HTTP_MODELS, StoredModelProviders } from '../../models/connection/index.ts';
+import { describeModels } from '../../models/inventory.ts';
 import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
@@ -105,12 +106,16 @@ export class EngineModule implements IModule {
         await stored.load(settings);
 
         this.model = settings.model?.ref;
-        this.models = await createModelResolver(settings, {
+
+        const resolver = await createModelResolver(settings, {
             ...(context.models !== undefined && { models: context.models }),
             stored,
         });
+
+        this.models = resolver;
         // the resolver other modules resolve model strings through (embedding models included)
         container.register(AppToken.MODELS, { useValue: this.models });
+        container.register(HTTP_MODELS, { useValue: describeModels(settings, context.models ?? {}, resolver, stored) });
     }
 
     async onReady(container: IContainer): Promise<void> {

@@ -237,7 +237,11 @@ describe('connection routes', () => {
             connections: () => [{
                 name: 'mail-work',
                 account: 'work',
-                resolved: { state: 'configured' },
+                resolved: {
+                    values: {},
+                    sources: {},
+                    state: 'configured',
+                },
             }],
         };
         const { app } = world([], {

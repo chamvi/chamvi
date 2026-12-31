@@ -167,6 +167,10 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         throw new InvalidAgentDefinitionError('components must be a function returning the components.');
     }
 
+    if (options.models !== undefined && typeof options.models.providers !== 'function') {
+        throw new InvalidAgentDefinitionError('models.providers must be a function returning the model providers.');
+    }
+
     const routes = validateRoutes(options);
 
     validateControllers(options, routes);
@@ -200,6 +204,7 @@ export function buildContext(options: HttpAppOptions): HttpContext {
         connectionConfigService: options.engine.connectionConfigService,
         uiPages: options.uiPages ?? (() => []),
         components: options.components ?? (() => []),
+        models: options.models ?? { providers: () => [] },
         // eslint-disable-next-line no-console
         onError: options.onError ?? ((error) => console.error('[chamvi]', error)),
         ...(options.logger && { logger: options.logger }),

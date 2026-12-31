@@ -6,11 +6,16 @@
  */
 
 import { AGENT_SETTING_DEFAULT, AGENT_SETTING_NAMES, AgentSettingName } from '@chamvi/core-kit';
-import type { AgentSetting, AgentSettings, RunSettings } from '@chamvi/core-kit';
+import type {
+    AgentSetting,
+    AgentSettingSource,
+    AgentSettings,
+    RunSettings,
+} from '@chamvi/core-kit';
 import { DEFAULT_MAX_STEPS, DEFAULT_TIMEOUT_MS } from '../agent/constants.ts';
 import type { Agent } from '../agent/types.ts';
 import type { ModelRef } from '../model/types.ts';
-import type { AgentSettingSource, EffectiveAgentSettings, EffectiveSetting } from './types.ts';
+import type { EffectiveAgentSettings, EffectiveSetting } from './types.ts';
 
 /** The stored settings by agent, the default under `AGENT_SETTING_DEFAULT`. */
 export function groupAgentSettings(settings: readonly AgentSetting[]): Map<string, AgentSettings> {

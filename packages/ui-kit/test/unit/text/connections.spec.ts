@@ -921,7 +921,7 @@ describe('the rendered text of ConnectionsPage', () => {
           localhost:3000
           PE
           peter
-          token · 14 permissions
+          token · 15 permissions
           Accounts
           No accounts yet.
           + Add account
@@ -1004,7 +1004,7 @@ describe('the rendered text of ConnectionsPage', () => {
           localhost:3000
           PE
           peter
-          token · 14 permissions
+          token · 15 permissions
           Accounts
           No accounts yet.
           + Add account

@@ -30,6 +30,7 @@ import {
 } from '@chamvi/app';
 import type { Env } from '@chamvi/app';
 import { createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
+import { HTTP_MODELS } from '../../../src/models/connection/index.ts';
 import { createHarness } from '../../utils/harness.ts';
 import type { Harness, HarnessOptions } from '../../utils/harness.ts';
 import { createRecordingLogger } from '../../utils/logger.ts';
@@ -337,6 +338,62 @@ describe('model providers stored as connections', () => {
         await app.reload();
 
         expect(JSON.stringify([await app.service.list(admin), await app.service.getOne('model-provider-team', admin)])).not.toContain(KEY);
+    });
+});
+
+describe('what /models shows', () => {
+    it('names every provider with its source and problem, and the configured default, never a key', async () => {
+        const app = await start({
+            env: {
+                ...ALLOW_PRIVATE,
+                MODEL: 'team/m',
+                PROVIDER_TEAM_TYPE: 'openai-compatible',
+                PROVIDER_TEAM_BASE_URL: endpoint.url,
+                PROVIDER_TEAM_API_KEY: KEY,
+                PROVIDER_GPT_TYPE: 'openai',
+                PROVIDER_GPT_API_KEY: KEY,
+                ANTHROPIC_API_KEY: KEY,
+            },
+        });
+
+        await app.store('mine');
+        await app.store('team');
+        await app.store('half', { settings: { type: 'openai-compatible' } });
+        await app.reload();
+
+        const models = harnesses[0]!.container.resolve(HTTP_MODELS);
+
+        expect(models.providers()).toEqual([
+            { name: 'code', source: 'code' },
+            {
+                name: 'gpt',
+                type: 'openai',
+                source: 'env',
+                problem: 'Provider type "openai" needs package @ai-sdk/openai.',
+            },
+            {
+                name: 'team',
+                type: 'openai-compatible',
+                source: 'env',
+            },
+            {
+                name: 'anthropic',
+                type: 'anthropic',
+                source: 'implicit',
+            },
+            {
+                name: 'half',
+                type: 'openai-compatible',
+                source: 'store',
+                problem: 'missing Base URL.',
+            },
+            {
+                name: 'mine',
+                type: 'openai-compatible',
+                source: 'store',
+            },
+        ]);
+        expect(models.default).toEqual({ ref: 'team/m', source: 'env' });
     });
 });
 
