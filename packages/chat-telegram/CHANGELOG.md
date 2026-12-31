@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.16.0](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.16.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477))
+
+### Features
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477)) ([1a9d216](https://github.com/chamvi/chamvi/commit/1a9d216bc80a0675ee7f0bfe606b10ceaef443a0)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/chat bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/store-memory bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/test-kit bumped from ^0.15.0 to ^0.16.0
+  * peerDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/chat bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

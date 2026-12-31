@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.15.1](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.15.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* limit file interpreter processes and report the time of every cron run ([#475](https://github.com/chamvi/chamvi/issues/475)) ([3593bde](https://github.com/chamvi/chamvi/commit/3593bde893de41f3dfb5bb6ce53d982636b7be7b))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/test-kit bumped from ^0.15.0 to ^0.16.0
+  * peerDependencies
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

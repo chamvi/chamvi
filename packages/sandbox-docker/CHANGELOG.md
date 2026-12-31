@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.15.1](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.15.1) (2026-12-31)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/coding bumped from ^0.15.0 to ^0.15.1
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/sandbox bumped from ^0.15.0 to ^0.15.1
+    * @chamvi/test-kit bumped from ^0.15.0 to ^0.16.0
+  * peerDependencies
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/sandbox bumped from ^0.15.0 to ^0.15.1
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

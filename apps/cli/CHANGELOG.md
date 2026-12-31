@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.15.1](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.15.1) (2026-12-31)
+
+
+### Features
+
+* add chamvi connections rewrap and fix the leftovers of the roadmap ([#476](https://github.com/chamvi/chamvi/issues/476)) ([49531ae](https://github.com/chamvi/chamvi/commit/49531ae038eb4666b43f2f70d50245f7ad010a99)), refs [#200](https://github.com/chamvi/chamvi/issues/200) [#470](https://github.com/chamvi/chamvi/issues/470) [#471](https://github.com/chamvi/chamvi/issues/471) [#472](https://github.com/chamvi/chamvi/issues/472) [#473](https://github.com/chamvi/chamvi/issues/473) [#474](https://github.com/chamvi/chamvi/issues/474)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @chamvi/store-db bumped from ^0.15.0 to ^0.16.0
+  * devDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/github bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/test-kit bumped from ^0.15.0 to ^0.16.0
+  * peerDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

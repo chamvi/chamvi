@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.16.0](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.16.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477))
+
+### Features
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477)) ([1a9d216](https://github.com/chamvi/chamvi/commit/1a9d216bc80a0675ee7f0bfe606b10ceaef443a0)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+* **ui:** replace the logo with the seal ([dc92c88](https://github.com/chamvi/chamvi/commit/dc92c881a262b4e6b336ad10dc2a77f5904b50d0))
+* **ui:** show and change the models and limits of agents in the dashboard ([#478](https://github.com/chamvi/chamvi/issues/478)) ([941b39f](https://github.com/chamvi/chamvi/commit/941b39fe2e2cccf2737955a79b545289eaa71ee6)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/http bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/http-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/i18n bumped from ^0.15.0 to ^0.15.1
+    * @chamvi/ui bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/ui-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/ui-kit-theme bumped from ^0.15.0 to ^0.15.1
+  * peerDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 
