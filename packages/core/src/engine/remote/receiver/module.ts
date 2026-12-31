@@ -22,6 +22,9 @@ import type { IEnginePeerReceiver } from './types.ts';
 export class EnginePeerReceiver implements IEnginePeerReceiver {
     protected readonly ctx: PeerReceiverContext;
 
+    /** Whether a pass of retryNotifications() runs: at most one at a time, however many approvals wait. */
+    protected retrying = false;
+
     constructor(ctx: PeerReceiverContext) {
         this.ctx = ctx;
     }
@@ -76,26 +79,47 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
     retryNotifications(listed: readonly Run[], now: number): void {
         const { ctx } = this;
 
+        if (this.retrying) {
+            return;
+        }
+
         const notifies = ctx.peers.names().some((name) => ctx.peers.settings(name).approvals);
 
         if (!notifies) {
             return;
         }
 
-        for (const run of listed) {
-            const { waiting } = run;
+        const runs = listed.filter((run) => run.waiting && run.waiting.expiresAt.getTime() > now && this.mayNotify(run));
 
-            if (!waiting || waiting.expiresAt.getTime() <= now || !this.mayNotify(run)) {
-                continue;
+        if (runs.length === 0) {
+            return;
+        }
+
+        this.retrying = true;
+        ctx.detach(async (signal) => {
+            try {
+                await this.notifyEach(runs, signal);
+            } finally {
+                this.retrying = false;
             }
+        });
+    }
 
-            ctx.detach(async (signal) => {
+    /** Notifies the calling peer of each of `runs`, one after another; a failure reaches onError and the next one goes on. */
+    protected async notifyEach(runs: readonly Run[], signal: AbortSignal): Promise<void> {
+        for (const run of runs) {
+            signal.throwIfAborted();
+
+            try {
                 const caller = await this.findCaller(run);
 
                 if (caller) {
                     await this.notifyApproval(caller.holder, caller.parent.peer, signal);
                 }
-            }, run);
+            } catch (error) {
+                signal.throwIfAborted();
+                this.ctx.onError(error, run);
+            }
         }
     }
 

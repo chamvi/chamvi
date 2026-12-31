@@ -11,6 +11,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import { z } from 'zod';
 import { Permission } from '@chamvi/access';
@@ -71,18 +72,28 @@ function peerInvoker(id = 'dev-token', bindings: Invoker['bindings'] = [{ permis
 
 type Sent = { message: ChannelMessage; address: string };
 
+/** Holds every send until `wait` settles, and counts the ones in flight. */
+type Gate = {
+    wait?: Promise<void>; 
+    inFlight: number; 
+    most: number 
+};
+
 /** `failures` rejects the next sends, in order, before anything is recorded. */
 function chatChannel(): {
     channel: IChannel; 
     sent: Sent[]; 
-    failures: Error[] 
+    failures: Error[];
+    gate: Gate;
 } {
     const sent: Sent[] = [];
     const failures: Error[] = [];
+    const gate: Gate = { inFlight: 0, most: 0 };
 
     return {
         sent,
         failures,
+        gate,
         channel: {
             name: 'chat',
             out: async (message, address) => {
@@ -92,6 +103,10 @@ function chatChannel(): {
                     throw failure;
                 }
 
+                gate.inFlight++;
+                gate.most = Math.max(gate.most, gate.inFlight);
+                await gate.wait;
+                gate.inFlight--;
                 sent.push({ message, address });
             },
         },
@@ -106,6 +121,7 @@ type Setup = {
     errors: unknown[];
     chat: Sent[];
     chatFailures: Error[];
+    chatGate: Gate;
 };
 
 /**
@@ -199,6 +215,7 @@ function setup(options: { dev?: Partial<PeerSettings> } = {}): Setup {
         errors,
         chat: chat.sent,
         chatFailures: chat.failures,
+        chatGate: chat.gate,
     };
 }
 
@@ -776,6 +793,52 @@ describe('the receiver: ping and notification', () => {
         await engine.idle();
 
         expect(chat.map((sent) => sent.message.agent)).toEqual(['gated']);
+    });
+
+    it('sends the waiting notifications one at a time, in one pass however often it ticks', async () => {
+        const {
+            engine,
+            chat,
+            chatFailures,
+            chatGate,
+            errors,
+        } = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+
+        chatFailures.push(new Error('down 1'), new Error('down 2'), new Error('down 3'));
+        await engine.start();
+
+        for (const key of ['a', 'b', 'c']) {
+            await engine.dispatchPeer(envelope({
+                agent: 'gated', 
+                payload: {}, 
+                idempotencyKey: key, 
+            }), fields({ role: 'default' }));
+            await engine.idle();
+        }
+
+        expect(errors).toHaveLength(3);
+
+        const { promise, resolve } = Promise.withResolvers<void>();
+
+        chatGate.wait = promise;
+        await engine.tick();
+        await engine.tick();
+        await vi.waitFor(() => expect(chatGate.inFlight).toBe(1));
+        await engine.tick();
+        // every other send that could start has had the turns to do so
+        await new Promise((done) => {
+            setImmediate(done);
+        });
+        expect(chatGate.inFlight).toBe(1);
+
+        resolve();
+        await engine.idle();
+        expect(chat).toHaveLength(3);
+        expect(chatGate.most).toBe(1);
+
+        await engine.tick();
+        await engine.idle();
+        expect(chat).toHaveLength(3);
     });
 
     it('sends no notification again for an approval that expired', async () => {
