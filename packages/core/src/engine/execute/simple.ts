@@ -15,6 +15,7 @@ import { RunStatus } from '@chamvi/core-kit';
 import type { Step } from '@chamvi/core-kit';
 import { untilAborted } from '../../run/helpers.ts';
 import type { RunContext } from '../../run/types.ts';
+import { bindRunUsage } from '../../run/usage.ts';
 import { assertTrust, bindTrust } from '../../trust/module.ts';
 import { resolveBudget, timeoutSignal } from '../budget.ts';
 import { assertApprovalFits } from '../approvals/message.ts';
@@ -97,7 +98,9 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
         agent: run.agent,
         trigger: run.trigger,
         signal,
+        ...(timeout && { expiresAt: timeout.expiresAt }),
     };
+    const usage = { ...run.usage };
 
     bindTrust(runContext, {
         taint: run.taint,
@@ -108,6 +111,7 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     });
 
     bindRunSnapshot(runContext);
+    bindRunUsage(runContext, usage);
 
     const toolContext = createToolContext(ctx, runContext, gate);
     const frame: ToolCallFrame = {
@@ -208,8 +212,6 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     await closed;
     await steps;
 
-    const usage = { ...run.usage };
-
     // a FatalToolError fails the run whatever run() did with it, before a pause (as in a model run)
     if (fatal && !ctx.signal.aborted && !timeout?.signal.aborted) {
         outcome = { error: fatal.error };
@@ -221,13 +223,17 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     }
 
     if (ctx.signal.aborted) {
-        await ctx.finish({ status: RunStatus.CANCELLED });
+        await ctx.finish({ status: RunStatus.CANCELLED, usage });
 
         return;
     }
 
     if (timeout?.signal.aborted) {
-        await ctx.finish({ status: RunStatus.FAILED, error: toRunError(timeout.signal.reason) });
+        await ctx.finish({
+            status: RunStatus.FAILED,
+            usage,
+            error: toRunError(timeout.signal.reason),
+        });
 
         return;
     }
@@ -256,13 +262,18 @@ export async function executeSimpleRun(ctx: ExecuteContext): Promise<void> {
     }
 
     if ('error' in outcome) {
-        await ctx.finish({ status: RunStatus.FAILED, error: toRunError(outcome.error) });
+        await ctx.finish({
+            status: RunStatus.FAILED,
+            usage,
+            error: toRunError(outcome.error),
+        });
 
         return;
     }
 
     await ctx.finish({
         status: RunStatus.COMPLETED,
+        usage,
         ...(outcome.output !== undefined ? { output: outcome.output } : {}),
     });
 }

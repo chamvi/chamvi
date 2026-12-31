@@ -35,6 +35,7 @@ import type {
     IStateService,
     IStepService,
     ModelRef,
+    ModelUpstreamResolver,
     SkillInput,
 } from '@chamvi/core';
 import type {
@@ -375,6 +376,11 @@ export type AppTokens = {
     ENGINE: IEngine;
     /** The engine module's model resolver (start and job mode, a check too): chat and, through `embedding()`, embedding models. */
     MODELS: IModelResolver;
+    /**
+     * Sends a request to a configured provider, its key and base URL added
+     * on the way (start and job mode): nothing hands them out.
+     */
+    MODEL_UPSTREAM: ModelUpstreamResolver;
     /**
      * The peers remote agents run at (`peerModule()` of `@chamvi/peer/module`
      * registers it in `setup`); optional (`container.has()`): the engine

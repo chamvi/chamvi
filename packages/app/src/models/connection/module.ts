@@ -32,6 +32,8 @@ import { modelProviderDefinition, toModelProviderInput } from './type.ts';
 type StoredProvider = {
     name: string;
     provider: ModelProvider;
+    /** What it was built from, for requests sent past the AI SDK. */
+    input: ModelProviderInput;
 };
 
 /**
@@ -44,7 +46,7 @@ export class StoredModelProviders implements IStoredModelProviders {
 
     protected builder: ModelProviderBuilder;
 
-    protected providers: ReadonlyMap<string, ModelProvider> = new Map();
+    protected providers: ReadonlyMap<string, StoredProvider> = new Map();
 
     /** The connection type with the stored providers; set by `load()`. */
     protected type: IConnectionTypeProvider | undefined;
@@ -73,7 +75,7 @@ export class StoredModelProviders implements IStoredModelProviders {
         const definition = modelProviderDefinition(guardOf);
         const isDeclared = (name: string) => Object.hasOwn(models, name) || settings.providers.has(name);
         const apply = async (accounts: StoredProvider[]) => {
-            this.providers = new Map(accounts.map(({ name, provider }) => [name, provider]));
+            this.providers = new Map(accounts.map((account) => [account.name, account]));
         };
 
         await apply(await loadConnectionAccounts<never, StoredProvider>(this.container, {
@@ -89,7 +91,13 @@ export class StoredModelProviders implements IStoredModelProviders {
                     throw new InvalidAgentDefinitionError(`The deployment declares a provider "${id}", so the stored one is ignored.`);
                 }
 
-                return { name: id, provider: await this.build(toModelProviderInput(id, values, guardOf)) };
+                const input = toModelProviderInput(id, values, guardOf);
+
+                return {
+                    name: id,
+                    provider: await this.build(input),
+                    input,
+                };
             },
             apply,
         }));
@@ -98,7 +106,11 @@ export class StoredModelProviders implements IStoredModelProviders {
     }
 
     get(name: string): ModelProvider | undefined {
-        return this.providers.get(name);
+        return this.providers.get(name)?.provider;
+    }
+
+    inputOf(name: string): ModelProviderInput | undefined {
+        return this.providers.get(name)?.input;
     }
 
     problemOf(name: string): string | undefined {

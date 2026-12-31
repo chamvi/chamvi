@@ -99,6 +99,8 @@ export type ModelProviderInput = Pick<ProviderSettings, 'name' | 'type' | 'apiKe
 /** The providers operators stored, as they are now. */
 export interface IStoredModelProviders {
     get(name: string): ModelProvider | undefined;
+    /** What the provider `get()` answers was built from, its key included. */
+    inputOf(name: string): ModelProviderInput | undefined;
     /** Why the stored provider `name` is not used (never a value); undefined for one that is, or an unknown one. */
     problemOf(name: string): string | undefined;
     /** Reads them again, begun after the call; never rejects. Calls share a read, at most one per MODEL_REFRESH_INTERVAL_MS. */

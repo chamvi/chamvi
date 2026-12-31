@@ -7,7 +7,7 @@
 
 import { AGENT_NAME_MAX_LENGTH, AGENT_NAME_PATTERN } from '@chamvi/core-kit';
 import { PROVIDER_TYPES } from '../constants.ts';
-import type { ProviderType } from '../types.ts';
+import type { ModelProviderInput, ProviderType } from '../types.ts';
 
 /** The env form of a provider name: `team-a` -> `TEAM_A` (as in `PROVIDER_TEAM_A_TYPE`). */
 export function providerEnvName(name: string): string {
@@ -36,4 +36,21 @@ export function isProviderName(name: string): boolean {
 
 export function isProviderType(value: unknown): value is ProviderType {
     return typeof value === 'string' && Object.hasOwn(PROVIDER_TYPES, value);
+}
+
+/** Where the provider's paths start, without a trailing slash. */
+export function providerBaseURL({ type, baseURL }: Pick<ModelProviderInput, 'type' | 'baseURL'>): string {
+    return (baseURL ?? PROVIDER_TYPES[type].defaultBaseURL).replace(/\/+$/, '');
+}
+
+/** The headers a provider type takes its key in. */
+export function providerKeyHeaders(type: ProviderType, apiKey: string | undefined): Record<string, string> {
+    switch (type) {
+        case 'anthropic':
+            return { 'x-api-key': apiKey ?? '', 'anthropic-version': '2023-06-01' };
+        case 'google':
+            return { 'x-goog-api-key': apiKey ?? '' };
+        default:
+            return apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` };
+    }
 }

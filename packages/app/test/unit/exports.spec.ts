@@ -229,6 +229,7 @@ describe('public api', () => {
             'LOCK_SERVICE',
             'LOGGER',
             'MODELS',
+            'MODEL_UPSTREAM',
             'OPENAPI_DOCUMENTS',
             'PEERS',
             'RUN_REPOSITORY',

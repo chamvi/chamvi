@@ -215,7 +215,7 @@ export type HttpRouteRequest = {
      */
     authorize(permission?: string, attributes?: Record<string, unknown>): Promise<Principal>;
     /**
-     * The raw body, at most `bodyLimit` bytes: 413 above it (content-length
+     * The raw body, at most `bodyLimit` bytes (the route's, else the app's): 413 above it (content-length
      * refused unread, else drained like readJsonBody); with a non-empty body,
      * 415 for a missing or non-JSON media type and 400 for a malformed one;
      * an empty body is a 0-length array.
@@ -238,6 +238,8 @@ export type HttpRouteResult = {
      * A `Uint8Array` is sent as is (`application/octet-stream` unless
      * `headers` names a `content-type`); objects, arrays, numbers and booleans
      * as JSON, a string as `text/plain`; `undefined` or `null` answer an empty body.
+     * A `ReadableStream` of bytes is sent as it is read (default type as for
+     * a `Uint8Array`) and cancelled when the client goes away.
      */
     body?: unknown;
 };
@@ -263,6 +265,8 @@ export type HttpRoute = {
      * handing the rest as `request.subpath`; labelled `<path>/*` in metrics.
      */
     prefix?: true;
+    /** Bytes `readBody()` accepts on this route; default the app's `bodyLimit`. */
+    bodyLimit?: number;
     /**
      * Not authenticated by the app's authenticators unless the handler calls
      * `request.authorize()`. Thrown chamvi and @ebec/http errors render like any route's.

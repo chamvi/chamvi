@@ -30,6 +30,7 @@ import { routeSubpath } from './helpers.ts';
  */
 function toRouteRequest(event: IAppEvent, ctx: HttpContext, route: HttpRoute): HttpRouteRequest {
     const { request } = event;
+    const bodyLimit = route.bodyLimit ?? ctx.bodyLimit;
     let body: Promise<Uint8Array> | undefined;
 
     return {
@@ -42,9 +43,9 @@ function toRouteRequest(event: IAppEvent, ctx: HttpContext, route: HttpRoute): H
         authorize: (permission, attributes) => authorize(event, ctx, permission, attributes),
         readBody: () => {
             body ??= (async () => {
-                assertContentLength(event, ctx.bodyLimit);
+                assertContentLength(event, bodyLimit);
 
-                return readBodyBytes(event, ctx.bodyLimit, JSON_MEDIA_TYPES);
+                return readBodyBytes(event, bodyLimit, JSON_MEDIA_TYPES);
             })();
 
             return body;
@@ -102,7 +103,7 @@ export function registerRoutes(app: App, ctx: HttpContext): void {
 
 /**
  * The route result as routup's answer: headers on the event's response; a
- * byte body as a Response built from those headers (so CORS and RateLimit-*
+ * byte or stream body as a Response built from those headers (so CORS and RateLimit-*
  * survive), like the artifact route.
  */
 function respond(event: IAppEvent, result: HttpRouteResult): unknown {
@@ -114,14 +115,14 @@ function respond(event: IAppEvent, result: HttpRouteResult): unknown {
         }
     }
 
-    if (result.body instanceof Uint8Array) {
+    if (result.body instanceof Uint8Array || result.body instanceof ReadableStream) {
         const headers = new Headers(event.response.headers);
 
         if (!headers.has('content-type')) {
             headers.set('content-type', 'application/octet-stream');
         }
 
-        return new Response(toBody(result.body), { status: result.status, headers });
+        return new Response(result.body instanceof Uint8Array ? toBody(result.body) : result.body, { status: result.status, headers });
     }
 
     return result.body === undefined ? null : result.body;

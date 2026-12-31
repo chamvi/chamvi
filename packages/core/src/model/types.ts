@@ -59,6 +59,28 @@ export interface IModelResolver {
     contextWindow?(ref: string): number | undefined;
 }
 
+/**
+ * A configured provider that takes requests in its own API, for a caller
+ * that must never see its key or base URL.
+ */
+export type ModelUpstream = {
+    /** The provider type (e.g. `anthropic`): which API it speaks. */
+    readonly type: string;
+    /**
+     * Sends `init` to `path` below the provider's base URL, with the
+     * provider's key and headers added. Follows no redirect; the key and the
+     * base URL are removed from the text of a refused answer.
+     */
+    send(path: string, init: RequestInit): Promise<Response>;
+};
+
+/**
+ * The upstream of the provider with this name (the part of a model string
+ * before the first `/`) as it is configured now; InvalidAgentDefinitionError
+ * for an unknown one and for one given as an AI SDK object.
+ */
+export type ModelUpstreamResolver = (provider: string) => Promise<ModelUpstream>;
+
 /** What checkAgentModel() reads besides the agent: the engine's default and resolver. */
 export type ModelCheckOptions = {
     model?: ModelRef;

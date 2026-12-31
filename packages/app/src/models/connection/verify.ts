@@ -6,27 +6,12 @@
  */
 
 import { ChamviError, isChamviError } from '@chamvi/errors';
-import { PROVIDER_TYPES } from '../constants.ts';
-import type { ModelProviderInput, ProviderType } from '../types.ts';
+import { providerBaseURL, providerKeyHeaders } from '../helpers/index.ts';
+import type { ModelProviderInput } from '../types.ts';
 import { MODEL_PROVIDER_REQUEST_ERROR_CODE } from './constants.ts';
 
 function failure(message: string): ChamviError {
     return new ChamviError({ message, code: MODEL_PROVIDER_REQUEST_ERROR_CODE });
-}
-
-/** The headers a provider type sends its key in; undefined for one without a model list behind its key. */
-function keyHeadersOf(type: ProviderType, apiKey: string | undefined): Record<string, string> | undefined {
-    switch (type) {
-        case 'gateway':
-            // its model list is public: it says nothing about the key
-            return undefined;
-        case 'anthropic':
-            return { 'x-api-key': apiKey ?? '', 'anthropic-version': '2023-06-01' };
-        case 'google':
-            return { 'x-goog-api-key': apiKey ?? '' };
-        default:
-            return apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` };
-    }
 }
 
 /**
@@ -36,17 +21,17 @@ function keyHeadersOf(type: ProviderType, apiKey: string | undefined): Record<st
  */
 export async function verifyModelProvider(provider: ModelProviderInput, signal: AbortSignal): Promise<void> {
     const { type, apiKey } = provider;
-    const headers = keyHeadersOf(type, apiKey);
+    const headers = providerKeyHeaders(type, apiKey);
 
-    if (!headers) {
+    // the model list of the type gateway is public: it says nothing about the key
+    if (type === 'gateway') {
         throw failure(`A provider of the type ${type} cannot be tested.`);
     }
 
-    const baseURL = (provider.baseURL ?? PROVIDER_TYPES[type].defaultBaseURL).replace(/\/+$/, '');
     let response: Response;
 
     try {
-        response = await (provider.fetch ?? fetch)(`${baseURL}/models`, { headers, signal });
+        response = await (provider.fetch ?? fetch)(`${providerBaseURL(provider)}/models`, { headers, signal });
         await response.body?.cancel();
     } catch (error) {
         signal.throwIfAborted();

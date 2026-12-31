@@ -28,6 +28,7 @@ import { ArtifactNotFoundError, InvalidAgentDefinitionError, LeaseLostError } fr
 import { assertStoredTranscript, splitInstructions } from '../../../message/helpers.ts';
 import { toLanguageModel } from '../../../model/asserts.ts';
 import type { RunContext } from '../../../run/types.ts';
+import { bindRunUsage } from '../../../run/usage.ts';
 import { bindTrust, markUntrusted } from '../../../trust/module.ts';
 import { resolveBudget, timeoutSignal } from '../../budget.ts';
 import {
@@ -347,6 +348,7 @@ export class RunExecution {
             agent: run.agent,
             trigger: run.trigger,
             signal: this.signal,
+            ...(this.timeout && { expiresAt: this.timeout.expiresAt }),
         };
 
         const { runContext } = this;
@@ -360,6 +362,7 @@ export class RunExecution {
         });
 
         bindRunSnapshot(runContext);
+        bindRunUsage(runContext, this.usage);
 
         if (ctx.conversation) {
             bindConversationRun(runContext, ctx.conversation.capability, run);

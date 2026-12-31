@@ -718,3 +718,80 @@ describe('extra routes: authorize()', () => {
         expect(calls).toBe(0);
     });
 });
+
+describe('extra routes: bodies', () => {
+    it('streams a ReadableStream body as it is read, with the route headers', async () => {
+        const chunks = [Promise.withResolvers<string>(), Promise.withResolvers<string>()];
+        const { app } = createTestApp({
+            cors: { origin: '*' },
+            routes: [route({
+                handler: async () => ({
+                    status: 201,
+                    headers: { 'content-type': 'text/event-stream' },
+                    body: new ReadableStream({
+                        start: async (controller) => {
+                            for (const chunk of chunks) {
+                                controller.enqueue(new TextEncoder().encode(await chunk.promise));
+                            }
+
+                            controller.close();
+                        },
+                    }),
+                }),
+            })],
+        });
+        const response = await send(app, '/extra');
+        const reader = response.body!.getReader();
+        const read = async () => new TextDecoder().decode((await reader.read()).value);
+
+        expect(response.status).toBe(201);
+        expect(response.headers.get('content-type')).toBe('text/event-stream');
+        expect(response.headers.get('access-control-allow-origin')).toBe('*');
+
+        chunks[0]!.resolve('one');
+        expect(await read()).toBe('one');
+        chunks[1]!.resolve('two');
+        expect(await read()).toBe('two');
+        expect((await reader.read()).done).toBe(true);
+    });
+
+    it('cancels a stream body once its reader goes away', async () => {
+        const cancelled = Promise.withResolvers<void>();
+        const { app } = createTestApp({
+            routes: [route({
+                handler: async () => ({
+                    status: 200,
+                    body: new ReadableStream({
+                        start: (controller) => controller.enqueue(new Uint8Array([1])),
+                        cancel: () => cancelled.resolve(),
+                    }),
+                }),
+            })],
+        });
+        const response = await send(app, '/extra');
+
+        expect(response.headers.get('content-type')).toBe('application/octet-stream');
+        await response.body!.cancel();
+        await cancelled.promise;
+    });
+
+    it('bounds readBody() by the limit of the route instead of the app', async () => {
+        const handler: HttpRoute['handler'] = async ({ readBody }) => ({ status: 200, body: { size: (await readBody()).byteLength } });
+        const { app } = createTestApp({
+            bodyLimit: 10,
+            routes: [
+                route({
+                    path: '/large', 
+                    bodyLimit: 40, 
+                    handler, 
+                }),
+                route({ path: '/small', handler }),
+            ],
+        });
+        const body = JSON.stringify({ text: 'x'.repeat(20) });
+
+        expect(await (await send(app, '/large', { body })).json()).toEqual({ size: body.length });
+        expect((await send(app, '/large', { body: JSON.stringify({ text: 'x'.repeat(40) }) })).status).toBe(413);
+        expect((await send(app, '/small', { body })).status).toBe(413);
+    });
+});
