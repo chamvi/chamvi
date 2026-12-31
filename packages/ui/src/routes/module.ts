@@ -9,7 +9,7 @@ import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { buildCsp, staticRoutes } from '@chamvi/http';
 import type { HttpRoute } from '@chamvi/http';
 import type { UiAuthupConfig, UiConfig } from '../config/types.ts';
-import { DEFAULT_UI_BASE_PATH, UI_BASE_PATH_PATTERN } from './constants.ts';
+import { DEFAULT_UI_BASE_PATH } from './constants.ts';
 import { defaultRoot } from './helpers.ts';
 import type { UiRoutesOptions } from './types.ts';
 
@@ -46,10 +46,6 @@ function assertAuthup(authup: UiAuthupConfig): void {
 export function uiRoutes(options: UiRoutesOptions = {}): HttpRoute[] {
     const basePath = options.basePath ?? DEFAULT_UI_BASE_PATH;
 
-    if (typeof basePath !== 'string' || !UI_BASE_PATH_PATTERN.test(basePath)) {
-        throw new InvalidAgentDefinitionError('uiRoutes: basePath must be a lower-case path like /ui, without a trailing slash.');
-    }
-
     const tokens = options.auth?.tokens ?? true;
     const authup = options.auth?.authup;
 
@@ -61,15 +57,9 @@ export function uiRoutes(options: UiRoutesOptions = {}): HttpRoute[] {
         throw new InvalidAgentDefinitionError('uiRoutes: auth.tokens false needs auth.authup, else nobody can sign in.');
     }
 
-    if (options.root !== undefined && (typeof options.root !== 'string' || options.root.length === 0)) {
-        throw new InvalidAgentDefinitionError('uiRoutes: root must be a non-empty path.');
-    }
-
-    const root = options.root ?? defaultRoot();
-
     return staticRoutes({
         path: basePath,
-        root,
+        root: options.root ?? defaultRoot(),
         config: (apiBase): UiConfig => ({
             apiBase,
             uiBase: `${apiBase}${basePath}`,
@@ -78,6 +68,5 @@ export function uiRoutes(options: UiRoutesOptions = {}): HttpRoute[] {
         csp: (config) => buildCsp(config as UiConfig),
         // `ext/` belongs to the registered pages, whose routes answer first: anything left here is no page
         isReserved: (key) => /^ext(?:\/|$)/iu.test(key),
-        missingBuildMessage: `uiRoutes: no dashboard build in ${root}; build @chamvi/ui first.`,
     });
 }

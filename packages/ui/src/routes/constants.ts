@@ -6,6 +6,3 @@
  */
 
 export const DEFAULT_UI_BASE_PATH = '/ui';
-
-/** @internal Lower case only: routup matches case-insensitively and the path is echoed into `<base>`. */
-export const UI_BASE_PATH_PATTERN = /^(?:\/[a-z0-9._~-]+)+$/;

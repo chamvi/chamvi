@@ -69,7 +69,7 @@ export function staticRoutes(options: StaticRoutesOptions): HttpRoute[] {
             build = undefined;
             failedAt = clock.now();
 
-            throw new InvalidAgentDefinitionError(options.missingBuildMessage ?? `staticRoutes: no build in ${root}.`);
+            throw new InvalidAgentDefinitionError(`staticRoutes: no build in ${root}.`);
         });
 
         return build;

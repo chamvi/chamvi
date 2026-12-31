@@ -259,7 +259,7 @@ describe('mail_delete', () => {
         const fields = lines[0]!.split(' | ');
 
         expect(fields).toHaveLength(4);
-        expect(fields[1]!.startsWith('Eve Bcc: x@evil.test')).toBe(true);
+        expect(fields[1]!.startsWith('"Eve Bcc: x@evil.test')).toBe(true);
         expect(fields[2]!.startsWith('Hi  Bcc: x@evil.test')).toBe(true);
 
         for (const field of fields) {

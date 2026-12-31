@@ -229,7 +229,7 @@ describe('uiRoutes', () => {
             expect((await get(app, '/ui/')).status).toBe(500);
             expect(errors).toHaveLength(1);
             expect(errors[0]).toBeInstanceOf(InvalidAgentDefinitionError);
-            expect((errors[0] as Error).message).toMatch(/build @chamvi\/ui first/);
+            expect((errors[0] as Error).message).toMatch(/no build in /);
 
             // within the retry window: answered from memory, the folder is not read, nothing reported
             await writeFile(join(root, 'index.html'), '<head><!--chamvi-config--></head>');
