@@ -154,6 +154,7 @@ Sources, highest first: **env**, then **the config file**, then **`createApp()` 
 - A higher source that sets another `type` than a lower one replaces that provider wholesale, never a mix of two types.
 - A `PROVIDER_<NAME>_*` variable without `_TYPE` is valid only when another source declares `<name>`; otherwise it is an error naming the missing `_TYPE` (a typo in the name shows up at once).
 - A declared provider replaces the implicit one of its name (see [Implicit providers](#implicit-providers)).
+- An operator can store a default model, an agent's model and further providers over the API: a stored model wins over all of the above, a stored provider never replaces a declared one (see [Agent Settings & Models](/guide/agent-settings)).
 
 | Variable | Value |
 |---|---|

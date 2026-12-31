@@ -22,6 +22,16 @@ When a provider refuses a call because the input exceeds the context window, the
 
 A `CompactionStepOutput` has no `contextWindow` when none was known.
 
+### Agent settings and stored model providers
+
+An agent's model and limits and the model providers can be changed at run time, see [Agent Settings & Models](/guide/agent-settings). What to look at:
+
+- The store migration `AgentSettings1798710626812` runs like any other.
+- Create the permission `chamvi_agent_write` in authup and give it to the roles that may change agents. `"permissions": "*"` of a static token covers it.
+- On a database, an agent without a model and a default no longer fails the start: it starts with a warning, its runs fail until a model is set, and `chamvi start --check` reports it.
+- `GET /connections` lists the declared model providers, and `GET /connection-types` the type `model-provider`.
+- An account named `model-provider-<name>` belongs to that type.
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types

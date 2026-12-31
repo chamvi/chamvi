@@ -204,3 +204,7 @@ Checked 2026-12-24 against this file's contract map, not a chart checkout: no CL
 ## Telegram bot channel (unreleased)
 
 Checked 2026-12-25 against this file's contract map, not a chart checkout: no CLI argument, exit code, signal, route, port, probe, image or sandbox RBAC changes and no existing env name or default, so the chart needs no change. New optional variables of `telegramModule()` (`packages/chat-telegram/src/module/helpers.ts:variableOf`), each also as `<variable>_FILE`: `TELEGRAM_TOKEN` (a secret, through `secrets`), `TELEGRAM_USERS`, `TELEGRAM_CHATS`, `TELEGRAM_REQUIRE_MENTION` (through `env`), and `TELEGRAM_<NAME>_*` for a named instance. The app pod needs egress to `api.telegram.org:443`; no Ingress is needed. More than one replica needs `DATABASE_URL` (the poll lock) and a shared Chat state adapter. Follow-up PR after the release: a `TELEGRAM_TOKEN` row in the chart README's Secret table.
+
+## Agent settings and stored model providers (unreleased)
+
+Checked 2026-12-31 against this file's contract map, not a chart checkout: no CLI argument, exit code, signal, env name or default, port, probe, image or sandbox RBAC changes, so the chart needs no change. New routes under `basePath` (`/agents/:name/settings`, `/models`), one permission (`chamvi_agent_write`) and one store migration, run like any other. An agent without a model no longer fails the start on a database; `chamvi start --check` still exits 2 for it.

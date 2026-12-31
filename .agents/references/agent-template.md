@@ -199,3 +199,7 @@ Checked 2026-12-24 against this file's contract map, not a template checkout: no
 ## Telegram bot channel (unreleased)
 
 Checked 2026-12-25 against this file's contract map, not a template checkout: no CLI, route or existing env name changes, and `@chamvi/app`'s API is unchanged; `@chamvi/chat-telegram` is a new package the template does not depend on. New optional variables, read only by an app that lists `telegramModule()`: `TELEGRAM_TOKEN` (a secret), `TELEGRAM_USERS`, `TELEGRAM_CHATS`, `TELEGRAM_REQUIRE_MENTION`, `TELEGRAM_<NAME>_*`, each also as `<variable>_FILE`. No change required. Follow-up PR after the release, if the template should offer the bot: a commented `telegramModule()` in `src/modules.ts` with the variables in `.env.example` (`env-example.spec.ts` checks that each exists in the app) and a persistent Chat state adapter as a dependency.
+
+## Agent settings and stored model providers (unreleased)
+
+Checked 2026-12-31 against this file's contract map, not a template checkout: no CLI argument, exit code, signal, env name or default, port, probe, image or sandbox RBAC changes, so the template needs no change. New routes under `basePath` (`/agents/:name/settings`, `/models`), one permission (`chamvi_agent_write`) and one store migration, run like any other. An agent without a model no longer fails the start on a database; `chamvi start --check` still exits 2 for it.
