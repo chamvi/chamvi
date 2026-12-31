@@ -112,6 +112,15 @@ async function mountPage(search: string, options: {
             return json({ data: [options.type ?? MAIL] });
         }
 
+        // the sidebar asks whether to show Models
+        if (url === '/models') {
+            return json({
+                providers: [], 
+                default: {}, 
+                agents: [], 
+            });
+        }
+
         opened.push(url);
 
         return json(SETTINGS);

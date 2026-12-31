@@ -121,6 +121,31 @@ const ROUTES: Route[] = [
         },
     },
     {
+        name: 'models',
+        path: () => 'models',
+        phone: true,
+        ready: async (page) => {
+            await expect(page.locator('tr[data-agent="digest"]')).toBeVisible();
+        },
+    },
+    {
+        name: 'models-change',
+        path: () => 'models',
+        overlay: true,
+        ready: async (page) => {
+            await page.getByRole('button', { name: 'Change digest' }).click();
+            await expect(page.getByTestId('model-dialog').getByLabel('Model id')).toHaveValue('large');
+        },
+    },
+    {
+        name: 'agent-settings',
+        path: () => 'agents/digest/settings',
+        phone: true,
+        ready: async (page) => {
+            await expect(page.getByTestId('agent-settings')).toBeVisible();
+        },
+    },
+    {
         name: 'components',
         path: () => 'components',
         ready: async (page) => {

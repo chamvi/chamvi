@@ -5,6 +5,7 @@ Runs
 Approvals
 1
 Schedules
+Models
 Components
 Connections
 Connect
@@ -12,12 +13,16 @@ Demo page
 127.0.0.1:4173
 E2
 e2e
-token · 14 permissions
+token · 15 permissions
 agents / deploy
 deploy
 Start run
 View all runs
+Settings
 http
+model
+mock-provider/mock-model-id
+from code
 max steps
 20
 timeout

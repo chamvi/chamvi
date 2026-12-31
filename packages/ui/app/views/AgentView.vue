@@ -257,6 +257,7 @@ function onStarted(result: StartRunView): void {
                     <template #value-model>
                         <span
                             v-if="agent.model"
+                            class="ch-trigs"
                             data-testid="agent-model"
                         >
                             <span class="ch-model-name">{{ agent.model.ref }}</span>

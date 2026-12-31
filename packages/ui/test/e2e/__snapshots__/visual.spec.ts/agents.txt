@@ -5,6 +5,7 @@ Runs
 Approvals
 1
 Schedules
+Models
 Components
 Connections
 Connect
@@ -12,7 +13,7 @@ Demo page
 127.0.0.1:4173
 E2
 e2e
-token · 14 permissions
+token · 15 permissions
 operate
 /
 agents
@@ -37,6 +38,8 @@ Last run
 waiting
 <id>
 <rel>
+model
+mock-provider/mock-model-id
 Budget
 20 steps · 15 min
 State
@@ -58,6 +61,8 @@ now
 Last run
 No runs yet.
 Start one from its page.
+model
+mock-provider/mock-model-id
 Budget
 20 steps · 15 min
 State
@@ -79,8 +84,10 @@ no runs yet
 now
 Last run
 No runs yet.
+model
+team/large
 Budget
-20 steps · 15 min
+30 steps · 15 min
 State
 sent
 [aria-label=Main]

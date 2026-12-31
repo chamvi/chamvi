@@ -5,6 +5,7 @@ Runs
 Approvals
 1
 Schedules
+Models
 Components
 Connections
 Connect
@@ -12,14 +13,18 @@ Demo page
 127.0.0.1:4173
 E2
 e2e
-token · 14 permissions
+token · 15 permissions
 agents / digest
 digest
 View all runs
+Settings
 cron
 0 8 * * 1-5
+model
+team/large
+assigned
 max steps
-20
+30
 timeout
 15 min
 max tokens

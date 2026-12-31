@@ -193,9 +193,10 @@ async function reset(name: string): Promise<void> {
             </VCButton>
         </section>
 
-        <section class="ch-card ch-panel ch-table-card">
+        <section class="ch-card ch-panel ch-model-table">
             <div class="ch-panel-head">
-                <h3>{{ entities.agent }} <span class="ch-count">{{ rows.length }}</span></h3>
+                <h3>{{ entities.agent }}</h3>
+                <span>{{ rows.length + retired.length }}</span>
             </div>
             <EmptyState
                 v-if="rows.length + retired.length === 0"
@@ -283,11 +284,11 @@ async function reset(name: string): Promise<void> {
         </section>
 
         <section
-            class="ch-card ch-panel ch-table-card"
+            class="ch-card ch-panel"
             data-testid="providers"
         >
             <div class="ch-panel-head">
-                <h3>{{ t.providers }} <span class="ch-count">{{ shown.providers.length }}</span></h3>
+                <h3>{{ t.providers }}</h3>
                 <RouterLink
                     v-if="canAdd"
                     class="ch-btn ch-btn-sm"
@@ -324,7 +325,7 @@ async function reset(name: string): Promise<void> {
                             <td :data-label="t.name">
                                 <RouterLink
                                     v-if="provider.source === 'store'"
-                                    class="ch-model-name"
+                                    class="ch-mono"
                                     :to="{ name: RouteName.PROVIDER, params: { name: `${MODEL_PROVIDER_TYPE}-${provider.name}` } }"
                                 >
                                     {{ provider.name }}

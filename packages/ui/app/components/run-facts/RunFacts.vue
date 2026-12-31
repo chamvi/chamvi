@@ -141,7 +141,10 @@ const facts = computed((): DescriptionListItem[] => [
             />
         </template>
         <template #value-settings>
-            <span data-testid="run-settings">
+            <span
+                class="ch-trigs"
+                data-testid="run-settings"
+            >
                 <span
                     v-for="text in settings"
                     :key="text"

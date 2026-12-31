@@ -134,10 +134,10 @@ async function write(model: string | null): Promise<void> {
         if (props.agent !== undefined) {
             await client.agent.saveSettings(props.agent, {
                 changes: [{
-                    name: AgentSettingName.MODEL, 
-                    value: model, 
-                    ...seen, 
-                }], 
+                    name: AgentSettingName.MODEL,
+                    value: model,
+                    ...seen,
+                }],
             });
         } else if (model === null) {
             await client.model.deleteDefault(revision);
@@ -210,6 +210,15 @@ void attempt(async () => {
                 >
                     {{ text(TranslatorTranslationModelKey.OBJECT, { model: current.model }) }}
                 </p>
+                <VCButton
+                    v-if="current?.revision"
+                    type="button"
+                    class="ch-btn ch-btn-sm ch-model-reset"
+                    :disabled="busy"
+                    @click="attempt(() => write(null))"
+                >
+                    {{ resetLabel }}
+                </VCButton>
                 <p
                     v-if="conflict"
                     class="ch-banner"
@@ -225,15 +234,6 @@ void attempt(async () => {
                     {{ error }}
                 </p>
                 <div class="ch-modal-actions">
-                    <VCButton
-                        v-if="current?.revision"
-                        type="button"
-                        class="ch-btn ch-btn-ghost ch-model-reset"
-                        :disabled="busy"
-                        @click="attempt(() => write(null))"
-                    >
-                        {{ resetLabel }}
-                    </VCButton>
                     <VCButton
                         type="button"
                         class="ch-btn"

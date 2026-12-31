@@ -7,12 +7,18 @@
 
 import { z } from 'zod';
 import {
+    InvalidAgentDefinitionError,
     approve,
     defineModelAgent,
     defineTool,
 } from '@chamvi/core';
-import type { IChannel, IConnectionHandle, IEngine } from '@chamvi/core';
-import type { ConnectionStatus, ConnectionWidget } from '@chamvi/core-kit';
+import type {
+    IChannel,
+    IConnectionHandle,
+    IEngine,
+    IModelResolver,
+} from '@chamvi/core';
+import type { ConnectionStatus, ConnectionWidget, ModelProviderView } from '@chamvi/core-kit';
 import { cron, cronChannel } from '@chamvi/channel-cron';
 import {
     buildCsp,
@@ -114,6 +120,46 @@ function createDemoCron(): IChannel {
 
 const connection = createDemoConnection();
 
+/** A declared provider, a stored one and one without its key. */
+const PROVIDERS: ModelProviderView[] = [
+    {
+        name: 'anthropic', 
+        type: 'anthropic', 
+        source: 'implicit', 
+    },
+    {
+        name: 'team', 
+        type: 'openai-compatible', 
+        source: 'store', 
+    },
+    {
+        name: 'lab',
+        type: 'openai',
+        source: 'store',
+        problem: 'The API key is missing.',
+    },
+];
+const DEFAULT_MODEL = 'anthropic/claude-sonnet-5-5';
+
+function assertUsable(ref: string): void {
+    const [name] = ref.split('/');
+    const provider = PROVIDERS.find((entry) => entry.name === name);
+
+    if (!provider || provider.problem) {
+        throw new InvalidAgentDefinitionError(`The model "${ref}" names no usable provider.`);
+    }
+}
+
+/** Every model of a usable provider is the demo model. */
+const models: IModelResolver = {
+    check: assertUsable,
+    resolve(ref) {
+        assertUsable(ref);
+
+        return createDemoModel();
+    },
+};
+
 const engine = createTestEngine({
     agents: [
         defineModelAgent({
@@ -174,19 +220,24 @@ const engine = createTestEngine({
         }),
         defineModelAgent({
             name: 'digest',
-            model: createDemoModel(),
             instructions: 'Write the morning digest.',
             channels: [cron.on('0 8 * * 1-5', { timezone: 'Europe/Berlin' })],
             state: { sent: z.object({ issues: z.number(), channel: z.string() }) },
         }),
     ],
     channels: [httpChannel(), mcpChannel(), createDemoCron(), capture],
+    models,
+    model: DEFAULT_MODEL,
     claimTtlMs: 3000,
 });
 
 await engine.stateService.set('digest', 'last_digest_at', '2026-10-21T06:00:12.481Z');
 await engine.stateService.set('digest', 'recipients', ['#maintainers']);
 await engine.stateService.upsertDocument('digest', 'sent', '2026-10-21', { issues: 14, channel: '#maintainers' });
+await engine.agentSettingService?.save('digest', [
+    { name: 'model', value: 'team/large' },
+    { name: 'maxSteps', value: 30 },
+], 'token:e2e');
 
 const app = createHttpApp({
     engine,
@@ -203,6 +254,7 @@ const app = createHttpApp({
     // one client address for the whole suite: its specs must not share a budget
     rateLimit: false,
     connections: () => [connection.handle],
+    models: { providers: () => PROVIDERS, default: { ref: DEFAULT_MODEL, source: 'env' } },
     uiPages: () => [{
         slug: E2E_PAGE_SLUG,
         label: E2E_PAGE_LABEL,

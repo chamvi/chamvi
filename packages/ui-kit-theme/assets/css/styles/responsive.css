@@ -52,6 +52,7 @@
         .ch-stack, .ch-stack tbody, .ch-stack tr, .ch-stack td { display: block; width: 100%; }
         .ch-stack tr.clickable:hover, .ch-stack tr[tabindex]:hover { background: var(--ch-hover); }
         .ch-stack td[data-label]::before { content: attr(data-label); display: block; font: 500 10px/1.4 var(--ch-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); margin-bottom: 3px; }
+        .ch-stack .ch-t-action { text-align: left; }
         .ch-stack td.full { grid-column: 1 / -1; }
         .ch-stack td:has(> .ch-go) { display: none; }
         .ch-usage { max-width: none; }

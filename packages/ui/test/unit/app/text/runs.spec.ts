@@ -540,7 +540,7 @@ describe('the rendered text of the run page', () => {
           Tokens
           1.2k in · 340 out
           Time
-          10:00 / 15:00
+          10:00 / 1:40
           Steps
           5 done
           in

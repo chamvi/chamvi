@@ -4,6 +4,7 @@ Agents
 Runs
 Approvals
 Schedules
+Models
 Components
 Connections
 Connect
@@ -11,7 +12,7 @@ WhatsApp
 127.0.0.1:4176
 E2
 e2e
-token · 14 permissions
+token · 15 permissions
 Accounts
 whatsapp
 whatsapp
