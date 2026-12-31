@@ -6,6 +6,7 @@ A channel is anything a run can come from or talk to: a cron schedule, the REST 
 interface IChannel<TInput = ChannelRequest, TOutput = Response> {
     readonly name: string;
     readonly defaultAddress?: string;            // where emit()/approve() send when no address is given
+    readonly transcriptionModel?: TranscriptionModelRef; // what start resolves; start --check resolves it too
     start?(ctx: ChannelContext): Promise<void>;  // background intake: cron ticks, sockets, polling
     stop?(): Promise<void>;
     in?(input: TInput, ctx: ChannelContext): Promise<TOutput>;

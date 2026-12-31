@@ -19,7 +19,9 @@ import {
     CHAT_VOICE_MAX_BYTES,
     CHAT_VOICE_MAX_SECONDS,
     CHAT_VOICE_TIMEOUT_MS,
+    chatChannel,
     createChatIngressAdapter,
+    createReloadableChatChannel,
 } from '@chamvi/chat';
 import type { ChatChannelOptions } from '@chamvi/chat';
 import { resolveOptions } from '../../../src/channel/helpers.ts';
@@ -54,6 +56,36 @@ afterEach(async () => {
 });
 
 describe('voice option', () => {
+    it('names its model on the channel, so a check can resolve it without a start', async () => {
+        const wrapper = createReloadableChatChannel({ name: 'chat', adapters: ['fake'] });
+        const build = (voice?: ChatChannelOptions['voice']) => {
+            const ingress = createChatIngressAdapter(createFakeAdapter());
+
+            return chatChannel({
+                chat: new Chat({
+                    userName: 'chamvi',
+                    adapters: { fake: ingress },
+                    state: createMemoryState(),
+                    logger: createRecordingLogger(),
+                }),
+                adapters: [ingress],
+                allowMessage: () => true,
+                ...(voice ? { voice } : {}),
+            });
+        };
+
+        expect(build()).not.toHaveProperty('transcriptionModel');
+        expect(wrapper.transcriptionModel).toBeUndefined();
+
+        await wrapper.replace(build({ model: 'openai/whisper-1' }));
+
+        expect(wrapper.transcriptionModel).toBe('openai/whisper-1');
+
+        await wrapper.replace(undefined);
+
+        expect(wrapper.transcriptionModel).toBeUndefined();
+    });
+
     it('is off without voice', () => {
         expect(resolveVoice(undefined)).toBeUndefined();
     });
