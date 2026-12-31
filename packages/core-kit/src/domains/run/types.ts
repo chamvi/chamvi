@@ -198,6 +198,12 @@ export type RunView = Omit<Run, 'claim' | 'trigger' | 'conversation'> & {
      * run is serialized.
      */
     agentPrivate: boolean;
+    /**
+     * The limits of the run: the `settings` it keeps, else those of the
+     * agent's code as the app holds it now. Absent for a remote agent, whose
+     * peer has them, and for an agent the app does not hold.
+     */
+    budget?: Budget;
 };
 
 /** `POST /agents/{name}/runs` after validation: unknown keys dropped, attachment data still base64. */

@@ -6,11 +6,27 @@
  */
 
 import { DEFAULT_MAX_STEPS } from '@chamvi/core';
-import type { Agent, EffectiveAgentSettings } from '@chamvi/core';
+import type {
+    Agent,
+    EffectiveAgentSettings,
+    EffectiveSetting,
+    ModelRef,
+} from '@chamvi/core';
 import { CronExpressionParser } from 'cron-parser';
 import { webhookUrl } from '../../channels/helpers.ts';
 import { describeModel } from '../../models/helpers.ts';
 import type { AgentSummary, ScheduleOverlap, ScheduleSummary } from '@chamvi/core-kit';
+
+function summarizeModel(value: ModelRef, { source, overridden }: EffectiveSetting<ModelRef>): AgentSummary['model'] {
+    const { label, object } = describeModel(value);
+
+    return {
+        ref: label,
+        ...(object && { object }),
+        source,
+        ...(overridden !== undefined && { overridden: describeModel(overridden).label }),
+    };
+}
 
 /**
  * An agent as `GET /agents` lists it; a subscription to one of `hookChannels`
@@ -50,7 +66,7 @@ export function summarizeAgent(
             ...(timeoutMs && { timeoutMs: timeoutMs.value }),
         },
         ...(concurrencyMaxRuns?.value && { concurrencyMaxRuns: concurrencyMaxRuns.value }),
-        ...(model?.value !== undefined && { model: { ref: describeModel(model.value).label, source: model.source } }),
+        ...(model?.value !== undefined && { model: summarizeModel(model.value, model) }),
         state: Object.keys(definition.state ?? {}),
         private: definition.private === true,
         ...(agent.kind === 'remote' ? { remote: { peer: agent.definition.peer, agent: agent.definition.agent } } : {}),

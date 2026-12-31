@@ -6,6 +6,7 @@
  */
 
 export * from './module.ts';
+export { resolveBudget } from './budget.ts';
 export { formatRevision } from './registry/helpers.ts';
 export type {
     ApprovalRequest,

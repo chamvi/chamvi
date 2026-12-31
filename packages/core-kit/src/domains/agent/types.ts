@@ -37,7 +37,11 @@ export type AgentSummary = {
     model?: {
         /** `<provider>/<model id>`; for a model object of the code a label. */
         ref: string;
+        /** `ref` is only a label: the code gives a model object. */
+        object?: true;
         source: AgentSettingSource;
+        /** What applies after a reset (a label like `ref`); only while a stored model applies. */
+        overridden?: string;
     };
     /** Declared state collections. */
     state: string[];
