@@ -77,6 +77,7 @@ describe('public api', () => {
         'DatabaseModule',
         'dataSourceToken',
         'readDatabaseDescriptors',
+        'rewrapAppConnections',
         // the helpers of an app's own controllers, from @chamvi/http
         'usePrincipal',
         'authorizeRequest',

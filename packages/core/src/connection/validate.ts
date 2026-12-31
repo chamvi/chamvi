@@ -135,6 +135,19 @@ export function assertConnection(connection: unknown): asserts connection is Con
     }
 }
 
+/** A rewrapped data key and the wrapped key it replaces; a ValidationError otherwise. */
+export function assertConnectionRewrap(key: unknown, expected: unknown): void {
+    if (!isObject(key) || !isText(key.keyId, CONNECTION_TYPE_MAX_LENGTH)) {
+        throw new ValidationError(
+            `A connection key id must be a well-formed string of 1 to ${CONNECTION_TYPE_MAX_LENGTH} characters without NUL.`,
+        );
+    }
+
+    if (!(key.wrapped instanceof Uint8Array) || !isObject(expected) || !(expected.wrappedKey instanceof Uint8Array)) {
+        throw new ValidationError('A connection wrapped key must be a Uint8Array.');
+    }
+}
+
 function assertConnectionSecretField(field: unknown): asserts field is string {
     if (!isText(field, CONNECTION_SECRET_FIELD_MAX_LENGTH)) {
         throw new ValidationError(

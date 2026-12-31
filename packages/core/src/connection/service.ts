@@ -11,6 +11,7 @@ import { uuidv7 } from 'uuidv7';
 import type { ConnectionEntryKeyPage, IConnectionRepository } from '@chamvi/store';
 import type { Connection, ConnectionInput, ConnectionRecord } from '@chamvi/core-kit';
 import type { IClock } from '../clock/index.ts';
+import type { WrappedKey } from '../keyring/types.ts';
 import { ConnectionChangedError, LeaseLostError, RepositoryNotFoundError } from '../errors/index.ts';
 import {
     isExpectedConfig,
@@ -36,6 +37,7 @@ import {
     assertConnectionEntryKeyPage,
     assertConnectionEntryWrite,
     assertConnectionName,
+    assertConnectionRewrap,
 } from './validate.ts';
 
 /** Unlocked config reads `findConfig` tries before one read under the connection row's lock. */
@@ -278,6 +280,27 @@ export class ConnectionService implements IConnectionService {
             await repository.save(record);
 
             return revision;
+        });
+    }
+
+    async rewrapKey(name: string, key: WrappedKey, expected: Pick<ConnectionWriteExpectation, 'wrappedKey'>): Promise<void> {
+        assertConnectionName(name);
+        assertConnectionRewrap(key, expected);
+
+        await this.repository.transaction(async (repository) => {
+            const record = await repository.findOneBy({ name });
+
+            if (!record) {
+                throw new RepositoryNotFoundError('connections');
+            }
+
+            // under the row lock: a replace that landed since the read stored another data key, which must stay
+            if (Buffer.compare(record.wrappedKey, expected.wrappedKey) !== 0) {
+                throw new ConnectionChangedError(name);
+            }
+
+            repository.merge(record, { keyId: key.keyId, wrappedKey: key.wrapped });
+            await repository.save(record);
         });
     }
 

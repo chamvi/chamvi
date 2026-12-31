@@ -101,6 +101,18 @@ describe('createKeyring', () => {
         expect(rotated.createDataKey('ctx').wrapped.keyId).toBe('k2');
     });
 
+    it('wraps an existing data key under the active key, bound to the context', () => {
+        const k1 = { id: 'k1', key: key() };
+        const k2 = { id: 'k2', key: key() };
+        const { key: dataKey } = createKeyring([k1]).createDataKey('ctx');
+        const wrapped = createKeyring([k2, k1]).wrap(dataKey, 'ctx');
+
+        expect(wrapped.keyId).toBe('k2');
+        expect(Buffer.from(createKeyring([k2]).unwrap(wrapped, 'ctx'))).toEqual(Buffer.from(dataKey));
+        expect(() => createKeyring([k2]).unwrap(wrapped, 'other')).toThrow(DecryptionFailedError);
+        expect(() => createKeyring([k2]).wrap(new Uint8Array(3), 'ctx')).toThrow();
+    });
+
     it('unwrap with only [k2] names k1 and contains no base64 of any key', () => {
         const k1 = key();
         const k2 = key();

@@ -25,6 +25,7 @@ import {
     createConnectionConfigStore,
     createConnectionVault,
     createKeyring,
+    rewrapConnectionKeys,
 } from '@chamvi/core';
 import type { ConnectionInput } from '@chamvi/core-kit';
 import { ControllableClock, testUuid } from '@chamvi/test-kit';
@@ -221,6 +222,88 @@ describePostgres('connection service in postgres', () => {
             revision: 2,
             generation: expect.any(String),
         });
+    });
+
+    it('a rewrap queued behind a replace is refused as changed, so the new data key stays', async () => {
+        const ds = await create();
+        const { connections, lockService } = servicesOf(ds, new ControllableClock());
+        const fence = { lock: 'connection:wa', owner: 'o1' };
+        const stored = connection('wa');
+
+        await connections.create(stored);
+        await lockService.acquire(fence.lock, fence.owner, 60_000);
+
+        const release = await holdConnectionRow(ds, 'wa');
+        const replacing = connections.replace({ ...stored, wrappedKey: new Uint8Array([9]) }, fence);
+
+        await untilLockWait(ds);
+
+        const rewrapping = expect(connections.rewrapKey(
+            'wa',
+            { keyId: 'k2', wrapped: new Uint8Array([4]) },
+            { wrappedKey: stored.wrappedKey },
+        )).rejects.toBeInstanceOf(ConnectionChangedError);
+
+        await untilLockWait(ds, 2);
+        await release();
+        await replacing;
+        await rewrapping;
+        expect(await connections.findOneOrFail('wa')).toMatchObject({ keyId: 'k1', wrappedKey: new Uint8Array([9]) });
+    });
+
+    it('a rewrap beside saves and an open session loses nothing, and the old key can go', async () => {
+        const ds = await create();
+        const clock = new ControllableClock();
+        const { connections, lockService } = servicesOf(ds, clock);
+        const k1 = { id: 'k1', key: new Uint8Array(randomBytes(32)) };
+        const k2 = { id: 'k2', key: new Uint8Array(randomBytes(32)) };
+        const old = createKeyring([k1, k2]);
+        const next = createKeyring([k2]);
+        const vaultOn = (keyring: IKeyring) => createConnectionVault({
+            connectionService: connections,
+            lockService,
+            keyring,
+            clock,
+        });
+        const configOn = (keyring: IKeyring) => createConnectionConfigStore({
+            connectionService: connections,
+            lockService,
+            clock,
+            keyring: () => keyring,
+        });
+        const session = await vaultOn(old).open('wa', { type: 'whatsapp', owner: 'o1' });
+        const config = configOn(old);
+
+        await config.update('wa', { secrets: { set: { s0: 'v0' } } });
+
+        const before = await connections.findConfig('wa');
+        const saves = Array.from({ length: 5 }, (_, index) => session.write({ set: { [`e${index}`]: new Uint8Array([index]) } }));
+        const [results] = await Promise.all([
+            rewrapConnectionKeys({ connectionService: connections, keyring: createKeyring([k2, k1]) }),
+            ...saves,
+        ]);
+
+        expect(results).toEqual([{
+            name: 'wa', 
+            keyId: 'k1', 
+            status: 'rewrapped', 
+        }]);
+
+        const after = await connections.findConfig('wa');
+
+        expect(after).toMatchObject({
+            keyId: 'k2',
+            revision: before!.revision,
+            generation: before!.generation,
+            secrets: before!.secrets,
+        });
+        await session.close();
+        expect((await configOn(next).read('wa'))?.values).toEqual({ s0: 'v0' });
+
+        const reopened = await vaultOn(next).open('wa', { type: 'whatsapp', owner: 'o2' });
+
+        expect(await reopened.read(['e0', 'e4'])).toEqual(new Map([['e0', new Uint8Array([0])], ['e4', new Uint8Array([4])]]));
+        await reopened.close();
     });
 
     it('a replace keeps the connection row, so a secret saved before it is gone and the entries with it', async () => {

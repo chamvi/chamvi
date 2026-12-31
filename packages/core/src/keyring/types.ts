@@ -30,6 +30,8 @@ export interface IKeyring {
      * key, bound to `context` (the AAD): it unwraps only with the same context.
      */
     createDataKey(context: string): { key: Uint8Array; wrapped: WrappedKey };
+    /** An existing data key wrapped under the active master key, bound to `context`. */
+    wrap(key: Uint8Array, context: string): WrappedKey;
     /**
      * The data key of `wrapped`. Throws DecryptionFailedError naming the key
      * id when the keyring does not hold it, and a generic one when the

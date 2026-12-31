@@ -115,13 +115,19 @@ export function createKeyring(keys: readonly KeyringKey[]): IKeyring {
     const activeId = keys[0]!.id;
     const active = byId.get(activeId)!;
 
+    const wrap = (key: Uint8Array, context: string): WrappedKey => ({ keyId: activeId, wrapped: seal(active, key, context) });
+
     return {
         activeId,
         createDataKey(context: string) {
             const key = new Uint8Array(randomBytes(KEYRING_KEY_LENGTH));
-            const wrapped: WrappedKey = { keyId: activeId, wrapped: seal(active, key, context) };
 
-            return { key, wrapped };
+            return { key, wrapped: wrap(key, context) };
+        },
+        wrap(key: Uint8Array, context: string) {
+            assertKeyBytes(key, 'wrap');
+
+            return wrap(key, context);
         },
         unwrap(wrapped: WrappedKey, context: string) {
             const master = byId.get(wrapped.keyId);

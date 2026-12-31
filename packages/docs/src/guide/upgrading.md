@@ -22,6 +22,10 @@ When a provider refuses a call because the input exceeds the context window, the
 
 A `CompactionStepOutput` has no `contextWindow` when none was known.
 
+### Stored connections can move to a new encryption key
+
+`chamvi connections rewrap` moves every stored connection to the first key of `ENCRYPTION_KEYS`, so an older key can be removed. See [Encryption keys](/deployment/replicas#encryption-keys). An own `IKeyring` needs `wrap(key, context)`, an own `IConnectionService` needs `rewrapKey(name, key, { wrappedKey })`.
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types
