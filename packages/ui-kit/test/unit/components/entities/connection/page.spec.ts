@@ -172,6 +172,19 @@ async function mountPage(allowed: readonly string[], world: {
 }
 
 describe('ConnectionsPage', () => {
+    it('reads the lists once for the page and its shell, and polls the connections once', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+
+        const { requests } = await mountPage(ALL, { search: '' });
+        const lists = ['GET /connection-types', 'GET /connections', 'GET /ui-pages'];
+
+        expect(requests.filter((request) => lists.includes(request)).toSorted()).toEqual(lists);
+
+        await vi.advanceTimersByTimeAsync(CONNECTIONS_POLL_MS);
+
+        expect(requests.filter((request) => request === 'GET /connections')).toHaveLength(2);
+    });
+
     it('offers to add an account only to a session that may create connections', async () => {
         const reader = await mountPage([Permission.CONNECTION_READ], { search: '' });
 
