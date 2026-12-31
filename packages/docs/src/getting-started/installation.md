@@ -109,6 +109,7 @@ npm install --save-dev tsdown   # for chamvi build and a TypeScript entry
 | `@chamvi/github` | Shipped (0.x), the GitHub channel (deliveries in, comments out) and tools |
 | `@chamvi/sandbox`, `@chamvi/sandbox-local`, `@chamvi/sandbox-docker`, `@chamvi/sandbox-k8s` | Shipped (0.x), disposable workspaces |
 | `@chamvi/coding` | Shipped (0.x), coding tools over a workspace |
+| `@chamvi/coding-claude-code`, `@chamvi/model-gateway` | Unreleased, [Claude Code](/guide/claude-code) as a coding backend without the provider key in the sandbox |
 | `@chamvi/tool-files` | Unreleased, JSON/CSV/text tools over selected run artifacts |
 | `@chamvi/tool-utils` | Unreleased, `current_time`, date arithmetic, decimal `calculate` and `run_info` |
 | `@chamvi/tool-web` | Shipped (0.x), `web_fetch`: public pages as markdown, registry JSON as is |
