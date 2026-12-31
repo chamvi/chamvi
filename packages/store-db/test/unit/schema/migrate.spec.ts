@@ -494,6 +494,52 @@ describePostgres('schema', () => {
         await expect(assertSchemaMatchesMetadata(ds)).resolves.toBeUndefined();
     });
 
+    it('keeps the settings of the code for a run that started before the upgrade', async () => {
+        const ds = await create();
+        const { runService } = createTestServices({ dataSource: ds });
+        const ids = {
+            paused: testUuid('paused'),
+            resumed: testUuid('resumed'),
+            interrupted: testUuid('interrupted'),
+            fresh: testUuid('fresh'),
+            finished: testUuid('finished'),
+        };
+
+        await ds.undoLastMigration({ transaction: 'each' });
+        expect(await pendingMigrations(ds)).toEqual([AGENT_SETTINGS]);
+
+        for (const [id, status, started, finished] of [
+            [ids.paused, 'waiting', true, false],
+            [ids.resumed, 'queued', true, false],
+            [ids.interrupted, 'interrupted', true, false],
+            [ids.fresh, 'queued', false, false],
+            [ids.finished, 'completed', true, true],
+        ] as const) {
+            await ds.query(
+                `INSERT INTO "${TableName.RUNS}" (id, agent, status, trigger, usage, created_at, updated_at, started_at, finished_at)
+                 VALUES ($1, 'helper', $2, $3, $4, now(), now(), $5, $6)`,
+                [
+                    id,
+                    status,
+                    JSON.stringify({ receivedAt: new Date().toISOString() }),
+                    JSON.stringify({ inputTokens: 0, outputTokens: 0 }),
+                    started ? new Date() : null,
+                    finished ? new Date() : null,
+                ],
+            );
+        }
+
+        await migrateStore(ds);
+
+        for (const id of [ids.paused, ids.resumed, ids.interrupted]) {
+            expect((await runService.findOneOrFail(id)).settings).toEqual({});
+        }
+
+        for (const id of [ids.fresh, ids.finished]) {
+            expect(await runService.findOneOrFail(id)).not.toHaveProperty('settings');
+        }
+    });
+
     it('a follow-up generated migration is empty', async () => {
         const ds = await create();
         const sql = await ds.driver.createSchemaBuilder().log();

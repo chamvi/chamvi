@@ -135,7 +135,7 @@ export class EngineRunner implements IEngineRunner {
         conversation?: ExecuteContext['conversation'],
     ): Promise<ExecuteContext> {
         const run = await this.ctx.settings.pin(claimed, agent);
-        const model = await this.ctx.settings.modelOf(run, agent);
+        const model = await this.ctx.settings.modelOf(run, agent, signal);
         const execution = this.ctx.executions.get(run.id);
 
         if (execution) {

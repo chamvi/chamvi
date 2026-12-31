@@ -153,8 +153,7 @@ export type Run = {
     agentRevision?: string;
     /**
      * The agent settings stored when the run first executed, used by every
-     * later execution (a value absent here follows the code or the default); absent before it,
-     * and for a run started before settings existed.
+     * later execution (a value absent here follows the code or the default); absent before it.
      */
     settings?: RunSettings;
     /** The conversation the run belongs to; set by the trusted conversation intake only, never by dispatch(). */

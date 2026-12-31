@@ -123,8 +123,11 @@ export const APP_ERROR_CODE = {
     PACKAGE_AGENT_FAILED: 'package_agent_failed',
 } as const;
 
+/** PostgreSQL's undefined_table. */
+export const MISSING_TABLE_SQLSTATE = '42P01';
+
 /** PostgreSQL's undefined_table and undefined_column. */
-export const SCHEMA_BEHIND_SQLSTATES: readonly string[] = ['42P01', '42703'];
+export const SCHEMA_BEHIND_SQLSTATES: readonly string[] = [MISSING_TABLE_SQLSTATE, '42703'];
 
 /** The authup realm (name or id) the server and dashboard clients live in, unless `AUTHUP_REALM` names another. */
 export const AUTHUP_REALM_DEFAULT = 'master';

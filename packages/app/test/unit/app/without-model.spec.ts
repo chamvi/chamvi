@@ -111,8 +111,10 @@ describePostgres('an agent without a model on a database', () => {
             READINESS_DELAY_MS: '0',
         };
 
-        // nothing is migrated yet: the start says it
-        expect(await build().app.check({ env })).toEqual({ issues: [] });
+        // nothing is migrated yet, so nothing can be set either
+        expect((await build().app.check({ env })).issues).toMatchObject([{ agent: 'ops', message: MESSAGE }]);
+        expect(await build().app.check({ env: { ...env, MODEL: 'fake/m' } })).toEqual({ issues: [] });
+        expect((await build().app.check({ env: { ...env, MODEL: 'gone/m' } })).issues).toMatchObject([{ agent: 'ops' }]);
 
         const first = build();
 
