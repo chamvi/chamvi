@@ -13,7 +13,7 @@ import type {
     SimpleAgent,
 } from '../../agent/types.ts';
 import type { IConversations } from '../../conversation/types.ts';
-import type { IModelResolver } from '../../model/types.ts';
+import type { IModelResolver, ModelRef } from '../../model/types.ts';
 import type { SkillContribution } from '../../skill/types.ts';
 import type { EngineContext } from '../context/types.ts';
 import type { IEngineConversations } from '../conversations/types.ts';
@@ -65,6 +65,8 @@ export type EngineRunnerContext = Pick<
     registry: Pick<EngineRegistryState, 'agents' | 'revisions'>;
     skills: IEngineSkills;
     settings: IEngineSettings;
+    /** The default model of agents without one. */
+    model?: ModelRef;
     /** Resolves string model refs. */
     models?: IModelResolver;
     /** The conversation capability, when the engine has one. */

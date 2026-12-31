@@ -182,22 +182,26 @@ describe('the model of a run', () => {
         const only = async (instance: IEngine, other: IEngine) => {
             await other.stop();
 
-            return (await w.run(instance)).settings?.model;
-        };
+            const { output, settings } = await w.run(instance);
 
-        expect(await only(none, own)).toBe('env/m');
-        expect(await only(own, none)).toBe('code/m');
+            return { output, settings };
+        };
+        const kept = (model: string) => ({ output: model, settings: { model } });
+        const followed = (model: string) => ({ output: model, settings: {} });
+
+        expect(await only(none, own)).toEqual(followed('env/m'));
+        expect(await only(own, none)).toEqual(followed('code/m'));
 
         await w.set('*', { model: 'star/m' });
-        expect(await only(none, own)).toBe('star/m');
-        expect(await only(own, none)).toBe('code/m');
+        expect(await only(none, own)).toEqual(kept('star/m'));
+        expect(await only(own, none)).toEqual(followed('code/m'));
 
         await w.set('ops', { model: 'set/m' });
-        expect(await only(none, own)).toBe('set/m');
-        expect(await only(own, none)).toBe('set/m');
+        expect(await only(none, own)).toEqual(kept('set/m'));
+        expect(await only(own, none)).toEqual(kept('set/m'));
 
         await w.set('ops', { model: null });
-        expect(await only(own, none)).toBe('code/m');
+        expect(await only(own, none)).toEqual(followed('code/m'));
         expect(w.calls).toEqual(['env/m', 'code/m', 'star/m', 'code/m', 'set/m', 'set/m', 'code/m']);
     });
 
@@ -239,6 +243,31 @@ describe('the model of a run', () => {
             settings: waiting.settings,
         });
         expect((await w.run(second)).settings).toEqual({ model: 'star/m', timeoutMs: 5 });
+    });
+
+    it.each([
+        ['the code', { model: 'old/m' }, undefined, { model: 'new/m' }, undefined],
+        ['the configured default', {}, 'old/m', {}, 'new/m'],
+    ])('follows %s over a deploy when no setting gave it, and takes no later setting', async (_name, before, oldDefault, after, newDefault) => {
+        const w = setup(['old/m']);
+        const tools = { ask };
+        const first = w.engine([modelAgent({ ...before, tools })], { model: oldDefault });
+        const waiting = await w.run(first);
+
+        expect(waiting).toMatchObject({ status: 'waiting', settings: {} });
+        await first.stop();
+        await w.set('ops', { model: 'set/m' });
+        await w.set('*', { model: 'star/m' });
+
+        // the deploy: another model, and the old provider is gone
+        const second = w.engine([modelAgent({ ...after, tools })], { model: newDefault, models: w.resolverOf(['new/m', 'set/m', 'star/m']) });
+
+        expect(await w.answer(second, waiting.id)).toMatchObject({
+            status: 'completed',
+            output: 'new/m',
+            settings: {},
+        });
+        expect(w.calls).toEqual(['old/m', 'new/m']);
     });
 
     it('is the code\'s for a run paused before settings existed, whatever is set now', async () => {
@@ -313,10 +342,15 @@ describe('the model of a run', () => {
         await w.set('ops', { model: 'set/m' });
         resolve.mockImplementation(() => mockModel([toolCall('look'), text('done')]));
 
-        const engine = w.engine([modelAgent({ model: 'code/m', tools: { look } })], { models });
+        const agent = modelAgent({ model: 'code/m', tools: { look } });
+        const engine = w.engine([agent], { models });
 
         expect((await w.run(engine)).status).toBe('completed');
-        expect(seen).toEqual(['star/m', 'set/m']);
+
+        // nothing kept: the code's
+        await w.set('ops', { model: null });
+        expect(await w.run(engine)).toMatchObject({ status: 'completed', settings: {} });
+        expect(seen).toEqual(['star/m', 'set/m', 'code/m']);
     });
 
     it('that does not resolve is refreshed once, then fails the run without a call to another model', async () => {
@@ -350,13 +384,16 @@ describe('the model of a run', () => {
     });
 
     it.each([
-        ['its own window over the code\'s context.contextWindow', 'set/m', 10_000, 1],
-        ['the code\'s context.contextWindow where the known one is larger', 'set/large', 10_000_000, 1],
-        ['no setting: the code\'s context.contextWindow alone', undefined, 10_000, 0],
-    ])('sets the window compaction works with: %s', async (_name, model, known, compactions) => {
+        ['its own window over the code\'s context.contextWindow', 'code/m', 'set/m', 10_000, 1],
+        ['the same without a model in the code', undefined, 'set/m', 10_000, 1],
+        ['the code\'s context.contextWindow where the known one is larger', 'code/m', 'set/large', 10_000_000, 1],
+        ['no setting: the code\'s context.contextWindow alone', 'code/m', undefined, 10_000, 0],
+        ['a setting that names the default model: the code\'s context.contextWindow alone', undefined, 'env/m', 10_000, 0],
+    ])('sets the window compaction works with: %s', async (_name, own, model, known, compactions) => {
         // a compaction is due at 9000 tokens of a 10 000 token window, and never of the declared one but in the second case
         const declared = known === 10_000 ? 1_000_000 : 10_000;
-        const { engine, services } = compactionEngine({ model: 'code/m', context: { contextWindow: declared, keepRecent: 2 } }, {
+        const { engine, services } = compactionEngine({ model: own, context: { contextWindow: declared, keepRecent: 2 } }, {
+            model: 'env/m',
             models: {
                 check() {},
                 resolve: () => mockModel([callTurn('big', 100), callTurn('small', 9000), text('done')]),

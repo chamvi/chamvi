@@ -5,7 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AGENT_SETTING_DEFAULT } from '@chamvi/core-kit';
 import type { AgentSettings, Run } from '@chamvi/core-kit';
 import type { Agent, ModelAgent, SimpleAgent } from '../../agent/types.ts';
 import { groupAgentSettings, resolveAgentSettings, toRunSettings } from '../../agent-setting/effective.ts';
@@ -37,12 +36,7 @@ export class EngineSettings implements IEngineSettings {
             return run;
         }
 
-        const stored = await this.read();
-        const settings = toRunSettings(resolveAgentSettings(agent, stored, this.ctx.model));
-        // a simple agent has no model setting, but resolveModel(ctx) in it takes the default
-        const model = agent.kind === 'simple' ? stored.get(AGENT_SETTING_DEFAULT)?.model : undefined;
-
-        return this.ctx.update(run.id, { settings: { ...settings, ...(model !== undefined && { model }) } });
+        return this.ctx.update(run.id, { settings: toRunSettings(agent, await this.read()) });
     }
 
     async modelOf(run: Run, agent: ModelAgent | SimpleAgent): Promise<ModelRef | undefined> {

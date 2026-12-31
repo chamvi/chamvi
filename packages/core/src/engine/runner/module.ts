@@ -149,6 +149,7 @@ export class EngineRunner implements IEngineRunner {
             agent,
             skills,
             model,
+            defaultModel: this.ctx.model,
             models: this.ctx.models,
             stepService: this.ctx.stepService,
             checkpointService: this.ctx.checkpointService,

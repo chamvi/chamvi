@@ -152,8 +152,8 @@ export type Run = {
      */
     agentRevision?: string;
     /**
-     * The agent settings the run's first execution found, used by every
-     * later one (a value absent here follows the code); absent before it,
+     * The agent settings stored when the run first executed, used by every
+     * later execution (a value absent here follows the code or the default); absent before it,
      * and for a run started before settings existed.
      */
     settings?: RunSettings;

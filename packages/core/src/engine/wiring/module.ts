@@ -194,6 +194,7 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
         registry: registry.state,
         skills,
         settings,
+        model: opts.model,
         models: opts.models,
         conversations,
         conversationOperations,

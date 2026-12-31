@@ -321,22 +321,22 @@ export class ExecutionCompaction {
 
 /**
  * The context window of the run's model. The agent's `context.contextWindow`
- * describes the model of its code: on another one it only lowers the known window.
+ * describes the model it has without a setting: on another one it only lowers
+ * the known window.
  */
 function runContextWindow({
     agent,
     model,
+    defaultModel,
     models,
 }: ExecuteContext): number | undefined {
-    const own = agent.definition.model;
-    const window = resolveContextWindow(agent, { model, models });
+    const declared = resolveContextWindow(agent, {});
 
-    if (own === undefined || own === model || typeof model !== 'string') {
-        return window;
+    if (typeof model !== 'string' || (declared !== undefined && model === (agent.definition.model ?? defaultModel))) {
+        return declared;
     }
 
     const known = models?.contextWindow?.(model);
-    const declared = agent.kind === 'model' && agent.definition.context ? agent.definition.context.contextWindow : undefined;
 
     return known !== undefined && declared !== undefined ? Math.min(known, declared) : known ?? declared;
 }

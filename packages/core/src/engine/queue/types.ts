@@ -35,8 +35,8 @@ export type RunQueueOptions = {
      * (it stays `queued`) before any claim.
      */
     prepareStart?: () => Promise<(run: Run) => boolean>;
-    /** Called once per scheduling pass that found queued runs: the run caps in force; without it those of the definitions. */
-    readRunCaps?: () => Promise<AgentRunCap>;
+    /** Called once per scheduling pass that found queued runs: the run caps in force. */
+    readRunCaps: () => Promise<AgentRunCap>;
     /**
      * Called right before a pass lists the queued runs; the returned function
      * gets that listing (also an empty one) once it is read.

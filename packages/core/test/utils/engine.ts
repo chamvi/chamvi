@@ -44,7 +44,7 @@ import type { ILimitService, LimitServiceContext } from '../../src/limit/index.t
 import { LimitService } from '../../src/limit/index.ts';
 import type { ILockService, LockServiceContext  } from '../../src/lock/index.ts';
 import { LockService } from '../../src/lock/index.ts';
-import type { AgentSettingServiceContext, IAgentSettingService } from '../../src/agent-setting/index.ts';
+import type { IAgentSettingService } from '../../src/agent-setting/index.ts';
 import { AgentSettingService } from '../../src/agent-setting/index.ts';
 import type { IRunService, RunServiceContext  } from '../../src/run/index.ts';
 import { RunService } from '../../src/run/index.ts';
@@ -99,8 +99,6 @@ export type TestServicesOptions = {
     conversationService?: (ctx: ConversationServiceContext) => IConversationService;
     /** Builds the limit service, e.g. a subclass that injects a fault. */
     limitService?: (ctx: LimitServiceContext) => ILimitService;
-    /** Builds the agent setting service, e.g. a subclass that counts reads. */
-    agentSettingService?: (ctx: AgentSettingServiceContext) => IAgentSettingService;
 };
 
 export function createTestServices(options: TestServicesOptions = {}): TestServiceSet {
@@ -123,8 +121,6 @@ export function createTestServices(options: TestServicesOptions = {}): TestServi
     const conversation: ConversationServiceContext = { repository: new MemoryConversationRepository({ registry }), clock };
     const limit: LimitServiceContext = { repository: new MemoryLimitRepository({ registry }), clock };
 
-    const agentSetting: AgentSettingServiceContext = { repository: new MemoryAgentSettingRepository({ registry }), clock };
-
     return {
         runService: options.runService?.(run) ?? new RunService(run),
         stepService: options.stepService?.(step) ?? new StepService(step),
@@ -138,7 +134,7 @@ export function createTestServices(options: TestServicesOptions = {}): TestServi
         connectionService: options.connectionService?.(connection) ?? new ConnectionService(connection),
         conversationService: options.conversationService?.(conversation) ?? new ConversationService(conversation),
         limitService: options.limitService?.(limit) ?? new LimitService(limit),
-        agentSettingService: options.agentSettingService?.(agentSetting) ?? new AgentSettingService(agentSetting),
+        agentSettingService: new AgentSettingService({ repository: new MemoryAgentSettingRepository({ registry }), clock }),
     };
 }
 

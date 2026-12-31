@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { AGENT_SETTING_DEFAULT, AGENT_SETTING_NAMES } from '@chamvi/core-kit';
+import { AGENT_SETTING_DEFAULT, AGENT_SETTING_NAMES, AgentSettingName } from '@chamvi/core-kit';
 import type { AgentSetting, AgentSettings, RunSettings } from '@chamvi/core-kit';
 import { DEFAULT_MAX_STEPS, DEFAULT_TIMEOUT_MS } from '../agent/constants.ts';
 import type { Agent } from '../agent/types.ts';
@@ -74,17 +74,22 @@ export function resolveAgentSettings(
     return Object.fromEntries(AGENT_SETTING_NAMES[agent.kind].map((name) => [name, every[name]]));
 }
 
-/** What a run keeps of them: the model string (an object cannot be stored) and the limits operators set. */
+/**
+ * What a run keeps: only values an operator stored, so the rest follows the
+ * code and the configured default, also over a deploy.
+ */
 export function toRunSettings({
-    model,
-    maxSteps,
-    maxTokens,
-    timeoutMs,
-}: EffectiveAgentSettings): RunSettings {
+    kind,
+    name,
+    definition,
+}: Agent, stored: ReadonlyMap<string, AgentSettings>): RunSettings {
+    const settings = stored.get(name) ?? {};
+    const model = definition.model === undefined ? stored.get(AGENT_SETTING_DEFAULT)?.model : undefined;
+    // a cap is about starting runs, not about one
+    const names = AGENT_SETTING_NAMES[kind].filter((key) => key !== AgentSettingName.CONCURRENCY_MAX_RUNS && settings[key] !== undefined);
+
     return {
-        ...(typeof model?.value === 'string' && { model: model.value }),
-        ...(maxSteps?.source === 'setting' && { maxSteps: maxSteps.value }),
-        ...(maxTokens?.source === 'setting' && { maxTokens: maxTokens.value }),
-        ...(timeoutMs?.source === 'setting' && { timeoutMs: timeoutMs.value }),
+        ...(model !== undefined && { model }),
+        ...Object.fromEntries(names.map((key) => [key, settings[key]])),
     };
 }

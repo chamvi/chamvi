@@ -12,8 +12,6 @@ import type { Run } from '@chamvi/core-kit';
 import type { AgentRunCap } from '../settings/types.ts';
 import type { RunQueueOptions } from './types.ts';
 
-const definitionCap: AgentRunCap = ({ definition }) => definition.concurrencyMaxRuns;
-
 function hasCaps(agent: Agent, capOf: AgentRunCap): boolean {
     return typeof capOf(agent) === 'number' ||
         (agent.definition.channels ?? []).some((subscription) => typeof subscription.concurrencyMaxRuns === 'number');
@@ -24,7 +22,8 @@ export async function admitRun(
     opts: RunQueueOptions,
     run: Run,
     start: (candidate: Run) => Promise<Run | undefined>,
-    { mayStart, capOf = definitionCap }: { mayStart?: (candidate: Run) => boolean; capOf?: AgentRunCap } = {},
+    capOf: AgentRunCap,
+    mayStart?: (candidate: Run) => boolean,
 ): Promise<Run | undefined> {
     const registered = opts.getAgent(run.agent);
 

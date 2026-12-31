@@ -28,12 +28,17 @@ export type EngineSettingsContext = Pick<EngineContext, 'agentSettingService' | 
 export interface IEngineSettings {
     /** What applies to a new run of each agent, by name; one store read, none without the service. */
     effective(agents: readonly Agent[]): Promise<Map<string, EffectiveAgentSettings>>;
-    /** The run caps in force now; one store read, none without the service. */
+    /**
+     * The run caps in force now; one store read, none without the service.
+     * Read per scheduling pass, so a changed cap applies from each replica's next one.
+     */
     readRunCaps(): Promise<AgentRunCap>;
     /**
-     * The run with the settings it keeps: read and stored by its first
-     * execution, left as they are by every later one. A run with a checkpoint
-     * and none stored started before it could keep any: it follows the code.
+     * The run with the settings it keeps: the stored ones its first execution
+     * reads, left as they are by every later one (`{}` too). What no setting
+     * gave follows the code and the default, also over a deploy. A run with a
+     * checkpoint and none stored started before it could keep any: it follows
+     * the code.
      */
     pin(run: Run, agent: ModelAgent | SimpleAgent): Promise<Run>;
     /**

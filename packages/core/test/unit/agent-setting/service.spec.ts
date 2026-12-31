@@ -189,13 +189,12 @@ describe('AgentSettingService', () => {
         ['triager', [{ name: 'model', value: 'p/m' }, { name: 'model', value: 'p/n' }]],
         ['triager', [{ name: 'maxSteps', value: 3 }, { name: 'model', value: 'gpt-5' }]],
         [AGENT_SETTING_DEFAULT, [{ name: 'maxSteps', value: 3 }]],
-        [AGENT_SETTING_DEFAULT, [{ name: 'maxSteps', value: null }]],
     ])('refuses the changes of %s: %j', async (agent, changes) => {
         await expect(settings.save(agent, changes)).rejects.toBeInstanceOf(ValidationError);
         expect(await settings.find()).toEqual([]);
     });
 
-    it('leaves out a stored setting this version cannot read, reports it once and lets a save replace it', async () => {
+    it('leaves out a stored setting this version cannot read, reports it once and lets a save replace or reset it', async () => {
         const insert = (record: Record<string, unknown>) => repository.save(repository.create({
             agent: 'triager',
             updatedAt: new Date(0),
@@ -222,6 +221,11 @@ describe('AgentSettingService', () => {
         expect(String(errors[0])).not.toContain('many');
 
         expect(await settings.save('triager', [{ name: 'maxSteps', value: 3 }])).toMatchObject([{ name: 'maxSteps', value: 3 }]);
+
+        // a name this version does not know can only be reset
+        await expect(settings.save('triager', [{ name: 'temperature', value: 2 }])).rejects.toBeInstanceOf(ValidationError);
+        await settings.save('triager', [{ name: 'temperature', value: null }]);
+        expect(await repository.findOneBy({ id: '1' })).toBeNull();
     });
 
     it('a conflict is agent_setting_changed, answered 409', () => {

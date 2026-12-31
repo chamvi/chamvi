@@ -159,7 +159,7 @@ export class RunQueue {
         }
 
         const mayStart = await this.opts.prepareStart?.();
-        const capOf = await this.opts.readRunCaps?.();
+        const capOf = await this.opts.readRunCaps();
 
         for (const run of queued) {
             if (this.halted || this.running.size >= this.opts.concurrencyMaxRuns) {
@@ -170,7 +170,7 @@ export class RunQueue {
                 continue;
             }
 
-            const started = await admitRun(this.opts, run, (candidate) => this.tryStart(candidate), { mayStart, capOf });
+            const started = await admitRun(this.opts, run, (candidate) => this.tryStart(candidate), capOf, mayStart);
 
             if (!started) {
                 continue;
