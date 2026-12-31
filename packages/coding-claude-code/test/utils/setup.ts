@@ -5,12 +5,12 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { 
-    chmod, 
-    mkdir, 
-    mkdtemp, 
-    rm, 
-    writeFile, 
+import {
+    chmod,
+    mkdir,
+    mkdtemp,
+    rm,
+    writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -89,9 +89,9 @@ export async function runTask({
             name: 'coder',
             budget: { timeoutMs },
             tools: codingTaskTools(manager, claudeCode({
-                model: 'claude/claude-x', 
-                clock, 
-                ...options, 
+                model: 'claude/claude-x',
+                clock,
+                ...options,
             })),
             run: async (_, ctx) => {
                 await manager.acquire(ctx.run.runId, { repo: fixture.url });

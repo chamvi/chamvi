@@ -53,9 +53,9 @@ export class ClaudeCodeBackend implements ICodingBackend {
 
     async code(task: CodingTask): Promise<CodingResult> {
         const {
-            workspace, 
-            context, 
-            budget, 
+            workspace,
+            context,
+            budget,
         } = task;
         const signal = task.signal ?? context.run.signal;
         const instructions = await readRepositoryInstructions(workspace, undefined, { signal });
@@ -105,9 +105,9 @@ export class ClaudeCodeBackend implements ICodingBackend {
 
     protected async run(
         {
-            workspace, 
-            task, 
-            budget, 
+            workspace,
+            task,
+            budget,
         }: CodingTask,
         { url, token }: RunTokenHandle,
         system: string,

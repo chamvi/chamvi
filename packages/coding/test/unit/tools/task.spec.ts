@@ -52,9 +52,9 @@ function fakeBackend(): ICodingBackend & { tasks: CodingTask[] } {
             await task.workspace.writeFile('made.txt', 'made\n');
 
             return {
-                status: 'done', 
-                summary: 'made it', 
-                diff: await workspaceDiff(task.workspace, { signal }), 
+                status: 'done',
+                summary: 'made it',
+                diff: await workspaceDiff(task.workspace, { signal }),
             };
         },
     };
@@ -67,9 +67,9 @@ describe('coding_task', () => {
         const result = await callTool(codingTaskTools(s.manager, backend), 'coding_task', { task: 'make a file' }, context);
 
         expect(result).toEqual({
-            status: 'done', 
-            summary: 'made it', 
-            diff: expect.stringContaining('+made'), 
+            status: 'done',
+            summary: 'made it',
+            diff: expect.stringContaining('+made'),
         });
         expect(backend.tasks).toHaveLength(1);
         expect(backend.tasks[0]).toMatchObject({ task: 'make a file', workspace: { id: s.workspace.id } });

@@ -88,14 +88,14 @@ export async function startGatewayApp(options: GatewayAppOptions) {
         keyring,
         providers: {
             claude: {
-                type: 'anthropic', 
-                apiKey: KEY, 
-                baseURL: fake.url, 
+                type: 'anthropic',
+                apiKey: KEY,
+                baseURL: fake.url,
             },
             other: {
-                type: 'anthropic', 
-                apiKey: KEY, 
-                baseURL: fake.url, 
+                type: 'anthropic',
+                apiKey: KEY,
+                baseURL: fake.url,
             },
             gpt: { type: 'openai-compatible', baseURL: fake.url },
         },
@@ -119,18 +119,18 @@ export async function startGatewayApp(options: GatewayAppOptions) {
             configModule({
                 clock,
                 logger: createLogger({
-                    level: 'debug', 
-                    clock, 
-                    write: (line) => void lines.push(line), 
-                }), 
+                    level: 'debug',
+                    clock,
+                    write: (line) => void lines.push(line),
+                }),
             }),
             memoryStoreModule({ registry }),
             staticTokensModule({
                 tokens: [{
-                    value: 'operator-token-0123456789', 
-                    id: 'ops', 
-                    permissions: '*', 
-                }], 
+                    value: 'operator-token-0123456789',
+                    id: 'ops',
+                    permissions: '*',
+                }],
             }),
             engineModule(),
             modelGatewayModule({ env }),
@@ -139,9 +139,13 @@ export async function startGatewayApp(options: GatewayAppOptions) {
     });
     const engine = harness.container.resolve(AppToken.ENGINE);
 
-    /** Runs `work` with a token inside a run; resolves the settled run. */
-    const run = async (work: Work, given: Partial<RunTokenOptions> = {}) => {
+    /** What the next execution of a run does here. */
+    const next = (work: Work, given: Partial<RunTokenOptions> = {}) => {
         works.push({ work, options: given });
+    };
+    /** Runs `work` with a token inside a run; resolves the run. */
+    const run = async (work: Work, given?: Partial<RunTokenOptions>) => {
+        next(work, given);
 
         const { runId } = await engine.dispatch({
             agent: 'coder',
@@ -163,6 +167,7 @@ export async function startGatewayApp(options: GatewayAppOptions) {
         registry,
         lines,
         stop: () => harness.stop(),
+        next,
         run,
         /** As `run()`, but throws what `work` threw: a failed expectation must not end as a failed run. */
         inRun: async (work: Work, given?: Partial<RunTokenOptions>) => {
@@ -209,9 +214,9 @@ export function call({ url, token }: Pick<RunTokenHandle, 'url' | 'token'>, opti
     return fetch(`${url}${path}`, {
         method: 'POST',
         headers: {
-            'content-type': 'application/json', 
-            'x-api-key': token, 
-            ...headers, 
+            'content-type': 'application/json',
+            'x-api-key': token,
+            ...headers,
         },
         body: typeof body === 'string' ? body : JSON.stringify(body),
         ...(signal && { signal }),

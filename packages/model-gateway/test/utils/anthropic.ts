@@ -27,10 +27,10 @@ export type FakeAnthropic = {
 };
 
 export const START_USAGE = {
-    input_tokens: 10, 
-    cache_creation_input_tokens: 20, 
-    cache_read_input_tokens: 30, 
-    output_tokens: 1, 
+    input_tokens: 10,
+    cache_creation_input_tokens: 20,
+    cache_read_input_tokens: 30,
+    output_tokens: 1,
 };
 
 export function event(type: string, data: object): string {
@@ -50,9 +50,9 @@ export function answerWhole(response: ServerResponse, { path, body }: AnthropicR
 
     if (body.stream) {
         response.writeHead(200, {
-            'content-type': 'text/event-stream; charset=utf-8', 
-            'request-id': 'req_1', 
-            'x-internal': 'host-7', 
+            'content-type': 'text/event-stream; charset=utf-8',
+            'request-id': 'req_1',
+            'x-internal': 'host-7',
         });
         response.end(START + DELTA + END);
 

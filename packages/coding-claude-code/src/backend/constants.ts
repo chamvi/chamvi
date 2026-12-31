@@ -26,9 +26,9 @@ export const RESULT_SCHEMA = JSON.stringify({
     type: 'object',
     properties: {
         status: {
-            type: 'string', 
-            enum: ['done', 'stuck'], 
-            description: 'done: the task is solved and checked. stuck: it is not.', 
+            type: 'string',
+            enum: ['done', 'stuck'],
+            description: 'done: the task is solved and checked. stuck: it is not.',
         },
         summary: { type: 'string', description: 'What you changed and how you checked it, or what kept you from it. At most 20 lines.' },
     },

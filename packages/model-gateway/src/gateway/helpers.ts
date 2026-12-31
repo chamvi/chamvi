@@ -14,9 +14,9 @@ export function sha256(text: string): string {
 
 /** The scopes the uses of a token id are counted in. */
 export function usageScopes(id: string): {
-    input: string; 
-    output: string; 
-    requests: string 
+    input: string;
+    output: string;
+    requests: string
 } {
     return {
         input: `model-gateway:${id}:input`,
@@ -28,9 +28,9 @@ export function usageScopes(id: string): {
 /** An error in the vendor's format, so its clients show the text. */
 export function errorResult(status: number, message: string, headers: Record<string, string> = {}): HttpRouteResult {
     const type = {
-        403: 'permission_error', 
-        404: 'not_found_error', 
-        429: 'rate_limit_error', 
+        403: 'permission_error',
+        404: 'not_found_error',
+        429: 'rate_limit_error',
     }[status] ?? 'api_error';
 
     return {

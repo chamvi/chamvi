@@ -74,10 +74,10 @@ export class ModelGateway implements IModelGateway {
 
     async issue(ctx: Pick<ToolContext, 'run'>, options: RunTokenOptions): Promise<RunTokenHandle> {
         const {
-            keyring, 
-            limitService, 
-            clock, 
-            url, 
+            keyring,
+            limitService,
+            clock,
+            url,
         } = this.options;
         const {
             provider,
@@ -246,6 +246,8 @@ export class ModelGateway implements IModelGateway {
                 body,
                 signal,
             });
+            // gone meanwhile: nobody reads the answer, and no abort event follows
+            signal.throwIfAborted();
         } catch (error) {
             return this.fail(error, signal, settle);
         }

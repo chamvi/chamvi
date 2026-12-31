@@ -11,7 +11,9 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
+import { issueRunToken } from '@chamvi/model-gateway';
 import type { RunTokenHandle } from '@chamvi/model-gateway';
 import { startAnthropic } from '../../utils/anthropic.ts';
 import type { FakeAnthropic } from '../../utils/anthropic.ts';
@@ -98,9 +100,9 @@ describe('run token', () => {
 
     it('is refused once its run is cancelled, also while this replica still executes it', async () => {
         const replica = await startGatewayApp({
-            fake, 
-            registry: app.registry, 
-            keyring: app.keyring, 
+            fake,
+            registry: app.registry,
+            keyring: app.keyring,
         });
 
         try {
@@ -124,11 +126,11 @@ describe('run token', () => {
         expect(fake.requests).toHaveLength(0);
     });
 
-    it('is refused once its tokens are used, on another replica and for a second token of the call too', async () => {
+    it('is refused once its tokens are used, on another replica too', async () => {
         const replica = await startGatewayApp({
-            fake, 
-            registry: app.registry, 
-            keyring: app.keyring, 
+            fake,
+            registry: app.registry,
+            keyring: app.keyring,
         });
 
         try {
@@ -141,6 +143,64 @@ describe('run token', () => {
                     'The run token has used all its tokens.',
                 );
             }, { maxTokens: 67 });
+        } finally {
+            await replica.stop();
+        }
+    });
+
+    it('shares its limit with the next token of the call, but is closed on its own', async () => {
+        await app.inRun(async (first, ctx) => {
+            await (await call(first)).text();
+            await first.close();
+
+            const second = await issueRunToken(ctx, {
+                provider: 'claude',
+                models: ['claude-x'],
+                maxTokens: 68,
+                ttlMs: 60_000,
+            });
+
+            expect(await second.usage()).toEqual({ inputTokens: 0, outputTokens: 0 });
+            await (await call(second)).text();
+            expect(await second.usage()).toEqual({ inputTokens: 60, outputTokens: 7 });
+            await expectRefused(await call(second), 'The run token has used all its tokens.');
+        });
+    });
+
+    it('keeps its limit when the call runs again after its replica stopped', async () => {
+        const replica = await startGatewayApp({
+            fake,
+            registry: app.registry,
+            keyring: app.keyring,
+        });
+
+        try {
+            const again = Promise.withResolvers<void>();
+
+            replica.next(async (handle) => {
+                try {
+                    await expectRefused(await call(handle), 'The run token has used all its tokens.');
+                    again.resolve();
+                } catch (error) {
+                    again.reject(error);
+                }
+            }, { maxTokens: 67 });
+
+            let drained: Promise<unknown> | undefined;
+
+            await app.run(async (handle, ctx) => {
+                await (await call(handle)).text();
+
+                drained = app.engine.drain({ timeoutMs: 1 });
+                await vi.waitFor(() => {
+                    app.clock.advance(1);
+                    expect(ctx.run.signal.aborted).toBe(true);
+                });
+            }, { maxTokens: 67 });
+
+            await drained;
+            await replica.engine.recover();
+            await again.promise;
         } finally {
             await replica.stop();
         }

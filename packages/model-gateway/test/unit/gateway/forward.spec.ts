@@ -73,17 +73,17 @@ describe('forwarding', () => {
         });
 
         const [{
-            path, 
-            headers, 
-            body, 
+            path,
+            headers,
+            body,
         }] = fake.requests as [FakeAnthropic['requests'][number]];
 
         expect(path).toBe('/v1/messages');
         expect(body).toEqual(REQUEST);
         expect(headers).toMatchObject({
-            'x-api-key': KEY, 
-            'anthropic-beta': 'effort-2025-11-24', 
-            'content-type': 'application/json', 
+            'x-api-key': KEY,
+            'anthropic-beta': 'effort-2025-11-24',
+            'content-type': 'application/json',
         });
         expect(headers).not.toHaveProperty('x-stainless-os');
         expect(headers).not.toHaveProperty('authorization');
@@ -175,9 +175,9 @@ describe('forwarding', () => {
     it('passes a 429 of the provider on with its Retry-After, and counts nothing', async () => {
         fake.answer = (response) => {
             response.writeHead(429, {
-                'content-type': 'application/json', 
-                'retry-after': '17', 
-                'x-org': 'acme', 
+                'content-type': 'application/json',
+                'retry-after': '17',
+                'x-org': 'acme',
             })
                 .end(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: `slow down ${KEY}` } }));
         };

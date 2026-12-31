@@ -80,9 +80,9 @@ describe('modelGatewayModule', () => {
         [undefined, 'http://localhost:3000', 0],
     ])('with the sandbox %s at %s warns %i times', async (provider, url, times) => {
         expect((await start({
-            ...KEYS, 
-            SANDBOX_PROVIDER: provider, 
-            PUBLIC_URL: url, 
+            ...KEYS,
+            SANDBOX_PROVIDER: provider,
+            PUBLIC_URL: url,
         })).warnings).toHaveLength(times);
         expect((await start({
             ...KEYS,

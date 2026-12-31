@@ -28,9 +28,9 @@ describe('claudeCode()', () => {
         const outcome = await runTask({ claude: `echo b >> a.txt\n${DONE}` });
 
         expect(outcome.result).toEqual({
-            status: 'done', 
-            summary: 'did it', 
-            diff: expect.stringContaining('+b'), 
+            status: 'done',
+            summary: 'did it',
+            diff: expect.stringContaining('+b'),
         });
         expect(outcome.run).toMatchObject({ status: 'completed', usage: { inputTokens: 40, outputTokens: 2 } });
         // closed before the count is read
@@ -87,9 +87,9 @@ describe('claudeCode()', () => {
         ['the image has no CLI', '', 'use ghcr.io/chamvi/sandbox-claude-code'],
     ])('is stuck, with the reason and the diff, when %s', async (_, claude, reason) => {
         const {
-            result, 
-            calls, 
-            run, 
+            result,
+            calls,
+            run,
         } = await runTask({ claude: claude && `echo b >> a.txt\n${claude}` });
 
         expect(result).toMatchObject({ status: 'stuck', summary: expect.stringContaining(reason) });
@@ -106,9 +106,9 @@ describe('claudeCode()', () => {
 
         expect(issued).toMatchObject([{ ttlMs: 31_000 }]);
         expect(result).toMatchObject({
-            status: 'stuck', 
-            summary: expect.stringContaining('did not finish'), 
-            diff: expect.stringContaining('+b'), 
+            status: 'stuck',
+            summary: expect.stringContaining('did not finish'),
+            diff: expect.stringContaining('+b'),
         });
     });
 

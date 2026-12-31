@@ -62,9 +62,9 @@ describe('body rules', () => {
         const body = {
             ...REQUEST,
             system: [{
-                type: 'text', 
-                text: 'You are an agent.', 
-                cache_control: { type: 'ephemeral' }, 
+                type: 'text',
+                text: 'You are an agent.',
+                cache_control: { type: 'ephemeral' },
             }],
             messages: [
                 {
@@ -72,29 +72,29 @@ describe('body rules', () => {
                     content: [{ type: 'text', text: 'go' }, {
                         type: 'image',
                         source: {
-                            type: 'base64', 
-                            media_type: 'image/png', 
-                            data: 'AA==', 
-                        }, 
-                    }], 
+                            type: 'base64',
+                            media_type: 'image/png',
+                            data: 'AA==',
+                        },
+                    }],
                 },
                 {
-                    role: 'system', 
-                    content: [], 
-                    output_config: { effort: 'medium' }, 
+                    role: 'system',
+                    content: [],
+                    output_config: { effort: 'medium' },
                 },
                 {
                     role: 'assistant',
                     content: [{
-                        type: 'thinking', 
-                        thinking: '', 
-                        signature: 's', 
+                        type: 'thinking',
+                        thinking: '',
+                        signature: 's',
                     }, {
                         type: 'tool_use',
                         id: 't1',
                         name: 'Bash',
                         input: { command: 'ls', type: 'server' },
-                    }], 
+                    }],
                 },
                 {
                     role: 'user',
@@ -104,18 +104,18 @@ describe('body rules', () => {
                         content: [{
                             type: 'document',
                             source: {
-                                type: 'text', 
-                                media_type: 'text/plain', 
-                                data: 'x', 
-                            }, 
+                                type: 'text',
+                                media_type: 'text/plain',
+                                data: 'x',
+                            },
                         }],
-                    }], 
+                    }],
                 },
             ],
             tools: [{ name: 'Bash', input_schema: { type: 'object' } }, {
-                type: 'custom', 
-                name: 'Read', 
-                input_schema: { type: 'object' }, 
+                type: 'custom',
+                name: 'Read',
+                input_schema: { type: 'object' },
             }],
             metadata: { user_id: 'x' },
             thinking: { type: 'adaptive' },
@@ -145,10 +145,10 @@ describe('body rules', () => {
         ['an unknown field of a message', {
             ...REQUEST,
             messages: [{
-                role: 'user', 
-                content: 'x', 
-                tools: [], 
-            }], 
+                role: 'user',
+                content: 'x',
+                tools: [],
+            }],
         }, CONTENT],
         ['no messages', { ...REQUEST, messages: undefined }, CONTENT],
         ['no max_tokens', { ...REQUEST, max_tokens: undefined }, MAX],

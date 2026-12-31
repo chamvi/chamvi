@@ -38,9 +38,9 @@ export function isOutOfTokens({ maxTokens }: Budget, { inputTokens, outputTokens
 
 /** Aborts after `ms` on the given clock (so tests can drive it); call `clear` when done. */
 export function timeoutSignal(clock: IClock, ms: number): {
-    signal: AbortSignal; 
-    expiresAt: Date; 
-    clear(): void 
+    signal: AbortSignal;
+    expiresAt: Date;
+    clear(): void;
 } {
     const controller = new AbortController();
     const expiresAt = new Date(clock.now() + ms);

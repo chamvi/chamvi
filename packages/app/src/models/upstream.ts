@@ -35,9 +35,9 @@ function toModelUpstream(provider: ModelProviderInput): ModelUpstream {
 
             // a followed redirect would carry the key to any host
             return send(`${baseURL}${path}`, {
-                ...init, 
-                headers, 
-                redirect: 'manual', 
+                ...init,
+                headers,
+                redirect: 'manual',
             });
         },
     };
