@@ -80,7 +80,9 @@ describe('public api', () => {
             'READ_MAX_CHARS',
             'READ_MAX_LINES',
             'SEARCH_MAX_RESULTS',
+            'codingTaskTools',
             'codingTools',
+            'workspaceDiff',
         ]);
     });
 

@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { ToolContext } from '@chamvi/core';
 import type { IWorkspace } from '@chamvi/sandbox';
 
 export type CodingBudget = {
@@ -18,6 +19,8 @@ export type CodingTask = {
     workspace: IWorkspace;
     /** What to do, in plain language. */
     task: string;
+    /** The context of the tool call the task runs in, e.g. to issue a run token or report usage. */
+    context: ToolContext;
     budget?: CodingBudget;
     signal?: AbortSignal;
 };
@@ -26,7 +29,7 @@ export type CodingResult = {
     /** `done` when the task is solved, `stuck` when the backend gave up. */
     status: 'done' | 'stuck';
     summary: string;
-    /** The workspace's changes as a unified diff. */
+    /** The workspace's changes since its checkout as a unified diff (`workspaceDiff()`). */
     diff: string;
 };
 

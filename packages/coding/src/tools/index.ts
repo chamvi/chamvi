@@ -13,5 +13,7 @@ export {
     READ_MAX_LINES,
     SEARCH_MAX_RESULTS,
 } from './constants.ts';
+export { workspaceDiff } from './diff.ts';
 export * from './module.ts';
+export { codingTaskTools } from './task.ts';
 export * from './types.ts';
