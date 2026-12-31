@@ -207,7 +207,6 @@ describe('process limit', () => {
 
     it('starts a waiting command when another one ends, and drops a cancelled one', async () => {
         const pool = new InterpreterPool();
-        const before = children();
         const start = (job: InterpreterJob) => {
             const controller = new AbortController();
             const result = pool.run(job, { timeoutMs: 30_000, signal: controller.signal });
@@ -217,6 +216,11 @@ describe('process limit', () => {
 
             return { result, cancel: () => controller.abort(new Error('cancelled')) };
         };
+        const noneLeft = () => vi.waitFor(() => expect(children()).toBe(0), { timeout: 5_000 });
+
+        // the handles of an earlier test close a moment after its processes ended
+        await noneLeft();
+
         const running = Array.from({ length: FILES_MAX_PROCESSES }, () => start(ENDLESS));
         const cancelled = start(ENDLESS);
         const next = start({
@@ -227,11 +231,11 @@ describe('process limit', () => {
         });
 
         try {
-            expect(children()).toBe(before + FILES_MAX_PROCESSES);
+            expect(children()).toBe(FILES_MAX_PROCESSES);
 
             cancelled.cancel();
             await expect(cancelled.result).rejects.toThrow('cancelled');
-            expect(children()).toBe(before + FILES_MAX_PROCESSES);
+            expect(children()).toBe(FILES_MAX_PROCESSES);
 
             running[0]!.cancel();
             expect(await next.result).toMatchObject({ exitCode: 0, stdout: 'hi\n' });
@@ -244,11 +248,11 @@ describe('process limit', () => {
         }
 
         // every slot is free again
-        expect(children()).toBe(before);
+        await noneLeft();
 
         const again = Array.from({ length: FILES_MAX_PROCESSES }, () => start(ENDLESS));
 
-        expect(children()).toBe(before + FILES_MAX_PROCESSES);
+        expect(children()).toBe(FILES_MAX_PROCESSES);
         again.forEach(({ cancel }) => cancel());
         await Promise.allSettled(again.map(({ result }) => result));
     }, 15_000);
