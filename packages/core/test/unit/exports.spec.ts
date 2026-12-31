@@ -303,6 +303,7 @@ describe('public api', () => {
         'pinnedLookup',
         'resolveHostAddresses',
         'resolveConnection',
+        'rewrapConnectionKeys',
         'declareConnection',
         'storedConnectionAccount',
         'storedConnectionFields',

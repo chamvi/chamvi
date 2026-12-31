@@ -13,7 +13,7 @@ import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
 import type { DataSource } from 'typeorm';
 import { APP_ERROR_CODE, AppToken, ModuleName } from '../../module/constants.ts';
-import { throwIfStopped } from '../../module/helpers/index.ts';
+import { databaseModeOf, throwIfStopped } from '../../module/helpers/index.ts';
 import type { AppContext } from '../../module/types.ts';
 import {
     MEMORY_CONVERSATION_WARNING,
@@ -58,7 +58,7 @@ export class StoreModule implements IModule {
         const logger = container.resolve(AppToken.LOGGER);
 
         const url = this.options.url ?? config.store.url;
-        const migrate = context.mode === 'migrate' || config.store.migrate;
+        const migrate = databaseModeOf(context) === 'migrate' || config.store.migrate;
 
         if (this.options.dataSource) {
             if (!this.options.dataSource.isInitialized) {

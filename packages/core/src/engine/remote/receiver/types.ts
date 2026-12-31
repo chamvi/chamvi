@@ -14,4 +14,12 @@ export interface IEnginePeerReceiver {
      * throws (a failure reaches onError).
      */
     onRunEvent(run: Run): void;
+    /**
+     * The approvals pending in the `waiting` runs `listed` (one tick) and not
+     * past their expiry: each notification to a calling peer's `approvals`
+     * destination that has no recorded effect is sent again, one after another
+     * in one detached pass. A call while a pass runs does nothing: the next
+     * tick lists what is left.
+     */
+    retryNotifications(listed: readonly Run[], now: number): void;
 }

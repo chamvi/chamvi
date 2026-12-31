@@ -12,6 +12,7 @@ import {
 } from '@chamvi/core';
 import { http } from '@chamvi/http';
 import { ControllableClock, textModel } from '@chamvi/test-kit';
+import * as orkos from 'orkos';
 import type { IModule } from 'orkos';
 import {
     afterEach,
@@ -30,6 +31,7 @@ import {
     storeModule,
 } from '@chamvi/app';
 import type { IApp } from '@chamvi/app';
+import { toSetupError } from '../../../src/app/helpers.ts';
 import {
     TOKENS,
     recording,
@@ -210,6 +212,39 @@ describe('App.start', () => {
 
         expect(error).toBeInstanceOf(InvalidAgentDefinitionError);
         expect(error.message).toContain(needle);
+    });
+
+    it('takes a module graph error of another orkos copy as one, never its plain JSON form', async () => {
+        const copy = await import(/* @vite-ignore */ `${import.meta.resolve('orkos')}?copy`) as typeof orkos;
+        const error = new copy.ApplicationError({ message: 'Module "x" is not registered', code: 'MODULE_NOT_FOUND' });
+        const plain = JSON.parse(JSON.stringify(error));
+
+        expect(error).not.toBeInstanceOf(orkos.ApplicationError);
+        expect(toSetupError(error)).toEqual(new InvalidAgentDefinitionError('Module "x" is not registered'));
+        expect(toSetupError(plain)).toBe(plain);
+    });
+
+    it('keeps the start error when a teardown after it fails too, and logs that one', async () => {
+        const failure = new Error('start failed');
+        const clock = new ControllableClock(new Date('2026-10-21T00:00:00Z'));
+        const logger = createRecordingLogger(clock);
+        const app = track(createApp({
+            agents: [agent],
+            modules: [configModule({ clock, logger }), {
+                name: 'broken',
+                setup: async () => undefined,
+                async onReady() {
+                    throw failure;
+                },
+                async teardown() {
+                    throw new Error('teardown failed');
+                },
+            }],
+        }));
+        const { env } = await envFor();
+
+        expect(await rejectionOf(app.start({ env }))).toBe(failure);
+        expect(logger.lines.filter((line) => line.includes('teardown failed'))).toHaveLength(1);
     });
 
     describe('a configuration error found in onReady starts nothing', () => {

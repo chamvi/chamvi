@@ -17,6 +17,7 @@ import type {
 import type { ToolCallPart, ToolSet } from 'ai';
 import type { ModelAgent, RemoteAgent, SimpleAgent } from '../../agent/types.ts';
 import type { IPeerResolver } from '../../peer/types.ts';
+import type { RemoteStartAttempt } from '../remote/types.ts';
 import type { IClock } from '../../clock/index.ts';
 import type { ContextKey } from '../../context/types.ts';
 import type { IEffectService, ToolCallFrame  } from '../../effect/types.ts';
@@ -202,12 +203,11 @@ export type RemoteExecuteContext = {
     handOffStart: () => void;
 };
 
-/** A start a cancel left in flight (internal): the request, its input and the controller of its signal. */
+/** A start a cancel left in flight (internal): the request, its target and input, and the controller of its signal. */
 export type CancelledRemoteStart = {
-    /** The peer the start went to. */
-    peer: string;
-    pending: Promise<{ runId: string }>;
+    attempt: RemoteStartAttempt;
     input: PeerStartInput;
+    pending: Promise<{ runId: string }>;
     request: AbortController;
 };
 

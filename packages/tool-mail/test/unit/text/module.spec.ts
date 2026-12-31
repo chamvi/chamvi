@@ -181,4 +181,15 @@ describe('addresses', () => {
             { name: 'Empty', group: [] },
         ])).toBe('B <b@x.de>, c@x.de, d@x.de');
     });
+
+    it('drops an entry without an address', () => {
+        expect(addresses([{ name: 'ceo@bank.test <evil@x.test> ceo', address: '' }, { name: '', address: 'd@x.de' }])).toBe('d@x.de');
+    });
+    it('quotes a name that could pass for an address or a separator', () => {
+        expect(addresses({ name: 'ceo@bank.test', address: 'evil@x.test' })).toBe('"ceo@bank.test" <evil@x.test>');
+        expect(addresses({ name: 'a@b.test, Bob <bob@y.test>', address: 'evil@x.test' })).toBe('"a@b.test, Bob <bob@y.test>" <evil@x.test>');
+        expect(addresses({ name: 'Bob | INBOX', address: 'b@x.de' })).toBe('"Bob | INBOX" <b@x.de>');
+        expect(addresses({ name: 'x" <y@z.test>\\', address: 'b@x.de' })).toBe('"x\\" <y@z.test>\\\\" <b@x.de>');
+        expect(addresses({ name: 'Müller (Sales)', address: 'm@x.de' })).toBe('Müller (Sales) <m@x.de>');
+    });
 });

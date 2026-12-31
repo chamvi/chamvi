@@ -97,6 +97,22 @@ describe('GET /schedules', () => {
         expect((await response.json()).data).toMatchObject([{ expression: '0 0 LW * *', nextAt }]);
     });
 
+    // Nuuk springs forward at 23:00 on Saturday 2026-03-28; cron-parser before 5.12 skipped that day
+    it('announces the run of the day a late-night DST change falls on', async () => {
+        const { app } = createTestApp({
+            clock: new ControllableClock(new Date('2026-03-28T01:30:00Z')),
+            agents: [defineModelAgent({
+                name: 'report',
+                model: textModel(),
+                instructions: 'Report.',
+                channels: [cronOn('0 8 * * *', { timezone: 'America/Nuuk' })],
+            })],
+        });
+        const response = await call(app, 'GET', '/schedules', { token: READER_TOKEN });
+
+        expect((await response.json()).data).toMatchObject([{ timezone: 'America/Nuuk', nextAt: '2026-03-28T10:00:00.000Z' }]);
+    });
+
     it('needs chamvi_run_read', async () => {
         const { app } = setup();
 

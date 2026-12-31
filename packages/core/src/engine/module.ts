@@ -513,7 +513,8 @@ export class Engine implements IEngine {
      * Answers every dispatch wait whose runs all settled (a lost push) and
      * expires the ones past their expiresAt. Starts the polls of remote waits
      * detached (one read per window across replicas, at once after a wake)
-     * and times out the ones past their expiresAt. Cancels the unsettled runs
+     * and times out the ones past their expiresAt. Re-sends the approval
+     * notifications to calling peers that are not recorded as sent. Cancels the unsettled runs
      * of a cancelled parent a lost cascade left. Also runs on every poll.
      */
     async tick(): Promise<void> {

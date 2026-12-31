@@ -37,8 +37,16 @@ Give each replica a distinct `owner` (the default `<hostname>-<pid>` already is 
 To rotate a key while replicas restart one after another:
 
 1. Add the new key as a **later** entry on every replica: `k1:<old>,k2:<new>`. All can now read both.
-2. Once every replica runs with it, put the new key first: `k2:<new>,k1:<old>`. New connections use `k2`.
-3. Remove `k1` last, on every replica, and only when no row uses it any more. A save keeps the key of its row and there is no re-encrypt command: the column `key_id` of `chamvi_connections` names the key each row uses.
+2. Once every replica runs with it, put the new key first: `k2:<new>,k1:<old>`. New connections use `k2`; a save keeps the key of its row.
+3. Once every replica runs with that, rewrap the existing rows, with the same env as the app (`DATABASE_URL`, `ENCRYPTION_KEYS`):
+
+   ```bash
+   npx chamvi connections rewrap
+   ```
+
+4. Remove `k1` on every replica once the command exits 0.
+
+The command wraps each connection's data key under the first key and changes nothing else: secrets, sessions and settings stay as they are, no connection reloads, and the app can keep running. A dashboard save that meets it in the same moment can be refused as changed; save again. It exits 1 when a data key does not open, names that connection and leaves it unchanged ([what to do](/guide/ui#when-stored-secrets-cannot-be-read)). It can be repeated at any time. A replica that lacks `k2` cannot read a rewrapped connection, so do not run it before step 2 is complete everywhere.
 
 ## Webhooks and deployment
 

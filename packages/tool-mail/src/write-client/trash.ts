@@ -119,7 +119,7 @@ function splitTargets(targets: MailDeleteTarget[], done: Set<string>): { done: s
     };
 }
 
-/** The mails of `targets` (EXAMINE, ENVELOPE and INTERNALDATE only), gone or stale ones as missing. */
+/** The mails of `targets` (EXAMINE, the ENVELOPE, INTERNALDATE and the From field only), gone or stale ones as missing. */
 export async function describeMails(
     pool: MailConnectionPool,
     account: MailAccountNormalized,
@@ -138,7 +138,7 @@ export async function describeMails(
                     return;
                 }
 
-                const fetched = await connection.fetchAll(current.map((target) => target.uid).join(','), MAIL_DATE_QUERY, { uid: true });
+                const fetched = await connection.fetchAll(current.map((target) => target.uid).join(','), { ...MAIL_DATE_QUERY, headers: ['from'] }, { uid: true });
                 const byUid = new Map(fetched.map((message) => [message.uid, message]));
 
                 for (const target of current) {
@@ -148,7 +148,7 @@ export async function describeMails(
                         items.set(target.id, {
                             id: target.id,
                             folder,
-                            from: addressListOf(message.envelope?.from),
+                            from: addressListOf(message.headers, 'from'),
                             subject: subjectOf(message.envelope?.subject),
                             date: dateOf(message).toISOString(),
                         });

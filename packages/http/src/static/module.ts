@@ -32,7 +32,11 @@ import type { BuildFile, StaticRoutesOptions } from './types.ts';
  * CSP and the security headers.
  */
 export function staticRoutes(options: StaticRoutesOptions): HttpRoute[] {
-    const { path, root } = options;
+    const {
+        path, 
+        root, 
+        isReserved, 
+    } = options;
 
     if (typeof path !== 'string' || !STATIC_PATH_PATTERN.test(path)) {
         throw new InvalidAgentDefinitionError('staticRoutes: path must be a lower-case path like /ui/ext/name, without a trailing slash.');
@@ -114,7 +118,7 @@ export function staticRoutes(options: StaticRoutesOptions): HttpRoute[] {
                     },
             });
 
-            if (key === undefined) {
+            if (key === undefined || isReserved?.(key)) {
                 return failure(404);
             }
 

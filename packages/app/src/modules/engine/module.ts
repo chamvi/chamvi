@@ -50,7 +50,8 @@ export function unknownContextWindowMessage(name: string, ref?: string): string 
  * channel nobody contributed, is InvalidAgentDefinitionError),
  * warns, in start mode, once per name about a model agent without a known
  * context window, registered now or later (not in a check),
- * prepares skills with the app signal (a check skips providers), registers
+ * prepares skills with the app signal (a check skips providers and resolves
+ * the channels' transcription models instead), registers
  * `ENGINE`, runs the `engineCreated` hooks and, in start mode,
  * registers its start step (run once every module's `onReady` checked its
  * configuration): `engine.start()`, which starts the channels; a job starts
@@ -152,7 +153,14 @@ export class EngineModule implements IModule {
             this.watchContextWindows(engine, logger);
         }
 
-        if (!context.check) {
+        if (context.check) {
+            // the channels resolve theirs when they start
+            for (const { transcriptionModel } of engine.listChannels()) {
+                if (transcriptionModel !== undefined) {
+                    engine.resolveTranscriptionModel(transcriptionModel);
+                }
+            }
+        } else {
             await engine.prepare({ signal: context.signal });
             context.signal.throwIfAborted();
         }

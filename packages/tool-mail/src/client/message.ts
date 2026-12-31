@@ -6,7 +6,8 @@
  */
 
 import { ValidationError } from '@chamvi/errors';
-import type { FetchMessageObject, ImapFlow, MessageAddressObject } from 'imapflow';
+import type { FetchMessageObject, ImapFlow } from 'imapflow';
+import { addressParser } from 'postal-mime';
 import { MAIL_ADDRESSES_MAX_CHARS, MAIL_SUBJECT_MAX_CHARS } from '../text/constants.ts';
 import { addresses, cutText, stripHtml } from '../text/module.ts';
 import { MAIL_DATE_QUERY, MAIL_SEARCH_DATE_CANDIDATES, MAIL_SNIPPET_CHARS } from './constants.ts';
@@ -38,12 +39,17 @@ export function dateOf(message: FetchMessageObject): Date {
     return internal instanceof Date ? internal : new Date(0);
 }
 
-/** An address list, cut at `MAIL_ADDRESSES_MAX_CHARS`. */
-export function addressListOf(value: MessageAddressObject[] | undefined): string {
-    return cutText(addresses(value?.map((entry) => ({
-        ...(entry.name && { name: entry.name }),
-        ...(entry.address && { address: entry.address }),
-    }))), 0, MAIL_ADDRESSES_MAX_CHARS);
+/**
+ * The mailboxes of the address field `name` in fetched header fields, cut at `MAIL_ADDRESSES_MAX_CHARS`. An entry
+ * that is no mailbox as a whole is left out; the ENVELOPE never replaces it, since a server may read an address
+ * out of a part of it. For display only: nothing authenticates a header.
+ */
+export function addressListOf(headers: Uint8Array | undefined, name: 'from' | 'to' | 'cc'): string {
+    const entries = headerFields(headers)
+        .filter((field) => field.name === name)
+        .flatMap((field) => addressParser(field.value));
+
+    return cutText(addresses(entries), 0, MAIL_ADDRESSES_MAX_CHARS);
 }
 
 /** A subject, cut at `MAIL_SUBJECT_MAX_CHARS`. */
@@ -56,19 +62,29 @@ export function messageIds(value: string): string[] {
     return value.match(/<[^<>\s]+>/g) ?? [];
 }
 
-/** Header values by lower-cased name, folded lines joined. */
-export function headerValues(data: Uint8Array | undefined): Map<string, string> {
-    const values = new Map<string, string>();
+/** Header fields in order, names lower-cased, folded lines joined. */
+function headerFields(data: Uint8Array | undefined): { name: string; value: string }[] {
     const text = Buffer.from(data ?? new Uint8Array(0)).toString('utf8').replace(/\r?\n[ \t]+/g, ' ');
+
+    const fields: { name: string; value: string }[] = [];
 
     for (const line of text.split(/\r?\n/)) {
         const colon = line.indexOf(':');
 
         if (colon > 0) {
-            const name = line.slice(0, colon).trim().toLowerCase();
-
-            values.set(name, `${values.get(name) ?? ''} ${line.slice(colon + 1).trim()}`.trim());
+            fields.push({ name: line.slice(0, colon).trim().toLowerCase(), value: line.slice(colon + 1).trim() });
         }
+    }
+
+    return fields;
+}
+
+/** Header values by lower-cased name, those of a repeated field joined. */
+export function headerValues(data: Uint8Array | undefined): Map<string, string> {
+    const values = new Map<string, string>();
+
+    for (const { name, value } of headerFields(data)) {
+        values.set(name, `${values.get(name) ?? ''} ${value}`.trim());
     }
 
     return values;

@@ -13,7 +13,7 @@ import type {
     MailReplyHeaders,
     MailWriteAccountView,
 } from '../write-client/types.ts';
-import { MAIL_APPROVAL_FIELD_MAX_CHARS, MAIL_TEXT_SEPARATOR } from './constants.ts';
+import { MAIL_APPROVAL_FIELD_MAX_CHARS, MAIL_SENDER_UNREADABLE, MAIL_TEXT_SEPARATOR } from './constants.ts';
 import type { MailSendInput } from './types.ts';
 
 /** One line of untrusted text: control characters as spaces, cut at `MAIL_APPROVAL_FIELD_MAX_CHARS` characters. */
@@ -58,7 +58,7 @@ export function sendApprovalOf(view: MailWriteAccountView, input: MailSendInput,
     lines.push(`Subject: ${input.subject}`);
 
     if (reply) {
-        lines.push(`In reply to: ${lineOf(reply.from)}: ${lineOf(reply.subject)}`);
+        lines.push(`In reply to: ${lineOf(reply.from || MAIL_SENDER_UNREADABLE)}: ${lineOf(reply.subject)}`);
     }
 
     lines.push(MAIL_TEXT_SEPARATOR, input.text);
@@ -85,7 +85,7 @@ function minuteOf(date: string): string {
 /** One line per mail: `<date> UTC | <from> | <subject> | <folder>`, each field one line of at most 200 characters. */
 export function deleteListingOf(mails: MailDeleteItem[]): string {
     return mails
-        .map((mail) => [minuteOf(mail.date), lineOf(mail.from), lineOf(mail.subject), lineOf(mail.folder)].join(' | '))
+        .map((mail) => [minuteOf(mail.date), lineOf(mail.from || MAIL_SENDER_UNREADABLE), lineOf(mail.subject), lineOf(mail.folder)].join(' | '))
         .join('\n');
 }
 

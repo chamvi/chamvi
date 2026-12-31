@@ -5,8 +5,13 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { InvalidAgentDefinitionError } from '@chamvi/core';
-import type { Agent, ModelRef, SkillInput } from '@chamvi/core';
+import { InvalidAgentDefinitionError, rewrapConnectionKeys } from '@chamvi/core';
+import type {
+    Agent,
+    ConnectionRewrap,
+    ModelRef,
+    SkillInput,
+} from '@chamvi/core';
 import { runJob } from '@chamvi/channel-cron';
 import { Container } from 'eldin';
 import type { IContainer } from 'eldin';
@@ -21,6 +26,7 @@ import {
     createStoppedError,
     reportingModule,
     runHooks,
+    teardownApplication,
 } from '../module/helpers/index.ts';
 import { runStartSteps } from '../module/start.ts';
 import { withServices } from '../modules/service/module.ts';
@@ -162,6 +168,13 @@ export class App implements IApp {
         await lifecycle.done;
     }
 
+    async rewrapConnections(onResult: (result: ConnectionRewrap) => void, options: AppLifecycleOptions = {}): Promise<void> {
+        const lifecycle = this.begin('migrate', options, false, { rewrap: true });
+
+        lifecycle.done = this.rewrapOnce(lifecycle, onResult);
+        await lifecycle.done;
+    }
+
     stop(): Promise<void> {
         this.stopping ??= this.shutdown();
 
@@ -172,7 +185,7 @@ export class App implements IApp {
         mode: AppMode,
         options: AppLifecycleOptions,
         dev: boolean,
-        extra: Pick<AppContext, 'check' | 'job'> = {},
+        extra: Pick<AppContext, 'check' | 'job' | 'rewrap'> = {},
     ): Lifecycle {
         if (this.used || this.stopping) {
             throw createInUseError();
@@ -258,7 +271,7 @@ export class App implements IApp {
                 logReported(container, error, { phase: 'setup' });
             }
 
-            await application.teardown();
+            await teardownApplication(application);
 
             throw controller.signal.aborted ? controller.signal.reason : toSetupError(error);
         }
@@ -274,7 +287,7 @@ export class App implements IApp {
         const from = lifecycle.errors.length;
 
         await this.runStoppingHooks(lifecycle);
-        await lifecycle.application.teardown();
+        await teardownApplication(lifecycle.application);
 
         const errors = lifecycle.errors.slice(from);
 
@@ -317,7 +330,7 @@ export class App implements IApp {
             };
         } catch (error) {
             // the teardown's own errors are logged; the job's error is the answer
-            await lifecycle.application.teardown();
+            await teardownApplication(lifecycle.application);
 
             throw error;
         }
@@ -344,6 +357,35 @@ export class App implements IApp {
 
     protected async migrateOnce(lifecycle: Lifecycle): Promise<void> {
         await this.setup(lifecycle);
+        await this.teardown(lifecycle);
+    }
+
+    protected async rewrapOnce(lifecycle: Lifecycle, onResult: (result: ConnectionRewrap) => void): Promise<void> {
+        await this.setup(lifecycle);
+
+        const { container } = lifecycle;
+
+        try {
+            const inMemory = container.has(AppToken.STORE_KIND) && container.resolve(AppToken.STORE_KIND) === 'memory';
+
+            if (inMemory || !container.has(AppToken.CONNECTION_SERVICE)) {
+                throw new InvalidAgentDefinitionError(inMemory ?
+                    'The app\'s store is in memory and holds no saved connections to rewrap: set DATABASE_URL, or give storeModule() the database.' :
+                    'The app\'s store keeps no connections, so there is nothing to rewrap.');
+            }
+
+            await rewrapConnectionKeys({
+                connectionService: container.resolve(AppToken.CONNECTION_SERVICE),
+                keyring: container.resolve(AppToken.KEYRING),
+                onResult,
+            });
+        } catch (error) {
+            // the teardown's own errors are logged; this error is the answer
+            await teardownApplication(lifecycle.application);
+
+            throw error;
+        }
+
         await this.teardown(lifecycle);
     }
 
@@ -374,7 +416,7 @@ export class App implements IApp {
         await lifecycle.done.catch(() => {});
         await this.runStoppingHooks(lifecycle);
         // a no-op when the lifecycle already tore down
-        await lifecycle.application.teardown();
+        await teardownApplication(lifecycle.application);
 
         const errors = lifecycle.errors.slice(from);
 

@@ -45,6 +45,9 @@ export const MODULE_NOT_FOUND_CODES: readonly string[] = ['ERR_MODULE_NOT_FOUND'
 /** The operations of `chamvi migration` (`@chamvi/store-db`'s `MIGRATION_OPERATIONS`, loaded only when the command runs; a spec pins both). */
 export const MIGRATION_OPERATION_NAMES: readonly string[] = ['generate', 'run', 'revert', 'status', 'drift'];
 
+/** The operations of `chamvi connections`. */
+export const CONNECTION_OPERATION_NAMES: readonly string[] = ['rewrap'];
+
 /** `chamvi migration --database store`: chamvi's own store (`@chamvi/store-db`'s `STORE_DATABASE`; a spec pins both). */
 export const STORE_DATABASE_NAME = 'store';
 

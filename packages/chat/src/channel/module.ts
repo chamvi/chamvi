@@ -304,6 +304,7 @@ export function createChatChannel(options: ChatChannelOptions, intake: ChatIntak
         name,
         untrusted: resolved.untrusted,
         ...(resolved.defaultAddress !== undefined ? { defaultAddress: resolved.defaultAddress } : {}),
+        ...(resolved.voice ? { transcriptionModel: resolved.voice.model } : {}),
         // only webhook adapters take requests: a socket transport has no in
         ...(resolved.webhooks.length > 0 ? { in: (input: ChannelRequest, ctx: ChannelContext) => receiveWebhook(input, ctx, resolved) } : {}),
         start,

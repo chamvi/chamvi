@@ -19,3 +19,6 @@ export const MIGRATE_DEFAULT_APP_NOTICE = 'no entry file: migrating the store of
 
 /** DEFAULT_APP_NOTICE for `migration`: the default app has no database module. */
 export const MIGRATION_DEFAULT_APP_NOTICE = 'no entry file: the default app has no database module\n';
+
+/** DEFAULT_APP_NOTICE for `connections`, which loads no agent. */
+export const CONNECTIONS_DEFAULT_APP_NOTICE = 'no entry file: using the store of the default app\n';

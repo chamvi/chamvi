@@ -15,7 +15,7 @@ import type {
 } from '@chamvi/core';
 import { isObject } from 'smob';
 import type { MailDeleteItem } from '../write-client/types.ts';
-import { MAIL_DELETE_CLASSIFIER_INSTRUCTIONS } from './constants.ts';
+import { MAIL_DELETE_CLASSIFIER_INSTRUCTIONS, MAIL_SENDER_UNREADABLE } from './constants.ts';
 
 type MailDeleteDecision = 'routine' | 'ask';
 
@@ -46,7 +46,7 @@ export async function classifyMailDelete(
     },
 ): Promise<MailDeleteDecision> {
     const content = JSON.stringify(mails.map((mail) => ({
-        from: mail.from,
+        from: mail.from || MAIL_SENDER_UNREADABLE,
         subject: mail.subject,
         folder: mail.folder,
         date: mail.date,
