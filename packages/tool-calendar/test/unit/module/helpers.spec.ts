@@ -17,7 +17,7 @@ import {
 } from 'vitest';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import {
-    readCalendarAccountsFromEnv,
+    readCalendarEnvEntries,
     readCalendarTimezoneFromEnv,
 } from '../../../src/module/helpers.ts';
 
@@ -49,15 +49,16 @@ function errorOf(run: () => unknown): InvalidAgentDefinitionError {
 }
 
 const accounts = (value: unknown) => JSON.stringify(value);
+const readAccounts = (env: Record<string, string>) => readCalendarEnvEntries(env)?.map((entry) => entry.account);
 
-describe('readCalendarAccountsFromEnv()', () => {
+describe('readCalendarEnvEntries()', () => {
     it('reads nothing without the variable', () => {
-        expect(readCalendarAccountsFromEnv({})).toBeUndefined();
-        expect(readCalendarAccountsFromEnv({ CALENDAR_ACCOUNTS: '' })).toBeUndefined();
+        expect(readAccounts({})).toBeUndefined();
+        expect(readAccounts({ CALENDAR_ACCOUNTS: '' })).toBeUndefined();
     });
 
     it('defaults the id from the address and the user to the address', () => {
-        expect(readCalendarAccountsFromEnv({
+        expect(readAccounts({
             CALENDAR_ACCOUNTS: accounts([{ url: 'https://caldav.icloud.com', address: 'Admin@tada5hi.net' }]),
             CALENDAR_ADMIN_TADA5HI_NET_PASSWORD: PASSWORD,
         })).toEqual([{
@@ -69,7 +70,7 @@ describe('readCalendarAccountsFromEnv()', () => {
     });
 
     it('takes an explicit id and a user variable', () => {
-        expect(readCalendarAccountsFromEnv({
+        expect(readAccounts({
             CALENDAR_ACCOUNTS: accounts([{ id: 'work', url: 'https://dav.example.com/' }]),
             CALENDAR_WORK_USER: 'peter',
             CALENDAR_WORK_PASSWORD: PASSWORD,
@@ -86,7 +87,7 @@ describe('readCalendarAccountsFromEnv()', () => {
 
         await writeFile(file, `${PASSWORD}\n`);
 
-        expect(readCalendarAccountsFromEnv({
+        expect(readAccounts({
             CALENDAR_ACCOUNTS: accounts([{
                 id: 'me', 
                 url: 'https://caldav.icloud.com', 
@@ -101,7 +102,7 @@ describe('readCalendarAccountsFromEnv()', () => {
 
         await writeFile(file, PASSWORD);
 
-        const error = errorOf(() => readCalendarAccountsFromEnv({
+        const error = errorOf(() => readAccounts({
             CALENDAR_ACCOUNTS: accounts([{
                 id: 'me', 
                 url: 'https://caldav.icloud.com', 
@@ -116,7 +117,7 @@ describe('readCalendarAccountsFromEnv()', () => {
     });
 
     it('refuses an unreadable _FILE without echoing its content', () => {
-        const error = errorOf(() => readCalendarAccountsFromEnv({
+        const error = errorOf(() => readAccounts({
             CALENDAR_ACCOUNTS: accounts([{
                 id: 'me', 
                 url: 'https://caldav.icloud.com', 
@@ -129,14 +130,14 @@ describe('readCalendarAccountsFromEnv()', () => {
     });
 
     it('leaves a missing password to setup', () => {
-        const [account] = readCalendarAccountsFromEnv({ CALENDAR_ACCOUNTS: accounts([{ url: 'https://caldav.icloud.com', address: 'admin@tada5hi.net' }]) }) ?? [];
+        const [account] = readAccounts({ CALENDAR_ACCOUNTS: accounts([{ url: 'https://caldav.icloud.com', address: 'admin@tada5hi.net' }]) }) ?? [];
 
         expect(account?.password).toBeUndefined();
         expect(account?.url).toBe('https://caldav.icloud.com');
     });
 
     it('leaves a user without an address to setup', () => {
-        const [account] = readCalendarAccountsFromEnv({
+        const [account] = readAccounts({
             CALENDAR_ACCOUNTS: accounts([{ id: 'work', url: 'https://dav.example.com/' }]),
             CALENDAR_WORK_PASSWORD: PASSWORD,
         }) ?? [];
@@ -145,7 +146,7 @@ describe('readCalendarAccountsFromEnv()', () => {
     });
 
     it('names the variable for bad JSON', () => {
-        const error = errorOf(() => readCalendarAccountsFromEnv({ CALENDAR_ACCOUNTS: `[{"password":"${PASSWORD}"` }));
+        const error = errorOf(() => readAccounts({ CALENDAR_ACCOUNTS: `[{"password":"${PASSWORD}"` }));
 
         expect(error.message).toContain('CALENDAR_ACCOUNTS');
     });
@@ -168,7 +169,7 @@ describe('readCalendarAccountsFromEnv()', () => {
             'CALENDAR_ACCOUNTS[1].id',
         ],
     ])('refuses %s', (_, value, message) => {
-        const error = errorOf(() => readCalendarAccountsFromEnv({
+        const error = errorOf(() => readAccounts({
             CALENDAR_ACCOUNTS: accounts(value),
             CALENDAR_ME_PASSWORD: PASSWORD,
         }));
