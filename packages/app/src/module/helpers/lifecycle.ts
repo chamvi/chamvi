@@ -7,7 +7,8 @@
 
 import { ChamviError } from '@chamvi/errors';
 import type { IContainer } from 'eldin';
-import type { IModule } from 'orkos';
+import { ApplicationErrorCode, isApplicationError } from 'orkos';
+import type { IApplication, IModule } from 'orkos';
 import { APP_ERROR_CODE, AppToken } from '../constants.ts';
 import type { AppContext, ILifecycleHook, LifecyclePhase } from '../types.ts';
 
@@ -54,7 +55,9 @@ export async function runHooks(container: IContainer, phase: LifecyclePhase, ...
 
 /**
  * Wraps a module so a throwing `teardown` is reported (`{ module: name }`) as it
- * happens instead of rejecting the application's; everything else is delegated (internal).
+ * happens, then rethrown to orkos, which marks the module failed and calls its
+ * `onError`; everything else is delegated (internal). Tear the application down
+ * with `teardownApplication()`.
  * Its `modules` are left out: `flattenModules()` listed them, and orkos would
  * register them again unwrapped.
  */
@@ -78,8 +81,25 @@ export function reportingModule(module: IModule, report: AppContext['report']): 
                     await teardown.call(module, container);
                 } catch (error) {
                     report(error, { module: module.name });
+
+                    throw error;
                 }
             },
         }),
     };
+}
+
+/**
+ * Tears down an application of `reportingModule()`s (internal). Each failed
+ * teardown was reported as it happened, so orkos' summary of them is dropped:
+ * it never logs them twice or replaces the error that led here.
+ */
+export async function teardownApplication(application: Pick<IApplication, 'teardown'>): Promise<void> {
+    try {
+        await application.teardown();
+    } catch (error) {
+        if (!isApplicationError(error) || error.code !== ApplicationErrorCode.MODULE_TEARDOWN_FAILED) {
+            throw error;
+        }
+    }
 }

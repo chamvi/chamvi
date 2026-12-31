@@ -117,7 +117,7 @@ So a contribution never depends on module order. A module that resolves `ENGINE`
 7. the workspace manager closes (with `sandboxModule`, up to 30 s)
 8. the database modules' data sources (after the `drained` hooks) and the store's data source are closed
 
-orkos swallows teardown errors; chamvi does not: every teardown error is logged, and `stop()` then rejects with `app_stop_failed` (the CLI exits 1). An app runs one lifecycle: a second `start()`, `runJob()` or `migrate()` rejects with `app_in_use`.
+Every teardown error is logged and passed to the module's own `onError`, the other modules still tear down, and `stop()` then rejects with `app_stop_failed` (the CLI exits 1). An app runs one lifecycle: a second `start()`, `runJob()` or `migrate()` rejects with `app_in_use`.
 
 `runJob({ agent, subscription? })` builds config, store and engine (with the folder agents, loaded once), starts no channel and no HTTP, fires the cron subscription once through [`runJob()`](/guide/scheduler) and tears down. `migrate()` only migrates the store and every [database module](/guide/database); it fails without `DATABASE_URL`.
 
