@@ -10,6 +10,7 @@ import type { ConnectionFieldSource } from '@chamvi/core-kit';
 import {
     InvalidAgentDefinitionError,
     declareConnection,
+    requiredConnectionFields,
     storedConnectionAccount,
     storedConnectionFields,
     storedConnectionName,
@@ -76,9 +77,9 @@ function accountValuesOf(
 }
 
 /** What `build` returns, or the InvalidAgentDefinitionError it refuses with; any other error is rethrown. */
-function attemptAccount<T>(build: () => T): { built: T } | { refusal: InvalidAgentDefinitionError } {
+async function attemptAccount<T>(build: () => T | Promise<T>): Promise<{ built: T } | { refusal: InvalidAgentDefinitionError }> {
     try {
-        return { built: build() };
+        return { built: await build() };
     } catch (error) {
         if (!(error instanceof InvalidAgentDefinitionError)) {
             throw error;
@@ -89,14 +90,14 @@ function attemptAccount<T>(build: () => T): { built: T } | { refusal: InvalidAge
 }
 
 /** The first of `attempts` that is not refused; else the last refusal, `refusal` without attempts. */
-function firstAccepted<T>(
-    attempts: readonly (() => T)[],
+async function firstAccepted<T>(
+    attempts: readonly (() => T | Promise<T>)[],
     refusal: InvalidAgentDefinitionError,
-): { built: T } | { refusal: InvalidAgentDefinitionError } {
+): Promise<{ built: T } | { refusal: InvalidAgentDefinitionError }> {
     let result: { built: T } | { refusal: InvalidAgentDefinitionError } = { refusal };
 
     for (const attempt of attempts) {
-        result = attemptAccount(attempt);
+        result = await attemptAccount(attempt);
 
         if ('built' in result) {
             break;
@@ -144,6 +145,9 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
     /** The warnings logged so far: a reload of the type repeats none. */
     protected warnings = new Set<string>();
 
+    /** Settles, never rejects, with the last reload. */
+    protected reloading: Promise<unknown> = Promise.resolve();
+
     constructor(container: IContainer, spec: ConnectionAccountsSpec<DECLARED, ACCOUNT>) {
         this.container = container;
         this.spec = spec;
@@ -175,10 +179,13 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             used: new Set(), 
             connections: [], 
         };
-        const add = (id: string, row: StoredConnection | undefined, declared: DECLARED | undefined) => {
-            const { resolved, built } = this.loadAccount(id, row, declared, signal !== undefined);
+        const add = async (id: string, row: StoredConnection | undefined, declared: DECLARED | undefined) => {
+            const isFixed = declared !== undefined && spec.fixed === true;
+            const { resolved, built }: LoadedAccount<ACCOUNT> = isFixed ?
+                { resolved: this.resolve(id, declared, undefined) } :
+                await this.loadAccount(id, row, declared, signal !== undefined);
             const name = storedConnectionName(definition.type, id);
-            const flags = { editable: this.editable, deletable: declared === undefined };
+            const flags = { editable: this.editable && !isFixed, deletable: declared === undefined };
 
             if (built !== undefined) {
                 loaded.accounts.push(built);
@@ -190,20 +197,26 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
                 return;
             }
 
-            loaded.connections.push({ ...declareConnection(name, resolved, row, flags), account: id });
+            loaded.connections.push({ ...declareConnection(name, resolved, isFixed ? undefined : row, flags), account: id });
         };
         const declaredIds = new Set<string>();
 
         for (const declared of spec.declared) {
             const id = spec.idOf(declared);
 
+            const row = stored.get(id);
+
+            if (row && spec.fixed) {
+                this.warn(`The stored connection "${row.name}" is ignored: the deployment declares "${id}".`);
+            }
+
             declaredIds.add(id);
-            add(id, stored.get(id), declared);
+            await add(id, row, declared);
         }
 
         for (const [id, row] of stored) {
             if (!declaredIds.has(id)) {
-                add(id, row, undefined);
+                await add(id, row, undefined);
             }
         }
 
@@ -213,9 +226,18 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
     /**
      * Loads the accounts again and hands them to `spec.apply`; the
      * connections to list. Accounts it refuses are not used, none of them:
-     * `apply` gets an empty set, so the tools never keep the old ones.
+     * `apply` gets an empty set, so the tools never keep the old ones. One
+     * at a time: an earlier read must not be applied over a later one.
      */
-    async reload(signal: AbortSignal): Promise<DeclaredConnection[]> {
+    reload(signal: AbortSignal): Promise<DeclaredConnection[]> {
+        const reloaded = this.reloading.then(() => this.reloadAccounts(signal));
+
+        this.reloading = reloaded.catch(() => undefined);
+
+        return reloaded;
+    }
+
+    protected async reloadAccounts(signal: AbortSignal): Promise<DeclaredConnection[]> {
         const {
             accounts, 
             used, 
@@ -247,15 +269,15 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         }
     }
 
-    protected loadAccount(
+    protected async loadAccount(
         id: string,
         row: StoredConnection | undefined,
         declared: DECLARED | undefined,
         reloading: boolean,
-    ): LoadedAccount<ACCOUNT> {
+    ): Promise<LoadedAccount<ACCOUNT>> {
         try {
             // without a declaration the account comes from its row
-            return declared === undefined ? this.loadStored(id, row!) : this.loadDeclared(id, row, declared);
+            return declared === undefined ? await this.loadStored(id, row!) : await this.loadDeclared(id, row, declared);
         } catch (error) {
             if (!reloading) {
                 throw error;
@@ -265,7 +287,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         }
     }
 
-    protected loadDeclared(id: string, row: StoredConnection | undefined, declared: DECLARED): LoadedAccount<ACCOUNT> {
+    protected async loadDeclared(id: string, row: StoredConnection | undefined, declared: DECLARED): Promise<LoadedAccount<ACCOUNT>> {
         const { definition, optional = [] } = this.spec;
         const build = (resolved: ResolvedConnection) => this.spec.account({
             id,
@@ -279,7 +301,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             return { resolved };
         }
 
-        const first = attemptAccount(() => build(resolved));
+        const first = await attemptAccount(() => build(resolved));
 
         if ('built' in first) {
             return { resolved, built: first.built };
@@ -293,16 +315,16 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
         // a stored setting the type refuses must not stop the app whose dashboard repairs it: a refused
         // optional group drops that group only, several refused ones every group, anything else every stored setting
-        const recovered = firstAccepted([
+        const recovered = await firstAccepted([
             ...optionalRemovalsOf(optional).map((group) => ({ values: valuesWithout(row.values, group.keys), dropped: group.label })),
             { values: storedSecretsOf(definition, row.values), dropped: 'settings' },
-        ].map(({ values, dropped }) => () => {
+        ].map(({ values, dropped }) => async () => {
             const rest = this.resolve(id, declared, { values });
 
             return {
                 dropped,
                 resolved: rest,
-                account: build(rest),
+                account: await build(rest),
             };
         }), refusal);
 
@@ -323,7 +345,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         };
     }
 
-    protected loadStored(id: string, row: StoredConnection): LoadedAccount<ACCOUNT> {
+    protected async loadStored(id: string, row: StoredConnection): Promise<LoadedAccount<ACCOUNT>> {
         const {
             definition,
             env,
@@ -345,7 +367,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             return { resolved };
         }
 
-        const first = attemptAccount(() => this.spec.account({ id, ...accountValuesOf(resolved) }));
+        const first = await attemptAccount(() => this.spec.account({ id, ...accountValuesOf(resolved) }));
 
         if ('built' in first) {
             return { resolved, built: first.built };
@@ -353,9 +375,9 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
         // the message names the field, never a value
         const reason = first.refusal.message;
-        const recovered = firstAccepted(optionalRemovalsOf(optional).map((group) => () => ({
+        const recovered = await firstAccepted(optionalRemovalsOf(optional).map((group) => async () => ({
             group,
-            account: this.spec.account({ id, ...accountValuesOf(resolved, valuesWithout(resolved.values, group.keys)) }),
+            account: await this.spec.account({ id, ...accountValuesOf(resolved, valuesWithout(resolved.values, group.keys)) }),
         })), first.refusal);
         // the stored values as they are, for the repair
         const listed: ResolvedConnection = {
@@ -384,7 +406,11 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         row: Pick<StoredConnection, 'values' | 'unreadable'> | undefined,
         definition: ConnectionTypeDefinition = this.spec.definition,
     ): ResolvedConnection {
-        const { pinned, variable } = this.spec;
+        const {
+            fixed, 
+            pinned, 
+            variable, 
+        } = this.spec;
         const name = storedConnectionName(definition.type, id);
 
         if (declared === undefined) {
@@ -399,7 +425,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             definition,
             name,
             readVariable: (key) => this.readVariable(key),
-            preset: presetFrom(this.spec.preset(declared), pinned ? { kind: 'code' } : { kind: 'env', variable }),
+            preset: presetFrom(this.spec.preset(declared), pinned || fixed ? { kind: 'code' } : { kind: 'env', variable }),
         }, row);
     }
 
@@ -428,6 +454,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             resolved = this.resolve(id, declared, row, {
                 ...definition,
                 fields: definition.fields.map((field) => ({ ...field, required: false })),
+                missing: undefined,
             });
         } catch {
             // resolving is what failed: listed without values, so the other accounts still reload
@@ -443,8 +470,8 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
 
         return {
             ...resolved,
-            missing: definition.fields
-                .filter((field) => field.required && resolved.sources[field.key]?.kind === 'unset')
+            missing: requiredConnectionFields(definition, resolved.values)
+                .filter((field) => resolved.sources[field.key]?.kind === 'unset')
                 .map((field) => field.key),
             ...(resolved.state !== 'failed' && { state: 'incomplete', reason }),
         };

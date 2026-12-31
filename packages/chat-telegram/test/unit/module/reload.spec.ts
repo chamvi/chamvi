@@ -145,7 +145,7 @@ async function start(input: StartInput = {}) {
     const engine = container.resolve(AppToken.ENGINE);
     const configs = createTestConnectionConfigStore(container);
     const channel = engine.getChannel('telegram') as IReloadableChatChannel;
-    const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!;
+    const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES).find(({ definition }) => definition.type === 'telegram')!.connections()[0]!;
     const service = engine.connectionConfigService!;
     const settled = async () => {
         await channel.settled();

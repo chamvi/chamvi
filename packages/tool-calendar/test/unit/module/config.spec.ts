@@ -194,7 +194,7 @@ async function harnessOf(input: HarnessInput): Promise<ModuleHarness> {
 }
 
 function providerOf(harness: ModuleHarness): IConnectionTypeProvider {
-    const [provider] = harness.container.resolveAll(AppToken.CONNECTION_TYPES);
+    const [provider] = harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'calendar');
 
     if (!provider) {
         throw new Error('expected a connection type provider');
@@ -357,7 +357,8 @@ describe('toolCalendarModule() configuration', () => {
         const provider = providerOf(harness);
         const code = connectionOf(harness, 'calendar-code');
 
-        expect(calls).toEqual([]);
+        // the engine module's one read: the stored model providers
+        expect(calls).toEqual(['findMany']);
         expect(provider.creatable()).toBe(false);
         expect(provider.connections().map((entry) => entry.name)).toEqual(['calendar-code']);
         expect(code.editable).toBe(false);
@@ -422,7 +423,7 @@ describe('toolCalendarModule() configuration', () => {
         });
 
         expect(calls).toEqual([]);
-        expect(harness.container.resolveAll(AppToken.CONNECTION_TYPES)).toEqual([]);
+        expect(harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'calendar')).toEqual([]);
         expect(harness.container.resolveAll(AppToken.LIFECYCLE_HOOKS).filter((hook) => hook.name === TOOL_CALENDAR_MODULE_NAME)).toEqual([]);
     });
 

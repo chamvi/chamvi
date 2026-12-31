@@ -20,6 +20,7 @@ import type {
 } from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
+import { StoredModelProviders } from '../../models/connection/index.ts';
 import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
@@ -42,7 +43,8 @@ export function unknownContextWindowMessage(name: string, ref?: string): string 
  * Builds the `Engine` (start and job mode; nothing in migrate mode). `setup`
  * reads the model settings (env over the config file over createApp's
  * `model`/`providers`; every issue in one InvalidAgentDefinitionError) and
- * builds the model resolver (registered as `MODELS`), and contributes `agentChannel()` (channel
+ * builds the model resolver (registered as `MODELS`) over them and the
+ * providers stored as `model-provider` connections, and contributes `agentChannel()` (channel
  * `agent`, the one dispatched runs come in on) to `CHANNELS`; `onReady` builds the engine with the default
  * model, the resolver (which refuses an agent whose model cannot resolve),
  * the `PEERS` resolver when a module registered one (else a remote agent is
@@ -98,8 +100,15 @@ export class EngineModule implements IModule {
             throw new InvalidAgentDefinitionError(`The model settings have ${issues.length} issue(s):\n${lines.join('\n')}`);
         }
 
+        const stored = new StoredModelProviders(container);
+
+        await stored.load(settings);
+
         this.model = settings.model?.ref;
-        this.models = await createModelResolver(settings, { ...(context.models !== undefined && { models: context.models }) });
+        this.models = await createModelResolver(settings, {
+            ...(context.models !== undefined && { models: context.models }),
+            stored,
+        });
         // the resolver other modules resolve model strings through (embedding models included)
         container.register(AppToken.MODELS, { useValue: this.models });
     }

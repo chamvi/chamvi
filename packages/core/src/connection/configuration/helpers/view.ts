@@ -7,8 +7,9 @@
 
 import type { ConnectionSettingsFieldView, ConnectionSettingsView } from '@chamvi/core-kit';
 import { connectionFieldSource, isConnectionReloadAwaited } from './declared.ts';
-import { storedConnectionAccount } from '../../resolve.ts';
+import { requiredConnectionFields, storedConnectionAccount } from '../../resolve.ts';
 import type { ConnectionConfigServiceContext, ConnectionListEntry } from '../types.ts';
+import { connectionIdentityValues } from './identity.ts';
 import { isConnectionResettable } from './repair.ts';
 import { isConnectionDeletable, isConnectionEditable } from './target.ts';
 import type { ConnectionTarget } from './types.ts';
@@ -43,7 +44,9 @@ export async function buildConnectionSettingsView(ctx: ConnectionConfigServiceCo
 
     const isSet = (key: string) => fields.some((field) => field.key === key && field.source.kind !== 'unset');
     const hasValue = definition.fields.some((field) => isSet(field.key));
-    const missing = definition.fields.filter((field) => field.required && !isSet(field.key)).map((field) => field.label);
+    const missing = requiredConnectionFields(definition, connectionIdentityValues(target, stored?.settings))
+        .filter((field) => !isSet(field.key))
+        .map((field) => field.label);
     // a pinned connection never loads the store: a leftover row is no pending change
     // a session creates its row after the load: until the first save (revision 0) it holds no configuration to apply
     const bare = declared !== undefined && declared.loadedRevision === undefined && stored?.revision === 0;

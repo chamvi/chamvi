@@ -16,8 +16,11 @@ import type {
     ConnectionField,
     ConnectionTypeDefinition,
     ConnectionValue,
+    ConnectionValues,
 } from '../../types.ts';
+import { requiredConnectionFields } from '../../resolve.ts';
 import { normalizeConnectionSetting } from './fields.ts';
+import { lockedConnectionValues } from './identity.ts';
 import type { ConnectionFormInput, ConnectionTarget } from './types.ts';
 
 /**
@@ -128,8 +131,15 @@ export function toConnectionConfigUpdate(
     // clearing is the one way a required value may go, also when an earlier clear already took another
     const clearOnly = !input.settings && set.length === 0 && clear.length > 0;
 
-    for (const field of definition.fields) {
-        if (clearOnly || !field.required || connectionFieldLock(target?.declared, field)) {
+    const settingsAfter = input.settings ? newSettings : stored?.settings as ConnectionValues | undefined;
+    const required = requiredConnectionFields(definition, {
+        ...settingsAfter,
+        ...newSecrets,
+        ...(target && lockedConnectionValues(target)),
+    });
+
+    for (const field of required) {
+        if (clearOnly || connectionFieldLock(target?.declared, field)) {
             continue;
         }
 

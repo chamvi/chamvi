@@ -315,6 +315,7 @@ describe('public api', () => {
         'parseAddress',
         'pinnedLookup',
         'resolveHostAddresses',
+        'requiredConnectionFields',
         'resolveConnection',
         'declareConnection',
         'storedConnectionAccount',

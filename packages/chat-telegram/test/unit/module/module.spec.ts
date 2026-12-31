@@ -157,7 +157,8 @@ function world(input: WorldInput = {}) {
 
     harnesses.push(harness);
 
-    const providers = () => harness.container.resolveAll(AppToken.CONNECTION_TYPES) as IConnectionTypeProvider[];
+    const providers = () => harness.container.resolveAll(AppToken.CONNECTION_TYPES)
+        .filter(({ definition }) => definition.type !== 'model-provider') as IConnectionTypeProvider[];
 
     return {
         clock,

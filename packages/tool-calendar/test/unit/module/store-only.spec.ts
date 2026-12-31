@@ -286,7 +286,7 @@ describe('the destination of a calendar account that exists only in the store (#
         return store;
     }
 
-    const resolvedOf = (served: Served) => served.harness.container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!.resolved;
+    const resolvedOf = (served: Served) => served.harness.container.resolveAll(AppToken.CONNECTION_TYPES).find(({ definition }) => definition.type === 'calendar')!.connections()[0]!.resolved;
 
     it('lists an account with a stored http: URL incomplete with the cleartext sentence and does not use it', async () => {
         const dav = createFakeCalDav();

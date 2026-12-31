@@ -166,7 +166,7 @@ async function start(input: StartInput = {}) {
     const engine = container.resolve(AppToken.ENGINE);
     const configs = createTestConnectionConfigStore(container);
     const channel = engine.getChannel('discord') as IReloadableChatChannel;
-    const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!;
+    const connection = () => container.resolveAll(AppToken.CONNECTION_TYPES).find(({ definition }) => definition.type === 'discord')!.connections()[0]!;
     const service = engine.connectionConfigService!;
 
     return {

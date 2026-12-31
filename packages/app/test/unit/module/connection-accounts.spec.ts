@@ -245,7 +245,7 @@ async function loadFake(input: LoadInput): Promise<Loaded> {
 
     harnesses.push(harness);
 
-    const providers = harness.container.resolveAll(AppToken.CONNECTION_TYPES);
+    const providers = harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'fake');
 
     expect(providers).toHaveLength(1);
 
@@ -562,7 +562,8 @@ describe('loadConnectionAccounts()', () => {
         });
         const code = loaded.connection('fake-code');
 
-        expect(calls).toEqual([]);
+        // the engine module's one read: the stored model providers
+        expect(calls).toEqual(['findMany']);
         expect(idsOf(loaded.accounts)).toEqual(['code']);
         expect(loaded.names()).toEqual(['fake-code']);
         expect(loaded.provider.creatable()).toBe(false);
@@ -1466,6 +1467,6 @@ describe('the reload of loadConnectionAccounts()', () => {
         await loaded.provider.reload!(live());
         await loaded.provider.reload!(live());
 
-        expect(harnesses.at(-1)!.container.resolveAll(AppToken.CONNECTION_TYPES)).toEqual([loaded.provider]);
+        expect(harnesses.at(-1)!.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'fake')).toEqual([loaded.provider]);
     });
 });

@@ -194,6 +194,12 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
     declared: readonly DECLARED[];
     /** Whether code fixes the set: the store is unread and nothing is editable. */
     pinned: boolean;
+    /**
+     * Whether a declared account takes nothing from the store: it is listed
+     * read-only as set in code, never built, and a row of its name is
+     * ignored with a warning. Default false.
+     */
+    fixed?: boolean;
     env: Env;
     idOf(declared: DECLARED): string;
     /** The values code or `variable` sets, by field, which win over everything; an undefined one is unset. */
@@ -203,7 +209,7 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
      * naming a field, never a value (its message is logged and listed). Called
      * again with fewer values when it refuses a stored one.
      */
-    account(input: ConnectionAccountInput<DECLARED>): ACCOUNT;
+    account(input: ConnectionAccountInput<DECLARED>): ACCOUNT | Promise<ACCOUNT>;
     /**
      * Tried in order, then all of them together: the first removal that
      * makes the account pass drops its values.

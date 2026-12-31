@@ -104,8 +104,8 @@ export function createModuleWorld(input: ModuleWorldInput = {}) {
         connections: () => harness.container.resolve(AppToken.CONNECTION_SERVICE),
         lockService: () => harness.container.resolve(AppToken.LOCK_SERVICE),
         handle: () => harness.container.resolveAll(AppToken.CONNECTIONS)[0] as IConnectionHandle,
-        types: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES),
+        types: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'whatsapp'),
         /** The connection as its provider lists it. */
-        connection: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES)[0]!.connections()[0]!,
+        connection: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES).find(({ definition }) => definition.type === 'whatsapp')!.connections()[0]!,
     };
 }

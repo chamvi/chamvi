@@ -152,9 +152,9 @@ function world(input: WorldInput = {}) {
         harness,
         channels: () => harness.container.resolveAll(AppToken.CHANNELS),
         handles: () => harness.container.resolveAll(AppToken.CONNECTIONS),
-        providers: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES) as IConnectionTypeProvider[],
+        providers: () => harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'discord') as IConnectionTypeProvider[],
         connection: (): DeclaredConnection => {
-            const [provider] = harness.container.resolveAll(AppToken.CONNECTION_TYPES) as IConnectionTypeProvider[];
+            const [provider] = harness.container.resolveAll(AppToken.CONNECTION_TYPES).filter(({ definition }) => definition.type === 'discord') as IConnectionTypeProvider[];
             const [connection] = provider!.connections();
 
             return connection!;
