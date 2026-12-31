@@ -194,12 +194,6 @@ export type ConnectionAccountsSpec<DECLARED, ACCOUNT> = {
     declared: readonly DECLARED[];
     /** Whether code fixes the set: the store is unread and nothing is editable. */
     pinned: boolean;
-    /**
-     * Whether a declared account takes nothing from the store: it is listed
-     * read-only as set in code, never built, and a row of its name is
-     * ignored with a warning. Default false.
-     */
-    fixed?: boolean;
     env: Env;
     idOf(declared: DECLARED): string;
     /** The values code or `variable` sets, by field, which win over everything; an undefined one is unset. */

@@ -49,7 +49,7 @@ export function revisionSchema() {
     }).meta({ type: 'integer', minimum: 0 });
 }
 
-/** `{ set?: { <field>: string }, clear?: string[] }` of a save; other keys are dropped. */
+/** `{ set?: { <field>: string }, clear?: string[] }` of a save; another key is refused, else a misplaced secret would be dropped without a word. */
 export function secretsWriteSchema() {
     return z.unknown().transform((value, ctx) => {
         const fail = (message: string) => {
@@ -66,7 +66,15 @@ export function secretsWriteSchema() {
             return fail('must be an object');
         }
 
-        const { set, clear } = value;
+        const {
+            set, 
+            clear, 
+            ...rest 
+        } = value;
+
+        if (Object.keys(rest).length > 0) {
+            return fail('must hold only set and clear');
+        }
 
         if (set !== undefined && !isObject(set)) {
             return fail('set must be an object');

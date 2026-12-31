@@ -10,27 +10,12 @@ import type { ConnectionTypeDefinition, ConnectionValues } from '@chamvi/core';
 import { PROVIDER_TYPES } from '../constants.ts';
 import { assertBaseUrl, isProviderType } from '../helpers/index.ts';
 import type { ModelProviderInput, ProviderType } from '../types.ts';
-import { CUSTOM_PROVIDER_TYPE, MODEL_PROVIDER_CONNECTION_TYPE } from './constants.ts';
+import { MODEL_PROVIDER_CONNECTION_TYPE } from './constants.ts';
 import type { DestinationGuardSource } from './types.ts';
-import { untestableProvider, verifyModelProvider } from './verify.ts';
-
-/** What a request header can carry; the error of `fetch` for anything else quotes the value. */
-const HEADER_VALUE_PATTERN = /^[\x21-\x7E]+$/;
-
-/** The fields a provider of the stored type needs beside its type. */
-function missingProviderFields({
-    type, 
-    apiKey, 
-    baseUrl, 
-}: ConnectionValues): string[] {
-    return [
-        ...(isProviderType(type) && PROVIDER_TYPES[type].keyRequired && apiKey === undefined ? ['apiKey'] : []),
-        ...(type === 'openai-compatible' && baseUrl === undefined ? ['baseUrl'] : []),
-    ];
-}
+import { verifyModelProvider } from './verify.ts';
 
 /**
- * Requests to a base URL the store set: through the guard, and no redirect is
+ * The requests of a stored provider: through the guard, and no redirect is
  * followed, since the key's header (`x-api-key`) would go along to any host.
  */
 function createStoredFetch(guardOf: DestinationGuardSource): typeof fetch {
@@ -41,11 +26,10 @@ function createStoredFetch(guardOf: DestinationGuardSource): typeof fetch {
     };
 }
 
-/** The provider the values describe; an InvalidAgentDefinitionError refuses them, never naming a value. */
+/** The provider the stored values describe; an InvalidAgentDefinitionError refuses them, never naming a value. */
 export function toModelProviderInput(
     name: string,
     values: ConnectionValues,
-    stored: readonly string[],
     guardOf: DestinationGuardSource,
 ): ModelProviderInput {
     const { type } = values;
@@ -56,26 +40,22 @@ export function toModelProviderInput(
         throw new InvalidAgentDefinitionError(`The type must be one of ${Object.keys(PROVIDER_TYPES).join(', ')}.`);
     }
 
-    if (apiKey !== undefined && !HEADER_VALUE_PATTERN.test(apiKey)) {
-        throw new InvalidAgentDefinitionError('The API key holds a character no request header can carry.');
-    }
-
     if (baseURL !== undefined) {
         assertBaseUrl(baseURL, 'The base URL');
+
+        if (new URL(baseURL).protocol === 'http:' && guardOf()) {
+            throw new InvalidAgentDefinitionError(new DestinationRefusedError('cleartext').message);
+        }
     }
 
-    const isStoredUrl = baseURL !== undefined && stored.includes('baseUrl');
-
-    if (isStoredUrl && new URL(baseURL).protocol === 'http:' && guardOf()) {
-        throw new InvalidAgentDefinitionError(new DestinationRefusedError('cleartext').message);
-    }
 
     return {
         name,
         type,
         ...(apiKey !== undefined && { apiKey }),
         ...(baseURL !== undefined && { baseURL }),
-        ...(isStoredUrl && { fetch: createStoredFetch(guardOf) }),
+        // the public URL of the type needs no guard
+        fetch: createStoredFetch(baseURL === undefined ? () => undefined : guardOf),
     };
 }
 
@@ -100,24 +80,17 @@ export function modelProviderDefinition(guardOf: DestinationGuardSource): Connec
                 key: 'apiKey',
                 label: 'API key',
                 kind: 'secret',
-                description: `Optional for ${types.filter((type) => !PROVIDER_TYPES[type].keyRequired).join(', ')} only.`,
+                requiredWhen: { field: 'type', in: types.filter((type) => PROVIDER_TYPES[type].keyRequired) },
             },
             {
                 key: 'baseUrl',
                 label: 'Base URL',
                 kind: 'string',
-                description: 'Default the public URL of the type; openai-compatible needs one.',
+                requiredWhen: { field: 'type', in: types.filter((type) => PROVIDER_TYPES[type].defaultBaseURL === '') },
+                description: 'Default the public URL of the type.',
                 bindsSecrets: true,
             },
         ],
-        missing: missingProviderFields,
-        test: async (values, signal, context) => {
-            if (values.type === CUSTOM_PROVIDER_TYPE) {
-                throw untestableProvider('A provider given as an object');
-            }
-
-            // without a context nothing says where the values come from: all of them are checked
-            await verifyModelProvider(toModelProviderInput('test', values, context?.stored ?? Object.keys(values), guardOf), signal);
-        },
+        test: (values, signal) => verifyModelProvider(toModelProviderInput('test', values, guardOf), signal),
     };
 }

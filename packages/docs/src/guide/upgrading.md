@@ -28,8 +28,10 @@ An agent's model and limits and the model providers can be changed at run time, 
 
 - The store migration `AgentSettings1798710626812` runs like any other.
 - Create the permission `chamvi_agent_write` in authup and give it to the roles that may change agents. `"permissions": "*"` of a static token covers it.
-- On a database, an agent without a model and a default no longer fails the start: it starts with a warning, its runs fail until a model is set, and `chamvi start --check` reports it.
-- `GET /connections` lists the declared model providers, and `GET /connection-types` the type `model-provider`.
+- On a database, an agent without a model, or with a model whose provider is not configured, no longer fails the start: it starts with a warning, its runs fail until that is set, and `chamvi start --check` reports it.
+- `GET /connection-types` lists the type `model-provider`.
+- `PUT /connections/:name/config` refuses a key in `secrets` other than `set` and `clear` with 400. `{ "secrets": { "apiKey": "..." } }` answered 200 and stored nothing.
+- A provider key or header with a line break or another character no header can carry fails the start.
 - An account named `model-provider-<name>` belongs to that type.
 
 ## Upgrading to 0.15

@@ -8,6 +8,7 @@
 import type { ConnectionEntryKeyPage, IConnectionRepository } from '@chamvi/store';
 import type {
     Connection,
+    ConnectionFieldCondition,
     ConnectionFieldKind,
     ConnectionFieldSource,
     ConnectionInput,
@@ -321,6 +322,8 @@ export type ConnectionField = {
     label: string;
     kind: ConnectionFieldKind;
     required?: boolean;
+    /** Required only while another field holds one of these values (a key only some provider types need). */
+    requiredWhen?: ConnectionFieldCondition;
     description?: string;
     /** The choices of a `select` field. */
     options?: readonly string[];
@@ -345,12 +348,6 @@ export type ConnectionTypeDefinition = {
     /** Whether the type allows several accounts ("Add account"). */
     multiple: boolean;
     fields: readonly ConnectionField[];
-    /**
-     * The fields (by key) `values` need beside the `required` ones and do not
-     * hold, for a requirement another field decides. A secret may be stored
-     * without being among `values`: naming it is no gap then.
-     */
-    missing?: (values: ConnectionValues) => string[];
     /** The duplicate guard of a multi-instance type (one mail address cannot be added twice). */
     uniqueId?: (values: ConnectionValues) => string;
     /**

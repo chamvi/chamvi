@@ -17,13 +17,13 @@ These are the names chamvi checks, exported as `Permission` (`Permission.AGENT_R
 | `chamvi_agent_run` | `name`, `private` | Start the agent's runs (REST, MCP `run_<name>`, `webhookChannel()` deliveries, a cross-agent [dispatch](/guide/dispatch)) and read them when the agent is not private |
 | `chamvi_agent_read` | `name`, `private` | Read the agent's runs and, for a [private agent](/guide/http#private-agents), its state; unrestricted, list every run |
 | `chamvi_agent_approve` | `name`, `private` | Answer the agent's approvals (`POST /runs/:id/approve`, MCP `approve_run`) |
-| `chamvi_agent_write` | `name`, `private` | Read and change the agent's [settings](/guide/agent-settings) (model, limits); unrestricted, also the model providers and the default model (`/models`) |
+| `chamvi_agent_write` | `name`, `private` | Read and change the agent's [settings](/guide/agent-settings) (model, limits); unrestricted, also see the model providers and change the default model (`/models`). Storing a provider is a `chamvi_connection_*` matter |
 | `chamvi_run_read` | `agent` | Read and list a public agent's runs; list the agents and schedules |
 | `chamvi_run_cancel` | `agent` | Cancel the agent's runs |
 | `chamvi_state_read` | `name` (the agent) | Read the agent's state |
 | `chamvi_state_write` | `name` (the agent) | Write the agent's state |
 | `chamvi_connection_read` | `name`, `type` | See a connection, its status and its configuration |
-| `chamvi_connection_write` | `name`, `type` | Also its widgets (a pairing QR), its live stream, reset, edit, test and delete; implies read |
+| `chamvi_connection_write` | `name`, `type` | Also its widgets (a pairing QR), its live stream, reset, edit, test and delete; implies read. For a [model provider](/guide/agent-settings#permission) it decides where the prompts of its agents are sent |
 | `chamvi_connection_create` | `type` | Add an account of a multi-account type (mail, calendar) |
 | `chamvi_tool_use` | `agent`, `name` (the tool) | Read by [`requireToolPermission()`](/guide/tools#restricting-tools-per-invoker): the agent offers the tool to the invoker's runs |
 | `chamvi_knowledge_read` | `name` (the collection) | Read the [knowledge](/guide/knowledge) collections and their documents (`GET /knowledge/...`) |

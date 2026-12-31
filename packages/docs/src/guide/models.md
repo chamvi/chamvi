@@ -25,7 +25,7 @@ A `ModelRef` is a string or an AI SDK `LanguageModel` object:
 - `'anthropic/claude-sonnet-5-5'`: provider `anthropic`, model `claude-sonnet-5-5`. The string is split at the **first** `/`, so `'router/cc/claude-opus-4-6'` is provider `router`, model `cc/claude-opus-4-6` (routers such as 9router and OmniRoute use ids like that).
 - `anthropic('claude-sonnet-5-5')` from `@ai-sdk/anthropic`, or any other `LanguageModel`: used as is, no provider settings involved.
 
-An agent's `model` is optional. Without it the agent takes the app default (`MODEL`, the config file's `model` or `createApp({ model })`). The engine checks every model agent when it is registered (a [simple agent](/guide/dispatch#simple-agents) has no model and skips the check): an agent with no model and no default, or a string naming a provider that is not configured, fails `start` for an agent passed in code (`createApp({ agents })`; `chamvi start` exits 2) and becomes a load issue for a [folder agent](/guide/agent-folders), which is then not registered:
+An agent's `model` is optional. Without it the agent takes the app default (`MODEL`, the config file's `model` or `createApp({ model })`). The engine checks every model agent when it is registered (a [simple agent](/guide/dispatch#simple-agents) has no model and skips the check): without a database, an agent with no model and no default, or a string naming a provider that is not configured, fails `start` for an agent passed in code (`createApp({ agents })`; `chamvi start` exits 2) and becomes a load issue for a [folder agent](/guide/agent-folders), which is then not registered:
 
 ```
 Agent "triage" has no model and the engine sets no default (EngineOptions.model; MODEL in @chamvi/app).
@@ -185,5 +185,7 @@ It needs what a start needs (`TOKENS`, the provider keys, `DATABASE_URL`), so ru
 | `0` | Clean: `chamvi: start check passed` on stdout |
 | `1` | A runtime failure: the store is unreachable, or it has pending migrations and `MIGRATE` is off (`store_not_migrated`) |
 | `2` | A configuration error (a provider that is not configured, a missing key or authenticator, an agent passed in code on an unknown channel), or an agent folder with a load issue, each on its own stderr line |
+
+With a database, an agent without a model or with a provider that is not configured is reported by the check (exit code `2`) but does not stop a start: an operator can still [set it](/guide/agent-settings).
 
 Errors name the variable to set, never a value. The same check is `await app.check({ env })` in code ([reference](/reference/app#createapp)), resolving `{ issues }`.

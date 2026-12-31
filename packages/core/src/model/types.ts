@@ -32,7 +32,7 @@ export interface IModelResolver {
      */
     check(ref: string, agent?: string): void;
     /**
-     * Called once by an execution before it gives up on a `ref` check()
+     * Called once by an execution before it gives up on a `ref` resolve()
      * refuses: a chance to read a provider added since. Resolves also when
      * there is none. Optional: a resolver with fixed providers needs none.
      */

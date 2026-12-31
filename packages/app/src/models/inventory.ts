@@ -6,8 +6,12 @@
  */
 
 import type { HttpModels } from '@chamvi/http';
+import { TypedToken } from 'eldin';
 import type { StoredModelProviders } from './connection/index.ts';
 import type { ModelProviders, ModelResolver, ModelSettings } from './types.ts';
+
+/** What `/models` shows, built by the engine module for the http module (internal, not exported). */
+export const HTTP_MODELS = new TypedToken<HttpModels>('chamvi.http-models');
 
 /** What `/models` shows: every provider a model string can name, the declared ones first, and the configured default; never a value. */
 export function describeModels(

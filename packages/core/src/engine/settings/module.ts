@@ -45,7 +45,7 @@ export class EngineSettings implements IEngineSettings {
 
         if (typeof ref === 'string' && models?.refresh) {
             try {
-                models.check(ref, agent.name);
+                models.resolve(ref);
             } catch {
                 await models.refresh(ref);
             }

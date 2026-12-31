@@ -208,7 +208,7 @@ A principal holds permission bindings (`bindings`: `{ permission: { name }, poli
 |---|---|---|
 | `chamvi_agent_run` | `name`, `private` | Start runs of the agent (REST, `webhookChannel()` deliveries, MCP `run_<name>`) and read them when the agent is not private |
 | `chamvi_agent_approve` | `name`, `private` | Answer the agent's approvals (`POST /runs/:id/approve`, MCP `approve_run`) |
-| `chamvi_agent_write` | `name`, `private` | Read and change the agent's settings; unrestricted, also `/models` |
+| `chamvi_agent_write` | `name`, `private` | Read and change the agent's settings; unrestricted, also `/models` (the providers to read, the default model to change) |
 | `chamvi_agent_read` | `name`, `private` | Read the agent's runs and, for a private agent, its state; unrestricted, list every run |
 | `chamvi_run_read` | `agent` | Read and list the runs of a public agent; list the agents and schedules |
 | `chamvi_run_cancel` | `agent` | Cancel the agent's runs |

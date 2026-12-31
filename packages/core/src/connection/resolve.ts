@@ -14,13 +14,12 @@ import type {
     ResolveConnectionInput,
     ResolvedConnection,
 } from './types.ts';
+import { isConnectionFieldRequired } from '@chamvi/core-kit';
 import type { ConnectionFieldSource, ConnectionState } from '@chamvi/core-kit';
 
-/** The fields of a connection with `values` that need a value: the `required` ones and those the type's `missing()` names. */
+/** The fields of a connection with `values` that need a value: the `required` ones and those whose `requiredWhen` holds. */
 export function requiredConnectionFields(definition: ConnectionTypeDefinition, values: ConnectionValues): ConnectionField[] {
-    const named = definition.missing?.(values) ?? [];
-
-    return definition.fields.filter((field) => field.required || named.includes(field.key));
+    return definition.fields.filter((field) => isConnectionFieldRequired(field, values));
 }
 
 type ResolvedField = { value: ConnectionValue; source: ConnectionFieldSource };

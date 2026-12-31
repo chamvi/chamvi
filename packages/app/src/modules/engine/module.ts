@@ -20,8 +20,9 @@ import type {
 } from '@chamvi/core';
 import type { IContainer } from 'eldin';
 import type { IModule } from 'orkos';
-import { HTTP_MODELS, StoredModelProviders } from '../../models/connection/index.ts';
-import { describeModels } from '../../models/inventory.ts';
+import { StoredModelProviders } from '../../models/connection/index.ts';
+import { HTTP_MODELS, describeModels } from '../../models/inventory.ts';
+import { ModelProviderBuilder } from '../../models/provider.ts';
 import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
@@ -38,6 +39,12 @@ export function unknownContextWindowMessage(name: string, ref?: string): string 
     const setting = ref === undefined ? '' : `modelSettings["${ref}"].contextWindow in chamvi.json or `;
 
     return `Agent "${name}": no context window is known for its model, so its runs are compacted only after a call overflowed it. Set ${setting}context.contextWindow on the agent.`;
+}
+
+/** Whether an operator can still give an agent a model, or a model its provider: with a database, where both are kept. */
+function hasOperatorModels(container: IContainer): boolean {
+    return container.has(AppToken.AGENT_SETTING_SERVICE) &&
+        container.has(AppToken.STORE_KIND) && container.resolve(AppToken.STORE_KIND) === 'database';
 }
 
 /**
@@ -101,7 +108,8 @@ export class EngineModule implements IModule {
             throw new InvalidAgentDefinitionError(`The model settings have ${issues.length} issue(s):\n${lines.join('\n')}`);
         }
 
-        const stored = new StoredModelProviders(container);
+        const builder = new ModelProviderBuilder();
+        const stored = new StoredModelProviders(container, builder);
 
         await stored.load(settings);
 
@@ -110,6 +118,8 @@ export class EngineModule implements IModule {
         const resolver = await createModelResolver(settings, {
             ...(context.models !== undefined && { models: context.models }),
             stored,
+            builder,
+            unknownAllowed: hasOperatorModels(container),
         });
 
         this.models = resolver;
@@ -151,9 +161,7 @@ export class EngineModule implements IModule {
             agents: [...context.agents],
             ...(context.skills !== undefined && { skills: context.skills }),
             ...(this.model !== undefined && { model: this.model }),
-            // with a database an operator can still set one
-            modelRequired: !container.has(AppToken.AGENT_SETTING_SERVICE) ||
-                !container.has(AppToken.STORE_KIND) || container.resolve(AppToken.STORE_KIND) !== 'database',
+            modelRequired: !hasOperatorModels(container),
             ...(this.models !== undefined && { models: this.models }),
             // optional: registered only by a peers module (peerModule() of @chamvi/peer/module)
             ...(container.has(AppToken.PEERS) && { peers: container.resolve(AppToken.PEERS) }),

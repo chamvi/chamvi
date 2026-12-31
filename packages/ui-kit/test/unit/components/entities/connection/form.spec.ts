@@ -1558,6 +1558,41 @@ describe('ConnectionForm', () => {
         expect(form.emitted.created).toEqual([]);
     });
 
+    it('needs a field another one decides only while that one holds the value', async () => {
+        const post = vi.fn(() => ({ name: 'mail-work', ...view() }));
+        const fields = TYPE.fields.map((field) => (field.key === 'password' ?
+            {
+                ...field,
+                required: false,
+                requiredWhen: { field: 'user', in: ['keyed'] },
+            } :
+            field));
+        const form = await mount({
+            name: undefined,
+            type: { ...TYPE, fields },
+            routes: { 'POST /connection-types/mail/connections': post },
+        });
+        const isMarked = () => form.field('password').querySelector('label')!.textContent!.includes('*');
+
+        form.type(form.input('account')!, 'work');
+        form.type(form.input('host')!, 'imap.example.com');
+        expect(isMarked()).toBe(false);
+
+        form.type(form.input('user')!, 'keyed');
+        await flush();
+        expect(isMarked()).toBe(true);
+        expect(form.input('password')!.getAttribute('aria-required')).toBe('true');
+        await form.submit();
+        expect(post).not.toHaveBeenCalled();
+        expect(form.message('password')).toBe('The value is required');
+
+        form.type(form.input('user')!, 'open');
+        await flush();
+        expect(isMarked()).toBe(false);
+        await form.submit();
+        expect(post).toHaveBeenCalledOnce();
+    });
+
     it('labels every control by its field', async () => {
         const form = await mount({ name: undefined });
 

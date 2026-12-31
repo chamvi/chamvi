@@ -47,7 +47,7 @@ Synchronous and side-effect free. `agents` may be omitted or empty: the agents c
 | `app_in_use` | A second `start`, `runJob` or `migrate` on the same app |
 | `app_stop_failed` | `stop()` (or a job's teardown) after one or more teardown errors, each logged |
 
-Configuration errors (a malformed or missing variable, a model string naming a provider that is not configured, an agent with no model and no default, a duplicate module name) are core `InvalidAgentDefinitionError`s; they name the variable and never echo its value.
+Configuration errors (a malformed or missing variable, without a database a model string naming a provider that is not configured or an agent with no model and no default, a duplicate module name) are core `InvalidAgentDefinitionError`s; they name the variable and never echo its value.
 
 ## Environment
 

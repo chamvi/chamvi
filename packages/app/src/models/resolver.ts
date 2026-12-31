@@ -85,9 +85,12 @@ export async function createModelResolver(
     settings: ModelSettings,
     options: ModelResolverOptions = {},
 ): Promise<ModelResolver> {
-    const { stored } = options;
+    const {
+        stored, 
+        builder = new ModelProviderBuilder(), 
+        unknownAllowed = false, 
+    } = options;
     const models = options.models ?? {};
-    const builder = new ModelProviderBuilder(options.importer);
     const instances = new Map<string, ModelProvider>();
     const errors = new Map<string, string>();
 
@@ -139,9 +142,8 @@ export async function createModelResolver(
             const subject = checkSubject(agent);
             const { provider } = splitRef(ref, subject);
 
-            // an agent on a broken stored provider registers, else the app whose dashboard repairs it would be
-            // down after a restart; its runs fail with the problem
-            if (isDeclared(provider) || stored?.problemOf(provider) === undefined) {
+            // the app whose dashboard stores or repairs the provider must start; the runs fail with the problem
+            if (isDeclared(provider) || !unknownAllowed) {
                 providerOf(ref, subject);
             }
         },

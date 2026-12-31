@@ -202,4 +202,4 @@ Checked 2026-12-25 against this file's contract map, not a template checkout: no
 
 ## Agent settings and stored model providers (unreleased)
 
-Checked 2026-12-31 against this file's contract map, not a template checkout: no CLI argument, exit code, signal, env name or default, port, probe, image or sandbox RBAC changes, so the template needs no change. New routes under `basePath` (`/agents/:name/settings`, `/models`), one permission (`chamvi_agent_write`) and one store migration, run like any other. An agent without a model no longer fails the start on a database; `chamvi start --check` still exits 2 for it.
+Checked 2026-12-31 against this file's contract map, not a template checkout: no CLI argument, exit code, signal, env name or default, port, probe, image or sandbox RBAC changes, so the template needs no change. New routes under `basePath` (`/agents/:name/settings`, `/models`), one permission (`chamvi_agent_write`) and one store migration, run like any other. An agent without a model or with an unknown provider no longer fails the start on a database; `chamvi start --check` still exits 2 for it.

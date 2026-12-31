@@ -90,16 +90,20 @@ curl -X POST "$APP/connection-types/model-provider/connections" \
 
 - The account is the part of a model string before the first `/`: `team/large` is the model `large` of this provider. The connection is named `model-provider-team`.
 - `type` is one of the [provider types](/guide/models). Its package must be installed; a provider without it is listed with the problem.
-- A declared provider wins: a stored one of its name is ignored with a warning, and its connection is read-only.
+- A declared provider wins: a stored one of its name is not used, and its connection and `GET /models` say so. Declared providers are listed in `GET /models` only, not among the connections.
 - A stored base URL on a private address or over `http:` is refused unless `CONNECTIONS_ALLOW_PRIVATE=true`.
 - The [test](/guide/ui) of a connection asks the provider for its model list and spends no tokens.
 
-A stored provider that is incomplete or unreadable does not stop the app: only runs that name it fail. Before you delete one, move the agents and the default that use it: a model in code or in `MODEL` whose provider is gone fails the next start.
+A stored provider that is incomplete, unreadable or deleted does not stop the app: only runs that name it fail. On a database that holds for every unknown provider a model names, also in code or in `MODEL`: the start warns about each agent that uses it, and `chamvi start --check` reports it. With memory repositories an unknown provider fails the start.
+
+When a provider refuses a call and repeats the key or a credential header in its answer, the text is replaced by `[redacted]` before it becomes the run's error. That covers every provider chamvi builds, stored or declared. A provider given as an AI SDK object (`createApp({ models })` or an agent's `model`) sends its own requests, so its errors are stored as they come.
 
 ### Rotate a key
 
-Save the new key on the connection: `PUT /connections/model-provider-team/config` with `{ "revision": 1, "secrets": { "set": { "apiKey": "sk-..." } } }` and the `revision` that `GET` on the same path answers. Each replica builds the provider again within `CONNECTIONS_POLL_MS`; model calls that started before finish with the old key, so revoke it after that. A key from the environment changes with a restart.
+Save the new key on the connection: `PUT /connections/model-provider-team/config` with `{ "revision": 1, "generation": "...", "secrets": { "set": { "apiKey": "sk-..." } } }`. Take `revision` and `generation` from `GET` on the same path; without them the save is a 409. Each replica builds the provider again within `CONNECTIONS_POLL_MS`; model calls that started before finish with the old key, so revoke it after that. A key from the environment changes with a restart.
 
 ## Permission
 
-`chamvi_agent_write` for `{ name, private }` of the agent reads and changes its settings. `/models` concerns every agent and needs the grant without a policy. Providers are connections and follow the `chamvi_connection_*` permissions. See [Permissions & authup](/guide/permissions).
+`chamvi_agent_write` for `{ name, private }` of the agent reads and changes its settings. `/models` concerns every agent and needs the grant without a policy. Stored providers are connections and follow the `chamvi_connection_*` permissions.
+
+Whoever holds `chamvi_connection_write` for a provider decides where its traffic goes: they can set another base URL with a key of their own, and every prompt of the agents that use it is sent there. The stored key does not go along, a new base URL needs the key again. Give the grant only to people who may read those prompts. See [Permissions & authup](/guide/permissions).

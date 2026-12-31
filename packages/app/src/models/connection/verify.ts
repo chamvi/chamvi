@@ -14,11 +14,6 @@ function failure(message: string): ChamviError {
     return new ChamviError({ message, code: MODEL_PROVIDER_REQUEST_ERROR_CODE });
 }
 
-/** The test's answer for a provider without a request that proves its key. */
-export function untestableProvider(subject: string): ChamviError {
-    return failure(`${subject} cannot be tested.`);
-}
-
 /** The headers a provider type sends its key in; undefined for one without a model list behind its key. */
 function keyHeadersOf(type: ProviderType, apiKey: string | undefined): Record<string, string> | undefined {
     switch (type) {
@@ -44,18 +39,14 @@ export async function verifyModelProvider(provider: ModelProviderInput, signal: 
     const headers = keyHeadersOf(type, apiKey);
 
     if (!headers) {
-        throw untestableProvider(`A provider of the type ${type}`);
+        throw failure(`A provider of the type ${type} cannot be tested.`);
     }
 
     const baseURL = (provider.baseURL ?? PROVIDER_TYPES[type].defaultBaseURL).replace(/\/+$/, '');
     let response: Response;
 
     try {
-        response = await (provider.fetch ?? fetch)(`${baseURL}/models`, {
-            headers, 
-            signal, 
-            redirect: 'manual', 
-        });
+        response = await (provider.fetch ?? fetch)(`${baseURL}/models`, { headers, signal });
         await response.body?.cancel();
     } catch (error) {
         signal.throwIfAborted();

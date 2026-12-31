@@ -18,7 +18,7 @@ import type { IShutdown } from '@chamvi/http';
 import type { IContainer } from 'eldin';
 import type { IModule, ModuleDependency } from 'orkos';
 import { serve } from 'routup';
-import { HTTP_MODELS } from '../../models/connection/index.ts';
+import { HTTP_MODELS } from '../../models/inventory.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
 import { runHooks, throwIfStopped } from '../../module/helpers/index.ts';

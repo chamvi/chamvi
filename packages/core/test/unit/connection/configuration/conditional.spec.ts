@@ -34,20 +34,15 @@ const definition: ConnectionTypeDefinition = {
             key: 'key',
             label: 'Key',
             kind: 'secret',
+            requiredWhen: { field: 'mode', in: ['keyed'] },
         },
         {
             key: 'url',
             label: 'URL',
             kind: 'string',
+            requiredWhen: { field: 'mode', in: ['open'] },
         },
     ],
-    missing: (values) => {
-        if (values.mode === 'keyed') {
-            return values.key === undefined ? ['key'] : [];
-        }
-
-        return values.mode === 'open' && values.url === undefined ? ['url'] : [];
-    },
     test: async () => {},
 };
 

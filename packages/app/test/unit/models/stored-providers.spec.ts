@@ -22,6 +22,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import {
     AppToken,
@@ -30,7 +31,7 @@ import {
 } from '@chamvi/app';
 import type { Env } from '@chamvi/app';
 import { createTestConnectionConfigStore, memoryStoreModule } from '@chamvi/app/testing';
-import { HTTP_MODELS } from '../../../src/models/connection/index.ts';
+import { HTTP_MODELS } from '../../../src/models/inventory.ts';
 import { createHarness } from '../../utils/harness.ts';
 import type { Harness, HarnessOptions } from '../../utils/harness.ts';
 import { createRecordingLogger } from '../../utils/logger.ts';
@@ -77,6 +78,8 @@ type StartOptions = Omit<HarnessOptions, 'modules' | 'agents'> & {
     registry?: MemoryRegistry;
     /** The agent's model in code. */
     agentModel?: string;
+    /** Whether the store claims to be a database: models and providers may then come later. */
+    database?: boolean;
     guard?: IDestinationGuard;
 };
 
@@ -84,6 +87,7 @@ async function start(options: StartOptions = {}) {
     const {
         registry = new MemoryRegistry(),
         agentModel = 'code/m',
+        database = true,
         guard,
         ...rest
     } = options;
@@ -105,6 +109,13 @@ async function start(options: StartOptions = {}) {
         modules: [
             configModule({ clock, logger }),
             memoryStoreModule({ registry }),
+            {
+                name: 'test:store-kind',
+                dependencies: ['chamvi:store'],
+                setup: async (container) => {
+                    container.register(AppToken.STORE_KIND, { useValue: database ? 'database' : 'memory' });
+                },
+            },
             engineModule(),
             {
                 // after the engine module's setup: the guard is asked per request
@@ -131,6 +142,7 @@ async function start(options: StartOptions = {}) {
         engine,
         configs,
         models: container.resolve(AppToken.MODELS),
+        inventory: () => container.resolve(HTTP_MODELS).providers(),
         service: engine.connectionConfigService!,
         reload: () => type().reload!(new AbortController().signal),
         connection: (name: string) => type().connections().find(({ account }) => account === name),
@@ -200,16 +212,18 @@ describe('model providers stored as connections', () => {
         expect(keyless.logger.entries.filter(({ level }) => level === 'error')).toEqual([]);
     });
 
-    it('lose against an object, code and env of the same name, which are listed read-only', async () => {
+    it('lose against an object, code and env of the same name, and say so', async () => {
         const app = await start({
             env: {
-                ...ALLOW_PRIVATE, 
-                PROVIDER_TEAM_TYPE: 'openai-compatible', 
-                PROVIDER_TEAM_BASE_URL: endpoint.url, 
+                ...ALLOW_PRIVATE,
+                PROVIDER_TEAM_TYPE: 'openai-compatible',
+                PROVIDER_TEAM_BASE_URL: endpoint.url,
             },
             providers: { file: { type: 'openai-compatible', baseURL: endpoint.url } },
             agentModel: 'team/m',
         });
+
+        expect(app.connection('team')).toBeUndefined();
 
         for (const name of ['team', 'file', 'code']) {
             await app.store(name, provider({ baseUrl: 'http://127.0.0.1:1/v1' }));
@@ -220,21 +234,20 @@ describe('model providers stored as connections', () => {
         expect(endpoint.requests[0]!.headers.authorization).toBeUndefined();
 
         for (const name of ['team', 'file', 'code']) {
-            expect(app.connection(name)).toMatchObject({
-                editable: false, 
-                deletable: false, 
-                resolved: { state: 'configured' }, 
-            });
-            expect(app.logger.lines.some((line) => line.includes(`\\"model-provider-${name}\\" is ignored`))).toBe(true);
-        }
+            const problem = `The deployment declares a provider "${name}", so the stored one is ignored.`;
 
-        await expect(app.service.create('model-provider', {
-            account: 'team',
-            settings: { type: 'anthropic' },
-            secrets: { apiKey: KEY },
-        }, admin)).rejects.toMatchObject({ code: 'conflict' });
-        expect(await app.service.test('model-provider-code', new AbortController().signal, admin))
-            .toEqual({ ok: false, message: 'A provider given as an object cannot be tested.' });
+            // removable: only the stored one is a connection
+            expect(app.connection(name)).toMatchObject({
+                editable: true,
+                deletable: true,
+                resolved: { state: 'incomplete', reason: problem },
+            });
+            expect(app.logger.entries.filter(({ msg }) => msg === `${problem} The account is not used.`)).toHaveLength(1);
+            expect(app.inventory().filter((entry) => entry.name === name)).toEqual([
+                expect.not.objectContaining({ source: 'store' }),
+                expect.objectContaining({ source: 'store', problem }),
+            ]);
+        }
     });
 
     it('whose secret does not open fail only their own runs, after a restart too', async () => {
@@ -328,7 +341,7 @@ describe('model providers stored as connections', () => {
 
         await app.store('broken', { settings: { type: 'anthropic' }, secrets: { set: { apiKey: `${KEY}\nx` } } });
         await app.reload();
-        expect(app.connection('broken')).toMatchObject({ resolved: { state: 'incomplete', reason: 'The API key holds a character no request header can carry.' } });
+        expect(app.connection('broken')).toMatchObject({ resolved: { state: 'incomplete', reason: 'The API key or a header of the provider "broken" holds a character no request header can carry.' } });
     });
 
     it('never show their key in a view', async () => {
@@ -338,6 +351,64 @@ describe('model providers stored as connections', () => {
         await app.reload();
 
         expect(JSON.stringify([await app.service.list(admin), await app.service.getOne('model-provider-team', admin)])).not.toContain(KEY);
+    });
+});
+
+describe('the key of a provider whose endpoint repeats it', () => {
+    const HEADER = 'Bearer header-credential';
+    const env: Env = {
+        ...ALLOW_PRIVATE,
+        PROVIDER_DECLARED_TYPE: 'openai-compatible',
+        PROVIDER_DECLARED_BASE_URL: '',
+        PROVIDER_DECLARED_API_KEY: KEY,
+        PROVIDER_DECLARED_HEADER_X_AUTH: HEADER,
+    };
+
+    it.each(['declared', 'team'])('is in no error, run or step (%s)', async (name) => {
+        const app = await start({ env: { ...env, PROVIDER_DECLARED_BASE_URL: endpoint.url }, agentModel: `${name}/m` });
+
+        await app.store('team');
+        await app.reload();
+        endpoint.status = 401;
+        endpoint.echo = true;
+
+        const run = await app.run();
+        const steps = await app.engine.stepService.find(run.id);
+
+        expect(run).toMatchObject({ status: 'failed' });
+        expect(run.error?.message).toContain('refused Bearer [redacted]');
+        expect(endpoint.requests.at(-1)!.headers.authorization).toBe(`Bearer ${KEY}`);
+        expect(JSON.stringify([run, steps])).not.toMatch(/sk-stored-provider-secret|header-credential/);
+    });
+
+    it('is not quoted by a start that refuses a key no header can carry', async () => {
+        await expect(start({
+            env: {
+                ...env, 
+                PROVIDER_DECLARED_BASE_URL: endpoint.url, 
+                PROVIDER_DECLARED_API_KEY: `${KEY}\nx`, 
+            }, 
+        }))
+            .rejects.toThrow('The API key or a header of the provider "declared" holds a character no request header can carry.');
+    });
+});
+
+describe('a model of an unknown provider', () => {
+    it('fails only its runs while an operator can store the provider', async () => {
+        const app = await start({ env: { ...ALLOW_PRIVATE, MODEL: 'nobody/m' }, agentModel: 'team/m' });
+
+        expect(app.logger.entries.filter(({ level }) => level === 'warn').map(({ msg }) => msg))
+            .toContainEqual(expect.stringMatching(/^Agent "ops": Model "team\/m" could not be resolved: .* uses provider "team", which is not configured\./));
+        expect((await app.run()).error?.message).toContain('uses provider "team", which is not configured');
+
+        await app.store('team');
+        await app.reload();
+        expect(await app.run()).toMatchObject({ output: 'from m' });
+    });
+
+    it('fails the start on a store that ends with the process', async () => {
+        await expect(start({ database: false, agentModel: 'team/m' })).rejects.toThrow('Agent "ops" uses provider "team", which is not configured');
+        await expect(start({ database: false, env: { MODEL: 'team/m' } })).rejects.toThrow('The default model "team/m" uses provider "team"');
     });
 });
 
@@ -361,9 +432,7 @@ describe('what /models shows', () => {
         await app.store('half', { settings: { type: 'openai-compatible' } });
         await app.reload();
 
-        const models = harnesses[0]!.container.resolve(HTTP_MODELS);
-
-        expect(models.providers()).toEqual([
+        expect(app.inventory()).toEqual([
             { name: 'code', source: 'code' },
             {
                 name: 'gpt',
@@ -392,8 +461,14 @@ describe('what /models shows', () => {
                 type: 'openai-compatible',
                 source: 'store',
             },
+            {
+                name: 'team',
+                type: 'openai-compatible',
+                source: 'store',
+                problem: 'The deployment declares a provider "team", so the stored one is ignored.',
+            },
         ]);
-        expect(models.default).toEqual({ ref: 'team/m', source: 'env' });
+        expect(harnesses[0]!.container.resolve(HTTP_MODELS).default).toEqual({ ref: 'team/m', source: 'env' });
     });
 });
 
@@ -428,9 +503,75 @@ describe('the test of a stored model provider', () => {
         expect(await testOf({})).toEqual({ ok: false, message: 'The provider refused the API key (401).' });
         endpoint.status = 500;
         expect(await testOf({})).toEqual({ ok: false, message: 'The provider answered 500 to the request for its model list.' });
-        endpoint.redirect = 'http://127.0.0.1:1/';
-        expect(await testOf({})).toEqual({ ok: false, message: 'The provider answered 307 to the request for its model list.' });
         expect(await testOf({ baseUrl: 'http://127.0.0.1:1/v1' })).toEqual({ ok: false, message: 'The provider cannot be reached.' });
+    });
+});
+
+describe('the test and a redirect', () => {
+    it('does not follow it with the key', async () => {
+        const other = await startModelEndpoint();
+
+        try {
+            const app = await start();
+
+            await app.store('team');
+            endpoint.redirect = `${other.url}/models`;
+
+            expect(await app.service.test('model-provider-team', new AbortController().signal, admin))
+                .toEqual({ ok: false, message: 'The provider answered 307 to the request for its model list.' });
+            expect(other.requests).toEqual([]);
+        } finally {
+            await other.close();
+        }
+    });
+
+    it('does not follow one of the public URL of a type either', async () => {
+        const app = await start();
+        const fetched = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 307 }));
+
+        try {
+            await app.store('team', { settings: { type: 'anthropic' }, secrets: { set: { apiKey: KEY } } });
+            await app.service.test('model-provider-team', new AbortController().signal, admin);
+            expect(fetched).toHaveBeenCalledExactlyOnceWith('https://api.anthropic.com/v1/models', expect.objectContaining({ redirect: 'manual' }));
+        } finally {
+            fetched.mockRestore();
+        }
+    });
+});
+
+describe('two reloads at once', () => {
+    it('run one after the other: an earlier read never replaces a later one', async () => {
+        const app = await start();
+        const connections = harnesses[0]!.container.resolve(AppToken.CONNECTION_SERVICE);
+        const find = connections.find.bind(connections);
+        const held = Promise.withResolvers<void>();
+        let reads = 0;
+
+        connections.find = async (...input) => {
+            const rows = await find(...input);
+
+            if (++reads === 1) {
+                await held.promise;
+            }
+
+            return rows;
+        };
+
+        const first = app.reload();
+
+        await vi.waitFor(() => expect(reads).toBe(1));
+        await app.store('team');
+
+        const second = app.reload();
+
+        await new Promise((resolve) => {
+            setTimeout(resolve, 20);
+        });
+        expect(reads).toBe(1);
+        held.resolve();
+        await Promise.all([first, second]);
+        expect(app.connection('team')).toBeDefined();
+        expect(app.models.resolve('team/m')).toBeDefined();
     });
 });
 

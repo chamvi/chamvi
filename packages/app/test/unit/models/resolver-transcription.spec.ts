@@ -18,6 +18,7 @@ import {
     expect,
     it,
 } from 'vitest';
+import { ModelProviderBuilder } from '../../../src/models/provider.ts';
 import { createModelResolver } from '../../../src/models/resolver.ts';
 import { readModelSettings } from '../../../src/models/settings/index.ts';
 import type { ModelSettings } from '../../../src/models/types.ts';
@@ -110,7 +111,7 @@ describe('createModelResolver: transcription()', () => {
     it('returns the provider\'s transcriptionModel(id)', async () => {
         const whisper = new MockTranscriptionModelV4();
         const fake = transcriptionImporter({ whisper });
-        const resolver = await createModelResolver(await settingsOf(STT_ENV), { importer: fake.importer });
+        const resolver = await createModelResolver(await settingsOf(STT_ENV), { builder: new ModelProviderBuilder(fake.importer) });
 
         expect(resolver.transcription('stt/whisper')).toBe(whisper);
         expect(fake.calls).toEqual(['whisper']);
@@ -118,7 +119,7 @@ describe('createModelResolver: transcription()', () => {
 
     it('refuses an id the provider does not know', async () => {
         const fake = transcriptionImporter({});
-        const resolver = await createModelResolver(await settingsOf(STT_ENV), { importer: fake.importer });
+        const resolver = await createModelResolver(await settingsOf(STT_ENV), { builder: new ModelProviderBuilder(fake.importer) });
 
         const error = errorOf(() => resolver.transcription('stt/x'));
 
@@ -128,7 +129,7 @@ describe('createModelResolver: transcription()', () => {
 
     it('refuses a provider without transcriptionModel()', async () => {
         const fake = transcriptionImporter();
-        const resolver = await createModelResolver(await settingsOf(STT_ENV), { importer: fake.importer });
+        const resolver = await createModelResolver(await settingsOf(STT_ENV), { builder: new ModelProviderBuilder(fake.importer) });
 
         const error = errorOf(() => resolver.transcription('stt/x'));
 
@@ -139,13 +140,13 @@ describe('createModelResolver: transcription()', () => {
     it('keeps other failures', async () => {
         const failure = new Error('boom');
         const fake = transcriptionImporter({ broken: failure });
-        const resolver = await createModelResolver(await settingsOf(STT_ENV), { importer: fake.importer });
+        const resolver = await createModelResolver(await settingsOf(STT_ENV), { builder: new ModelProviderBuilder(fake.importer) });
 
         expect(errorOf(() => resolver.transcription('stt/broken'))).toBe(failure);
     });
 
     it('refuses an unconfigured provider with the message resolve() throws', async () => {
-        const resolver = await createModelResolver(await settingsOf({}), { importer: transcriptionImporter({}).importer });
+        const resolver = await createModelResolver(await settingsOf({}), { builder: new ModelProviderBuilder(transcriptionImporter({}).importer) });
 
         const resolveError = errorOf(() => resolver.resolve('stt/m'));
         const transcriptionError = errorOf(() => resolver.transcription('stt/m'));

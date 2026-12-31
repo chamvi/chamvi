@@ -9,4 +9,5 @@ export * from './header.ts';
 export * from './importer.ts';
 export * from './model-ref.ts';
 export * from './provider.ts';
+export * from './redact.ts';
 export * from './url.ts';

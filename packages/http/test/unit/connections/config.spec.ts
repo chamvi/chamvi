@@ -50,6 +50,17 @@ describe('connection configuration', () => {
         expect(type.fields[0]).not.toHaveProperty('multiline');
     });
 
+    it('carries the condition of a field in GET /connection-types', async () => {
+        const base = mailDefinition();
+        const requiredWhen = { field: 'host', in: ['a'] };
+        const definition = { ...base, fields: base.fields.map((field) => (field.key === 'password' ? { ...field, requiredWhen } : field)) };
+        const { app } = connectionWorld({ definition });
+        const [type] = (await readJson(await call(app, 'GET', '/connection-types', { token: tokenFor() }))).data;
+
+        expect(type.fields[2]).toMatchObject({ key: 'password', requiredWhen });
+        expect(type.fields[0]).not.toHaveProperty('requiredWhen');
+    });
+
     describe('listing', () => {
         it('lists a declared connection with no handle', async () => {
             const { app } = connectionWorld({ declared: (definition) => [declareMail(definition, 'mail-work', {}, { account: 'work' })] });

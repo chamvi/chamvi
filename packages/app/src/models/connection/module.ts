@@ -6,7 +6,7 @@
  */
 
 import { InvalidAgentDefinitionError, TimeoutError } from '@chamvi/core';
-import type { ConnectionValue, IConnectionTypeProvider } from '@chamvi/core';
+import type { IConnectionTypeProvider } from '@chamvi/core';
 import type { ModelProviderView } from '@chamvi/core-kit';
 import { isChamviError } from '@chamvi/errors';
 import type { IContainer } from 'eldin';
@@ -18,54 +18,21 @@ import {
     loadConnectionAccounts,
 } from '../../module/helpers/index.ts';
 import { PROVIDER_TYPES } from '../constants.ts';
-import { isProviderName } from '../helpers/index.ts';
-import { ModelProviderBuilder, missingPackageMessage } from '../provider.ts';
+import { missingPackageMessage } from '../provider.ts';
+import type { ModelProviderBuilder } from '../provider.ts';
 import type {
     IStoredModelProviders,
     ModelProvider,
     ModelProviderInput,
     ModelSettings,
 } from '../types.ts';
-import {
-    CUSTOM_PROVIDER_TYPE,
-    MODEL_REFRESH_INTERVAL_MS,
-    MODEL_REFRESH_TIMEOUT_MS,
-} from './constants.ts';
+import { MODEL_REFRESH_INTERVAL_MS, MODEL_REFRESH_TIMEOUT_MS } from './constants.ts';
 import { modelProviderDefinition, toModelProviderInput } from './type.ts';
-
-/** A provider of the deployment: listed read-only, built by the resolver. */
-type DeclaredProvider = {
-    name: string;
-    values: Record<string, ConnectionValue | undefined>;
-};
 
 type StoredProvider = {
     name: string;
     provider: ModelProvider;
 };
-
-/** createApp's `models` win over a setting of the same name, as in the resolver. */
-function declaredProvidersOf(settings: ModelSettings, models: object): DeclaredProvider[] {
-    const objects = Object.keys(models);
-
-    return [
-        ...objects.map((name) => ({ name, values: { type: CUSTOM_PROVIDER_TYPE } })),
-        ...Array.from(settings.providers.values(), ({
-            name,
-            type,
-            apiKey,
-            baseURL,
-        }) => ({
-            name,
-            values: {
-                type,
-                apiKey,
-                baseUrl: baseURL,
-            },
-        })).filter(({ name }) => !objects.includes(name)),
-        // any other name is no connection name: no stored provider can have it
-    ].filter(({ name }) => isProviderName(name));
-}
 
 /**
  * The model providers stored as connections of the type `model-provider`. A
@@ -75,11 +42,11 @@ function declaredProvidersOf(settings: ModelSettings, models: object): DeclaredP
 export class StoredModelProviders implements IStoredModelProviders {
     protected container: IContainer;
 
-    protected builder = new ModelProviderBuilder();
+    protected builder: ModelProviderBuilder;
 
     protected providers: ReadonlyMap<string, ModelProvider> = new Map();
 
-    /** The connection type with the declared and the stored providers; set by `load()`. */
+    /** The connection type with the stored providers; set by `load()`. */
     protected type: IConnectionTypeProvider | undefined;
 
     protected refreshedAt = -Infinity;
@@ -90,36 +57,40 @@ export class StoredModelProviders implements IStoredModelProviders {
     /** The refresh that waits for its turn: everybody asking meanwhile shares it. */
     protected waiting: Promise<void> | undefined;
 
-    constructor(container: IContainer) {
+    constructor(container: IContainer, builder: ModelProviderBuilder) {
         this.container = container;
+        this.builder = builder;
     }
 
-    /** Reads the stored providers and registers the connection type; the providers of `settings` and createApp's `models` are listed read-only. */
+    /**
+     * Reads the stored providers and registers the connection type. One whose
+     * name `settings` or createApp's `models` declare is listed with that
+     * problem and not used.
+     */
     async load(settings: ModelSettings): Promise<void> {
         const { env, models = {} } = this.container.resolve(AppToken.CONTEXT);
         const guardOf = () => connectionDestinationGuard(this.container);
         const definition = modelProviderDefinition(guardOf);
+        const isDeclared = (name: string) => Object.hasOwn(models, name) || settings.providers.has(name);
         const apply = async (accounts: StoredProvider[]) => {
             this.providers = new Map(accounts.map(({ name, provider }) => [name, provider]));
         };
 
-        await apply(await loadConnectionAccounts<DeclaredProvider, StoredProvider>(this.container, {
+        await apply(await loadConnectionAccounts<never, StoredProvider>(this.container, {
             definition,
             variable: 'PROVIDER_*',
-            declared: declaredProvidersOf(settings, models),
+            declared: [],
             pinned: false,
-            fixed: true,
             env,
-            idOf: ({ name }) => name,
-            preset: ({ values }) => values,
-            account: async ({
-                id, 
-                values, 
-                stored, 
-            }) => ({
-                name: id,
-                provider: await this.build(toModelProviderInput(id, values, stored, guardOf)),
-            }),
+            idOf: (declared) => declared,
+            preset: () => ({}),
+            account: async ({ id, values }) => {
+                if (isDeclared(id)) {
+                    throw new InvalidAgentDefinitionError(`The deployment declares a provider "${id}", so the stored one is ignored.`);
+                }
+
+                return { name: id, provider: await this.build(toModelProviderInput(id, values, guardOf)) };
+            },
             apply,
         }));
 
@@ -138,26 +109,23 @@ export class StoredModelProviders implements IStoredModelProviders {
         }
 
         const { missing, reason } = connection.resolved;
-
         const labels = this.type?.definition.fields.filter(({ key }) => missing.includes(key)).map(({ label }) => label) ?? [];
 
         return reason ?? `missing ${labels.join(', ')}.`;
     }
 
-    /** The stored providers for a list; a row the deployment declares is not one. */
+    /** The stored providers for a list, an ignored one with its problem. */
     describe(): ModelProviderView[] {
-        return (this.type?.connections() ?? [])
-            .filter(({ deletable }) => deletable)
-            .map(({ account = '', resolved }) => {
-                const problem = this.problemOf(account);
+        return (this.type?.connections() ?? []).map(({ account = '', resolved }) => {
+            const problem = this.problemOf(account);
 
-                return {
-                    name: account,
-                    ...(typeof resolved.values.type === 'string' && { type: resolved.values.type }),
-                    source: 'store',
-                    ...(problem !== undefined && { problem }),
-                };
-            });
+            return {
+                name: account,
+                ...(typeof resolved.values.type === 'string' && { type: resolved.values.type }),
+                source: 'store',
+                ...(problem !== undefined && { problem }),
+            };
+        });
     }
 
     refresh(): Promise<void> {

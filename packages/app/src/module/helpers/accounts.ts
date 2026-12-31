@@ -180,12 +180,9 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             connections: [], 
         };
         const add = async (id: string, row: StoredConnection | undefined, declared: DECLARED | undefined) => {
-            const isFixed = declared !== undefined && spec.fixed === true;
-            const { resolved, built }: LoadedAccount<ACCOUNT> = isFixed ?
-                { resolved: this.resolve(id, declared, undefined) } :
-                await this.loadAccount(id, row, declared, signal !== undefined);
+            const { resolved, built } = await this.loadAccount(id, row, declared, signal !== undefined);
             const name = storedConnectionName(definition.type, id);
-            const flags = { editable: this.editable && !isFixed, deletable: declared === undefined };
+            const flags = { editable: this.editable, deletable: declared === undefined };
 
             if (built !== undefined) {
                 loaded.accounts.push(built);
@@ -197,21 +194,15 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
                 return;
             }
 
-            loaded.connections.push({ ...declareConnection(name, resolved, isFixed ? undefined : row, flags), account: id });
+            loaded.connections.push({ ...declareConnection(name, resolved, row, flags), account: id });
         };
         const declaredIds = new Set<string>();
 
         for (const declared of spec.declared) {
             const id = spec.idOf(declared);
 
-            const row = stored.get(id);
-
-            if (row && spec.fixed) {
-                this.warn(`The stored connection "${row.name}" is ignored: the deployment declares "${id}".`);
-            }
-
             declaredIds.add(id);
-            await add(id, row, declared);
+            await add(id, stored.get(id), declared);
         }
 
         for (const [id, row] of stored) {
@@ -407,7 +398,6 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
         definition: ConnectionTypeDefinition = this.spec.definition,
     ): ResolvedConnection {
         const {
-            fixed, 
             pinned, 
             variable, 
         } = this.spec;
@@ -425,7 +415,7 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             definition,
             name,
             readVariable: (key) => this.readVariable(key),
-            preset: presetFrom(this.spec.preset(declared), pinned || fixed ? { kind: 'code' } : { kind: 'env', variable }),
+            preset: presetFrom(this.spec.preset(declared), pinned ? { kind: 'code' } : { kind: 'env', variable }),
         }, row);
     }
 
@@ -453,8 +443,11 @@ class ConnectionAccountsLoader<DECLARED, ACCOUNT> {
             // nothing is required here: a gap beside env values, which resolving refuses, is what may have failed
             resolved = this.resolve(id, declared, row, {
                 ...definition,
-                fields: definition.fields.map((field) => ({ ...field, required: false })),
-                missing: undefined,
+                fields: definition.fields.map((field) => ({
+                    ...field,
+                    required: false,
+                    requiredWhen: undefined,
+                })),
             });
         } catch {
             // resolving is what failed: listed without values, so the other accounts still reload

@@ -21,6 +21,8 @@ export type ModelEndpoint = {
     requests: ModelEndpointRequest[];
     /** The status of the next answers; default 200. */
     status: number;
+    /** Whether a refusal repeats the credentials it got. */
+    echo?: boolean;
     /** Set: every request is redirected there. */
     redirect?: string;
     close(): Promise<void>;
@@ -50,7 +52,10 @@ export async function startModelEndpoint(): Promise<ModelEndpoint> {
             }
 
             if (endpoint.status !== 200) {
-                response.writeHead(endpoint.status).end('{"error":{"message":"refused"}}');
+                const { authorization, 'x-auth': header } = request.headers;
+
+                response.writeHead(endpoint.status, { 'content-type': 'application/json' })
+                    .end(JSON.stringify({ error: { message: endpoint.echo ? `refused ${authorization} ${header}` : 'refused' } }));
 
                 return;
             }

@@ -6,6 +6,7 @@
  */
 
 import type { IModelResolver, ModelRef } from '@chamvi/core';
+import type { ModelProviderBuilder } from './provider.ts';
 import type { EmbeddingModel, TranscriptionModel, createProviderRegistry } from 'ai';
 
 // #region public
@@ -104,12 +105,17 @@ export interface IStoredModelProviders {
     refresh(): Promise<void>;
 }
 
+/** Loads a provider package; default `(s) => import(s)`. */
+export type ModelPackageImporter = (specifier: string) => Promise<unknown>;
+
 /** createModelResolver's options. */
 export type ModelResolverOptions = {
     /** AI SDK providers by id; they win over the settings for their ids (no package imported). */
     models?: ModelProviders;
-    /** Loads a provider package; default `(s) => import(s)`. */
-    importer?: (specifier: string) => Promise<unknown>;
+    /** Shared with the stored providers; default an own one. */
+    builder?: ModelProviderBuilder;
+    /** Whether an unknown provider passes `check`: on a database an operator can store it later, only the runs naming it fail. */
+    unknownAllowed?: boolean;
     /** The providers behind the declared ones. */
     stored?: IStoredModelProviders;
 };

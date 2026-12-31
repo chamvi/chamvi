@@ -69,6 +69,7 @@ describe('public api', () => {
             'isAgentSettingName',
             'isAgentSettingValue',
             'isArtifactMediaType',
+            'isConnectionFieldRequired',
             'isModelString',
             'normalizeEnvelope',
             'normalizeWaitPoint',

@@ -8,11 +8,16 @@
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import { isObject } from 'smob';
 import { PROVIDER_TYPES } from './constants.ts';
-import { defaultImporter, isPackageNotFound } from './helpers/index.ts';
+import {
+    createRedactingFetch,
+    defaultImporter,
+    isPackageNotFound,
+    providerSecretsOf,
+} from './helpers/index.ts';
 import type {
+    ModelPackageImporter,
     ModelProvider,
     ModelProviderInput,
-    ModelResolverOptions,
     ProviderType,
 } from './types.ts';
 
@@ -26,31 +31,42 @@ export function missingPackageMessage(type: ProviderType): string {
     return `Provider type "${type}" needs package ${PROVIDER_TYPES[type].package}.`;
 }
 
+/** What a request header can carry; the error of the runtime for anything else quotes the value. */
+const HEADER_VALUE_PATTERN = /^[\t\x20-\x7E\x80-\xFF]*$/;
+
 /** What a provider's factory gets: always an explicit base URL, so no factory reads process.env. */
 function factoryInput(provider: ModelProviderInput): Record<string, unknown> {
     return {
         ...(provider.type === 'openai-compatible' && { name: provider.name }),
         ...(provider.apiKey !== undefined && { apiKey: provider.apiKey }),
-        ...(provider.fetch && { fetch: provider.fetch }),
+        fetch: createRedactingFetch(provider.fetch, providerSecretsOf(provider)),
         baseURL: provider.baseURL ?? PROVIDER_TYPES[provider.type].defaultBaseURL,
         headers: { ...provider.headers },
     };
 }
 
-/** Builds AI SDK providers; each provider package is imported once. */
+/** Builds the app's AI SDK providers, declared and stored; each provider package is imported once. */
 export class ModelProviderBuilder {
-    protected importer: NonNullable<ModelResolverOptions['importer']>;
+    protected importer: ModelPackageImporter;
 
     /** By package name: at most one entry per provider type. */
     protected packages = new Map<string, Loaded>();
 
-    constructor(importer: ModelResolverOptions['importer'] = defaultImporter) {
+    constructor(importer: ModelPackageImporter = defaultImporter) {
         this.importer = importer;
     }
 
     /** The provider with explicit settings; undefined when its package is not installed (`missingPackageMessage()`). */
     async build(provider: ModelProviderInput): Promise<ModelProvider | undefined> {
         const type = PROVIDER_TYPES[provider.type];
+
+        const values = [provider.apiKey ?? '', ...Object.values(provider.headers ?? {})];
+        const isRefused = values.some((value) => !HEADER_VALUE_PATTERN.test(value.trim()));
+
+        if (isRefused) {
+            throw new InvalidAgentDefinitionError(`The API key or a header of the provider "${provider.name}" holds a character no request header can carry.`);
+        }
+
         const loaded = await this.load(type.package);
 
         if (!('exports' in loaded)) {
