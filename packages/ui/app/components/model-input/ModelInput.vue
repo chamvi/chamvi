@@ -14,7 +14,7 @@ import { joinModel, splitModel } from '../../models/helpers.ts';
 
 /** A model string as a provider and a model id, or as one text without the list of providers. */
 const props = defineProps<{
-    /** Their names; absent when this principal may not list them. */
+    /** Their names; absent when this principal may not list them, empty when the app lists none. */
     providers?: readonly string[];
     validation?: FieldValidation;
     disabled?: boolean;
@@ -48,7 +48,7 @@ const options = computed((): FormOption[] => Array.from(new Set([...(props.provi
 
 <template>
     <VCFormGroup
-        v-if="!providers"
+        v-if="!providers?.length"
         :label-content="entities.model"
         :validation="validation"
     >

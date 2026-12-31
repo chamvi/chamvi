@@ -73,8 +73,8 @@ export async function mountView(view: Component, input: {
     host.use(router);
     installVuecs(host);
     // App.vue's providers hold these queues; the confirmation is answered by the test
-    provideToastManager(undefined, host);
 
+    const toasts = provideToastManager(undefined, host);
     const dialogs = provideAlertDialogManager(undefined, host);
 
     install(host, {
@@ -93,6 +93,7 @@ export async function mountView(view: Component, input: {
         router,
         /** Answers the open confirmation dialog. */
         confirm: (value: boolean) => dialogs.settle(value),
+        toasts: () => toasts.entries.value.map((toast) => toast.title),
         testId: (id: string) => root.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`),
         unmount: () => {
             host.unmount();

@@ -32,7 +32,7 @@ export type ConnectionFormField = ConnectionTypeWire['fields'][number] & {
 export type ConnectionFormValues = Record<string, string>;
 
 /** The open in-page confirmation of the form, at most one. */
-export type ConnectionFormConfirmation = { kind: 'delete' } | {
+export type ConnectionFormConfirmation = { kind: 'delete'; note?: string } | {
     kind: 'clear';
     key: string;
     label: string;
@@ -47,6 +47,8 @@ export type UseConnectionFormOptions = {
     onDeleted: (result: ConnectionDeleted) => void;
     /** The view a save of the connection answered, called before the form shows it. */
     onSaved?: (view: ConnectionSettingsWire) => void;
+    /** What else a delete breaks, asked before each confirmation of one; must not reject. */
+    describeDelete?: () => Promise<string | undefined>;
 };
 
 export type ConnectionCreated = { name: string; restartRequired: boolean };

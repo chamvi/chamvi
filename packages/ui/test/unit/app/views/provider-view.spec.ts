@@ -18,7 +18,8 @@ import {
 } from 'vitest';
 import { RouteName } from '../../../../app/router/constants.ts';
 import ProviderView from '../../../../app/views/ProviderView.vue';
-import { fakeClient } from '../../../utils/client.ts';
+import { apiError, fakeClient } from '../../../utils/client.ts';
+import type { FakeClientOverrides } from '../../../utils/client.ts';
 import { MODELS, SCRIBE, TRIAGER } from '../../../utils/models.ts';
 import { ALL } from '../../../utils/permissions.ts';
 import { mountView, settle } from '../../../utils/view.ts';
@@ -55,7 +56,7 @@ afterEach(() => {
     unmount = undefined;
 });
 
-async function mount(path: string, names: readonly string[] = ALL, getMany = async () => MODELS) {
+async function mount(path: string, names: readonly string[] = ALL, getMany = async () => MODELS, overrides: FakeClientOverrides = {}) {
     const view = await mountView(ProviderView, {
         path,
         pattern: '/models/providers/:name?',
@@ -69,7 +70,7 @@ async function mount(path: string, names: readonly string[] = ALL, getMany = asy
                 create: async () => ({ name: 'model-provider-new', restartRequired: false }) as never,
                 delete: async () => ({ restartRequired: false }) as never,
             },
-        }),
+        }, overrides),
         names,
     });
 
@@ -99,14 +100,52 @@ describe('the provider page', () => {
         expect(router.currentRoute.value.name).toBe(RouteName.MODELS);
     });
 
-    it('reads the models only for a stored provider, and once', async () => {
-        const getMany = vi.fn(async () => MODELS);
-        const added = await mount('/models/providers', ALL, getMany);
+    it('asks who uses it at the delete, not when the page opened', async () => {
+        const listed = vi.fn(async () => ({ data: [SCRIBE], issues: [] }));
+        const { root, testId } = await mount('/models/providers/model-provider-team', ALL, undefined, { agent: { getMany: listed } });
 
-        expect(getMany).not.toHaveBeenCalled();
-        added.unmount();
-        await mount('/models/providers/model-provider-team', ALL, getMany);
-        expect(getMany).toHaveBeenCalledTimes(1);
+        listed.mockResolvedValue({ data: [SCRIBE, TRIAGER], issues: [] });
+        root.querySelector<HTMLElement>('[data-delete]')!.click();
+        await settle();
+        expect(testId('connection-delete-note')?.textContent).toContain('Used by triager');
+    });
+
+    it.each([
+        ['agents', {
+            agent: {
+                getMany: async () => {
+                    throw apiError(403, 'forbidden');
+                },
+            },
+        }],
+        ['models', {
+            model: {
+                getMany: async () => {
+                    throw apiError(500, 'internal');
+                },
+            },
+        }],
+    ])('says when the %s could not be read, which is not the same as unused', async (_, overrides) => {
+        const { root, testId } = await mount('/models/providers/model-provider-team', ALL, undefined, overrides);
+
+        root.querySelector<HTMLElement>('[data-delete]')!.click();
+        await settle();
+        expect(testId('connection-delete-note')?.textContent).toContain('Could not check who uses this provider');
+    });
+
+    it('does not open a connection of another type', async () => {
+        const { root, testId } = await mount('/models/providers/mail-work', ALL, undefined, {
+            connection: {
+                getConfig: async () => ({
+                    ...CONFIG,
+                    name: 'mail-work',
+                    type: 'mail',
+                }),
+            },
+        });
+
+        expect(testId('connection-form-error')).not.toBeNull();
+        expect(root.querySelector('[data-delete]')).toBeNull();
     });
 
     it.each([

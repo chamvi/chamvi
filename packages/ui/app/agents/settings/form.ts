@@ -28,7 +28,7 @@ import {
     trimDraft,
 } from './helpers.ts';
 import type { SettingWire } from './types.ts';
-import { isSettingDraft } from './validators.ts';
+import { isSameLimit, isSettingDraft } from './validators.ts';
 
 /**
  * The form of an agent's settings: read once, never polled, so nothing
@@ -53,9 +53,14 @@ export function useAgentSettings({ client, models }: Pick<AppContext, 'client' |
     const settings = computed(() => view.value?.data ?? []);
     // every setting of an agent that is not registered is ignored
     const isEditable = (setting: SettingWire) => !setting.ignored;
-    const isEdited = (setting: SettingWire) => isEditable(setting) &&
-        !resets.value.has(setting.name) &&
-        trimDraft(setting.name, values[setting.name] ?? '') !== settingDraft(setting);
+    const isEdited = (setting: SettingWire) => {
+        const draft = trimDraft(setting.name, values[setting.name] ?? '');
+
+        return isEditable(setting) &&
+            !resets.value.has(setting.name) &&
+            draft !== settingDraft(setting) &&
+            !isSameLimit(setting.name, draft, setting.value);
+    };
     const isDirty = computed(() => settings.value.some((setting) => isEdited(setting) || resets.value.has(setting.name)));
 
     /** Somebody else changed one of the settings since they were read, and there still is something to save over it. */

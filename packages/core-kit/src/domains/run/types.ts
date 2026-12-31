@@ -199,8 +199,9 @@ export type RunView = Omit<Run, 'claim' | 'trigger' | 'conversation'> & {
     agentPrivate: boolean;
     /**
      * The limits of the run: the `settings` it keeps, else those of the
-     * agent's code as the app holds it now. Absent for a remote agent, whose
-     * peer has them, and for an agent the app does not hold.
+     * agent's code as the app holds it now. Absent before the run started,
+     * for a remote agent, whose peer has them, and for an agent the app does
+     * not hold.
      */
     budget?: Budget;
 };

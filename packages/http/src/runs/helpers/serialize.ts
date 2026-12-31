@@ -29,11 +29,13 @@ function viewInvoker(invoker: Invoker): InvokerView {
  * Drops the internal claim, conversation binding and invoker bindings,
  * and adds `agentPrivate`, the `private` the server checks the run's agent
  * with (`agentResource()`; an agent the app does not hold counts as private),
- * and `budget`, the limits the engine bounds the run by.
+ * and `budget`, the limits the engine bounds the run by. A run takes the
+ * stored settings when it starts, so before that its limits are not known.
  */
 export function serializeRun(run: Run, agents: HttpAgents): RunView {
     const view = { ...run };
     const agent = agents.get(run.agent);
+    const isBounded = run.settings !== undefined || run.startedAt !== undefined;
 
     delete view.claim;
     delete view.conversation;
@@ -42,7 +44,7 @@ export function serializeRun(run: Run, agents: HttpAgents): RunView {
         ...view,
         trigger: run.trigger.invoker ? { ...run.trigger, invoker: viewInvoker(run.trigger.invoker) } : run.trigger,
         agentPrivate: agentResource(run.agent, agent).private,
-        ...(agent && agent.kind !== 'remote' && { budget: resolveBudget(agent, run.settings) }),
+        ...(isBounded && agent && agent.kind !== 'remote' && { budget: resolveBudget(agent, run.settings) }),
     };
 }
 

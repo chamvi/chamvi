@@ -82,9 +82,10 @@ const text = (key: TranslatorTranslationModelKey, data: Record<string, unknown>)
 // an upper bound: the create route decides
 const canAdd = computed(() => session.allowed(Permission.CONNECTION_CREATE));
 const errorText = computed(() => (error.value ?
-    refusalText(error.value, t.readAction, Permission.AGENT_WRITE, t.defaultTarget, translate) :
+    refusalText(error.value, t.readAction, models.value ? Permission.RUN_READ : Permission.AGENT_WRITE, t.defaultTarget, translate) :
     undefined));
-const shown = computed(() => (agents.value ? models.value : undefined));
+// once both answered; without the agents (another permission) the rest still works
+const shown = computed(() => (agents.value || error.value ? models.value : undefined));
 const providerNames = computed(() => (models.value?.providers ?? []).map((provider) => provider.name));
 
 function issueText(model: string | undefined, object: boolean | undefined): string | undefined {
@@ -136,15 +137,18 @@ async function reset(name: string): Promise<void> {
     }
 
     try {
-        const { data } = await client.agent.getSettings(name);
+        const { data, registered } = await client.agent.getSettings(name);
 
-        await client.agent.saveSettings(name, {
-            changes: data.filter((setting) => setting.revision !== undefined).map((setting) => ({
-                name: setting.name,
-                value: null,
-                revision: setting.revision,
-            })),
-        });
+        // registered since the question was asked: its settings apply again, so the list shows it instead
+        if (!registered) {
+            await client.agent.saveSettings(name, {
+                changes: data.filter((setting) => setting.revision !== undefined).map((setting) => ({
+                    name: setting.name,
+                    value: null,
+                    revision: setting.revision,
+                })),
+            });
+        }
     } catch (e) {
         toast.add({ title: refusalText(e, t.changeAction, Permission.AGENT_WRITE, name, translate), color: 'error' });
     }
@@ -192,7 +196,10 @@ async function reset(name: string): Promise<void> {
             </VCButton>
         </section>
 
-        <section class="ch-card ch-panel ch-model-table">
+        <section
+            v-if="agents || retired.length > 0"
+            class="ch-card ch-panel ch-model-table"
+        >
             <div class="ch-panel-head">
                 <h3>{{ entities.agent }}</h3>
                 <span>{{ rows.length + retired.length }}</span>

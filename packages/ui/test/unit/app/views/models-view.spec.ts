@@ -196,6 +196,23 @@ describe('the models page', () => {
         expect(text(failed.testId('models-error'))).toContain('database_unavailable');
     });
 
+    it('shows the default and the providers to who may not list the agents', async () => {
+        const view = await mount({
+            agent: {
+                getMany: async () => {
+                    throw apiError(403, 'forbidden');
+                },
+            },
+        });
+
+        expect(text(view.testId('models-error'))).toContain(Permission.RUN_READ);
+        expect(text(view.testId('model-default'))).toContain('anthropic/claude');
+        expect(text(view.testId('providers'))).toContain('team');
+        expect(row('triager')).toBeNull();
+        expect(button(row('retired'), 'Reset')).toBeDefined();
+        expect(text(view.root)).not.toContain('No agent of this app uses a model.');
+    });
+
     it('is empty without agents and providers', async () => {
         const { root } = await mount({
             agent: { getMany: async () => ({ data: [], issues: [] }) },
@@ -369,6 +386,73 @@ describe('the model dialog', () => {
         });
     });
 
+    it('resets nothing on a conflict, shows the stored model and resets it on the second try', async () => {
+        const answers = [SETTINGS, {
+            ...SETTINGS,
+            data: [{
+                ...SETTINGS.data[0]!,
+                value: 'team/other',
+                revision: 'r2',
+            }],
+        }];
+        const saveSettings = vi.fn(async () => SETTINGS);
+
+        saveSettings.mockRejectedValueOnce(apiError(409, 'agent_setting_changed'));
+        await mount({ agent: { saveSettings, getSettings: async () => answers.shift()! } });
+        await openDialog('triager');
+        button(dialog(), 'Use anthropic/claude again')!.click();
+        await settle();
+        expect(text(dialog())).toContain('It is team/other now; nothing was reset.');
+        expect(idInput().value).toBe('other');
+        expect(button(dialog(), 'Save')!.disabled).toBe(true);
+        button(dialog(), 'Use anthropic/claude again')!.click();
+        await settle();
+        expect(saveSettings).toHaveBeenLastCalledWith('triager', {
+            changes: [{
+                name: 'model',
+                value: null,
+                revision: 'r2',
+            }],
+        });
+    });
+
+    it('names the model the server answers after a reset, not the one it was opened with', async () => {
+        const view = await mount({
+            agent: {
+                saveSettings: async () => ({
+                    ...SETTINGS,
+                    data: [{
+                        name: 'model',
+                        value: 'team/new-default',
+                        source: 'default',
+                    }],
+                }),
+            },
+        });
+
+        await openDialog('triager');
+        button(dialog(), 'Use anthropic/claude again')!.click();
+        await settle();
+        expect(view.toasts()).toEqual(['The model of triager is team/new-default']);
+    });
+
+    it('takes the model as one text when the app lists no provider', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+
+        await mount({ agent: { saveSettings }, model: { getMany: async () => ({ ...MODELS, providers: [] }) } });
+        await openDialog('triager');
+        expect(idInput().value).toBe('team/large');
+        type(idInput(), 'other/small');
+        await save();
+        expect(saveSettings).toHaveBeenCalledWith('triager', {
+            changes: [{
+                name: 'model',
+                value: 'other/small',
+                revision: 'r1',
+            }],
+        });
+    });
+
     it('starts empty for a model object, whose label is no string to save', async () => {
         await mount({
             agent: {
@@ -443,5 +527,16 @@ describe('an agent the app does not register', () => {
                 },
             ],
         });
+    });
+
+    it('keeps its settings when the app registers it again while the question is open', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+        const { confirm } = await mount({ agent: { saveSettings } });
+
+        button(row('retired'), 'Reset')!.click();
+        await settle();
+        confirm(true);
+        await settle();
+        expect(saveSettings).not.toHaveBeenCalled();
     });
 });

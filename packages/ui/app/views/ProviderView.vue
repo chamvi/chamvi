@@ -11,9 +11,8 @@ import { useToast } from '@vuecs/overlays';
 import { Permission } from '@chamvi/access';
 import { TranslatorTranslationModelKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { ConnectionForm, NavIcon, useAppContext } from '@chamvi/ui-kit';
-import type { AgentWire } from '@chamvi/http-kit';
 import type { ConnectionCreated, ConnectionDeleted } from '@chamvi/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { computed } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { MODEL_PROVIDER_TYPE } from '../models/constants.ts';
 import { providerUsers } from '../models/helpers.ts';
@@ -31,23 +30,11 @@ const toast = useToast();
 const translate = useTranslateSync();
 
 const connection = computed(() => (route.params.name ? String(route.params.name) : undefined));
-const agents = shallowRef<AgentWire[]>([]);
-
-// for the note at a delete, which does without what cannot be read
-watch(connection, (name) => {
-    if (!name) {
-        return;
-    }
-
-    void models.refresh();
-    client.agent.getMany().then(({ data }) => {
-        agents.value = data;
-    }, () => undefined);
-}, { immediate: true });
 
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.MODEL, [
     { key: TranslatorTranslationModelKey.BACK },
     { key: TranslatorTranslationModelKey.PROVIDER_IN_USE_DEFAULT },
+    { key: TranslatorTranslationModelKey.PROVIDER_IN_USE_UNKNOWN },
 ]);
 const text = (key: TranslatorTranslationModelKey, data: Record<string, unknown>) => translate({
     namespace: TranslatorTranslationNamespace.MODEL,
@@ -56,16 +43,22 @@ const text = (key: TranslatorTranslationModelKey, data: Record<string, unknown>)
 });
 const providerOf = (name: string) => name.slice(MODEL_PROVIDER_TYPE.length + 1);
 
-const inUse = computed(() => {
-    if (!connection.value || !models.view.value) {
-        return undefined;
+/** Who loses its model with this provider, as it is now: the page may be open for a while. */
+async function describeDelete(): Promise<string | undefined> {
+    const [agents] = await Promise.all([
+        client.agent.getMany().then(({ data }) => data, () => undefined),
+        models.refresh(),
+    ]);
+
+    if (!connection.value || !agents || !models.view.value || models.error.value) {
+        return t.providerInUseUnknown;
     }
 
-    const { agents: names, isDefault } = providerUsers(providerOf(connection.value), agents.value, models.view.value);
+    const { agents: names, isDefault } = providerUsers(providerOf(connection.value), agents, models.view.value);
     const users = [...(isDefault ? [t.providerInUseDefault] : []), ...names];
 
     return users.length > 0 ? text(TranslatorTranslationModelKey.PROVIDER_IN_USE, { users: users.join(', ') }) : undefined;
-});
+}
 
 function onCreated({ name }: ConnectionCreated): void {
     toast.add({ title: text(TranslatorTranslationModelKey.PROVIDER_ADDED, { name: providerOf(name) }), color: 'success' });
@@ -94,7 +87,7 @@ function onDeleted({ name }: ConnectionDeleted): void {
         :key="connection ?? ''"
         :name="connection"
         :type="MODEL_PROVIDER_TYPE"
-        :delete-note="inUse"
+        :describe-delete="describeDelete"
         @created="onCreated"
         @deleted="onDeleted"
     />

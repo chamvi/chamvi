@@ -86,6 +86,18 @@ describe('GET /runs/:id', () => {
         await engine.drain();
     });
 
+    it('carries no limits before the run started, as a setting may still change them', async () => {
+        const { app, engine } = createModelTestApp();
+        const { runId } = await engine.dispatch({
+            agent: 'ops',
+            channel: 'http',
+            trigger: 'http',
+            payload: {},
+        });
+
+        expect(await (await call(app, 'GET', `/runs/${runId}`, { token: ADMIN_TOKEN })).json()).not.toHaveProperty('budget');
+    });
+
     it('answers 404 for a missing run', async () => {
         const { app } = createRunTestApp();
 

@@ -61,8 +61,8 @@ const props = defineProps<{
      * (the provider offers `wantsRetry`).
      */
     bot?: boolean;
-    /** What else a delete breaks, shown in its confirmation. */
-    deleteNote?: string;
+    /** What else a delete breaks, asked before each confirmation and shown in it; must not reject. */
+    describeDelete?: () => Promise<string | undefined>;
 }>();
 
 const emit = defineEmits<{
@@ -129,6 +129,7 @@ const form = useConnectionForm(client, {
     onSaved: (answer) => {
         savedView = answer;
     },
+    describeDelete: async () => props.describeDelete?.(),
 });
 const {
     definition,
@@ -906,10 +907,10 @@ watch(confirmation, async (open, previous) => {
                     </ITranslateT>
                 </p>
                 <p
-                    v-if="deleteNote"
+                    v-if="confirmation.note"
                     data-testid="connection-delete-note"
                 >
-                    {{ deleteNote }}
+                    {{ confirmation.note }}
                 </p>
                 <div class="ch-connection-action-buttons">
                     <button

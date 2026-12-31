@@ -109,6 +109,17 @@ describe('the settings page of an agent', () => {
         expect(button(root, 'Save').disabled).toBe(true);
     });
 
+    it('does not store a value written differently, which is the one in effect', async () => {
+        const { root } = await mount();
+
+        await type('maxSteps', '020');
+        expect(button(root, 'Save').disabled).toBe(true);
+        await type('maxSteps', '20x');
+        expect(button(root, 'Save').disabled).toBe(false);
+        await type('maxSteps', '21');
+        expect(button(root, 'Save').disabled).toBe(false);
+    });
+
     it('takes an empty field as no limit where there may be none, and refuses it elsewhere', async () => {
         const saveSettings = vi.fn(async () => SETTINGS);
         const { root } = await mount({

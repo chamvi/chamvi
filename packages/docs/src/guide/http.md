@@ -33,7 +33,7 @@ An agent without `http.on()` answers 404 on REST and gets no MCP tool; the engin
 |---|---|---|
 | `POST /agents/:name/runs` | `chamvi_agent_run` | `202 { runId, deduplicated }`; body `{ payload?, idempotencyKey?, address?, attachments? }` (or an `Idempotency-Key` header); runs carry channel `http`; a start while the agent is being replaced answers 409 `agent_replaced` with nothing written, and the caller can retry. A [peer](#peers) sends `role` and `peer` too, which any other principal gets 400 for |
 | `GET /runs` | the read rule of each listed run's agent ([below](#permissions)) | `200 { data, meta: { total, limit, offset } }` |
-| `GET /runs/:id` | `chamvi_agent_read` for the run's agent, or for a public agent also `chamvi_run_read` or `chamvi_agent_run` ([private agents](#private-agents)) | The run with its `steps` and its `budget`, the limits it is bounded by (absent for a remote agent and one the app does not register); a peer gets the [peer view](#peers) |
+| `GET /runs/:id` | `chamvi_agent_read` for the run's agent, or for a public agent also `chamvi_run_read` or `chamvi_agent_run` ([private agents](#private-agents)) | The run with its `steps` and its `budget`, the limits it is bounded by (absent before it started, for a remote agent and for one the app does not register); a peer gets the [peer view](#peers) |
 | `GET /runs/:id/stream` | as `GET /runs/:id` | SSE |
 | `GET /runs/:id/artifacts` | as `GET /runs/:id` | `200 { data: Artifact[] }` |
 | `GET /runs/:id/artifacts/:artifactId` | as `GET /runs/:id` | The bytes, as a download |

@@ -24,6 +24,7 @@ import {
     shallowRef,
 } from 'vue';
 import { useAppContext } from '@chamvi/ui-kit';
+import type { AgentSettingsWire } from '@chamvi/http-kit';
 import { isSettingConflict, modelIssueOf } from '../../agents/settings/helpers.ts';
 import { refusalText } from '../../errors/helpers.ts';
 import { isModel } from '../../forms/validators.ts';
@@ -80,7 +81,17 @@ rules.mount('model', isModel(text(TranslatorTranslationModelKey.INVALID, { max: 
 
 const v = useValidup(rules, form, { lazy: true });
 const error = ref<string>();
-const conflict = ref(false);
+/** What a change of somebody else refused. */
+const conflict = ref<'save' | 'reset'>();
+const conflictText = computed(() => {
+    const model = current.value?.model ?? t.none;
+
+    if (conflict.value === 'reset') {
+        return text(TranslatorTranslationModelKey.CONFLICT_RESET, { model });
+    }
+
+    return conflict.value && isEdited.value ? text(TranslatorTranslationModelKey.CONFLICT, { model }) : undefined;
+});
 const busy = ref(false);
 
 const title = computed(() => (props.agent ? text(TranslatorTranslationModelKey.DIALOG_TITLE, { name: props.agent }) : t.default));
@@ -88,12 +99,7 @@ const resetLabel = computed(() => (current.value?.overridden ?
     text(TranslatorTranslationModelKey.USE_AGAIN, { model: current.value.overridden }) :
     t.useNone));
 
-async function read(): Promise<Current> {
-    if (props.agent === undefined) {
-        return (await client.model.getMany()).default;
-    }
-
-    const { data } = await client.agent.getSettings(props.agent);
+function modelOf({ data }: AgentSettingsWire): Current {
     const setting = data.find((entry) => entry.name === AgentSettingName.MODEL);
 
     return {
@@ -104,6 +110,29 @@ async function read(): Promise<Current> {
     };
 }
 
+async function read(): Promise<Current> {
+    return props.agent === undefined ?
+        (await client.model.getMany()).default :
+        modelOf(await client.agent.getSettings(props.agent));
+}
+
+/** Stores `model` or removes the stored one (`null`); what is in effect then. */
+async function send(model: string | null, revision: string | undefined): Promise<Current> {
+    const seen = revision === undefined ? {} : { revision };
+
+    if (props.agent !== undefined) {
+        return modelOf(await client.agent.saveSettings(props.agent, {
+            changes: [{
+                name: AgentSettingName.MODEL,
+                value: model,
+                ...seen,
+            }],
+        }));
+    }
+
+    return model === null ? client.model.deleteDefault(revision) : client.model.saveDefault({ model, ...seen });
+}
+
 /** One request at a time; a refusal shows in the dialog and keeps what was typed. */
 async function attempt(run: () => Promise<void>): Promise<void> {
     if (busy.value) {
@@ -112,7 +141,7 @@ async function attempt(run: () => Promise<void>): Promise<void> {
 
     busy.value = true;
     error.value = undefined;
-    conflict.value = false;
+    conflict.value = undefined;
     v.setExternalIssues([]);
 
     try {
@@ -130,37 +159,29 @@ async function attempt(run: () => Promise<void>): Promise<void> {
     }
 }
 
-/** Stores `model`, or removes the stored one (`null`), unless somebody changed it since it was read. */
+/** Sends it, unless somebody changed the model since it was read. */
 async function write(model: string | null): Promise<void> {
-    const revision = current.value?.revision;
-    const seen = revision === undefined ? {} : { revision };
+    let applied: Current;
 
     try {
-        if (props.agent !== undefined) {
-            await client.agent.saveSettings(props.agent, {
-                changes: [{
-                    name: AgentSettingName.MODEL,
-                    value: model,
-                    ...seen,
-                }],
-            });
-        } else if (model === null) {
-            await client.model.deleteDefault(revision);
-        } else {
-            await client.model.saveDefault({ model, ...seen });
-        }
+        applied = await send(model, current.value?.revision);
     } catch (e) {
         if (!isSettingConflict(e)) {
             throw e;
         }
 
         current.value = await read();
-        conflict.value = true;
+        conflict.value = model === null ? 'reset' : 'save';
+
+        // a reset typed nothing: the model from before is no edit to save
+        if (model === null) {
+            form.model = draft.value;
+        }
 
         return;
     }
 
-    emit('saved', model ?? current.value?.overridden);
+    emit('saved', applied.model);
     emit('close');
 }
 
@@ -229,11 +250,11 @@ void attempt(async () => {
                     {{ resetLabel }}
                 </VCButton>
                 <p
-                    v-if="conflict && isEdited"
+                    v-if="conflictText"
                     class="ch-banner"
                     role="alert"
                 >
-                    {{ text(TranslatorTranslationModelKey.CONFLICT, { model: current?.model ?? t.none }) }}
+                    {{ conflictText }}
                 </p>
                 <p
                     v-if="error"
