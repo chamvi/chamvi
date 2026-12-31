@@ -156,6 +156,7 @@ export async function startRemoteRun(ctx: RemoteExecuteContext): Promise<string 
             ctx.handOffStart();
             ctx.detach((signal) => cancelRemoteStart(ctx, {
                 attempt,
+                input,
                 pending,
                 request,
             }, signal));

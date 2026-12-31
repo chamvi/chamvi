@@ -39,20 +39,17 @@ export async function waitPeerDelay(clock: IClock, signal: AbortSignal, ms: numb
 }
 
 /**
- * One request to a peer under `signal` and the request deadline
- * PEER_REQUEST_TIMEOUT_MS on `clock` (a TimeoutError). A transport that
- * ignores the signal does not hold the caller: the request is raced against it.
+ * `call` under `signal` and the deadline of `timeout` on `clock`. A call that
+ * ignores its signal does not hold the caller: it is raced against it.
  */
-export async function peerRequest<T>(
+export async function withDeadline<T>(
     clock: IClock,
     signal: AbortSignal,
+    timeout: { ms: number; message: string },
     call: (signal: AbortSignal) => Promise<T>,
 ): Promise<T> {
     const deadline = new AbortController();
-    const timer = clock.setTimeout(() => deadline.abort(new TimeoutError(
-        PEER_REQUEST_TIMEOUT_MS,
-        `The peer did not answer within ${PEER_REQUEST_TIMEOUT_MS}ms.`,
-    )), PEER_REQUEST_TIMEOUT_MS);
+    const timer = clock.setTimeout(() => deadline.abort(new TimeoutError(timeout.ms, timeout.message)), timeout.ms);
 
     timer.unref?.();
 
@@ -70,4 +67,16 @@ export async function peerRequest<T>(
     } finally {
         timer.clear();
     }
+}
+
+/** One request to a peer under `signal` and the request deadline PEER_REQUEST_TIMEOUT_MS on `clock` (a TimeoutError). */
+export function peerRequest<T>(
+    clock: IClock,
+    signal: AbortSignal,
+    call: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+    return withDeadline(clock, signal, {
+        ms: PEER_REQUEST_TIMEOUT_MS,
+        message: `The peer did not answer within ${PEER_REQUEST_TIMEOUT_MS}ms.`,
+    }, call);
 }

@@ -11,6 +11,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import {
     InvalidAgentDefinitionError,
@@ -679,7 +680,7 @@ describe('the stand-in run: start', () => {
         expect(errors).toEqual([]);
     });
 
-    it('resends a cancelled start once and reports a second failure to onError only', async () => {
+    it('resends a cancelled start with the attachments it already read', async () => {
         const {
             engine,
             store,
@@ -688,7 +689,47 @@ describe('the stand-in run: start', () => {
         } = setup();
         const sent = Promise.withResolvers<void>();
         const first = Promise.withResolvers<{ runId: string }>();
-        const down = new Error('still down');
+
+        peers.script('start', () => {
+            sent.resolve();
+
+            return first.promise;
+        }, { runId: 'r1' });
+
+        await engine.start();
+
+        const { runId } = await engine.dispatch({
+            agent: 'developer',
+            trigger: 'test',
+            channel: 'test',
+            payload: { task: 'upgrade' },
+            attachments: [{ mediaType: 'text/plain', data: new TextEncoder().encode('hello') }],
+        });
+
+        await sent.promise;
+        vi.spyOn(store.artifactService, 'read').mockRejectedValue(new Error('store down'));
+        await engine.cancel(runId);
+        first.reject(new Error('socket hang up'));
+        await engine.idle();
+
+        expect(errors).toEqual([]);
+        expect(peers.calls.start).toHaveLength(2);
+        expect(peers.calls.start[1]!.input).toEqual(peers.calls.start[0]!.input);
+        expect(peers.calls.cancel.map((call) => call.runId)).toEqual(['r1']);
+    });
+
+    it.each([
+        ['failure', new Error('still down')],
+        ['refusal', new ValidationError('Not allowed.')],
+    ])('resends a cancelled start once and reports a second %s to onError only', async (_name, down) => {
+        const {
+            engine,
+            store,
+            peers,
+            errors,
+        } = setup();
+        const sent = Promise.withResolvers<void>();
+        const first = Promise.withResolvers<{ runId: string }>();
 
         peers.script(
             'start',

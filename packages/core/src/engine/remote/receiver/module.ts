@@ -5,14 +5,28 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import type { PeerParent, Run } from '@chamvi/core-kit';
+import type { PeerParent, RemoteApproval, Run } from '@chamvi/core-kit';
 import { pendingApprovalOf } from '../../../dispatch/descendants.ts';
 import { ancestorsOf, isRunSettled } from '../../../dispatch/helpers/index.ts';
 import { ChannelNotFoundError, TimeoutError } from '../../../errors/index.ts';
 import { deliverOnce } from '../../notify/module.ts';
-import { peerNotifyKey, peerParentOf, peerRequest } from '../helpers/index.ts';
+import {
+    peerNotifyKey,
+    peerParentOf,
+    peerRequest,
+    withDeadline,
+} from '../helpers/index.ts';
 import type { PeerReceiverContext } from '../types.ts';
 import type { IEnginePeerReceiver } from './types.ts';
+
+type PendingApproval = Pick<RemoteApproval, 'runId' | 'approvalId'>;
+
+/** Whether `run` still waits on exactly `approval`. */
+function isPendingIn(run: Run, approval: PendingApproval): boolean {
+    const current = pendingApprovalOf(run);
+
+    return current?.runId === approval.runId && current.approvalId === approval.approvalId;
+}
 
 /**
  * The receiver side of remote agents: the signals this app sends to the
@@ -68,7 +82,7 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
         }
 
         ctx.detach(async (signal) => {
-            const caller = await this.findCaller(run);
+            const caller = await this.read(signal, () => this.findCaller(run));
 
             if (!caller) {
                 return;
@@ -99,7 +113,7 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
 
             if (approval && this.mayNotify(run) && run.waiting && run.waiting.expiresAt.getTime() > now) {
                 // a stand-in's remote approval id is unique in its own remote run only
-                waiting.set(`${run.id}:${approval.runId}:${approval.approvalId}`, run);
+                waiting.set(JSON.stringify([run.id, approval.runId, approval.approvalId]), run);
             }
         }
 
@@ -128,22 +142,40 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
     /**
      * Sends the approval of `run` to its calling peer when that is still due.
      * True once there is nothing left to do: no peer up its lineage, no
-     * destination, or a recorded notification; a send answers false, so the
-     * next pass reads its record. A failure reaches onError.
+     * destination, or a recorded notification. A send answers false, so the
+     * next pass reads its record; so does a run that no longer waits on the
+     * listed approval, since a failed answer restores that wait
+     * (EngineApprovals.resume()). A failure reaches onError.
      */
     protected async isNotified(run: Run, signal: AbortSignal): Promise<boolean> {
         signal.throwIfAborted();
 
         try {
-            const caller = await this.findCaller(run);
+            const listed = pendingApprovalOf(run);
+            const caller = await this.read(signal, () => this.findCaller(run));
 
-            return !caller || await this.notifyApproval(caller.holder, caller.parent.peer, signal);
+            if (!caller) {
+                return true;
+            }
+
+            return listed !== undefined && isPendingIn(caller.holder, listed) &&
+                await this.notifyApproval(caller.holder, caller.parent.peer, signal);
         } catch (error) {
             signal.throwIfAborted();
             this.ctx.onError(error, run);
 
             return false;
         }
+    }
+
+    /** A store read before deliverOnce() starts its own deadline: a stalled one must hold neither the pass nor drain. */
+    protected read<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
+        const { claimTtlMs, clock } = this.ctx;
+
+        return withDeadline(clock, signal, {
+            ms: claimTtlMs,
+            message: `The store did not answer within ${claimTtlMs}ms.`,
+        }, call);
     }
 
     /** Whether an approval is pending in `run` and it was dispatched or started by a peer (any other has no peer up its lineage). */
@@ -210,7 +242,7 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
 
         const key = peerNotifyKey(peer, holder.id, approval);
 
-        if (await ctx.effectService.findOne(key)) {
+        if (await this.read(signal, () => ctx.effectService.findOne(key))) {
             return true;
         }
 
@@ -227,12 +259,13 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
                 ctx.claimTtlMs,
                 `Channel "${channel.name}" did not deliver the approval "${approval.approvalId}" for peer "${peer}" within ${ctx.claimTtlMs}ms.`,
             ),
-            // still pending, and not sent by another attempt
+            // still pending, not expired meanwhile, and not sent by another attempt
             pending: async () => {
-                const current = pendingApprovalOf(await ctx.runService.findOne(holder.id) ?? holder);
-                const same = current?.runId === approval.runId && current.approvalId === approval.approvalId;
+                const current = await ctx.runService.findOne(holder.id) ?? holder;
+                const isDue = isPendingIn(current, approval) &&
+                    current.waiting !== undefined && current.waiting.expiresAt.getTime() > ctx.clock.now();
 
-                return same && !await ctx.effectService.findOne(key);
+                return isDue && !await ctx.effectService.findOne(key);
             },
             send: (sendSignal) => channel.out!({
                 kind: 'message',

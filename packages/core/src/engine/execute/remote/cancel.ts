@@ -53,7 +53,7 @@ export async function cancelRemoteStart(ctx: RemoteExecuteContext, start: Cancel
 
             // one resend: the peer dedupes by the key, so it reaches the run the lost start created
             await waitPeerDelay(ctx.clock, signal, Math.min(peerRetryAfterOf(error), PEER_REQUEST_TIMEOUT_MS));
-            await cancelLostRemoteStart(ctx, ctx.run, attempt, signal);
+            await cancelLostRemoteStart(ctx, ctx.run, attempt, signal, start.input);
 
             return;
         }

@@ -72,6 +72,11 @@ export function createConnectionsCommand(context: CliContext): CommandDef<typeof
                 kind: 'built',
             });
             const app = await loadEntryApp(entry, context, CONNECTIONS_DEFAULT_APP_NOTICE);
+
+            if (typeof app.rewrapConnections !== 'function') {
+                throw createUsageError('The app comes from another @chamvi/app copy without rewrapConnections(); install one @chamvi/app version.');
+            }
+
             let total = 0;
             let unreadable = 0;
 

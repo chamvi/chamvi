@@ -54,6 +54,18 @@ describe('connections', () => {
         expect(stderr).toContain('DATABASE_URL');
     });
 
+    it('exits 2 for an app of another @chamvi/app copy without rewrapConnections()', async () => {
+        const fake = createFakeProcess();
+
+        await runCli(['connections', 'rewrap', '--entry', entry], {
+            ...fake.context(),
+            importModule: async () => ({ default: { [Symbol.for('chamvi.app')]: true } }),
+        });
+
+        expect(fake.exitCodes).toEqual([2]);
+        expect(fake.stderr.join('')).toContain('without rewrapConnections()');
+    });
+
     it('exits 2 for an unknown or a missing operation', async () => {
         expect((await run({}, 'rotate')).exitCodes).toEqual([2]);
         expect((await run({})).exitCodes).toEqual([2]);

@@ -20,6 +20,7 @@ import {
     Engine,
     InvalidAgentDefinitionError,
     PeerStartBusyError,
+    TimeoutError,
     agent,
     agentChannel,
     approve,
@@ -38,6 +39,7 @@ import { RunStatus } from '@chamvi/core-kit';
 import type { Invoker, PeerStartInput, Run } from '@chamvi/core-kit';
 import { stableHash } from '../../../src/effect/helpers.ts';
 import { peerNotifyKey } from '../../../src/engine/remote/helpers/index.ts';
+import { EnginePeerReceiver } from '../../../src/engine/remote/receiver/module.ts';
 import { ControllableClock } from '../../utils/clock.ts';
 import { createTestServices, servicesOf } from '../../utils/engine.ts';
 import type { TestServiceSet } from '../../utils/engine.ts';
@@ -914,6 +916,218 @@ describe('the receiver: ping and notification', () => {
 
         expect(chat).toHaveLength(0);
         expect((await readRun(store, runId)).status).toBe(RunStatus.COMPLETED);
+    });
+
+    /** `count` peer-started runs waiting on an approval whose first notification failed; the errors are cleared. */
+    async function failedNotifications(ctx: Setup, count: number): Promise<string[]> {
+        const ids: string[] = [];
+
+        await ctx.engine.start();
+
+        for (let i = 0; i < count; i++) {
+            ctx.chatFailures.push(new Error('chat down'));
+
+            const { runId } = await ctx.engine.dispatchPeer(envelope({
+                agent: 'gated',
+                payload: {},
+                idempotencyKey: `key-${i}`,
+            }), fields({ role: 'default' }));
+
+            await ctx.engine.idle();
+            ids.push(runId);
+        }
+
+        ctx.errors.length = 0;
+
+        return ids;
+    }
+
+    /** The next read of a recorded notification never settles; resolves once it started. */
+    function stallEffectRead(store: TestServiceSet): Promise<void> {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        const findOne = store.effectService.findOne.bind(store.effectService);
+        let stalled = false;
+
+        vi.spyOn(store.effectService, 'findOne').mockImplementation((key) => {
+            if (!stalled && key.startsWith('peer-notify:')) {
+                stalled = true;
+                resolve();
+
+                return new Promise<never>(() => {});
+            }
+
+            return findOne(key);
+        });
+
+        return promise;
+    }
+
+    it('gives up a stalled read at the deadline and goes on with the next notification', async () => {
+        const ctx = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+        const {
+            engine,
+            store,
+            clock,
+            chat,
+            errors,
+        } = ctx;
+
+        await failedNotifications(ctx, 2);
+
+        const stalled = stallEffectRead(store);
+
+        await engine.tick();
+        await stalled;
+        clock.advance(3_600_000);
+        await engine.idle();
+
+        expect(errors).toEqual([expect.any(TimeoutError)]);
+        expect(chat).toHaveLength(1);
+
+        await engine.tick();
+        await engine.idle();
+        expect(new Set(chat.map((sent) => sent.message.runId)).size).toBe(2);
+    });
+
+    it('drains while a read of a notification is stalled', async () => {
+        const ctx = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+        const {
+            engine,
+            store,
+            clock,
+            errors,
+        } = ctx;
+
+        await failedNotifications(ctx, 1);
+
+        const stalled = stallEffectRead(store);
+
+        await engine.tick();
+        await stalled;
+
+        const drained = engine.drain({ timeoutMs: 1_000 });
+
+        await new Promise((done) => {
+            setImmediate(done);
+        });
+        clock.advance(1_000);
+        await drained;
+
+        expect(errors).toEqual([]);
+    });
+
+    it('sends the notification after an answer to its approval failed to record', async () => {
+        const ctx = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+        const {
+            engine, 
+            store, 
+            chat, 
+        } = ctx;
+        const [runId] = await failedNotifications(ctx, 1);
+        const findOne = store.runService.findOne.bind(store.runService);
+
+        // resume() holds the run `queued` while it records the answer, and restores `waiting` when that fails
+        const reads = vi.spyOn(store.runService, 'findOne').mockImplementation(async (id) => {
+            const run = await findOne(id);
+
+            return run && id === runId ? { ...run, status: RunStatus.QUEUED } : run;
+        });
+
+        await engine.tick();
+        await engine.idle();
+        expect(reads).toHaveBeenCalledWith(runId);
+        expect(chat).toHaveLength(0);
+
+        reads.mockRestore();
+        await engine.tick();
+        await engine.idle();
+        expect(chat).toHaveLength(1);
+    });
+
+    it('sends no notification of an approval that expired while it waited for the one before', async () => {
+        const ctx = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+        const {
+            engine,
+            store,
+            clock,
+            chat,
+            chatGate,
+        } = ctx;
+        const ids = await failedNotifications(ctx, 2);
+        const { promise, resolve } = Promise.withResolvers<void>();
+
+        // no poll: nothing answers the expired approvals meanwhile
+        await engine.stop();
+        chatGate.wait = promise;
+        await engine.tick();
+        await vi.waitFor(() => expect(chatGate.inFlight).toBe(1));
+
+        const { waiting } = await readRun(store, ids[0]!);
+
+        clock.advance(waiting!.expiresAt.getTime() - clock.now());
+        resolve();
+        await engine.idle();
+
+        expect((await readRun(store, ids[1]!)).status).toBe(RunStatus.WAITING);
+        expect(chat).toHaveLength(1);
+    });
+
+    it('keeps apart remote approvals whose ids contain colons', async () => {
+        const { clock, peers } = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+        const reads: string[] = [];
+        const works: Promise<void>[] = [];
+        let current: Run;
+        const receiver = new EnginePeerReceiver({
+            clock,
+            claimTtlMs: 1_000,
+            peers: peers.resolver,
+            runService: { findOne: async () => current },
+            effectService: {
+                findOne: async (key: string) => {
+                    reads.push(key);
+
+                    return { result: {} };
+                },
+            },
+            getChannel: () => chatChannel().channel,
+            onError: (error: unknown) => {
+                throw error;
+            },
+            detach: (work: (signal: AbortSignal) => Promise<void>) => {
+                works.push(work(new AbortController().signal));
+            },
+        } as never);
+        const standIn = (runId: string, approvalId: string) => ({
+            id: 'holder',
+            agent: 'deployer',
+            status: RunStatus.WAITING,
+            trigger: {
+                parent: {
+                    kind: 'peer', 
+                    peer: 'dev', 
+                    ...fields(), 
+                }, 
+            },
+            waiting: {
+                kind: 'remote',
+                expiresAt: new Date(clock.now() + 60_000),
+                remote: {
+                    approval: {
+                        runId, 
+                        approvalId, 
+                        title: 'Go?', 
+                    }, 
+                },
+            },
+        } as unknown as Run);
+
+        for (const run of [standIn('a:b', 'c'), standIn('a', 'b:c')]) {
+            current = run;
+            receiver.retryNotifications([run], clock.now());
+            await Promise.all(works);
+        }
+
+        expect(reads).toHaveLength(2);
     });
 
     it('sends no notification without an approvals destination', async () => {

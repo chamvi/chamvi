@@ -9,6 +9,7 @@ import type { IConversations } from '../../conversation/types.ts';
 import type {
     ApprovalOption,
     ConversationSnapshot,
+    PeerStartInput,
     Run,
     Step,
     Usage,
@@ -202,9 +203,10 @@ export type RemoteExecuteContext = {
     handOffStart: () => void;
 };
 
-/** A start a cancel left in flight (internal): the request, its target and the controller of its signal. */
+/** A start a cancel left in flight (internal): the request, its target and input, and the controller of its signal. */
 export type CancelledRemoteStart = {
     attempt: RemoteStartAttempt;
+    input: PeerStartInput;
     pending: Promise<{ runId: string }>;
     request: AbortController;
 };
