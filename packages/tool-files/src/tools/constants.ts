@@ -17,6 +17,8 @@ export const FILES_FILESYSTEM_OVERHEAD_BYTES = 65_536;
 /** Headroom after the interpreter's own deadline, covering process startup, before the process is killed. */
 export const FILES_WORKER_GRACE_MS = 2_000;
 export const FILES_WORKER_HEAP_MB = 512;
+/** Interpreter processes at once per host process; further calls wait. Bounds their heaps to 2 GiB together. */
+export const FILES_MAX_PROCESSES = 4;
 
 /** Count budgets sized for the byte limit: hardened defaults stop near 10,000 records, a fraction of 5 MiB. */
 export const FILES_RECORD_BUDGETS = {

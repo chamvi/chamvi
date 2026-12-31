@@ -9,6 +9,7 @@ import { fork } from 'node:child_process';
 import { extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FILES_WORKER_GRACE_MS, FILES_WORKER_HEAP_MB } from '../tools/constants.ts';
+import { withProcessSlot } from './slots.ts';
 import type {
     InterpreterJob,
     InterpreterLimits,
@@ -32,13 +33,18 @@ function killed(exitCode: number, stderr: string): InterpreterOutcome {
 }
 
 /**
- * Runs one job in its own process. The interpreter checks its limits only
+ * Runs one job in its own process, after a wait while `FILES_MAX_PROCESSES` run
+ * (`timeoutMs` counts from its start). The interpreter checks its limits only
  * between operations, so a single long operation would otherwise hold the
  * host event loop and every lease renewal on it; killing the process is
  * the only preemption there is. Not a worker thread: V8 may abort the whole
  * process when a thread reaches its heap limit.
  */
-export function runInterpreter(job: InterpreterJob, { timeoutMs, signal }: InterpreterLimits): Promise<InterpreterOutcome> {
+export function runInterpreter(job: InterpreterJob, limits: InterpreterLimits): Promise<InterpreterOutcome> {
+    return withProcessSlot(limits.signal, () => runProcess(job, limits));
+}
+
+function runProcess(job: InterpreterJob, { timeoutMs, signal }: InterpreterLimits): Promise<InterpreterOutcome> {
     return new Promise((resolve, reject) => {
         signal.throwIfAborted();
 

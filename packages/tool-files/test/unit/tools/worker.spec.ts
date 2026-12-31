@@ -19,6 +19,7 @@ import {
 import type { ToolContext } from '@chamvi/core';
 import { fileTools } from '@chamvi/tool-files';
 import { runInterpreter } from '../../../src/runner/module.ts';
+import { FILES_MAX_PROCESSES } from '../../../src/tools/constants.ts';
 import type { InterpreterJob } from '../../../src/runner/types.ts';
 import { callTool, toolContext } from '../../utils/context.ts';
 
@@ -70,6 +71,9 @@ const ENDLESS: InterpreterJob = {
     outputs: [],
     maxBytes: 10,
 };
+
+/** The interpreter processes this host has open. */
+const children = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
 
 describe('interpreter isolation', () => {
     it('keeps the host event loop responsive and ends a command that ignores its deadline', async () => {
@@ -161,7 +165,6 @@ describe('interpreter isolation', () => {
     });
 
     it('runs no command in the host process, which a thread out of memory can abort', async () => {
-        const children = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
         const before = children();
         const running = runInterpreter({
             command: 'echo hi',
@@ -177,6 +180,55 @@ describe('interpreter isolation', () => {
         // settled only once the process is gone
         expect(children()).toBe(before);
     });
+});
+
+describe('process limit', () => {
+    it('starts a waiting command when another one ends, and drops a cancelled one', async () => {
+        const before = children();
+        const start = (job: InterpreterJob) => {
+            const controller = new AbortController();
+            const result = runInterpreter(job, { timeoutMs: 30_000, signal: controller.signal });
+
+            // handled where it is awaited below
+            result.catch(() => undefined);
+
+            return { result, cancel: () => controller.abort(new Error('cancelled')) };
+        };
+        const running = Array.from({ length: FILES_MAX_PROCESSES }, () => start(ENDLESS));
+        const cancelled = start(ENDLESS);
+        const next = start({
+            ...ENDLESS,
+            command: 'echo hi',
+            commands: ['echo'],
+            executionLimits: {},
+        });
+
+        try {
+            expect(children()).toBe(before + FILES_MAX_PROCESSES);
+
+            cancelled.cancel();
+            await expect(cancelled.result).rejects.toThrow('cancelled');
+            expect(children()).toBe(before + FILES_MAX_PROCESSES);
+
+            running[0]!.cancel();
+            expect(await next.result).toMatchObject({ exitCode: 0, stdout: 'hi\n' });
+        } finally {
+            for (const { cancel } of [...running, cancelled, next]) {
+                cancel();
+            }
+
+            await Promise.allSettled(running.map(({ result }) => result));
+        }
+
+        // every slot is free again
+        expect(children()).toBe(before);
+
+        const again = Array.from({ length: FILES_MAX_PROCESSES }, () => start(ENDLESS));
+
+        expect(children()).toBe(before + FILES_MAX_PROCESSES);
+        again.forEach(({ cancel }) => cancel());
+        await Promise.allSettled(again.map(({ result }) => result));
+    }, 15_000);
 });
 
 describe('record budgets', () => {

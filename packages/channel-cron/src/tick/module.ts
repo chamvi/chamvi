@@ -66,7 +66,8 @@ export function readCronOptions(agent: Agent, subscription: ChannelSubscription)
  * of the conversation's name. It applies the overlap policy, then
  * dispatches with the idempotency key `<subscriptionId>@<scheduledAt ISO>`,
  * so a second firing of the same tick (another replica, a retry) is
- * deduplicated. The subscription's own idempotencyKey() is ignored. Without
+ * deduplicated (`run_info` of `@chamvi/tool-utils` reads the time from this
+ * key). The subscription's own idempotencyKey() is ignored. Without
  * a concurrencyKey() on the subscription, the run is keyed by the
  * subscription id under `skip` and `queue-one` (so a queued run waits behind
  * the active one) and not keyed under `allow`. With a conversation, the run

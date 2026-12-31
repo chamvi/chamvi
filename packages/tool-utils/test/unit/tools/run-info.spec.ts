@@ -13,18 +13,19 @@ describe('run_info', () => {
     const tools = utilityTools({ env: {}, include: ['run_info'] });
     const info = (options: Parameters<typeof runTool>[3]) => runTool(tools, 'run_info', {}, options);
 
-    it('cron run has scheduledAt from payload.scheduledAt', async () => {
+    it.each(['cron', 'cron-berlin'])('a tick of the cron channel %s has its scheduledAt', async (channel) => {
         const result = await info({
             trigger: {
-                channel: 'cron',
+                channel,
                 trigger: 'daily',
-                payload: { scheduledAt: '2026-11-09T08:00:00.000Z' },
+                payload: { other: 1 },
+                idempotencyKey: 'daily@2026-11-09T08:00:00.000Z',
             },
         });
 
         expect(result).toMatchObject({
             agent: 'utility-test',
-            channel: 'cron',
+            channel,
             subscription: 'daily',
             scheduledAt: '2026-11-09T08:00:00.000Z',
         });
@@ -32,20 +33,20 @@ describe('run_info', () => {
         expect(result).toHaveProperty('receivedAt');
     });
 
-    it('custom cron payload omits scheduledAt', async () => {
-        const result = await info({ trigger: { channel: 'cron', payload: { other: 1 } } });
-
-        expect(result).not.toHaveProperty('scheduledAt');
-    });
-
-    it('cron payload with an unparsable scheduledAt omits it', async () => {
-        const result = await info({ trigger: { channel: 'cron', payload: { scheduledAt: 'soon' } } });
-
-        expect(result).not.toHaveProperty('scheduledAt');
-    });
-
-    it('a webhook-shaped run with payload.scheduledAt omits it', async () => {
-        const result = await info({ trigger: { channel: 'webhook', payload: { scheduledAt: '2026-11-09T08:00:00.000Z' } } });
+    it.each([
+        ['no key', undefined],
+        ['a key of another subscription', 'weekly@2026-11-09T08:00:00.000Z'],
+        ['a key without a time', 'daily@soon'],
+        ['a time in another form', 'daily@2026-11-09T08:00:00Z[UTC]'],
+    ])('a run with %s omits scheduledAt, whatever its payload says', async (_, idempotencyKey) => {
+        const result = await info({
+            trigger: {
+                channel: 'webhook',
+                trigger: 'daily',
+                payload: { scheduledAt: '2026-11-09T08:00:00.000Z' },
+                ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+            },
+        });
 
         expect(result).not.toHaveProperty('scheduledAt');
     });
