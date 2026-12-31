@@ -19,7 +19,8 @@ import {
 import type { ToolContext } from '@chamvi/core';
 import { fileTools } from '@chamvi/tool-files';
 import { runInterpreter } from '../../../src/runner/module.ts';
-import { FILES_MAX_PROCESSES } from '../../../src/tools/constants.ts';
+import { InterpreterPool } from '../../../src/runner/pool.ts';
+import { FILES_MAX_PROCESSES, FILES_MAX_WAITING } from '../../../src/tools/constants.ts';
 import type { InterpreterJob } from '../../../src/runner/types.ts';
 import { callTool, toolContext } from '../../utils/context.ts';
 
@@ -183,11 +184,29 @@ describe('interpreter isolation', () => {
 });
 
 describe('process limit', () => {
+    it('refuses a command once enough of them wait', async () => {
+        const controller = new AbortController();
+        const pool = new InterpreterPool();
+        const start = () => pool.run(ENDLESS, { timeoutMs: 30_000, signal: controller.signal });
+        const accepted = Promise.allSettled(Array.from({ length: FILES_MAX_PROCESSES + FILES_MAX_WAITING }, start));
+
+        try {
+            expect(await Promise.race([start(), sleep(2_000, 'waits')])).toMatchObject({
+                type: 'failed',
+                message: expect.stringMatching(/try again/),
+            });
+        } finally {
+            controller.abort(new Error('cancelled'));
+            await accepted;
+        }
+    });
+
     it('starts a waiting command when another one ends, and drops a cancelled one', async () => {
+        const pool = new InterpreterPool();
         const before = children();
         const start = (job: InterpreterJob) => {
             const controller = new AbortController();
-            const result = runInterpreter(job, { timeoutMs: 30_000, signal: controller.signal });
+            const result = pool.run(job, { timeoutMs: 30_000, signal: controller.signal });
 
             // handled where it is awaited below
             result.catch(() => undefined);

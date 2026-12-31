@@ -54,7 +54,7 @@ Supported commands: `awk`, `base64`, `basename`, `cat`, `column`, `comm`, `cp`, 
 | Cumulative interpreter work output | `max(65_536, maxBytes * 4)` bytes, including output before redirection |
 | Execution deadline | `timeoutMs`, default 30 seconds, interpreter execution only; the process is ended 2 seconds later |
 | Interpreter heap | 512 MiB; exceeding it exits 137 |
-| Interpreter processes at once | 4 per chamvi process; further calls wait, and `timeoutMs` counts from their start |
+| Interpreter processes at once | 4 per `fileTools()` call; up to 16 further calls wait (`timeoutMs` counts from their start), one more is a tool error |
 | Scratch filesystem including synthetic files | `65_536 + maxBytes * 2` bytes |
 
 The interpreter uses the hardened execution profile, with loop, command and record budgets raised to 1,000,000 to suit the byte limit. Successful commands can return clipped diagnostics. The additive scratch reserve accommodates synthetic command/proc files alongside full selected input/output room; artifact caps remain exact. Work and scratch budgets stay finite, so arbitrarily long pipelines or intermediate expansion can exhaust them.
