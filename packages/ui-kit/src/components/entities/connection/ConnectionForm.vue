@@ -61,6 +61,8 @@ const props = defineProps<{
      * (the provider offers `wantsRetry`).
      */
     bot?: boolean;
+    /** What else a delete breaks, shown in its confirmation. */
+    deleteNote?: string;
 }>();
 
 const emit = defineEmits<{
@@ -902,6 +904,12 @@ watch(confirmation, async (open, previous) => {
                             <b class="ch-mono">{{ accountId }}</b>
                         </template>
                     </ITranslateT>
+                </p>
+                <p
+                    v-if="deleteNote"
+                    data-testid="connection-delete-note"
+                >
+                    {{ deleteNote }}
                 </p>
                 <div class="ch-connection-action-buttons">
                     <button

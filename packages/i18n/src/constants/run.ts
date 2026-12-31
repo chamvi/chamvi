@@ -36,6 +36,7 @@ export enum TranslatorTranslationRunKey {
     FACT_INVOKER = 'factInvoker',
     FACT_KEY = 'factKey',
     FACT_LIVE = 'factLive',
+    FACT_SETTINGS = 'factSettings',
     FACT_STARTED = 'factStarted',
     FACT_SUBTREE = 'factSubtree',
     FOR_AN_APPROVAL = 'forAnApproval',

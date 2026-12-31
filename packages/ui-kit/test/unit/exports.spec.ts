@@ -55,6 +55,7 @@ describe('public api', () => {
             'useAppContext',
             'useConnection',
             'useConnections',
+            'useModelsAccess',
             'useUiPages',
         ]);
     });

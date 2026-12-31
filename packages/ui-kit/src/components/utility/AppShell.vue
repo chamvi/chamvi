@@ -19,7 +19,7 @@ import { computed } from 'vue';
 import type { MeWire } from '@chamvi/http-kit';
 import { useAppContext } from '../../core/context/module.ts';
 import BrandLogo from './BrandLogo.vue';
-import { useUiPages } from '../../composables/index.ts';
+import { useModelsAccess, useUiPages } from '../../composables/index.ts';
 import NavIcon from './NavIcon.vue';
 import type { IconName } from './types.ts';
 
@@ -41,6 +41,7 @@ const {
     types,
     connections,
 } = useUiPages();
+const modelsReadable = useModelsAccess();
 const { host } = globalThis.location;
 const colorMode = useColorMode();
 
@@ -50,6 +51,7 @@ const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTI
     { key: TranslatorTranslationEntityKey.RUN },
     { key: TranslatorTranslationEntityKey.APPROVAL },
     { key: TranslatorTranslationEntityKey.SCHEDULE },
+    { key: TranslatorTranslationEntityKey.MODEL },
     { key: TranslatorTranslationEntityKey.COMPONENT },
     { key: TranslatorTranslationEntityKey.CONNECTION },
 ]);
@@ -90,6 +92,11 @@ const items: ReadonlyArray<{
         icon: 'schedules',
     },
     {
+        key: 'models',
+        label: () => entities.model,
+        icon: 'models',
+    },
+    {
         key: 'components',
         label: () => entities.component,
         icon: 'components',
@@ -101,10 +108,14 @@ const items: ReadonlyArray<{
     },
 ];
 
-// connections show only when the app exposes one this principal may read, components only to a principal allowed to list them
+// connections show only when the app exposes one this principal may read, models and components only to a principal allowed to list them
 const visible = computed(() => items.filter((item) => {
     if (item.key === 'connections') {
         return connections.value.length > 0;
+    }
+
+    if (item.key === 'models') {
+        return modelsReadable.value;
     }
 
     if (item.key === 'components') {

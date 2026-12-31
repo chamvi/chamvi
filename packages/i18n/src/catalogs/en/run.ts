@@ -41,6 +41,7 @@ export const TranslatorTranslationRunEnglish : NamespaceTranslations<`${Translat
     [TranslatorTranslationRunKey.FACT_INVOKER]: 'invoker',
     [TranslatorTranslationRunKey.FACT_KEY]: 'key',
     [TranslatorTranslationRunKey.FACT_LIVE]: 'live',
+    [TranslatorTranslationRunKey.FACT_SETTINGS]: 'settings',
     [TranslatorTranslationRunKey.FACT_STARTED]: 'started',
     [TranslatorTranslationRunKey.FACT_SUBTREE]: 'subtree',
     [TranslatorTranslationRunKey.FOR_AN_APPROVAL]: 'for an approval',

@@ -8,6 +8,7 @@
 import { IssueCode } from '@ebec/core';
 import { createValidupError, defineValidator } from 'validup';
 import type { Validator } from 'validup';
+import { isModelString } from '@chamvi/core-kit';
 import { parsePayload } from '../agents/helpers/index.ts';
 
 /** A string with more than whitespace in it; returns it trimmed. Never echoes the value (a token goes through here). */
@@ -34,6 +35,26 @@ export function isPayload(): Validator {
             }
 
             return parsed.value;
+        },
+    });
+}
+
+/** A `<provider>/<model id>` string; returns it trimmed. `message` is the translated text of a malformed one. */
+export function isModel(message: string): Validator {
+    return defineValidator({
+        run: ({ value }) => {
+            const model = typeof value === 'string' ? value.trim() : '';
+
+            if (model === '') {
+                throw createValidupError(undefined, IssueCode.REQUIRED, 'is required');
+            }
+
+            if (!isModelString(model)) {
+                // no code of the validation catalog: the message shows as it is
+                throw createValidupError(undefined, 'model', message);
+            }
+
+            return model;
         },
     });
 }

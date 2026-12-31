@@ -31,6 +31,7 @@ const router = useRouter();
 const DETAIL_SECTIONS: Record<string, string> = {
     [RouteName.AGENT]: RouteName.AGENTS,
     [RouteName.RUN]: RouteName.RUNS,
+    [RouteName.PROVIDER]: RouteName.MODELS,
     [RouteName.CONNECTION]: RouteName.CONNECTIONS,
 };
 

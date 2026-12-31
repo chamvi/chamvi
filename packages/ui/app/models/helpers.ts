@@ -1,0 +1,58 @@
+/*
+ * Copyright (c) 2026.
+ * Author Peter Placzek (tada5hi)
+ * For the full copyright and license information,
+ * view the LICENSE file that was distributed with this source code.
+ */
+
+import type { AgentWire, ModelsWire } from '@chamvi/http-kit';
+import type { ProviderIssue, ProviderUsers } from './types.ts';
+
+/** The provider and the model id of a (possibly unfinished) model string; the id may hold further slashes. */
+export function splitModel(model: string): { provider: string; id: string } {
+    const index = model.indexOf('/');
+
+    return index === -1 ? { provider: '', id: model } : { provider: model.slice(0, index), id: model.slice(index + 1) };
+}
+
+export function joinModel(provider: string, id: string): string {
+    return provider === '' && id === '' ? '' : `${provider}/${id}`;
+}
+
+/** The entry of a provider that runs use: a stored one next to a declared one of its name is listed, but not used. */
+function usedProvider(name: string, providers: ModelsWire['providers']): ModelsWire['providers'][number] | undefined {
+    const entries = providers.filter((provider) => provider.name === name);
+
+    return entries.find((provider) => provider.problem === undefined) ?? entries[0];
+}
+
+/**
+ * Why new runs with `model` cannot reach their provider. `mayBeLabel`: the
+ * model may be an object in code, whose label names no provider of the app.
+ */
+export function providerIssue(model: string | undefined, providers: ModelsWire['providers'], mayBeLabel = false): ProviderIssue | undefined {
+    if (model === undefined) {
+        return undefined;
+    }
+
+    const name = splitModel(model).provider;
+    const used = usedProvider(name, providers);
+
+    if (used) {
+        return used.problem === undefined ? undefined : { name, problem: used.problem };
+    }
+
+    return mayBeLabel ? undefined : { name };
+}
+
+/** Who loses its model with the stored provider `name`. */
+export function providerUsers(name: string, agents: readonly AgentWire[], models: ModelsWire): ProviderUsers {
+    const uses = (model: string | undefined) => usedProvider(name, models.providers)?.source === 'store' &&
+        model !== undefined &&
+        splitModel(model).provider === name;
+
+    return {
+        agents: agents.filter((agent) => uses(agent.model?.ref)).map((agent) => agent.name),
+        isDefault: uses(models.default.model),
+    };
+}

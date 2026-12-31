@@ -16,6 +16,8 @@ export const RouteName = {
     RUN: 'run',
     APPROVALS: 'approvals',
     SCHEDULES: 'schedules',
+    MODELS: 'models',
+    PROVIDER: 'provider',
     COMPONENTS: 'components',
     CONNECTIONS: 'connections',
     CONNECTION: 'connection',

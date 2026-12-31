@@ -33,6 +33,7 @@ export enum TranslatorTranslationAgentKey {
     ENDPOINT_ROUTE = 'endpointRoute',
     FACT_MAX_STEPS = 'factMaxSteps',
     FACT_MAX_TOKENS = 'factMaxTokens',
+    FACT_MODEL = 'factModel',
     FACT_STATE = 'factState',
     FACT_TIMEOUT = 'factTimeout',
     FAILED = 'failed',

@@ -7,7 +7,7 @@
 
 import { Container } from 'validup';
 import { describe, expect, it } from 'vitest';
-import { isFilled, isPayload } from '../../../../app/forms/validators.ts';
+import { isFilled, isModel, isPayload } from '../../../../app/forms/validators.ts';
 
 function check(validator: ReturnType<typeof isFilled>, value: unknown) {
     const container = new Container<{ value: unknown }>();
@@ -38,5 +38,15 @@ describe('form validators', () => {
 
         expect(invalid.success).toBe(false);
         expect(invalid.success ? [] : invalid.error.issues.map((issue) => [issue.code, issue.path])).toEqual([['json', ['value']]]);
+    });
+
+    it('isModel wants a provider and a model id, trims, and says so in its own words', async () => {
+        expect(await check(isModel('no model'), ' router/meta/llama ')).toMatchObject({ success: true, data: { value: 'router/meta/llama' } });
+
+        for (const [value, issue] of [['  ', ['required', 'is required']], ['claude', ['model', 'no model']], ['team/', ['model', 'no model']]] as const) {
+            const refused = await check(isModel('no model'), value);
+
+            expect(refused.success ? [] : refused.error.issues.map((entry) => [entry.code, entry.message])).toEqual([issue]);
+        }
     });
 });

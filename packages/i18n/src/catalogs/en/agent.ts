@@ -37,6 +37,7 @@ export const TranslatorTranslationAgentEnglish : NamespaceTranslations<`${Transl
     [TranslatorTranslationAgentKey.ENDPOINT_ROUTE]: 'route',
     [TranslatorTranslationAgentKey.FACT_MAX_STEPS]: 'max steps',
     [TranslatorTranslationAgentKey.FACT_MAX_TOKENS]: 'max tokens',
+    [TranslatorTranslationAgentKey.FACT_MODEL]: 'model',
     [TranslatorTranslationAgentKey.FACT_STATE]: 'state',
     [TranslatorTranslationAgentKey.FACT_TIMEOUT]: 'timeout',
     [TranslatorTranslationAgentKey.FAILED]: 'Failed · 24 h',

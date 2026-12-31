@@ -31,6 +31,9 @@ describe('createUiRouter', () => {
             query: { tab: 'state' },
         }).href).toBe('/ui/agents/triage?tab=state');
         expect(router.resolve({ name: RouteName.SCHEDULES }).href).toBe('/ui/schedules');
+        expect(router.resolve({ name: RouteName.MODELS }).href).toBe('/ui/models');
+        expect(router.resolve({ name: RouteName.PROVIDER }).href).toBe('/ui/models/providers');
+        expect(router.resolve({ name: RouteName.PROVIDER, params: { name: 'model-provider-team' } }).href).toBe('/ui/models/providers/model-provider-team');
         expect(router.resolve({ name: RouteName.COMPONENTS }).href).toBe('/ui/components');
         expect(router.resolve({ name: RouteName.CONNECTIONS }).href).toBe('/ui/connections');
         expect(router.resolve({ name: RouteName.CONNECTION, params: { name: 'whatsapp' } }).href).toBe('/ui/connections/whatsapp');

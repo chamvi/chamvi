@@ -27,6 +27,10 @@ export enum TranslatorTranslationNamespace {
 
     AGENT = 'chamviAgent',
 
+    AGENT_SETTING = 'chamviAgentSetting',
+
+    MODEL = 'chamviModel',
+
     SCHEDULE = 'chamviSchedule',
 
     STATE = 'chamviState',
