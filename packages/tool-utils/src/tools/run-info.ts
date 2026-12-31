@@ -8,30 +8,26 @@
 import type { Tool } from 'ai';
 import { defineTool } from '@chamvi/core';
 import type { TriggerEnvelope } from '@chamvi/core-kit';
-import { isObject } from 'smob';
 import { objectSchema } from './asserts.ts';
-import { CRON_CHANNEL } from './constants.ts';
 import type { RunInfoResult } from './types.ts';
 
-/** `payload.scheduledAt` of a cron run, when it is a string that parses as an ISO instant. */
-function scheduledAtOf(trigger: TriggerEnvelope): string | undefined {
-    if (trigger.channel !== CRON_CHANNEL || !isObject(trigger.payload)) {
+/**
+ * The tick a cron run was fired for, read from its idempotency key `<subscription>@<ISO>`
+ * (`fireCronSubscription()` of `@chamvi/channel-cron`): the one mark every cron run has,
+ * whatever its channel's name and payload.
+ */
+function scheduledAtOf({ trigger, idempotencyKey }: TriggerEnvelope): string | undefined {
+    const prefix = `${trigger}@`;
+
+    if (!idempotencyKey?.startsWith(prefix)) {
         return undefined;
     }
 
-    const value = (trigger.payload as Record<string, unknown>).scheduledAt;
+    const value = idempotencyKey.slice(prefix.length);
+    const time = Date.parse(value);
 
-    if (typeof value !== 'string') {
-        return undefined;
-    }
-
-    try {
-        Temporal.Instant.from(value);
-    } catch {
-        return undefined;
-    }
-
-    return value;
+    // only the exact form a tick writes, so no other key text gets out
+    return !Number.isNaN(time) && new Date(time).toISOString() === value ? value : undefined;
 }
 
 export function runInfoTool(): Tool<Record<string, never>, RunInfoResult> {

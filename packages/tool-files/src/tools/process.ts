@@ -11,7 +11,7 @@ import { SandboxError, defineTool, toolCallKey } from '@chamvi/core';
 import { jsonSchema } from 'ai';
 import type { Tool } from 'ai';
 import type { FileToolsOptionsNormalized } from '../options/types.ts';
-import { runInterpreter } from '../runner/module.ts';
+import { InterpreterPool } from '../runner/pool.ts';
 import {
     FILES_COMMANDS,
     FILES_FILESYSTEM_OVERHEAD_BYTES,
@@ -29,6 +29,8 @@ import {
 import type { ProcessFilesInput, ProcessFilesResult } from './types.ts';
 
 export function processFilesTool(options: FileToolsOptionsNormalized): Tool<ProcessFilesInput, ProcessFilesResult> {
+    const pool = new InterpreterPool();
+
     return defineTool({
         trust: { taint: true },
         description: 'Process selected run artifacts as JSON, CSV or text in a fresh in-memory shell. Discover artifact IDs with list_artifacts. Supports jq, xan, awk and text commands; no network, host executables or persistent files. Select output paths and media types to publish files as run artifacts. Returned stdout/stderr share 65,536 UTF-8 bytes, retaining stderr first; clipping includes [output truncated]. Intermediate work and scratch files have separate finite budgets. A timed-out command exits 124, one out of memory 137.',
@@ -126,7 +128,7 @@ export function processFilesTool(options: FileToolsOptionsNormalized): Tool<Proc
             }
 
             const maxWorkOutputBytes = Math.max(FILES_MAX_DIAGNOSTIC_BYTES, options.maxBytes * 4);
-            const outcome = await runInterpreter({
+            const outcome = await pool.run({
                 command,
                 files,
                 commands: FILES_COMMANDS,

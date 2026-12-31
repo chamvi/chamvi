@@ -19,6 +19,8 @@ import {
 import type { ToolContext } from '@chamvi/core';
 import { fileTools } from '@chamvi/tool-files';
 import { runInterpreter } from '../../../src/runner/module.ts';
+import { InterpreterPool } from '../../../src/runner/pool.ts';
+import { FILES_MAX_PROCESSES, FILES_MAX_WAITING } from '../../../src/tools/constants.ts';
 import type { InterpreterJob } from '../../../src/runner/types.ts';
 import { callTool, toolContext } from '../../utils/context.ts';
 
@@ -70,6 +72,9 @@ const ENDLESS: InterpreterJob = {
     outputs: [],
     maxBytes: 10,
 };
+
+/** The interpreter processes this host has open. */
+const children = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
 
 describe('interpreter isolation', () => {
     it('keeps the host event loop responsive and ends a command that ignores its deadline', async () => {
@@ -161,7 +166,6 @@ describe('interpreter isolation', () => {
     });
 
     it('runs no command in the host process, which a thread out of memory can abort', async () => {
-        const children = () => process.getActiveResourcesInfo().filter((name) => name === 'ProcessWrap').length;
         const before = children();
         const running = runInterpreter({
             command: 'echo hi',
@@ -177,6 +181,81 @@ describe('interpreter isolation', () => {
         // settled only once the process is gone
         expect(children()).toBe(before);
     });
+});
+
+describe('process limit', () => {
+    it('refuses a command once enough of them wait, unless it is cancelled already', async () => {
+        const controller = new AbortController();
+        const reason = new Error('cancelled');
+        const pool = new InterpreterPool();
+        const start = (signal = controller.signal) => pool.run(ENDLESS, { timeoutMs: 30_000, signal });
+        const accepted = Promise.allSettled(Array.from({ length: FILES_MAX_PROCESSES + FILES_MAX_WAITING }, () => start()));
+
+        try {
+            expect(await Promise.race([start(), sleep(2_000, 'waits')])).toMatchObject({
+                type: 'failed',
+                message: expect.stringMatching(/try again/),
+            });
+            await expect(start(AbortSignal.abort(reason))).rejects.toBe(reason);
+        } finally {
+            controller.abort(reason);
+        }
+
+        // none of them was refused
+        expect(await accepted).toEqual(Array.from({ length: FILES_MAX_PROCESSES + FILES_MAX_WAITING }, () => ({ status: 'rejected', reason })));
+    });
+
+    it('starts a waiting command when another one ends, and drops a cancelled one', async () => {
+        const pool = new InterpreterPool();
+        const start = (job: InterpreterJob) => {
+            const controller = new AbortController();
+            const result = pool.run(job, { timeoutMs: 30_000, signal: controller.signal });
+
+            // handled where it is awaited below
+            result.catch(() => undefined);
+
+            return { result, cancel: () => controller.abort(new Error('cancelled')) };
+        };
+        const noneLeft = () => vi.waitFor(() => expect(children()).toBe(0), { timeout: 5_000 });
+
+        // the handles of an earlier test close a moment after its processes ended
+        await noneLeft();
+
+        const running = Array.from({ length: FILES_MAX_PROCESSES }, () => start(ENDLESS));
+        const cancelled = start(ENDLESS);
+        const next = start({
+            ...ENDLESS,
+            command: 'echo hi',
+            commands: ['echo'],
+            executionLimits: {},
+        });
+
+        try {
+            expect(children()).toBe(FILES_MAX_PROCESSES);
+
+            cancelled.cancel();
+            await expect(cancelled.result).rejects.toThrow('cancelled');
+            expect(children()).toBe(FILES_MAX_PROCESSES);
+
+            running[0]!.cancel();
+            expect(await next.result).toMatchObject({ exitCode: 0, stdout: 'hi\n' });
+        } finally {
+            for (const { cancel } of [...running, cancelled, next]) {
+                cancel();
+            }
+
+            await Promise.allSettled(running.map(({ result }) => result));
+        }
+
+        // every slot is free again
+        await noneLeft();
+
+        const again = Array.from({ length: FILES_MAX_PROCESSES }, () => start(ENDLESS));
+
+        expect(children()).toBe(FILES_MAX_PROCESSES);
+        again.forEach(({ cancel }) => cancel());
+        await Promise.allSettled(again.map(({ result }) => result));
+    }, 15_000);
 });
 
 describe('record budgets', () => {
