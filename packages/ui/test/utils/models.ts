@@ -27,14 +27,14 @@ export const SCRIBE = modelAgent('scribe', { ref: 'anthropic/claude', source: 'd
 export const MODELS: ModelsWire = {
     providers: [
         {
-            name: 'anthropic', 
-            type: 'anthropic', 
-            source: 'implicit', 
+            name: 'anthropic',
+            type: 'anthropic',
+            source: 'implicit',
         },
         {
-            name: 'team', 
-            type: 'openai-compatible', 
-            source: 'store', 
+            name: 'team',
+            type: 'openai-compatible',
+            source: 'store',
         },
     ],
     default: { model: 'anthropic/claude', source: 'env' },
@@ -62,24 +62,24 @@ export const SETTINGS: AgentSettingsWire = {
             revision: 'r1',
         },
         {
-            name: 'maxSteps', 
-            value: 20, 
-            source: 'code', 
+            name: 'maxSteps',
+            value: 20,
+            source: 'code',
         },
         {
-            name: 'maxTokens', 
-            value: false, 
-            source: 'default', 
+            name: 'maxTokens',
+            value: false,
+            source: 'default',
         },
         {
-            name: 'timeoutMs', 
-            value: 100_000, 
-            source: 'code', 
+            name: 'timeoutMs',
+            value: 100_000,
+            source: 'code',
         },
         {
-            name: 'concurrencyMaxRuns', 
-            value: false, 
-            source: 'default', 
+            name: 'concurrencyMaxRuns',
+            value: false,
+            source: 'default',
         },
     ],
 };

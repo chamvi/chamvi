@@ -31,17 +31,17 @@ export function modelIssueOf(error: unknown): IssueItem | undefined {
 
     // no code of the validation catalog: the server's message shows as it is
     return code === BAD_REQUEST ? defineIssueItem({
-        code: BAD_REQUEST, 
-        message, 
-        path: [AgentSettingName.MODEL], 
+        code: BAD_REQUEST,
+        message,
+        path: [AgentSettingName.MODEL],
     }) : undefined;
 }
 
 /** The text of a setting's field: empty for no limit and for a model object, a timeout in minutes to the second. */
 export function settingDraft({
-    name, 
-    value, 
-    object, 
+    name,
+    value,
+    object,
 }: SettingWire): string {
     if (value === undefined || value === false || object) {
         return '';

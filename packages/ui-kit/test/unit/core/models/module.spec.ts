@@ -18,9 +18,9 @@ import { createModelsState } from '../../../../src/core/models/module.ts';
 import type { AppContext } from '../../../../src/core/context/types.ts';
 
 const VIEW: ModelsWire = {
-    providers: [], 
-    default: {}, 
-    agents: [], 
+    providers: [],
+    default: {},
+    agents: [],
 };
 
 function create(getMany: () => Promise<ModelsWire>) {

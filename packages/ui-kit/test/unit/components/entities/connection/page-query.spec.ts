@@ -115,9 +115,9 @@ async function mountPage(search: string, options: {
         // the sidebar asks whether to show Models
         if (url === '/models') {
             return json({
-                providers: [], 
-                default: {}, 
-                agents: [], 
+                providers: [],
+                default: {},
+                agents: [],
             });
         }
 

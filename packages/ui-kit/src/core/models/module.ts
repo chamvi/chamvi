@@ -33,13 +33,13 @@ export function createModelsState({ client, session }: Pick<AppContext, 'client'
 
             // a failure other than a refusal keeps what was read
             next = {
-                principal, 
-                error, 
-                ...(error.status !== 403 && { view: answer.value?.view }), 
+                principal,
+                error,
+                ...(error.status !== 403 && { view: answer.value?.view }),
             };
         }
 
-        if (!(session.principal.value === principal)) {
+        if (session.principal.value !== principal) {
             return;
         }
 

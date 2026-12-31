@@ -107,16 +107,16 @@ describe('GET /agents/{name}/settings', () => {
         const label = settingOf(await read(app, 'vault'), 'model')!.value;
 
         expect(await modelOf('vault')).toEqual({
-            ref: label, 
-            object: true, 
-            source: 'code', 
+            ref: label,
+            object: true,
+            source: 'code',
         });
         expect(await modelOf('ops')).toEqual({ ref: 'team/default', source: 'default' });
         await change(app, [{ name: 'model', value: 'team/m' }], 'vault');
         expect(await modelOf('vault')).toEqual({
-            ref: 'team/m', 
-            source: 'setting', 
-            overridden: label, 
+            ref: 'team/m',
+            source: 'setting',
+            overridden: label,
         });
     });
 

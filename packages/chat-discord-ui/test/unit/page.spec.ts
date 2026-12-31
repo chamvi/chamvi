@@ -90,9 +90,9 @@ async function mount(status = 'disconnected', onRequest: (url: string) => void =
     install(app, {
         context: {
             config: {
-                apiBase: '', 
-                uiBase: '/ui', 
-                auth: { tokens: true }, 
+                apiBase: '',
+                uiBase: '/ui',
+                auth: { tokens: true },
             },
             // a custom transport hands every request to the spec's router
             client: new Client({ baseURL: '', transport: { dispatch: (request) => send(request.url) } }),

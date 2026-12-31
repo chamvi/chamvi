@@ -171,9 +171,9 @@ async function mount(options: {
     install(app, {
         context: {
             config: {
-                apiBase: '', 
-                uiBase: '/ui', 
-                auth: { tokens: true }, 
+                apiBase: '',
+                uiBase: '/ui',
+                auth: { tokens: true },
             },
             // a custom transport hands every request to the spec's router
             client: new Client({ baseURL: '', transport: { dispatch: (request) => send(request.url, { method: request.method }) } }),

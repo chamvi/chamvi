@@ -86,9 +86,9 @@ const click = async (root: Element, label: string) => {
 describe('the provider page', () => {
     it('names who uses a provider before it is deleted, then goes back to the models', async () => {
         const {
-            root, 
-            router, 
-            testId, 
+            root,
+            router,
+            testId,
         } = await mount('/models/providers/model-provider-team');
 
         expect(testId('connection-delete-note')).toBeNull();

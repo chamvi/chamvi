@@ -31,9 +31,9 @@ describe('GET /agents', () => {
                 name: 'echo',
                 kind: 'model',
                 model: {
-                    ref: 'mock-provider/mock-model-id', 
-                    object: true, 
-                    source: 'code', 
+                    ref: 'mock-provider/mock-model-id',
+                    object: true,
+                    source: 'code',
                 },
                 channels: [{ channel: 'http', id: 'http' }],
                 budget: { maxSteps: 20, timeoutMs: 900_000 },
@@ -44,9 +44,9 @@ describe('GET /agents', () => {
                 name: 'intake',
                 kind: 'model',
                 model: {
-                    ref: 'mock-provider/mock-model-id', 
-                    object: true, 
-                    source: 'code', 
+                    ref: 'mock-provider/mock-model-id',
+                    object: true,
+                    source: 'code',
                 },
                 channels: [{
                     channel: 'webhook',

@@ -123,14 +123,14 @@ const connection = createDemoConnection();
 /** A declared provider, a stored one and one without its key. */
 const PROVIDERS: ModelProviderView[] = [
     {
-        name: 'anthropic', 
-        type: 'anthropic', 
-        source: 'implicit', 
+        name: 'anthropic',
+        type: 'anthropic',
+        source: 'implicit',
     },
     {
-        name: 'team', 
-        type: 'openai-compatible', 
-        source: 'store', 
+        name: 'team',
+        type: 'openai-compatible',
+        source: 'store',
     },
     {
         name: 'lab',

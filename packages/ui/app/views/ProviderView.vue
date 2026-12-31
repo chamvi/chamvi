@@ -21,9 +21,9 @@ import { RouteName } from '../router/constants.ts';
 
 /** A stored model provider: the connection form of its type, which adds one without a name. */
 const {
-    client, 
-    models, 
-    session, 
+    client,
+    models,
+    session,
 } = useAppContext();
 const route = useRoute();
 const router = useRouter();

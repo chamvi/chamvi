@@ -201,10 +201,10 @@ describe('the models page', () => {
             agent: { getMany: async () => ({ data: [], issues: [] }) },
             model: {
                 getMany: async () => ({
-                    providers: [], 
-                    default: {}, 
-                    agents: [], 
-                }), 
+                    providers: [],
+                    default: {},
+                    agents: [],
+                }),
             },
         });
 
@@ -268,10 +268,10 @@ describe('the model dialog', () => {
 
         expect(saveSettings).toHaveBeenCalledWith('triager', {
             changes: [{
-                name: 'model', 
-                value: 'team/small', 
-                revision: 'r1', 
-            }], 
+                name: 'model',
+                value: 'team/small',
+                revision: 'r1',
+            }],
         });
         expect(dialog()).toBeNull();
     });
@@ -286,10 +286,10 @@ describe('the model dialog', () => {
 
         expect(saveSettings).toHaveBeenCalledWith('triager', {
             changes: [{
-                name: 'model', 
-                value: null, 
-                revision: 'r1', 
-            }], 
+                name: 'model',
+                value: null,
+                revision: 'r1',
+            }],
         });
     });
 
@@ -362,10 +362,10 @@ describe('the model dialog', () => {
         await save();
         expect(saveSettings).toHaveBeenLastCalledWith('triager', {
             changes: [{
-                name: 'model', 
-                value: 'team/small', 
-                revision: 'r2', 
-            }], 
+                name: 'model',
+                value: 'team/small',
+                revision: 'r2',
+            }],
         });
     });
 
@@ -432,14 +432,14 @@ describe('an agent the app does not register', () => {
         expect(saveSettings).toHaveBeenCalledWith('retired', {
             changes: [
                 {
-                    name: 'model', 
-                    value: null, 
-                    revision: 'm1', 
+                    name: 'model',
+                    value: null,
+                    revision: 'm1',
                 },
                 {
-                    name: 'maxSteps', 
-                    value: null, 
-                    revision: 's1', 
+                    name: 'maxSteps',
+                    value: null,
+                    revision: 's1',
                 },
             ],
         });

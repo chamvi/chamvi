@@ -36,9 +36,9 @@ const props = defineProps<{
 }>();
 
 const {
-    config, 
-    models, 
-    session, 
+    config,
+    models,
+    session,
 } = useAppContext();
 const {
     pages,

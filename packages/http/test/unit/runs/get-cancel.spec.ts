@@ -45,9 +45,9 @@ describe('GET /runs/:id', () => {
 
     it('carries the limits the run is bounded by, whatever was stored since it started', async () => {
         const {
-            app, 
-            engine, 
-            settings, 
+            app,
+            engine,
+            settings,
         } = createModelTestApp();
         const run = async (agent: string) => {
             const { runId } = await engine.dispatch({
@@ -72,16 +72,16 @@ describe('GET /runs/:id', () => {
         const after = await run('ops');
 
         await settings.save('ops', (await settings.find('ops')).map(({ name, revision }) => ({
-            name, 
-            value: null, 
-            revision, 
+            name,
+            value: null,
+            revision,
         })));
 
         expect(await budgetOf(before)).toEqual({ maxSteps: 5, timeoutMs: 900_000 });
         expect(await budgetOf(after)).toEqual({
-            maxSteps: 9, 
-            maxTokens: 500, 
-            timeoutMs: 900_000, 
+            maxSteps: 9,
+            maxTokens: 500,
+            timeoutMs: 900_000,
         });
         await engine.drain();
     });

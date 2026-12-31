@@ -94,9 +94,9 @@ function clientOf(world: World): IClient {
 
         if (url === '/models') {
             return world.models?.() ?? json({
-                providers: [], 
-                default: {}, 
-                agents: [], 
+                providers: [],
+                default: {},
+                agents: [],
             });
         }
 

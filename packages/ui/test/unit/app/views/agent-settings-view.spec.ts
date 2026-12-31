@@ -98,9 +98,9 @@ describe('the settings page of an agent', () => {
         expect(saveSettings).toHaveBeenCalledWith('triager', {
             changes: [
                 {
-                    name: 'model', 
-                    value: 'team/small', 
-                    revision: 'r1', 
+                    name: 'model',
+                    value: 'team/small',
+                    revision: 'r1',
                 },
                 { name: 'maxSteps', value: 40 },
             ],
@@ -114,9 +114,9 @@ describe('the settings page of an agent', () => {
         const { root } = await mount({
             saveSettings,
             getSettings: async () => settings({
-                name: 'maxTokens', 
-                value: 500, 
-                source: 'code', 
+                name: 'maxTokens',
+                value: 500,
+                source: 'code',
             }),
         });
 
@@ -134,9 +134,9 @@ describe('the settings page of an agent', () => {
 
     it('resets on save, and can take the reset back', async () => {
         const saveSettings = vi.fn(async () => settings({
-            name: 'model', 
-            value: 'anthropic/claude', 
-            source: 'default', 
+            name: 'model',
+            value: 'anthropic/claude',
+            source: 'default',
         }));
         const { root } = await mount({ saveSettings });
 
@@ -151,10 +151,10 @@ describe('the settings page of an agent', () => {
         await save(root);
         expect(saveSettings).toHaveBeenCalledWith('triager', {
             changes: [{
-                name: 'model', 
-                value: null, 
-                revision: 'r1', 
-            }], 
+                name: 'model',
+                value: null,
+                revision: 'r1',
+            }],
         });
         expect(input('model').value).toBe('claude');
     });
@@ -193,10 +193,10 @@ describe('the settings page of an agent', () => {
         await save(root);
         expect(saveSettings).toHaveBeenLastCalledWith('triager', {
             changes: [{
-                name: 'maxSteps', 
-                value: 40, 
-                revision: 's9', 
-            }], 
+                name: 'maxSteps',
+                value: 40,
+                revision: 's9',
+            }],
         });
         expect(root.querySelector('[role="alert"]')).toBeNull();
     });
@@ -223,6 +223,10 @@ describe('the settings page of an agent', () => {
         await type('maxSteps', '30');
         expect(root.querySelector('[role="alert"]')).toBeNull();
         expect(button(root, 'Save').disabled).toBe(true);
+
+        // a new edit starts from the stored value, so nobody is overwritten
+        await type('maxSteps', '35');
+        expect(root.querySelector('[role="alert"]')).toBeNull();
     });
 
     it('sends one request for a form submitted twice', async () => {
@@ -351,10 +355,10 @@ describe('the settings page of an agent', () => {
         await save(root);
         expect(saveSettings).toHaveBeenCalledWith('triager', {
             changes: [{
-                name: 'temperature', 
-                value: null, 
-                revision: 'x1', 
-            }], 
+                name: 'temperature',
+                value: null,
+                revision: 'x1',
+            }],
         });
         expect(text(root)).toContain('No setting of triager is stored.');
     });

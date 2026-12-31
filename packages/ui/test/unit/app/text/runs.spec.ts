@@ -498,9 +498,9 @@ describe('the rendered text of the run page', () => {
                 },
             },
             settings: {
-                model: 'team/large', 
-                maxTokens: false, 
-                timeoutMs: 100_000, 
+                model: 'team/large',
+                maxTokens: false,
+                timeoutMs: 100_000,
             },
             // the limits as the server resolves them from the settings
             budget: { maxSteps: 20, timeoutMs: 100_000 },

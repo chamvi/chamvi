@@ -19,6 +19,7 @@ import {
     reactive,
     ref,
     shallowRef,
+    watch,
 } from 'vue';
 import {
     isSettingConflict,
@@ -46,7 +47,6 @@ export function useAgentSettings({ client, models }: Pick<AppContext, 'client' |
     /** The settings the next save resets. */
     const resets = ref<ReadonlySet<string>>(new Set());
     const busy = ref(false);
-    const isRefused = ref(false);
     /** A refused save without a field to show it at. */
     const error = shallowRef<unknown>();
 
@@ -59,7 +59,14 @@ export function useAgentSettings({ client, models }: Pick<AppContext, 'client' |
     const isDirty = computed(() => settings.value.some((setting) => isEdited(setting) || resets.value.has(setting.name)));
 
     /** Somebody else changed one of the settings since they were read, and there still is something to save over it. */
-    const conflict = computed(() => isRefused.value && isDirty.value);
+    const conflict = ref(false);
+
+    // an edit after that starts from the stored values
+    watch(isDirty, (dirty) => {
+        if (!dirty) {
+            conflict.value = false;
+        }
+    });
 
     const container = computed(() => {
         const rules = new Container<Record<string, unknown>>();
@@ -144,7 +151,6 @@ export function useAgentSettings({ client, models }: Pick<AppContext, 'client' |
             }
 
             show(await client.agent.saveSettings(agent, { changes: changesOf(checked.data) }), false);
-            isRefused.value = false;
             v.$reset();
 
             return true;
@@ -165,7 +171,7 @@ export function useAgentSettings({ client, models }: Pick<AppContext, 'client' |
         } else if (isSettingConflict(cause)) {
             try {
                 show(await client.agent.getSettings(agent), true);
-                isRefused.value = true;
+                conflict.value = isDirty.value;
             } catch (e) {
                 error.value = e;
             }
