@@ -15,7 +15,7 @@ import {
     CALENDAR_TIMEZONE_VARIABLE,
     CALENDAR_VARIABLE_PREFIX,
 } from './constants.ts';
-import type { CalendarEnvAccount, CalendarEnvEntry } from './types.ts';
+import type { CalendarEnvEntry } from './types.ts';
 
 const ACCOUNT_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -103,11 +103,6 @@ export function readCalendarEnvEntries(env: Env): CalendarEnvEntry[] | undefined
             ...(address !== undefined && { address }),
         };
     });
-}
-
-/** The accounts of `CALENDAR_ACCOUNTS` (see `readCalendarEnvEntries`); undefined without the variable. */
-export function readCalendarAccountsFromEnv(env: Env): CalendarEnvAccount[] | undefined {
-    return readCalendarEnvEntries(env)?.map((entry) => entry.account);
 }
 
 /** `CALENDAR_TIMEZONE`: an IANA zone id or `UTC` (InvalidAgentDefinitionError); undefined when unset. */

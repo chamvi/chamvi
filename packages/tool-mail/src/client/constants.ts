@@ -34,6 +34,9 @@ export const MAIL_STALE_ID_MESSAGE = 'mail id is stale, search again';
 /** The failure of an operation the server answered in part (RFC 9738 MESSAGELIMIT): never a complete result. */
 export const MAIL_CAPPED_REASON = 'the server answered for a part of the mails only';
 
+/** The address fields a mail is shown with, read as sent (`addressListOf()`) in the same FETCH as the ENVELOPE. */
+export const MAIL_ADDRESS_HEADERS = ['from', 'to', 'cc'];
+
 /** The fetch query of a search result. */
 export const MAIL_SUMMARY_QUERY = {
     uid: true,
@@ -42,6 +45,7 @@ export const MAIL_SUMMARY_QUERY = {
     internalDate: true,
     bodyStructure: true,
     size: true,
+    headers: MAIL_ADDRESS_HEADERS,
 } as const;
 
 /** The fetch query that dates a search candidate (`dateOf()`: the Date header, else INTERNALDATE). */

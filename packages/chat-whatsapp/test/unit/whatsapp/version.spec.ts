@@ -5,6 +5,8 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import { Agent } from 'node:https';
+import type { ClientRequest } from 'node:http';
 import { DisconnectReason } from 'baileys';
 import type { WAVersion } from 'baileys';
 import {
@@ -66,6 +68,15 @@ function hangingLookup() {
     };
 
     return { lookup, signals };
+}
+
+/** A Node agent that keeps every request and never connects. */
+class RecordingAgent extends Agent {
+    readonly seen: ClientRequest[] = [];
+
+    addRequest(request: ClientRequest): void {
+        this.seen.push(request);
+    }
 }
 
 /** the longest a reconnect may wait before attempt `n` (0-based) */
@@ -297,6 +308,49 @@ describe('WhatsApp Web version', () => {
         expect(init?.signal).toBeInstanceOf(AbortSignal);
         expect(sockets.last().config.version).toEqual([2, 3000, 1234567890]);
         expect(errors).toEqual([]);
+    });
+
+    it('sends the default lookup through the dispatcher of socketOptions.options, and nothing else of them', async () => {
+        const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('self.x={"client_revision":1234567890}'));
+        const dispatcher = { dispatch: () => true };
+        const { engine, sockets } = fixture(undefined, {
+            lookupVersion: undefined,
+            socketOptions: { options: { dispatcher, headers: { 'x-private': 'SECRET-DETAIL' } } },
+        });
+
+        await engine.start();
+
+        const init = fetch.mock.calls[0]?.[1] as (RequestInit & { dispatcher?: unknown }) | undefined;
+
+        expect(init?.dispatcher).toBe(dispatcher);
+        expect(new Headers(init?.headers).has('x-private')).toBe(false);
+        expect(sockets.last().config.version).toEqual([2, 3000, 1234567890]);
+    });
+
+    it.each([
+        ['options.agent', (agent: Agent) => ({ options: { agent } })],
+        ['fetchAgent, which wins over options.agent', (agent: Agent) => ({ fetchAgent: agent, options: { agent: new RecordingAgent() } })],
+    ])('sends the default lookup through %s and aborts it at the deadline', async (_, socketOptions) => {
+        const fetch = vi.spyOn(globalThis, 'fetch');
+        const agent = new RecordingAgent();
+        const {
+            engine, 
+            sockets, 
+            clock, 
+        } = fixture(undefined, { lookupVersion: undefined, socketOptions: socketOptions(agent) });
+        const starting = engine.start();
+
+        await vi.waitFor(() => expect(agent.seen).toHaveLength(1));
+
+        expect(agent.seen[0]!.getHeader('host')).toBe('web.whatsapp.com');
+        expect(agent.seen[0]!.destroyed).toBe(false);
+
+        clock.advance(WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS);
+        await starting;
+
+        expect(agent.seen[0]!.destroyed).toBe(true);
+        expect(fetch).not.toHaveBeenCalled();
+        expect('version' in sockets.last().config).toBe(false);
     });
 
     it('falls back to the built-in version when the default lookup fails', async () => {

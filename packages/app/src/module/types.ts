@@ -92,6 +92,12 @@ export type AppContext = {
      * lifecycle hooks only the paired `engineCreated` and `drained` run.
      */
     check?: boolean;
+    /**
+     * `IApp.rewrapConnections()` (mode `migrate`, so only what a migrate needs
+     * sets up): `DATABASE_URL` is not required and `MIGRATE` decides whether
+     * the databases migrate, as in a job (`databaseModeOf()`).
+     */
+    rewrap?: boolean;
     /** `IApp.runJob()` (mode `job`): the agent the job runs. */
     job?: { agent: string };
 };

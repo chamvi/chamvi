@@ -318,6 +318,7 @@ describe('public api', () => {
         'resolveHostAddresses',
         'requiredConnectionFields',
         'resolveConnection',
+        'rewrapConnectionKeys',
         'declareConnection',
         'storedConnectionAccount',
         'storedConnectionFields',

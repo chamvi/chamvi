@@ -9,14 +9,29 @@ import { fetchLatestWaWebVersion } from 'baileys';
 import type { WAVersion } from 'baileys';
 import type { ClockTimer, IClock } from '@chamvi/core';
 import { InvalidRunStateError } from '@chamvi/core';
-import type { WhatsAppVersionLookup, WhatsAppVersionOutcome } from '../types.ts';
+import type { WhatsAppChatOptions, WhatsAppVersionLookup, WhatsAppVersionOutcome } from '../types.ts';
 
-/** The live WhatsApp Web version from web.whatsapp.com, undefined when Baileys could not read it. */
-export async function fetchWhatsAppWebVersion(signal: AbortSignal): Promise<WAVersion | undefined> {
-    // never throws: a failure (an abort included) is Baileys' built-in version with isLatest false
-    const result = await fetchLatestWaWebVersion({ signal });
+/**
+ * The default lookup: the live WhatsApp Web version from web.whatsapp.com,
+ * undefined when Baileys could not read it. It goes through the HTTP agent
+ * or dispatcher of the socket's own requests (`fetchAgent` wins over
+ * `options.agent`, as in Baileys); nothing else of `options` is sent along.
+ */
+export function createWhatsAppVersionLookup(socketOptions: WhatsAppChatOptions['socketOptions'] = {}): WhatsAppVersionLookup {
+    const { fetchAgent, options } = socketOptions;
+    const agent = fetchAgent ?? options?.agent;
+    const dispatcher: unknown = options?.dispatcher;
 
-    return result.isLatest ? result.version : undefined;
+    return async (signal) => {
+        // never throws: a failure (an abort included) is Baileys' built-in version with isLatest false
+        const result = await fetchLatestWaWebVersion({
+            signal,
+            ...(agent ? { agent } : {}),
+            ...(dispatcher ? { dispatcher } : {}),
+        });
+
+        return result.isLatest ? result.version : undefined;
+    };
 }
 
 function isWhatsAppVersion(value: unknown): value is WAVersion {

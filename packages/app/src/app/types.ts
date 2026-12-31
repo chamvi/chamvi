@@ -7,6 +7,7 @@
 
 import type {
     Agent,
+    ConnectionRewrap,
     ConversationOptions,
     ModelRef,
     SkillInput,
@@ -69,8 +70,8 @@ export type AppRunJobResult = {
 };
 
 /**
- * An app: built by createApp, run once by one of `start`, `runJob` or
- * `migrate` (a second lifecycle rejects with `app_in_use`).
+ * An app: built by createApp, run once by one of `start`, `runJob`,
+ * `migrate` or `rewrapConnections` (a second lifecycle rejects with `app_in_use`).
  */
 export interface IApp {
     readonly [APP_BRAND]: true;
@@ -89,6 +90,15 @@ export interface IApp {
     runJob(options: AppRunJobOptions): Promise<AppRunJobResult>;
     /** Migrates the store (DATABASE_URL required) and closes it. */
     migrate(options?: AppLifecycleOptions): Promise<void>;
+    /**
+     * Wraps the data key of every stored connection under the first key of the
+     * app's keyring (core's `rewrapConnectionKeys()`), handing each result to
+     * `onResult` as soon as its row is written, then closes the store. As for
+     * migrate, no agent, channel or server is set up; the store migrates
+     * unless `MIGRATE=false`. A store in memory is refused
+     * (`invalid_agent_definition`). The app's one lifecycle, like start().
+     */
+    rewrapConnections(onResult: (result: ConnectionRewrap) => void, options?: AppLifecycleOptions): Promise<void>;
     /**
      * The start path up to its start steps (`context.check`, mode `start`):
      * config, store connection, model settings, every module's setup and

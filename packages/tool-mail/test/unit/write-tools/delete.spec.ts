@@ -244,7 +244,8 @@ describe('mail_delete', () => {
         const folders = genericFolders();
         const long = 'x'.repeat(10_000);
 
-        folders[0]!.messages![0]!.from = `Eve\r\nBcc: x@evil.test ${long} <eve@x.test>`;
+        // a header field has no line break of its own: only an encoded word can carry one
+        folders[0]!.messages![0]!.from = `=?utf-8?B?${Buffer.from(`Eve\r\nBcc: x@evil.test ${long}`).toString('base64')}?= <eve@x.test>`;
         folders[0]!.messages![0]!.subject = `Hi\r\nBcc: x@evil.test\r\n${long}`;
 
         const { client } = await setupWrite(false, { fake: { folders } });
@@ -258,7 +259,7 @@ describe('mail_delete', () => {
         const fields = lines[0]!.split(' | ');
 
         expect(fields).toHaveLength(4);
-        expect(fields[1]!.startsWith('Eve  Bcc: x@evil.test')).toBe(true);
+        expect(fields[1]!.startsWith('"Eve Bcc: x@evil.test')).toBe(true);
         expect(fields[2]!.startsWith('Hi  Bcc: x@evil.test')).toBe(true);
 
         for (const field of fields) {

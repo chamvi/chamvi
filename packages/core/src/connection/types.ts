@@ -18,7 +18,7 @@ import type {
 } from '@chamvi/core-kit';
 import type { IClock } from '../clock/types.ts';
 import type { LeaseLostError } from '../errors/index.ts';
-import type { IKeyring } from '../keyring/types.ts';
+import type { IKeyring, WrappedKey } from '../keyring/types.ts';
 import type { ILockService } from '../lock/types.ts';
 
 /**
@@ -184,6 +184,23 @@ export interface IConnectionSession {
      */
     close(): Promise<void>;
 }
+
+export type ConnectionRewrapOptions = {
+    connectionService: Pick<IConnectionService, 'find' | 'findOne' | 'rewrapKey'>;
+    /** Its active key wraps every data key; the older ones open the rows that still need them. */
+    keyring: IKeyring;
+    /** Called per connection as soon as it is done, so a failure further on hides nothing already written. */
+    onResult: (result: ConnectionRewrap) => void;
+};
+
+/** What `rewrapConnectionKeys()` did with one connection; no key material. */
+export type ConnectionRewrap = {
+    name: string;
+    /** The key id the row was stored under before. */
+    keyId: string;
+    /** `active`: already under the active key; `unreadable`: the data key does not open, the row is unchanged. */
+    status: 'active' | 'rewrapped' | 'unreadable';
+};
 
 export type ConnectionConfigStoreOptions = {
     /** The stored connections; the leases of `lockService` guard `delete` and `reset`. */
@@ -553,4 +570,15 @@ export interface IConnectionService {
         write: ConnectionConfigWrite,
         expected: ConnectionWriteExpectation,
     ): Promise<number>;
+
+    /**
+     * Stores `key`, the same data key wrapped under another master key, and
+     * nothing else: the id, the revision and `updatedAt` stay, so no reload
+     * runs. A `writeConfig` whose caller read the row before it is refused
+     * with ConnectionChangedError, since the wrapped key it expects is gone.
+     * RepositoryNotFoundError when absent; ConnectionChangedError, nothing
+     * written, when the stored wrappedKey differs from `expected.wrappedKey`.
+     * Takes no fence: what is sealed under the data key stays readable.
+     */
+    rewrapKey(name: string, key: WrappedKey, expected: Pick<ConnectionWriteExpectation, 'wrappedKey'>): Promise<void>;
 }

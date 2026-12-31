@@ -29,8 +29,6 @@ The block `uiRoutes()` injects into `index.html` (element id `CONFIG_ELEMENT_ID`
 | Constant | Value |
 |---|---|
 | `DEFAULT_UI_BASE_PATH` | `'/ui'` |
-| `ASSET_CACHE_CONTROL` | `'public, max-age=31536000, immutable'` |
-| `DOCUMENT_CACHE_CONTROL` | `'no-cache'` |
 | `CONFIG_ELEMENT_ID` | `'chamvi-config'` |
 
 ## Module

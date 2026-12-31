@@ -39,7 +39,7 @@ ENCRYPTION_KEYS="k1:$(openssl rand -base64 32)"
 | Topic | What to know |
 |---|---|
 | The key | One `ENCRYPTION_KEYS` per app, shared by every replica and pod of it; keep it in a secret (the chart's `secrets`). Ids follow the agent-name rule. A malformed value fails the start and `chamvi start --check`, naming the variable, never echoing the value. `chamvi run-job` pods do not need it (a job resolves no keyring). |
-| Rotation | Put the new key first and keep the old one: `k2:<new>,k1:<old>`. New connections use `k2`; rows wrapped under `k1` stay readable. There is no re-encrypt command, so keep `k1` while any row uses it (the column `key_id` of `chamvi_connections` names the key of each row). With several replicas see [Encryption keys](/deployment/replicas#encryption-keys). |
+| Rotation | Put the new key first and keep the old one: `k2:<new>,k1:<old>`. New connections use `k2`; rows wrapped under `k1` stay readable. Run [`chamvi connections rewrap`](/deployment/replicas#encryption-keys) to move them to `k2`, then remove `k1`; the session stays paired and connected. |
 | Losing the key | The session cannot be opened and the connection shows `failed`: put the key back, or use **Reset session** and pair again. See [Losing the key](#losing-the-key). |
 | Exclusive | A process holds the session through the store lock `connection:<name>` (TTL `leaseTtlMs`, default 60 s, renewed every third of it), each session under its own owner token; every write is fenced by that lease in the same transaction, so a session that lost it writes nothing. |
 | kill -9 | The next start comes up, shows the connection `held_elsewhere` and retries on its own; once the old lease expires (at most `leaseTtlMs`, plus one backoff step of at most 30 s) it connects with the stored session. Every stored batch of signal keys is all or nothing. |
@@ -112,7 +112,7 @@ const WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS: 5000;
 | `logger`, `userName` | The Chat SDK logger (default level `warn`) and bot user name (default `chamvi`) |
 | `socketOptions` | Further Baileys `SocketConfig` fields (`version`, `browser`, ...); `auth` and `logger` are chamvi's. A `version` here is used as is and turns the version lookup off |
 | `socketFactory` | Default Baileys' `makeWASocket`; tests pass a fake |
-| `lookupVersion(signal)` | Resolves the WhatsApp Web version (`[2, 3000, <revision>]`) before every socket, or `undefined` for Baileys' built-in one; the signal aborts at `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and on stop or reset. Default Baileys' `fetchLatestWaWebVersion` (web.whatsapp.com); tests pass a fake |
+| `lookupVersion(signal)` | Resolves the WhatsApp Web version (`[2, 3000, <revision>]`) before every socket, or `undefined` for Baileys' built-in one; the signal aborts at `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and on stop or reset. Default Baileys' `fetchLatestWaWebVersion` (web.whatsapp.com), through the HTTP agent or dispatcher of `socketOptions` (`fetchAgent`, `options.agent`, `options.dispatcher`); tests pass a fake |
 
 Throws `InvalidAgentDefinitionError` for a missing or malformed option. The factory acquires nothing and builds no socket; neither does `chamvi start --check`.
 

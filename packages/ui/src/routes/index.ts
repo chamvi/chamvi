@@ -5,6 +5,6 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-export { ASSET_CACHE_CONTROL, DEFAULT_UI_BASE_PATH, DOCUMENT_CACHE_CONTROL } from './constants.ts';
+export { DEFAULT_UI_BASE_PATH } from './constants.ts';
 export * from './module.ts';
 export type { UiRoutesOptions } from './types.ts';

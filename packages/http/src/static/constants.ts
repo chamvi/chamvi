@@ -33,7 +33,7 @@ export const MEDIA_TYPES: Readonly<Record<string, string>> = {
 /** @internal */
 export const DEFAULT_MEDIA_TYPE = 'application/octet-stream';
 
-/** On every answer of a static page, next to the CSP. */
+/** @internal On every answer of a static page, next to the CSP. */
 export const STATIC_SECURITY_HEADERS: Readonly<Record<string, string>> = {
     'x-content-type-options': 'nosniff',
     // an approval link's ids must never leave as a referrer

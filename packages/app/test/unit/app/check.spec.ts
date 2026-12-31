@@ -5,7 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { defineModelAgent } from '@chamvi/core';
+import { InvalidAgentDefinitionError, defineModelAgent } from '@chamvi/core';
 import type { Agent } from '@chamvi/core';
 import type { Run } from '@chamvi/core-kit';
 import { http } from '@chamvi/http';
@@ -20,6 +20,7 @@ import {
 import {
     APP_ERROR_CODE,
     AppToken,
+    ModuleName,
     configModule,
     createApp,
 } from '@chamvi/app';
@@ -226,6 +227,32 @@ describe('App.check', () => {
         expect((await memory.runService.findOne('waiting-run'))?.status).toBe('waiting');
         expect(await memory.agentRevisionService.findOne('triage')).toEqual(stale);
         expect(await memory.agentRevisionService.findOne('gone')).toEqual(orphan);
+    });
+
+    it('fails on a transcription model of a channel that does not resolve, without starting it', async () => {
+        const starts: string[] = [];
+        const contribute = (transcriptionModel: string): IModule => ({
+            name: 'voice-channel',
+            dependencies: [ModuleName.CONFIG],
+            setup: async (container) => {
+                container.registerMany(AppToken.CHANNELS, {
+                    useValue: {
+                        name: 'voice',
+                        transcriptionModel,
+                        start: async () => {
+                            starts.push('voice');
+                        },
+                    },
+                });
+            },
+        });
+        const { app } = build({ modules: [contribute('missing/whisper')] });
+        const { env } = await envFor();
+        const failure = await rejectionOf(app.check({ env }));
+
+        expect(failure).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect((failure as Error).message).toMatch(/missing\/whisper/);
+        expect(starts).toEqual([]);
     });
 
     it('reports a broken folder as an issue', async () => {

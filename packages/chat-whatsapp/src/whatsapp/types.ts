@@ -228,7 +228,8 @@ export type WhatsAppChatOptions = {
      * connection's close; a failure, a timeout or no version falls back to
      * Baileys' built-in version (reported once until a lookup succeeds). Not
      * called when `socketOptions.version` is set. Default Baileys'
-     * fetchLatestWaWebVersion (web.whatsapp.com; tests pass a fake).
+     * fetchLatestWaWebVersion (web.whatsapp.com; tests pass a fake) through the
+     * HTTP agent or dispatcher of `socketOptions` (`fetchAgent`, `options`).
      */
     lookupVersion?: WhatsAppVersionLookup;
     /** Downloads a voice note's bytes; default chamvi's bounded fetch and decrypt (tests pass a fake). */

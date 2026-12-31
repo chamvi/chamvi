@@ -2,7 +2,7 @@
     "name": "@chamvi/cli",
     "version": "0.15.0",
     "type": "module",
-    "description": "The chamvi command line: dev, build, start, run-job, migrate and migration for an app built with @chamvi/app.",
+    "description": "The chamvi command line: dev, build, start, run-job, migrate, migration and connections for an app built with @chamvi/app.",
     "author": {
         "name": "Peter Placzek",
         "email": "contact@tada5hi.net",

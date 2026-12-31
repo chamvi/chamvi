@@ -9,6 +9,7 @@ import type { ApprovalDecision, ApprovalRequestInput } from '../approval/types.t
 import type { ApprovalOption, TriggerEnvelope } from '@chamvi/core-kit';
 import type { ConversationTarget } from '../conversation/types.ts';
 import type { DispatchEnvelope, IEngine } from '../engine/types.ts';
+import type { TranscriptionModelRef } from '../model/types.ts';
 
 /** The HTTP input of a channel: the raw web request (body unread) and the raw subpath after `/channels/<name>`. */
 export type ChannelRequest = {
@@ -101,6 +102,11 @@ export interface IChannel<TInput = ChannelRequest, TOutput = Response> {
      * a non-empty string. Without it such a call needs an address.
      */
     readonly defaultAddress?: string;
+    /**
+     * The transcription model `start` resolves (chatChannel's `voice.model`):
+     * `chamvi start --check` resolves it too, without starting the channel.
+     */
+    readonly transcriptionModel?: TranscriptionModelRef;
     /** Background inbound (cron ticks, sockets, polling); called by engine.start() after the first recover. */
     start?(ctx: ChannelContext): Promise<void>;
     /** Called first by engine.drain() and engine.stop(): no new inbound. */

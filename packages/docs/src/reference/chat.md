@@ -147,7 +147,7 @@ With `voice`, a message whose only attachment is one audio file the platform can
 - **Concurrency**: at most two voice messages per channel hold a slot (downloaded and transcribed) at once; others wait. A timed-out message releases its slot: its download is abandoned, not cancelled, and no longer counted, so a platform should bound its own download in time and bytes (`@chamvi/chat-whatsapp` aborts its fetch once the body passes `maxBytes`).
 - Without `voice`, an audio file the platform cannot download (Discord today), two attachments, or audio with anything else (typed text included) is refused like any other attachment. Telegram drops a voice note silently without `voice`.
 - **Order**: transcription takes seconds, so a typed message sent right after a voice note may start its run first; on WhatsApp, messages of the same batch behind a note wait for it.
-- **Checks**: the model resolves in the channel's `start`, so `chamvi start --check` does not report a bad `voice.model`; the app start does.
+- **Checks**: the model resolves in the channel's `start`; `chamvi start --check` resolves it too and exits 2 for one that does not. The model of a Discord or Telegram bot that is not configured yet is not checked, as it is not started.
 
 A platform sets the reported duration as `durationSeconds` on the attachment (`ChatAudioAttachment`).
 

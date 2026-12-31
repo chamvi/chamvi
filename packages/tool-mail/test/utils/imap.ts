@@ -289,7 +289,8 @@ function envelope(message: FakeMessage): string {
 
 function headerFields(built: Built, names: string[]): string {
     const wanted = new Set(names.map((name) => name.toLowerCase()));
-    const lines = built.headers.split('\r\n').filter((line) => wanted.has(line.slice(0, line.indexOf(':')).toLowerCase()));
+    // a folded line belongs to the field above it
+    const lines = built.headers.split(/\r\n(?![ \t])/).filter((line) => wanted.has(line.slice(0, line.indexOf(':')).toLowerCase()));
 
     return `${lines.join('\r\n')}\r\n\r\n`;
 }

@@ -17,9 +17,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import {
-    ASSET_CACHE_CONTROL,
     CONFIG_ELEMENT_ID,
-    DOCUMENT_CACHE_CONTROL,
     uiRoutes,
 } from '@chamvi/ui';
 import type { UiConfig } from '@chamvi/ui';
@@ -53,7 +51,7 @@ describe('uiRoutes', () => {
 
         expect(response.status).toBe(200);
         expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
-        expect(response.headers.get('cache-control')).toBe(DOCUMENT_CACHE_CONTROL);
+        expect(response.headers.get('cache-control')).toBe('no-cache');
 
         const html = await response.text();
 
@@ -92,7 +90,7 @@ describe('uiRoutes', () => {
 
         expect(response.status).toBe(200);
         expect(response.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
-        expect(response.headers.get('cache-control')).toBe(ASSET_CACHE_CONTROL);
+        expect(response.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
         expect(new Uint8Array(await response.arrayBuffer())).toEqual(fixture('assets/app-1a2b3c4d.js'));
 
         const css = await get(app, '/ui/assets/app-1a2b3c4d.css');
@@ -106,7 +104,7 @@ describe('uiRoutes', () => {
 
         expect(response.status).toBe(200);
         expect(response.headers.get('content-type')).toBe('image/svg+xml');
-        expect(response.headers.get('cache-control')).toBe(DOCUMENT_CACHE_CONTROL);
+        expect(response.headers.get('cache-control')).toBe('no-cache');
         expect(new Uint8Array(await response.arrayBuffer())).toEqual(fixture('favicon.svg'));
     });
 
@@ -231,7 +229,7 @@ describe('uiRoutes', () => {
             expect((await get(app, '/ui/')).status).toBe(500);
             expect(errors).toHaveLength(1);
             expect(errors[0]).toBeInstanceOf(InvalidAgentDefinitionError);
-            expect((errors[0] as Error).message).toMatch(/build @chamvi\/ui first/);
+            expect((errors[0] as Error).message).toMatch(/no build in /);
 
             // within the retry window: answered from memory, the folder is not read, nothing reported
             await writeFile(join(root, 'index.html'), '<head><!--chamvi-config--></head>');
