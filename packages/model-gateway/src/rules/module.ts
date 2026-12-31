@@ -30,17 +30,21 @@ function isListOf(list: unknown, test: (entry: Values) => boolean): boolean {
     return list === undefined || (Array.isArray(list) && list.every((entry) => isObject(entry) && test(entry)));
 }
 
+function isOneOf(value: unknown, allowed: readonly string[]): boolean {
+    return typeof value === 'string' && allowed.includes(value);
+}
+
 function isContent(content: unknown): boolean {
     return typeof content === 'string' || isListOf(content, isBlock);
 }
 
 function isBlock(block: Values): boolean {
-    if (!BLOCK_TYPES.includes(String(block.type))) {
+    if (!isOneOf(block.type, BLOCK_TYPES)) {
         return false;
     }
 
     if (block.type === 'image' || block.type === 'document') {
-        return isObject(block.source) && SOURCE_TYPES.includes(String(block.source.type));
+        return isObject(block.source) && isOneOf(block.source.type, SOURCE_TYPES);
     }
 
     return block.type !== 'tool_result' || isContent(block.content);
@@ -55,7 +59,7 @@ function isContextManagement(value: unknown): boolean {
     return value === undefined || (
         isObject(value) &&
         hasOnly(value, ['edits']) &&
-        isListOf(value.edits, ({ type }) => String(type).startsWith(CONTEXT_EDIT_PREFIX))
+        isListOf(value.edits, ({ type }) => typeof type === 'string' && type.startsWith(CONTEXT_EDIT_PREFIX))
     );
 }
 
