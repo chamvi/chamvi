@@ -55,7 +55,7 @@ export function providerIssue(
 
 /**
  * Who loses its model with the stored provider `name`. `agents` may leave out
- * some this principal may not read; those with a stored model are in `models`.
+ * some this principal may not read: of those only a stored model is known.
  */
 export function providerUsers(name: string, agents: readonly AgentWire[], models: ModelsWire): ProviderUsers {
     const uses = (model: string | undefined) => usedProvider(name, models.providers)?.source === 'store' &&
@@ -63,10 +63,17 @@ export function providerUsers(name: string, agents: readonly AgentWire[], models
         splitModel(model).provider === name;
 
     const listed = agents.filter(({ model }) => !model?.object && uses(model?.ref)).map((agent) => agent.name);
-    const stored = models.agents.filter(({ registered, model }) => registered && uses(model)).map(({ agent }) => agent);
+    const known = new Set(agents.map((agent) => agent.name));
+    const unlisted = models.agents
+        .filter(({
+            agent,
+            registered,
+            model,
+        }) => registered && !known.has(agent) && uses(model))
+        .map(({ agent }) => agent);
 
     return {
-        agents: Array.from(new Set([...listed, ...stored])),
+        agents: [...listed, ...unlisted],
         isDefault: !models.default.object && uses(models.default.model),
     };
 }

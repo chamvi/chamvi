@@ -20,7 +20,12 @@ import { RouteName } from '../../../../app/router/constants.ts';
 import ProviderView from '../../../../app/views/ProviderView.vue';
 import { apiError, fakeClient } from '../../../utils/client.ts';
 import type { FakeClientOverrides } from '../../../utils/client.ts';
-import { MODELS, SCRIBE, TRIAGER } from '../../../utils/models.ts';
+import {
+    MODELS,
+    SCRIBE,
+    TRIAGER,
+    modelAgent,
+} from '../../../utils/models.ts';
 import { ALL } from '../../../utils/permissions.ts';
 import { mountView, settle } from '../../../utils/view.ts';
 
@@ -102,7 +107,8 @@ describe('the provider page', () => {
 
     it('asks who uses it at the delete, not when the page opened', async () => {
         const listed = vi.fn(async () => ({ data: [SCRIBE], issues: [] }));
-        const { root, testId } = await mount('/models/providers/model-provider-team', ALL, undefined, { agent: { getMany: listed } });
+        // no stored model: only the list of agents names it
+        const { root, testId } = await mount('/models/providers/model-provider-team', ALL, async () => ({ ...MODELS, agents: [] }), { agent: { getMany: listed } });
 
         listed.mockResolvedValue({ data: [SCRIBE, TRIAGER], issues: [] });
         root.querySelector<HTMLElement>('[data-delete]')!.click();
@@ -139,6 +145,16 @@ describe('the provider page', () => {
         root.querySelector<HTMLElement>('[data-delete]')!.click();
         await settle();
         expect(testId('connection-delete-note')?.textContent).toContain('Used by triager');
+    });
+
+    it('leaves out an agent that is listed without a model, whatever is stored of it', async () => {
+        const simple = { ...modelAgent('triager'), kind: 'simple' as const };
+        const { root, testId } = await mount('/models/providers/model-provider-team', ALL, undefined, { agent: { getMany: async () => ({ data: [SCRIBE, simple], issues: [] }) } });
+
+        root.querySelector<HTMLElement>('[data-delete]')!.click();
+        await settle();
+        expect(root.querySelector('[role="alertdialog"]')).not.toBeNull();
+        expect(testId('connection-delete-note')).toBeNull();
     });
 
     it('does not open a connection of another type', async () => {
