@@ -205,7 +205,7 @@ describe('the models page', () => {
             },
         });
 
-        expect(text(view.testId('models-error'))).toContain(Permission.RUN_READ);
+        expect(text(view.testId('models-error'))).toBe('The agents are not listed: that needs chamvi_run_read.');
         expect(text(view.testId('model-default'))).toContain('anthropic/claude');
         expect(text(view.testId('providers'))).toContain('team');
         expect(row('triager')).toBeNull();

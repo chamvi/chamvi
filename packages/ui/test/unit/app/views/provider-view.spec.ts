@@ -133,6 +133,14 @@ describe('the provider page', () => {
         expect(testId('connection-delete-note')?.textContent).toContain('Could not check who uses this provider');
     });
 
+    it('names an agent with a stored model that the list of agents leaves out', async () => {
+        const { root, testId } = await mount('/models/providers/model-provider-team', ALL, undefined, { agent: { getMany: async () => ({ data: [SCRIBE], issues: [] }) } });
+
+        root.querySelector<HTMLElement>('[data-delete]')!.click();
+        await settle();
+        expect(testId('connection-delete-note')?.textContent).toContain('Used by triager');
+    });
+
     it('does not open a connection of another type', async () => {
         const { root, testId } = await mount('/models/providers/mail-work', ALL, undefined, {
             connection: {

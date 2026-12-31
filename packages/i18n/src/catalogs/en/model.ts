@@ -11,6 +11,7 @@ import type { NamespaceTranslations } from '../../types.ts';
 export const TranslatorTranslationModelEnglish : NamespaceTranslations<`${TranslatorTranslationModelKey}`> = {
     [TranslatorTranslationModelKey.ADD_PROVIDER]: 'Add provider',
     [TranslatorTranslationModelKey.AGENTS_EMPTY]: 'No agent of this app uses a model.',
+    [TranslatorTranslationModelKey.AGENTS_FORBIDDEN]: 'The agents are not listed: that needs {{permission}}.',
     [TranslatorTranslationModelKey.APPLIES_AGENT]: 'Applies to new runs. Runs that started keep their model.',
     [TranslatorTranslationModelKey.APPLIES_DEFAULT]: 'Applies to new runs. Agents with their own model are not affected.',
     [TranslatorTranslationModelKey.BACK]: 'models',

@@ -8,6 +8,7 @@
 export enum TranslatorTranslationModelKey {
     ADD_PROVIDER = 'addProvider',
     AGENTS_EMPTY = 'agentsEmpty',
+    AGENTS_FORBIDDEN = 'agentsForbidden',
     APPLIES_AGENT = 'appliesAgent',
     APPLIES_DEFAULT = 'appliesDefault',
     BACK = 'back',

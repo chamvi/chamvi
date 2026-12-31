@@ -81,9 +81,16 @@ const text = (key: TranslatorTranslationModelKey, data: Record<string, unknown>)
 
 // an upper bound: the create route decides
 const canAdd = computed(() => session.allowed(Permission.CONNECTION_CREATE));
-const errorText = computed(() => (error.value ?
-    refusalText(error.value, t.readAction, models.value ? Permission.RUN_READ : Permission.AGENT_WRITE, t.defaultTarget, translate) :
-    undefined));
+const errorText = computed(() => {
+    if (!error.value) {
+        return undefined;
+    }
+
+    // a refusal next to the models is of the agents, whose permission may be for some of them only
+    return models.value && error.value.status === 403 ?
+        text(TranslatorTranslationModelKey.AGENTS_FORBIDDEN, { permission: Permission.RUN_READ }) :
+        refusalText(error.value, t.readAction, Permission.AGENT_WRITE, t.defaultTarget, translate);
+});
 // once both answered; without the agents (another permission) the rest still works
 const shown = computed(() => (agents.value || error.value ? models.value : undefined));
 const providerNames = computed(() => (models.value?.providers ?? []).map((provider) => provider.name));
