@@ -138,6 +138,27 @@ describe('staticRoutes()', () => {
         expect(errors).toHaveLength(2);
     });
 
+    it('reports a missing build with the message of the caller', async () => {
+        const errors: unknown[] = [];
+        const { app } = createTestApp({
+            routes: staticRoutes(options({ root: join(root, 'absent'), missingBuildMessage: 'mail: build it first.' })),
+            onError: (error) => {
+                errors.push(error);
+            },
+        });
+
+        expect((await call(app, 'GET', '/ui/ext/mail')).status).toBe(500);
+        expect(errors).toEqual([expect.objectContaining({ message: 'mail: build it first.' })]);
+    });
+
+    it('answers 404 for a reserved key, a file of the build included', async () => {
+        const { app } = createTestApp({ routes: staticRoutes(options({ isReserved: (key) => key === 'other' || key === 'favicon.txt' })) });
+
+        expect((await call(app, 'GET', '/ui/ext/mail/other')).status).toBe(404);
+        expect((await call(app, 'GET', '/ui/ext/mail/favicon.txt')).status).toBe(404);
+        expect((await call(app, 'GET', '/ui/ext/mail/others')).status).toBe(200);
+    });
+
     it('refuses a bad path or root', () => {
         expect(() => staticRoutes(options({ path: '/Ui/Ext' }))).toThrow(InvalidAgentDefinitionError);
         expect(() => staticRoutes(options({ path: 'ui' }))).toThrow(InvalidAgentDefinitionError);

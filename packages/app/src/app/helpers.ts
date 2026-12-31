@@ -9,7 +9,7 @@ import { ChamviError } from '@chamvi/errors';
 import { InvalidAgentDefinitionError } from '@chamvi/core';
 import type { ModelRef } from '@chamvi/core';
 import type { IContainer } from 'eldin';
-import { ApplicationError, ApplicationErrorCode } from 'orkos';
+import { ApplicationErrorCode, isApplicationError } from 'orkos';
 import type { IModule } from 'orkos';
 import { isObject } from 'smob';
 import { APP_ERROR_CODE, AppToken } from '../module/constants.ts';
@@ -69,10 +69,12 @@ const GRAPH_ERROR_CODES: ReadonlySet<string> = new Set([
 /**
  * An orkos module graph error (a dependency the app does not register, a
  * cycle, a version mismatch) as the configuration error it is
- * (InvalidAgentDefinitionError, the CLI's exit 2); any other error as is.
+ * (InvalidAgentDefinitionError, the CLI's exit 2), also of another installed
+ * orkos copy; any other error as is.
  */
 export function toSetupError(error: unknown): unknown {
-    if (error instanceof ApplicationError && GRAPH_ERROR_CODES.has(error.code)) {
+    // the guard alone also takes the JSON form, which is no thrown error
+    if (Error.isError(error) && isApplicationError(error) && GRAPH_ERROR_CODES.has(error.code)) {
         return new InvalidAgentDefinitionError(error.message);
     }
 

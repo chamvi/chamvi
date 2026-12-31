@@ -8,13 +8,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderStaticIndex } from '@chamvi/http';
-import type { UiConfig } from '../config/types.ts';
-
-/** `index.html` with the config marker replaced by `<base href="<uiBase>/">` and the config as a JSON script block. */
-export function renderIndex(html: string, config: UiConfig): string {
-    return renderStaticIndex(html, config, config.uiBase);
-}
 
 /**
  * The package's build: `dist/app` next to the built entry (`dist/index.mjs`),

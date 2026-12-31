@@ -88,6 +88,19 @@ describe('the write client: describing mails to delete', () => {
         expect(names).not.toContain('UID MOVE');
     });
 
+    it('lists no sender for a From field that is no mailbox as a whole', async () => {
+        const { client } = await setupWrite(false, {
+            fake: {
+                folders: [
+                    { path: 'INBOX', messages: [{ uid: 1, from: 'ceo@bank.test <evil@x.test> ceo' }] },
+                    { path: 'Trash', flags: ['\\Trash'] },
+                ],
+            },
+        });
+
+        expect((await client.describe([idOf('INBOX', 1)])).mails).toMatchObject([{ from: '', subject: 'Mail 1' }]);
+    });
+
     it('names Gmail\'s trash by its \\Trash flag', async () => {
         const { client } = await setupWrite(true);
         const listing = await client.describe([idOf('[Gmail]/All Mail', 9)]);

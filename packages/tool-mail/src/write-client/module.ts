@@ -168,7 +168,7 @@ class MailWriteClient implements IMailWriteClient {
                 return fetchMailMessage(connection, parts, {
                     uid: true,
                     envelope: true,
-                    headers: ['references'],
+                    headers: ['from', 'references'],
                 });
             });
         });
@@ -184,7 +184,7 @@ class MailWriteClient implements IMailWriteClient {
         return {
             messageId,
             references: [...new Set([...references, messageId])],
-            from: addressListOf(envelope.from),
+            from: addressListOf(meta.headers, 'from'),
             subject: subjectOf(envelope.subject),
         };
     }

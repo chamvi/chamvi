@@ -18,6 +18,7 @@ import {
     flattenModules,
     reportingModule,
     resolveConnectionConfigReader,
+    teardownApplication,
 } from '../module/helpers/index.ts';
 import { runStartSteps } from '../module/start.ts';
 import type { AppContext } from '../module/types.ts';
@@ -89,7 +90,7 @@ export function buildModuleHarness(options: ModuleHarnessOptions = {}): ModuleHa
                     await runStartSteps(container);
                 }
             } catch (error) {
-                await application.teardown();
+                await teardownApplication(application);
 
                 throw error;
             }
@@ -99,7 +100,7 @@ export function buildModuleHarness(options: ModuleHarnessOptions = {}): ModuleHa
                 controller.abort(createStoppedError());
             }
 
-            await application.teardown();
+            await teardownApplication(application);
         },
     };
 }

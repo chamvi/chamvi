@@ -129,6 +129,23 @@ describe('App.runJob', () => {
         expect(JSON.stringify(logger.entries.filter((e) => e.level === 'error'))).toContain('close failed');
     });
 
+    it('keeps the job error when the teardown after it fails too', async () => {
+        const {
+            app, 
+            env, 
+            logger, 
+        } = build([sweep(textModel())], [{
+            name: 'broken',
+            setup: async () => undefined,
+            async teardown() {
+                throw new Error('close failed');
+            },
+        }]);
+
+        expect(await rejectionOf(app.runJob({ env, agent: 'nobody' }))).toBeInstanceOf(InvalidAgentDefinitionError);
+        expect(logger.lines.filter((line) => line.includes('close failed'))).toHaveLength(1);
+    });
+
     it('throws InvalidAgentDefinitionError listing the agents for an unknown agent', async () => {
         const other = defineModelAgent({
             name: 'digest',

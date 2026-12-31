@@ -26,6 +26,11 @@ A `CompactionStepOutput` has no `contextWindow` when none was known.
 
 `chamvi connections rewrap` moves every stored connection to the first key of `ENCRYPTION_KEYS`, so an older key can be removed. See [Encryption keys](/deployment/replicas#encryption-keys). An own `IKeyring` needs `wrap(key, context)`, an own `IConnectionService` needs `rewrapKey(name, key, { wrappedKey })`.
 
+### Removed exports of the static routes
+
+- `@chamvi/http` keeps `staticRoutes()` and `buildCsp()`. `loadBuild()`, `resolveBuildPath()`, `isFileLike()`, `renderStaticIndex()`, `STATIC_SECURITY_HEADERS` and `BuildFile` are internal: serve a build with `staticRoutes()`, whose `isReserved` answers 404 for paths of other routes.
+- `@chamvi/ui` has no `ASSET_CACHE_CONTROL` and `DOCUMENT_CACHE_CONTROL` anymore; the header values are unchanged.
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types

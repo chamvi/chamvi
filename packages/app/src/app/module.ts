@@ -21,6 +21,7 @@ import {
     createStoppedError,
     reportingModule,
     runHooks,
+    teardownApplication,
 } from '../module/helpers/index.ts';
 import { runStartSteps } from '../module/start.ts';
 import { withServices } from '../modules/service/module.ts';
@@ -258,7 +259,7 @@ export class App implements IApp {
                 logReported(container, error, { phase: 'setup' });
             }
 
-            await application.teardown();
+            await teardownApplication(application);
 
             throw controller.signal.aborted ? controller.signal.reason : toSetupError(error);
         }
@@ -274,7 +275,7 @@ export class App implements IApp {
         const from = lifecycle.errors.length;
 
         await this.runStoppingHooks(lifecycle);
-        await lifecycle.application.teardown();
+        await teardownApplication(lifecycle.application);
 
         const errors = lifecycle.errors.slice(from);
 
@@ -317,7 +318,7 @@ export class App implements IApp {
             };
         } catch (error) {
             // the teardown's own errors are logged; the job's error is the answer
-            await lifecycle.application.teardown();
+            await teardownApplication(lifecycle.application);
 
             throw error;
         }
@@ -374,7 +375,7 @@ export class App implements IApp {
         await lifecycle.done.catch(() => {});
         await this.runStoppingHooks(lifecycle);
         // a no-op when the lifecycle already tore down
-        await lifecycle.application.teardown();
+        await teardownApplication(lifecycle.application);
 
         const errors = lifecycle.errors.slice(from);
 

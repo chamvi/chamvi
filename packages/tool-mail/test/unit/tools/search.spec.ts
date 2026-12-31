@@ -64,6 +64,26 @@ describe('mail_search (generic server)', () => {
         });
     });
 
+    it('shows only the entries that are a mailbox as a whole, read in the fetch of the envelope', async () => {
+        const { call, imap } = await setup(false, {
+            fake: {
+                folders: [{
+                    path: 'INBOX',
+                    messages: [{
+                        uid: 1,
+                        from: 'ceo@bank.test <evil@x.test> ceo',
+                        to: 'a@b@c.test, Bob <bob@y.test>',
+                        text: 'body',
+                    }],
+                }],
+            },
+        });
+        const result = await call<MailSearchResult>('mail_search', { account: 'work' });
+
+        expect(result.mails).toMatchObject([{ from: '', to: 'Bob <bob@y.test>' }]);
+        expect(untagged(imap.commands).filter((command) => command.includes('HEADER.FIELDS'))).toEqual([expect.stringContaining('ENVELOPE')]);
+    });
+
     it('cuts at limit and reports truncated', async () => {
         const { call } = await setup(false);
         const result = await call<MailSearchResult>('mail_search', { account: 'work', limit: 2 });

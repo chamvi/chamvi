@@ -181,4 +181,8 @@ describe('addresses', () => {
             { name: 'Empty', group: [] },
         ])).toBe('B <b@x.de>, c@x.de, d@x.de');
     });
+
+    it('drops an entry without an address', () => {
+        expect(addresses([{ name: 'ceo@bank.test <evil@x.test> ceo', address: '' }, { name: '', address: 'd@x.de' }])).toBe('d@x.de');
+    });
 });
