@@ -30,4 +30,8 @@ export type StaticRoutesOptions = {
     config: (apiBase: string) => unknown;
     /** The Content-Security-Policy of that config. */
     csp: (config: unknown) => string;
+    /** Whether a build key (`''` for the root, `ext/mail`) belongs to other routes: answered 404, never with a file or `index.html`. */
+    isReserved?: (key: string) => boolean;
+    /** What is reported when `root` holds no build. Default `staticRoutes: no build in <root>.` */
+    missingBuildMessage?: string;
 };

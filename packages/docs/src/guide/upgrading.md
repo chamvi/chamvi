@@ -22,6 +22,11 @@ When a provider refuses a call because the input exceeds the context window, the
 
 A `CompactionStepOutput` has no `contextWindow` when none was known.
 
+### Removed exports of the static routes
+
+- `@chamvi/http` keeps `staticRoutes()` and `buildCsp()`. `loadBuild()`, `resolveBuildPath()`, `isFileLike()`, `renderStaticIndex()`, `STATIC_SECURITY_HEADERS` and `BuildFile` are internal: serve a build with `staticRoutes()`, whose `isReserved` answers 404 for paths of other routes.
+- `@chamvi/ui` has no `ASSET_CACHE_CONTROL` and `DOCUMENT_CACHE_CONTROL` anymore; the header values are unchanged.
+
 ## Upgrading to 0.15
 
 ### `@chamvi/http-kit` request types

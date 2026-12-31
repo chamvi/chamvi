@@ -6,24 +6,11 @@
  */
 
 import { InvalidAgentDefinitionError } from '@chamvi/core';
-import type { IClock } from '@chamvi/core';
-import {
-    STATIC_SECURITY_HEADERS,
-    buildCsp,
-    isFileLike,
-    loadBuild,
-    resolveBuildPath,
-} from '@chamvi/http';
-import type { BuildFile, HttpRoute, HttpRouteResult } from '@chamvi/http';
+import { buildCsp, staticRoutes } from '@chamvi/http';
+import type { HttpRoute } from '@chamvi/http';
 import type { UiAuthupConfig, UiConfig } from '../config/types.ts';
-import {
-    ASSET_CACHE_CONTROL,
-    BUILD_RETRY_MS,
-    DEFAULT_UI_BASE_PATH,
-    DOCUMENT_CACHE_CONTROL,
-    UI_BASE_PATH_PATTERN,
-} from './constants.ts';
-import { defaultRoot, renderIndex } from './helpers.ts';
+import { DEFAULT_UI_BASE_PATH, UI_BASE_PATH_PATTERN } from './constants.ts';
+import { defaultRoot } from './helpers.ts';
 import type { UiRoutesOptions } from './types.ts';
 
 function assertAuthup(authup: UiAuthupConfig): void {
@@ -80,126 +67,17 @@ export function uiRoutes(options: UiRoutesOptions = {}): HttpRoute[] {
 
     const root = options.root ?? defaultRoot();
 
-    // a missing build is read again at most every BUILD_RETRY_MS (the
-    // route is unauthenticated and not rate limited): in between, requests
-    // answer 500 without reading the folder or reporting again
-    let build: Promise<Map<string, BuildFile>> | undefined;
-    let failedAt: number | undefined;
-    const load = (clock: IClock): Promise<Map<string, BuildFile>> | undefined => {
-        if (failedAt !== undefined && clock.now() - failedAt < BUILD_RETRY_MS) {
-            return undefined;
-        }
-
-        build ??= loadBuild(root).then((files) => {
-            if (!files.has('index.html')) {
-                throw new Error('index.html missing');
-            }
-
-            failedAt = undefined;
-
-            return files;
-        }).catch(() => {
-            // not memoized for good: the build may land later (e.g. a volume mounted after start)
-            build = undefined;
-            failedAt = clock.now();
-
-            throw new InvalidAgentDefinitionError(`uiRoutes: no dashboard build in ${root}; build @chamvi/ui first.`);
-        });
-
-        return build;
-    };
-
-    // one config, CSP and index per app basePath (the route context's)
-    const rendered = new Map<string, {
-        config: UiConfig;
-        headers: Record<string, string>;
-        index?: Uint8Array
-    }>();
-    const view = (apiBase: string) => {
-        let entry = rendered.get(apiBase);
-
-        if (!entry) {
-            const config: UiConfig = {
-                apiBase,
-                uiBase: `${apiBase}${basePath}`,
-                auth: { tokens, ...(authup ? { authup: { ...authup } } : {}) },
-            };
-
-            entry = { config, headers: { ...STATIC_SECURITY_HEADERS, 'content-security-policy': buildCsp(config) } };
-            rendered.set(apiBase, entry);
-        }
-
-        return entry;
-    };
-
-    return [{
-        method: 'GET',
+    return staticRoutes({
         path: basePath,
-        prefix: true,
-        rateLimit: false,
-        handler: async ({ subpath }, ctx): Promise<HttpRouteResult> => {
-            const entry = view(ctx.basePath);
-            const key = resolveBuildPath(subpath);
-            const notFound = (): HttpRouteResult => ({
-                status: 404,
-                headers: entry.headers,
-                body: {
-                    status: 404,
-                    code: 'not_found',
-                    message: 'Not Found',
-                },
-            });
-
-            // `ext/` belongs to the registered pages, whose routes answer first: anything left here is no page
-            if (key === undefined || /^ext(?:\/|$)/iu.test(key)) {
-                return notFound();
-            }
-
-            const loading = load(ctx.clock);
-
-            if (!loading) {
-                return {
-                    status: 500,
-                    headers: entry.headers,
-                    body: {
-                        status: 500,
-                        code: 'internal_error',
-                        message: 'Internal Server Error',
-                    },
-                };
-            }
-
-            const files = await loading;
-
-            if (key === '' || key === 'index.html' || (!files.has(key) && !isFileLike(key))) {
-                entry.index ??= new TextEncoder().encode(renderIndex(new TextDecoder().decode(files.get('index.html')!.bytes), entry.config));
-
-                return {
-                    status: 200,
-                    headers: {
-                        ...entry.headers,
-                        'content-type': 'text/html; charset=utf-8',
-                        'cache-control': DOCUMENT_CACHE_CONTROL,
-                    },
-                    body: entry.index,
-                };
-            }
-
-            const file = files.get(key);
-
-            if (!file) {
-                return notFound();
-            }
-
-            return {
-                status: 200,
-                headers: {
-                    ...entry.headers,
-                    'content-type': file.type,
-                    'cache-control': file.immutable ? ASSET_CACHE_CONTROL : DOCUMENT_CACHE_CONTROL,
-                },
-                body: file.bytes,
-            };
-        },
-    }];
+        root,
+        config: (apiBase): UiConfig => ({
+            apiBase,
+            uiBase: `${apiBase}${basePath}`,
+            auth: { tokens, ...(authup ? { authup: { ...authup } } : {}) },
+        }),
+        csp: (config) => buildCsp(config as UiConfig),
+        // `ext/` belongs to the registered pages, whose routes answer first: anything left here is no page
+        isReserved: (key) => /^ext(?:\/|$)/iu.test(key),
+        missingBuildMessage: `uiRoutes: no dashboard build in ${root}; build @chamvi/ui first.`,
+    });
 }
