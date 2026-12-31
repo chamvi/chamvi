@@ -12,6 +12,7 @@ import {
     TranslatorTranslationActionKey,
     TranslatorTranslationAgentKey,
     TranslatorTranslationEntityKey,
+    TranslatorTranslationModelKey,
     TranslatorTranslationNamespace,
     TranslatorTranslationScheduleKey,
     TranslatorTranslationStateKey,
@@ -123,6 +124,12 @@ const scheduleText = (key: TranslatorTranslationScheduleKey, data: Record<string
     key,
     data,
 );
+
+const insteadOf = computed(() => text(
+    TranslatorTranslationNamespace.MODEL,
+    TranslatorTranslationModelKey.INSTEAD_OF,
+    { model: agent.value?.model?.overridden },
+));
 
 /** The budget and state facts of the head; a `value-<key>` slot renders a styled value. */
 const facts = computed((): DescriptionListItem[] => [
@@ -262,6 +269,10 @@ function onStarted(result: StartRunView): void {
                         >
                             <span class="ch-model-name">{{ agent.model.ref }}</span>
                             <SourceTag :source="agent.model.source" />
+                            <span
+                                v-if="agent.model.overridden"
+                                class="ch-hint"
+                            >{{ insteadOf }}</span>
                         </span>
                     </template>
                     <template #value-steps="{ value, placeholder }">

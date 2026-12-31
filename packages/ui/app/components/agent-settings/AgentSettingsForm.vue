@@ -32,9 +32,8 @@ import SourceTag from '../source-tag/SourceTag.vue';
 // mounted once per agent (the caller keys it by the name)
 const props = defineProps<{ agent: string }>();
 
-const { client } = useAppContext();
 const toast = useToast();
-const form = useAgentSettings(client, props.agent);
+const form = useAgentSettings(useAppContext(), props.agent);
 const {
     view,
     settings,

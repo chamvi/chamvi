@@ -74,6 +74,7 @@ const ID = '01890000-0000-7000-8000-00000000000a';
 
 const runOf = (overrides: Partial<RunWire> = {}): RunWire => wireRun({
     id: ID,
+    budget: { maxSteps: 20, timeoutMs: 900_000 },
     status: 'completed',
     usage: { inputTokens: 1200, outputTokens: 340 },
     createdAt: at(-30 * MINUTE),
@@ -501,6 +502,8 @@ describe('the rendered text of the run page', () => {
                 maxTokens: false, 
                 timeoutMs: 100_000, 
             },
+            // the limits as the server resolves them from the settings
+            budget: { maxSteps: 20, timeoutMs: 100_000 },
             subtreeUsage: { inputTokens: 3000, outputTokens: 500 },
             taint: { at: '2026-11-28T09:31:00.000Z', source: 'web_fetch' },
         } as Partial<RunWire>);

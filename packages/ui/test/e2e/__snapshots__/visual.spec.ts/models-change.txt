@@ -37,6 +37,7 @@ from code
 Change
 digest
 team/large
+instead of anthropic/claude-sonnet-5-5
 assigned
 Change
 Providers

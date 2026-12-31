@@ -27,6 +27,7 @@ import { useAppContext } from '@chamvi/ui-kit';
 import { isSettingConflict, modelIssueOf } from '../../agents/settings/helpers.ts';
 import { refusalText } from '../../errors/helpers.ts';
 import { isModel } from '../../forms/validators.ts';
+import { trimModel } from '../../models/helpers.ts';
 import ModelInput from '../model-input/ModelInput.vue';
 
 // mounted when it opens, so it always starts from what is stored then
@@ -69,6 +70,10 @@ type Current = {
 
 const current = shallowRef<Current>();
 const form = reactive({ model: '' });
+/** The text of the model in effect; a model object has none. */
+const draft = computed(() => (current.value?.object ? '' : current.value?.model ?? ''));
+// an unchanged model is not stored: the agent would stop following its code or the default
+const isEdited = computed(() => current.value !== undefined && trimModel(form.model) !== draft.value);
 const rules = new Container<{ model: string }>();
 
 rules.mount('model', isModel(text(TranslatorTranslationModelKey.INVALID, { max: MODEL_STRING_MAX_LENGTH })));
@@ -159,8 +164,12 @@ async function write(model: string | null): Promise<void> {
     emit('close');
 }
 
-function submit(): Promise<void> {
-    return attempt(async () => {
+async function submit(): Promise<void> {
+    if (!isEdited.value) {
+        return;
+    }
+
+    await attempt(async () => {
         const checked = await v.$validate();
 
         if (checked.success) {
@@ -171,7 +180,7 @@ function submit(): Promise<void> {
 
 void attempt(async () => {
     current.value = await read();
-    form.model = current.value.object ? '' : current.value.model ?? '';
+    form.model = draft.value;
 });
 </script>
 
@@ -220,7 +229,7 @@ void attempt(async () => {
                     {{ resetLabel }}
                 </VCButton>
                 <p
-                    v-if="conflict"
+                    v-if="conflict && isEdited"
                     class="ch-banner"
                     role="alert"
                 >
@@ -244,7 +253,7 @@ void attempt(async () => {
                     <VCButton
                         type="submit"
                         class="ch-btn ch-btn-primary"
-                        :disabled="!current"
+                        :disabled="!isEdited"
                         :loading="busy"
                     >
                         {{ actions.save }}

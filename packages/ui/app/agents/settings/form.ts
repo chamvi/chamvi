@@ -11,7 +11,8 @@ import { MODEL_STRING_MAX_LENGTH } from '@chamvi/core-kit';
 import type { AgentSettingChangeBody } from '@chamvi/core-kit';
 import { TranslatorTranslationModelKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { asApiError } from '@chamvi/http-kit';
-import type { AgentSettingsWire, ApiError, IClient } from '@chamvi/http-kit';
+import type { AgentSettingsWire, ApiError } from '@chamvi/http-kit';
+import type { AppContext } from '@chamvi/ui-kit';
 import { Container, defineValidator } from 'validup';
 import {
     computed,
@@ -19,7 +20,12 @@ import {
     ref,
     shallowRef,
 } from 'vue';
-import { isSettingConflict, modelIssueOf, settingDraft } from './helpers.ts';
+import {
+    isSettingConflict,
+    modelIssueOf,
+    settingDraft,
+    trimDraft,
+} from './helpers.ts';
 import type { SettingWire } from './types.ts';
 import { isSettingDraft } from './validators.ts';
 
@@ -29,28 +35,31 @@ import { isSettingDraft } from './validators.ts';
  * resets, each with the revision it was read at. When somebody changed one
  * of them meanwhile, the stored settings are read again under the edits.
  */
-export function useAgentSettings(client: IClient, agent: string) {
+export function useAgentSettings({ client, models }: Pick<AppContext, 'client' | 'models'>, agent: string) {
     const translate = useTranslateSync();
     const view = shallowRef<AgentSettingsWire>();
     /** The names of the providers; undefined when this principal may not list them. */
-    const providers = shallowRef<string[]>();
+    const providers = computed(() => models.view.value?.providers.map((provider) => provider.name));
     const loadError = shallowRef<ApiError>();
     /** The text of every field, by setting name. */
     const values = reactive<Record<string, string>>({});
     /** The settings the next save resets. */
     const resets = ref<ReadonlySet<string>>(new Set());
     const busy = ref(false);
-    /** The last save was refused: somebody else changed one of the settings. */
-    const conflict = ref(false);
+    const isRefused = ref(false);
     /** A refused save without a field to show it at. */
     const error = shallowRef<unknown>();
 
     const settings = computed(() => view.value?.data ?? []);
-    const isEditable = (setting: SettingWire) => view.value?.registered === true && !setting.ignored;
+    // every setting of an agent that is not registered is ignored
+    const isEditable = (setting: SettingWire) => !setting.ignored;
     const isEdited = (setting: SettingWire) => isEditable(setting) &&
         !resets.value.has(setting.name) &&
-        (values[setting.name] ?? '').trim() !== settingDraft(setting);
+        trimDraft(setting.name, values[setting.name] ?? '') !== settingDraft(setting);
     const isDirty = computed(() => settings.value.some((setting) => isEdited(setting) || resets.value.has(setting.name)));
+
+    /** Somebody else changed one of the settings since they were read, and there still is something to save over it. */
+    const conflict = computed(() => isRefused.value && isDirty.value);
 
     const container = computed(() => {
         const rules = new Container<Record<string, unknown>>();
@@ -88,13 +97,9 @@ export function useAgentSettings(client: IClient, agent: string) {
 
     async function load(): Promise<void> {
         try {
-            const [stored, names] = await Promise.all([
-                client.agent.getSettings(agent),
-                // they concern every agent: without them the model is typed as one text
-                client.model.getMany().then((models) => models.providers.map((provider) => provider.name), () => undefined),
-            ]);
+            // the providers concern every agent: without them the model is typed as one text
+            const [stored] = await Promise.all([client.agent.getSettings(agent), models.refresh()]);
 
-            providers.value = names;
             show(stored, false);
         } catch (e) {
             loadError.value = asApiError(e);
@@ -139,7 +144,7 @@ export function useAgentSettings(client: IClient, agent: string) {
             }
 
             show(await client.agent.saveSettings(agent, { changes: changesOf(checked.data) }), false);
-            conflict.value = false;
+            isRefused.value = false;
             v.$reset();
 
             return true;
@@ -160,7 +165,7 @@ export function useAgentSettings(client: IClient, agent: string) {
         } else if (isSettingConflict(cause)) {
             try {
                 show(await client.agent.getSettings(agent), true);
-                conflict.value = true;
+                isRefused.value = true;
             } catch (e) {
                 error.value = e;
             }

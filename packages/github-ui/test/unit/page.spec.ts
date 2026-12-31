@@ -15,7 +15,7 @@ import {
 } from 'vitest';
 import { createApp, shallowRef } from 'vue';
 import type { App } from 'vue';
-import { APP_CONTEXT, installVuecs } from '@chamvi/ui-kit';
+import { install, installVuecs } from '@chamvi/ui-kit';
 import { ApiError, Client } from '@chamvi/http-kit';
 import type { AppContext } from '@chamvi/ui-kit';
 import type { ConnectionSettingsWire, ConnectionTypeWire } from '@chamvi/http-kit';
@@ -85,21 +85,23 @@ async function mount(names: string[], options: { permissions?: string[]; refuseS
 
     installVuecs(app);
 
-    app.provide(APP_CONTEXT, {
-        config: {
-            apiBase: '', 
-            uiBase: '/ui', 
-            auth: { tokens: true }, 
-        },
-        // a custom transport hands every request to the spec's router
-        client: new Client({ baseURL: '', transport: { dispatch: (request) => send(request.url, { method: request.method }) } }),
-        session: {
-            principal: shallowRef({ id: 'a', kind: 'token' }),
-            // the names POST /authorization/check answered
-            permissions: shallowRef(new Set(permissions)),
-            allowed: (name: string) => permissions.includes(name),
-        },
-    } as unknown as AppContext);
+    install(app, {
+        context: {
+            config: {
+                apiBase: '', 
+                uiBase: '/ui', 
+                auth: { tokens: true }, 
+            },
+            // a custom transport hands every request to the spec's router
+            client: new Client({ baseURL: '', transport: { dispatch: (request) => send(request.url, { method: request.method }) } }),
+            session: {
+                principal: shallowRef({ id: 'a', kind: 'token' }),
+                // the names POST /authorization/check answered
+                permissions: shallowRef(new Set(permissions)),
+                allowed: (name: string) => permissions.includes(name),
+            },
+        } as unknown as AppContext,
+    });
     app.mount(root);
     mounted = app;
 

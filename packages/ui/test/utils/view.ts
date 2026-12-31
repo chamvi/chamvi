@@ -9,7 +9,7 @@ import { provideAlertDialogManager, provideToastManager } from '@vuecs/overlays'
 import { createApp } from 'vue';
 import type { Component } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { APP_CONTEXT, DEV_CONFIG, installVuecs } from '@chamvi/ui-kit';
+import { DEV_CONFIG, install, installVuecs } from '@chamvi/ui-kit';
 import type { AppContext, UiConfig } from '@chamvi/ui-kit';
 import type { IClient } from '@chamvi/http-kit';
 import { RouteName } from '../../app/router/constants.ts';
@@ -77,12 +77,14 @@ export async function mountView(view: Component, input: {
 
     const dialogs = provideAlertDialogManager(undefined, host);
 
-    host.provide(APP_CONTEXT, {
-        config: { ...DEV_CONFIG, ...input.config },
-        client: input.client,
-        session: { ...sessionOf(input.names), ...input.session },
-        storage: sessionStorage,
-    } as unknown as AppContext);
+    install(host, {
+        context: {
+            config: { ...DEV_CONFIG, ...input.config },
+            client: input.client,
+            session: { ...sessionOf(input.names), ...input.session } as unknown as AppContext['session'],
+            storage: sessionStorage,
+        },
+    });
     host.mount(root);
     await settle();
 

@@ -18,6 +18,7 @@ import {
     vi,
 } from 'vitest';
 import { RouteName } from '../../../../app/router/constants.ts';
+import { MODELS_POLL_MS } from '../../../../app/models/constants.ts';
 import ModelsView from '../../../../app/views/ModelsView.vue';
 import { apiError, fakeClient } from '../../../utils/client.ts';
 import type { FakeClientOverrides } from '../../../utils/client.ts';
@@ -26,6 +27,7 @@ import {
     SCRIBE,
     SETTINGS,
     TRIAGER,
+    modelAgent,
 } from '../../../utils/models.ts';
 import { ALL } from '../../../utils/permissions.ts';
 import { mountView, settle } from '../../../utils/view.ts';
@@ -122,6 +124,55 @@ describe('the models page', () => {
         expect(text(testId('model-default'))).toContain('There is no provider anthropic.');
     });
 
+    it('says what a stored model replaces, and that a string of the code names no provider', async () => {
+        const data = [
+            modelAgent('triager', {
+                ref: 'team/large',
+                source: 'setting',
+                overridden: 'anthropic/claude',
+            }),
+            modelAgent('coded', { ref: 'gone/m', source: 'code' }),
+            modelAgent('object', {
+                ref: 'gone/m',
+                object: true,
+                source: 'code',
+            }),
+        ];
+
+        await mount({ agent: { getMany: async () => ({ data, issues: [] }) } });
+
+        expect(text(row('triager'))).toContain('instead of anthropic/claude');
+        expect(text(row('coded'))).toContain('There is no provider gone.');
+        expect(text(row('object'))).not.toContain('There is no provider');
+    });
+
+    it('lists no agent of a kind without a model', async () => {
+        const simple = { ...modelAgent('ping'), kind: 'simple' as const };
+
+        await mount({ agent: { getMany: async () => ({ data: [TRIAGER, simple], issues: [] }) } });
+
+        expect(row('triager')).not.toBeNull();
+        expect(row('ping')).toBeNull();
+    });
+
+    it('does not ask again for models that were refused', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        try {
+            const getMany = vi.fn(async () => {
+                throw apiError(403, 'forbidden');
+            });
+            const mounted = mount({ model: { getMany } });
+
+            await vi.advanceTimersByTimeAsync(3 * MODELS_POLL_MS);
+            await mounted;
+            await vi.advanceTimersByTimeAsync(3 * MODELS_POLL_MS);
+            expect(getMany).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('names the permission on a 403 and shows any other error', async () => {
         const forbidden = await mount({
             model: {
@@ -172,6 +223,40 @@ describe('the models page', () => {
 });
 
 describe('the model dialog', () => {
+    it('stores nothing for the model it opened with', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+
+        await mount({ agent: { saveSettings } });
+        await openDialog('triager');
+        expect(button(dialog(), 'Save')!.disabled).toBe(true);
+        await save();
+        type(idInput(), ' large ');
+        await save();
+        expect(saveSettings).not.toHaveBeenCalled();
+    });
+
+    it('sends one request when it is submitted twice', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+
+        await mount({ agent: { saveSettings } });
+        await openDialog('triager');
+        type(idInput(), 'small');
+        void save();
+        await save();
+        expect(saveSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the saved model in the list', async () => {
+        const list = vi.fn(async () => ({ data: [TRIAGER], issues: [] }));
+
+        await mount({ agent: { getMany: list, saveSettings: async () => SETTINGS } });
+        await openDialog('triager');
+        list.mockResolvedValue({ data: [modelAgent('triager', { ref: 'team/small', source: 'setting' })], issues: [] });
+        type(idInput(), 'small');
+        await save();
+        expect(text(row('triager'))).toContain('team/small');
+    });
+
     it('saves the model of an agent with the revision it read', async () => {
         const saveSettings = vi.fn(async () => SETTINGS);
 

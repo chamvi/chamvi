@@ -15,11 +15,11 @@ import {
     TranslatorTranslationEntityKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import type { MeWire } from '@chamvi/http-kit';
 import { useAppContext } from '../../core/context/module.ts';
 import BrandLogo from './BrandLogo.vue';
-import { useModelsAccess, useUiPages } from '../../composables/index.ts';
+import { useUiPages } from '../../composables/index.ts';
 import NavIcon from './NavIcon.vue';
 import type { IconName } from './types.ts';
 
@@ -35,13 +35,25 @@ const props = defineProps<{
     onSignOut?: () => void;
 }>();
 
-const { config, session } = useAppContext();
+const {
+    config, 
+    models, 
+    session, 
+} = useAppContext();
 const {
     pages,
     types,
     connections,
 } = useUiPages();
-const modelsReadable = useModelsAccess();
+
+// the models concern every agent, and the permission check only says that a grant exists, also one for a
+// single agent: so GET /models is asked; one that failed again with the next answer of the check
+watch(session.permissions, () => {
+    if (session.allowed(Permission.AGENT_WRITE) && !models.view.value) {
+        void models.refresh();
+    }
+}, { immediate: true });
+
 const { host } = globalThis.location;
 const colorMode = useColorMode();
 
@@ -115,7 +127,7 @@ const visible = computed(() => items.filter((item) => {
     }
 
     if (item.key === 'models') {
-        return modelsReadable.value;
+        return models.view.value !== undefined && session.allowed(Permission.AGENT_WRITE);
     }
 
     if (item.key === 'components') {

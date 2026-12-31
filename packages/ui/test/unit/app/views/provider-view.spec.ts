@@ -14,6 +14,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import { RouteName } from '../../../../app/router/constants.ts';
 import ProviderView from '../../../../app/views/ProviderView.vue';
@@ -54,14 +55,14 @@ afterEach(() => {
     unmount = undefined;
 });
 
-async function mount(path: string, names: readonly string[] = ALL) {
+async function mount(path: string, names: readonly string[] = ALL, getMany = async () => MODELS) {
     const view = await mountView(ProviderView, {
         path,
         pattern: '/models/providers/:name?',
         name: RouteName.PROVIDER,
         client: fakeClient({
             agent: { getMany: async () => ({ data: [TRIAGER, SCRIBE], issues: [] }) },
-            model: { getMany: async () => MODELS },
+            model: { getMany },
             connectionType: { getMany: async () => [TYPE] },
             connection: {
                 getConfig: async () => CONFIG,
@@ -96,6 +97,16 @@ describe('the provider page', () => {
         expect(testId('connection-delete-note')?.textContent?.trim()).toBe('Used by triager: new runs fail until another model is set.');
         await click(root.querySelector('[role="alertdialog"]')!, 'Delete account');
         expect(router.currentRoute.value.name).toBe(RouteName.MODELS);
+    });
+
+    it('reads the models only for a stored provider, and once', async () => {
+        const getMany = vi.fn(async () => MODELS);
+        const added = await mount('/models/providers', ALL, getMany);
+
+        expect(getMany).not.toHaveBeenCalled();
+        added.unmount();
+        await mount('/models/providers/model-provider-team', ALL, getMany);
+        expect(getMany).toHaveBeenCalledTimes(1);
     });
 
     it.each([

@@ -228,12 +228,11 @@ describe('AppShell', () => {
     });
 
     it('hides the models item when the permission is for single agents only: GET /models refuses', async () => {
-        const root = await mountShell({
-            allowed: [Permission.AGENT_WRITE],
-            models: () => json({ code: 'forbidden', message: 'no' }, 403),
-        });
+        const models = vi.fn(() => json({ code: 'forbidden', message: 'no' }, 403));
+        const root = await mountShell({ allowed: [Permission.AGENT_WRITE], models });
 
         expect(root.querySelector('a[data-nav="models"]')).toBeNull();
+        expect(models).toHaveBeenCalledTimes(1);
     });
 
     it('asks for the models only with chamvi_agent_write', async () => {

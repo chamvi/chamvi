@@ -10,6 +10,7 @@ import { createValidupError, defineValidator } from 'validup';
 import type { Validator } from 'validup';
 import { isModelString } from '@chamvi/core-kit';
 import { parsePayload } from '../agents/helpers/index.ts';
+import { trimModel } from '../models/helpers.ts';
 
 /** A string with more than whitespace in it; returns it trimmed. Never echoes the value (a token goes through here). */
 export function isFilled(): Validator {
@@ -39,11 +40,11 @@ export function isPayload(): Validator {
     });
 }
 
-/** A `<provider>/<model id>` string; returns it trimmed. `message` is the translated text of a malformed one. */
+/** A `<provider>/<model id>` string; returns it with both parts trimmed. `message` is the translated text of a malformed one. */
 export function isModel(message: string): Validator {
     return defineValidator({
         run: ({ value }) => {
-            const model = typeof value === 'string' ? value.trim() : '';
+            const model = typeof value === 'string' ? trimModel(value) : '';
 
             if (model === '') {
                 throw createValidupError(undefined, IssueCode.REQUIRED, 'is required');

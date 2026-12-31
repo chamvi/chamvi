@@ -23,6 +23,7 @@ cron
 model
 team/large
 assigned
+instead of anthropic/claude-sonnet-5-5
 max steps
 30
 timeout

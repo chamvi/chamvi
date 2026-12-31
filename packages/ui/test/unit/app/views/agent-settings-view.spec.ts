@@ -201,6 +201,72 @@ describe('the settings page of an agent', () => {
         expect(root.querySelector('[role="alert"]')).toBeNull();
     });
 
+    it('shows the conflict only while something is left to save over it', async () => {
+        const stored = settings({
+            name: 'maxSteps',
+            value: 30,
+            source: 'setting',
+            overridden: 20,
+            revision: 's9',
+        });
+        const answers = [SETTINGS, stored];
+        const { root } = await mount({
+            saveSettings: async () => {
+                throw apiError(409, 'agent_setting_changed');
+            },
+            getSettings: async () => answers.shift()!,
+        });
+
+        await type('maxSteps', '40');
+        await save(root);
+        expect(root.querySelector('[role="alert"]')).not.toBeNull();
+        await type('maxSteps', '30');
+        expect(root.querySelector('[role="alert"]')).toBeNull();
+        expect(button(root, 'Save').disabled).toBe(true);
+    });
+
+    it('sends one request for a form submitted twice', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+        const { root } = await mount({ saveSettings });
+
+        await type('maxSteps', '40');
+
+        const form = root.querySelector('form')!;
+
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await settle();
+        expect(saveSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves a model without the blanks around its parts, and nothing when only blanks were added', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+        const { root } = await mount({ saveSettings });
+
+        await type('model', ' large ');
+        expect(button(root, 'Save').disabled).toBe(true);
+        await save(root);
+        expect(saveSettings).not.toHaveBeenCalled();
+        await type('model', ' small ');
+        await save(root);
+        expect(saveSettings).toHaveBeenCalledWith('triager', {
+            changes: [{
+                name: 'model',
+                value: 'team/small',
+                revision: 'r1',
+            }],
+        });
+    });
+
+    it('asks for the models once, also when they are refused', async () => {
+        const getMany = vi.fn(async () => {
+            throw apiError(403, 'forbidden');
+        });
+
+        await mount({}, { model: { getMany } });
+        expect(getMany).toHaveBeenCalledTimes(1);
+    });
+
     it('shows a refused model at its field, any other refusal under the form', async () => {
         const saveSettings = vi.fn(async (): Promise<AgentSettingsWire> => {
             throw new ApiError(400, 'bad_request', 'There is no provider "team".');
@@ -229,8 +295,10 @@ describe('the settings page of an agent', () => {
         expect(root.querySelector('form')).not.toBeNull();
     });
 
-    it('leaves a model object alone until a string is typed', async () => {
-        await mount({
+    it('leaves a model object alone until a string is typed, also when another setting is saved', async () => {
+        const saveSettings = vi.fn(async () => SETTINGS);
+        const { root } = await mount({
+            saveSettings,
             getSettings: async () => settings({
                 name: 'model',
                 value: 'anthropic.messages/claude',
@@ -241,6 +309,9 @@ describe('the settings page of an agent', () => {
 
         expect(input('model').value).toBe('');
         expect(text(row('model'))).toContain('Set in code as an object: anthropic.messages/claude');
+        await type('maxSteps', '40');
+        await save(root);
+        expect(saveSettings).toHaveBeenCalledWith('triager', { changes: [{ name: 'maxSteps', value: 40 }] });
     });
 
     it('only resets what an agent the app does not register left behind', async () => {

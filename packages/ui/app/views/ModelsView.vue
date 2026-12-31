@@ -29,7 +29,8 @@ import { MODEL_PROVIDER_TYPE, MODEL_SOURCE_LABELS } from '../models/constants.ts
 import { providerIssue } from '../models/helpers.ts';
 import { RouteName } from '../router/constants.ts';
 
-const { client, session } = useAppContext();
+const context = useAppContext();
+const { client, session } = context;
 const confirm = useAlertDialog();
 const toast = useToast();
 const {
@@ -37,7 +38,7 @@ const {
     agents,
     error,
     refresh,
-} = useModels(client);
+} = useModels(context);
 
 const translate = useTranslateSync();
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.MODEL, [
@@ -83,11 +84,11 @@ const canAdd = computed(() => session.allowed(Permission.CONNECTION_CREATE));
 const errorText = computed(() => (error.value ?
     refusalText(error.value, t.readAction, Permission.AGENT_WRITE, t.defaultTarget, translate) :
     undefined));
-const shown = computed(() => (error.value?.status === 403 ? undefined : models.value));
+const shown = computed(() => (agents.value ? models.value : undefined));
 const providerNames = computed(() => (models.value?.providers ?? []).map((provider) => provider.name));
 
-function issueText(model: string | undefined, mayBeLabel: boolean): string | undefined {
-    const issue = providerIssue(model, models.value?.providers ?? [], mayBeLabel);
+function issueText(model: string | undefined, object: boolean | undefined): string | undefined {
+    const issue = providerIssue(model, models.value?.providers ?? [], object);
 
     if (!issue) {
         return undefined;
@@ -98,13 +99,11 @@ function issueText(model: string | undefined, mayBeLabel: boolean): string | und
         text(TranslatorTranslationModelKey.PROVIDER_PROBLEM, { name: issue.name, problem: issue.problem });
 }
 
-const defaultIssue = computed(() => issueText(models.value?.default.model, models.value?.default.object === true));
-const rows = computed(() => agents.value.map(({ name, model }) => ({
+const defaultIssue = computed(() => issueText(models.value?.default.model, models.value?.default.object));
+const rows = computed(() => (agents.value ?? []).map(({ name, model }) => ({
     name,
     model,
-    issue: model?.source === 'default' || model?.source === 'default-setting' ?
-        defaultIssue.value :
-        issueText(model?.ref, model?.source === 'code'),
+    issue: issueText(model?.ref, model?.object),
 })));
 const retired = computed(() => (models.value?.agents ?? []).filter((agent) => !agent.registered));
 
@@ -229,6 +228,12 @@ async function reset(name: string): Promise<void> {
                             </td>
                             <td :data-label="t.modelForNewRuns">
                                 <span class="ch-model-name">{{ model?.ref ?? t.none }}</span>
+                                <div
+                                    v-if="model?.overridden"
+                                    class="ch-hint"
+                                >
+                                    {{ text(TranslatorTranslationModelKey.INSTEAD_OF, { model: model.overridden }) }}
+                                </div>
                                 <div
                                     v-if="issue"
                                     class="ch-err-line"

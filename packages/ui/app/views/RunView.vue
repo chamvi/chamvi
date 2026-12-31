@@ -16,7 +16,6 @@ import {
     watch,
 } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
-import { useAgents } from '../agents/composables.ts';
 import { Permission } from '@chamvi/access';
 import { NavIcon, StatusChip, useAppContext } from '@chamvi/ui-kit';
 import JsonBlock from '../components/json-block/JsonBlock.vue';
@@ -54,7 +53,6 @@ const {
     live,
     cancel,
 } = useRunDetail(client, runId);
-const { agents } = useAgents(client);
 
 const now = ref(Date.now());
 const clock = setInterval(() => {
@@ -65,12 +63,7 @@ onScopeDispose(() => clearInterval(clock));
 
 const run = computed(() => state.value?.run);
 const { page: childPage, forbidden: childrenForbidden } = useRunChildren(client, runId, run);
-const budget = computed(() => {
-    const current = agents.value.find((agent) => agent.name === run.value?.agent)?.budget;
-
-    // the settings the run took count, also after they changed for the next one
-    return current && { ...current, ...run.value?.settings };
-});
+const budget = computed(() => run.value?.budget);
 
 const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.BACK, data: { id: computed(() => shortId(runId.value)) } },

@@ -5,43 +5,37 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
-import { onScopeDispose, shallowRef } from 'vue';
+import { computed, onScopeDispose, shallowRef } from 'vue';
 import { createPoller } from '@chamvi/ui-kit';
+import type { AppContext } from '@chamvi/ui-kit';
 import { asApiError, retryDelayOf } from '@chamvi/http-kit';
-import type {
-    AgentWire,
-    ApiError,
-    IClient,
-    ModelsWire,
-} from '@chamvi/http-kit';
+import type { AgentWire, ApiError } from '@chamvi/http-kit';
 import { MODELS_POLL_MS } from './constants.ts';
 
-/** `GET /models` and the agents with the model their new runs get, refreshed every `MODELS_POLL_MS`. */
-export function useModels(client: IClient) {
-    const models = shallowRef<ModelsWire>();
-    const agents = shallowRef<AgentWire[]>([]);
-    const error = shallowRef<ApiError>();
+/** The app's models and the agents with the model their new runs get, refreshed every `MODELS_POLL_MS`. */
+export function useModels({ client, models }: Pick<AppContext, 'client' | 'models'>) {
+    /** Undefined until they were read. */
+    const agents = shallowRef<AgentWire[]>();
+    const agentsError = shallowRef<ApiError>();
+    const error = computed(() => models.error.value ?? agentsError.value);
     const poller = createPoller(async () => {
-        try {
-            const [view, list] = await Promise.all([client.model.getMany(), client.agent.getMany()]);
-
-            models.value = view;
+        const listed = client.agent.getMany().then((list) => {
             agents.value = list.data.filter((agent) => agent.kind === 'model');
-            error.value = undefined;
+            agentsError.value = undefined;
+        }, (e: unknown) => {
+            agentsError.value = asApiError(e);
+        });
 
-            return undefined;
-        } catch (e) {
-            error.value = asApiError(e);
+        await Promise.all([models.refresh(), listed]);
 
-            return retryDelayOf(error.value);
-        }
+        return error.value && retryDelayOf(error.value);
     }, MODELS_POLL_MS);
 
     poller.start();
     onScopeDispose(() => poller.stop());
 
     return {
-        models,
+        models: models.view,
         agents,
         error,
         refresh: () => poller.refresh(),

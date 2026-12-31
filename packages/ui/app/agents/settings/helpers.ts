@@ -11,6 +11,7 @@ import type { IssueItem } from '@ebec/core';
 import { AgentSettingName } from '@chamvi/core-kit';
 import { TranslatorTranslationAgentSettingKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
 import { asApiError } from '@chamvi/http-kit';
+import { trimModel } from '../../models/helpers.ts';
 import { formatBudgetTime } from '../helpers/index.ts';
 import {
     BAD_REQUEST,
@@ -47,6 +48,11 @@ export function settingDraft({
     }
 
     return String(name === AgentSettingName.TIMEOUT_MS ? Number((Number(value) / MINUTE_MS).toFixed(3)) : value);
+}
+
+/** What was typed, as it is compared and saved. */
+export function trimDraft(name: string, draft: string): string {
+    return name === AgentSettingName.MODEL ? trimModel(draft) : draft.trim();
 }
 
 /** A setting's value in words. */

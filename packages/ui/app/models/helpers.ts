@@ -15,6 +15,13 @@ export function splitModel(model: string): { provider: string; id: string } {
     return index === -1 ? { provider: '', id: model } : { provider: model.slice(0, index), id: model.slice(index + 1) };
 }
 
+/** Without the blanks around the model, its provider and its id; the rest is not checked. */
+export function trimModel(model: string): string {
+    const { provider, id } = splitModel(model);
+
+    return joinModel(provider.trim(), id.trim());
+}
+
 export function joinModel(provider: string, id: string): string {
     return provider === '' && id === '' ? '' : `${provider}/${id}`;
 }
@@ -26,12 +33,13 @@ function usedProvider(name: string, providers: ModelsWire['providers']): ModelsW
     return entries.find((provider) => provider.problem === undefined) ?? entries[0];
 }
 
-/**
- * Why new runs with `model` cannot reach their provider. `mayBeLabel`: the
- * model may be an object in code, whose label names no provider of the app.
- */
-export function providerIssue(model: string | undefined, providers: ModelsWire['providers'], mayBeLabel = false): ProviderIssue | undefined {
-    if (model === undefined) {
+/** Why new runs with `model` cannot reach their provider; an `object` of the code brings its own. */
+export function providerIssue(
+    model: string | undefined,
+    providers: ModelsWire['providers'],
+    object = false,
+): ProviderIssue | undefined {
+    if (model === undefined || object) {
         return undefined;
     }
 
@@ -42,7 +50,7 @@ export function providerIssue(model: string | undefined, providers: ModelsWire['
         return used.problem === undefined ? undefined : { name, problem: used.problem };
     }
 
-    return mayBeLabel ? undefined : { name };
+    return { name };
 }
 
 /** Who loses its model with the stored provider `name`. */
@@ -52,7 +60,7 @@ export function providerUsers(name: string, agents: readonly AgentWire[], models
         splitModel(model).provider === name;
 
     return {
-        agents: agents.filter((agent) => uses(agent.model?.ref)).map((agent) => agent.name),
-        isDefault: uses(models.default.model),
+        agents: agents.filter(({ model }) => !model?.object && uses(model?.ref)).map((agent) => agent.name),
+        isDefault: !models.default.object && uses(models.default.model),
     };
 }
