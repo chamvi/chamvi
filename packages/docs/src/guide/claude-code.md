@@ -77,6 +77,10 @@ A token stops working when it is closed, when it expires, when its tokens are us
 - The result [taints](/guide/tools) the run, since it is made of repository content. Review the diff, then push with an effect tool.
 - A sandbox must reach the app's port for the gateway. That opens the whole port to it, `/metrics` and webhooks included. To avoid it, run a second app without agents, with `modelGatewayModule()` on the same database, providers and `ENCRYPTION_KEYS`, and point `MODEL_GATEWAY_URL` to that one.
 
+## Terms of Claude Code
+
+Claude Code is Anthropic's software. Whoever runs it accepts [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance), also when it comes with the chamvi image. Use your own key for your own agents. Paying for the usage of your customers, or reselling it, needs an agreement with Anthropic.
+
 ## When it does not work
 
 | `summary` or error | Reason |

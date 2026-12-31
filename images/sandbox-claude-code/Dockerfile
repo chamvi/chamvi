@@ -3,7 +3,7 @@ FROM ${BASE}
 
 LABEL org.opencontainers.image.source="https://github.com/chamvi/chamvi" \
       org.opencontainers.image.description="chamvi sandbox workspace with the Claude Code CLI at a pinned version" \
-      org.opencontainers.image.licenses="Apache-2.0"
+      org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Anthropic-Claude-Code"
 
 # a new version changes these three together; the checksums are those of
 # https://downloads.claude.ai/claude-code-releases/<version>/manifest.json

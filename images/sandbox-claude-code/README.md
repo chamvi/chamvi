@@ -8,7 +8,7 @@ The workspace image for [`@chamvi/coding-claude-code`](../../packages/coding-cla
 
 The image holds no credentials. The CLI gets a run token of the model gateway per task.
 
-Claude Code is Anthropic's software under [its own terms](https://code.claude.com/docs/en/legal-and-compliance), not under the Apache-2.0 license of this repository.
+Claude Code is Anthropic's software under [its own terms](https://code.claude.com/docs/en/legal-and-compliance), not under the Apache-2.0 license of this repository. The image holds it unmodified, as Anthropic publishes it. chamvi is not affiliated with Anthropic.
 
 ## Using it
 
