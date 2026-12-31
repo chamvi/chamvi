@@ -30,6 +30,7 @@ describe('createUiRouter', () => {
             params: { name: 'triage' },
             query: { tab: 'state' },
         }).href).toBe('/ui/agents/triage?tab=state');
+        expect(router.resolve({ name: RouteName.AGENT_SETTINGS, params: { name: 'triage' } }).href).toBe('/ui/agents/triage/settings');
         expect(router.resolve({ name: RouteName.SCHEDULES }).href).toBe('/ui/schedules');
         expect(router.resolve({ name: RouteName.MODELS }).href).toBe('/ui/models');
         expect(router.resolve({ name: RouteName.PROVIDER }).href).toBe('/ui/models/providers');

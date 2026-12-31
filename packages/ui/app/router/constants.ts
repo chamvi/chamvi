@@ -12,6 +12,7 @@ export const RouteName = {
     LOGIN_CALLBACK: 'login-callback',
     AGENTS: 'agents',
     AGENT: 'agent',
+    AGENT_SETTINGS: 'agent-settings',
     RUNS: 'runs',
     RUN: 'run',
     APPROVALS: 'approvals',

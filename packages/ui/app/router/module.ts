@@ -48,6 +48,11 @@ export function createUiRouter(config: UiConfig, guards: NavigationGuard[] = [],
                 component: () => import('../views/AgentView.vue'),
             },
             {
+                path: '/agents/:name/settings',
+                name: RouteName.AGENT_SETTINGS,
+                component: () => import('../views/AgentSettingsView.vue'),
+            },
+            {
                 path: '/runs/:id',
                 name: RouteName.RUN,
                 component: () => import('../views/RunView.vue'),

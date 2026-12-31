@@ -30,6 +30,7 @@ const router = useRouter();
 // a detail route lights its section
 const DETAIL_SECTIONS: Record<string, string> = {
     [RouteName.AGENT]: RouteName.AGENTS,
+    [RouteName.AGENT_SETTINGS]: RouteName.AGENTS,
     [RouteName.RUN]: RouteName.RUNS,
     [RouteName.PROVIDER]: RouteName.MODELS,
     [RouteName.CONNECTION]: RouteName.CONNECTIONS,

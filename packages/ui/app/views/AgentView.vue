@@ -36,6 +36,7 @@ import AgentStatePanel from '../components/agent-state/AgentStatePanel.vue';
 import ChannelChip from '../components/channel-chip/ChannelChip.vue';
 import EmptyState from '../components/empty-state/EmptyState.vue';
 import ScheduleCard from '../components/schedule-card/ScheduleCard.vue';
+import SourceTag from '../components/source-tag/SourceTag.vue';
 import StartRunModal from '../components/start-run/StartRunModal.vue';
 import { panelId, tabId } from '../components/tab-list/helpers.ts';
 import TabList from '../components/tab-list/TabList.vue';
@@ -73,6 +74,8 @@ const tab = computed<Tab>({
 
 const chips = computed(() => (agent.value ? channelChips(agent.value, schedules.value) : []));
 const canStart = computed(() => (agent.value ? canStartAgent(agent.value, session.allowed) : false));
+// an upper bound: a grant for another agent shows the settings page's 403
+const canConfigure = computed(() => session.allowed(Permission.AGENT_WRITE));
 const invoker = computed(() => session.principal.value?.name ?? session.principal.value?.id);
 const stateCount = computed(() => (state.error.value ? undefined :
     `${state.kv.value.length + state.collections.value.length}${state.moreKv.value ? '+' : ''}`));
@@ -84,6 +87,7 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.NOT_FOUND_TITLE },
     { key: TranslatorTranslationAgentKey.NOT_FOUND_TEXT, data: { name } },
     { key: TranslatorTranslationAgentKey.PRIVATE },
+    { key: TranslatorTranslationAgentKey.FACT_MODEL },
     { key: TranslatorTranslationAgentKey.FACT_MAX_STEPS },
     { key: TranslatorTranslationAgentKey.FACT_TIMEOUT },
     { key: TranslatorTranslationAgentKey.FACT_MAX_TOKENS },
@@ -101,6 +105,7 @@ const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTI
 const stateTexts = useTranslationsForNamespace(TranslatorTranslationNamespace.STATE, [{ key: TranslatorTranslationStateKey.TITLE }]);
 const schedulesTexts = useTranslationsForNamespace(TranslatorTranslationNamespace.SCHEDULE, [{ key: TranslatorTranslationScheduleKey.EMPTY_TITLE }]);
 const actions = useTranslationsForNamespace(TranslatorTranslationNamespace.ACTION, [
+    { key: TranslatorTranslationActionKey.SETTINGS },
     { key: TranslatorTranslationActionKey.START_RUN },
     { key: TranslatorTranslationActionKey.VIEW_ALL_RUNS },
 ]);
@@ -121,6 +126,11 @@ const scheduleText = (key: TranslatorTranslationScheduleKey, data: Record<string
 
 /** The budget and state facts of the head; a `value-<key>` slot renders a styled value. */
 const facts = computed((): DescriptionListItem[] => [
+    {
+        key: 'model',
+        label: t.factModel,
+        hidden: !agent.value?.model,
+    },
     {
         key: 'steps',
         label: t.factMaxSteps,
@@ -226,6 +236,14 @@ function onStarted(result: StartRunView): void {
                         >
                             {{ actions.viewAllRuns }}
                         </RouterLink>
+                        <RouterLink
+                            v-if="canConfigure"
+                            class="ch-btn"
+                            data-testid="agent-settings-link"
+                            :to="{ name: RouteName.AGENT_SETTINGS, params: { name: agent.name } }"
+                        >
+                            {{ actions.settings }}
+                        </RouterLink>
                     </div>
                 </div>
                 <div class="ch-trigs">
@@ -236,6 +254,15 @@ function onStarted(result: StartRunView): void {
                     />
                 </div>
                 <VCDescriptionList :items="facts">
+                    <template #value-model>
+                        <span
+                            v-if="agent.model"
+                            data-testid="agent-model"
+                        >
+                            <span class="ch-model-name">{{ agent.model.ref }}</span>
+                            <SourceTag :source="agent.model.source" />
+                        </span>
+                    </template>
                     <template #value-steps="{ value, placeholder }">
                         <span class="ch-tnum">{{ value ?? placeholder }}</span>
                     </template>

@@ -40,6 +40,7 @@ export async function mountView(view: Component, input: {
     const routes = [
         { path: '/agents', name: RouteName.AGENTS },
         { path: '/agents/:name', name: RouteName.AGENT },
+        { path: '/agents/:name/settings', name: RouteName.AGENT_SETTINGS },
         { path: '/models', name: RouteName.MODELS },
         { path: '/models/providers/:name?', name: RouteName.PROVIDER },
         { path: '/runs', name: RouteName.RUNS },

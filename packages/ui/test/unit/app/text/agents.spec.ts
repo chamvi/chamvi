@@ -65,6 +65,7 @@ const DEPLOY: AgentWire = {
     },
     state: ['notes'],
     private: false,
+    model: { ref: 'anthropic/claude', source: 'code' },
 };
 
 const DIGEST: AgentWire = {
@@ -303,6 +304,8 @@ describe('the rendered text of the agents overview', () => {
           completed
           0000000a
           about 1 hour ago
+          model
+          anthropic/claude
           Budget
           20 steps · 15 min
           State
@@ -378,6 +381,8 @@ describe('the rendered text of the agents overview', () => {
           completed
           0000000a
           about 1 hour ago
+          model
+          anthropic/claude
           Budget
           20 steps · 15 min
           State
@@ -447,6 +452,8 @@ describe('the rendered text of the agents overview', () => {
           completed
           0000000a
           about 1 hour ago
+          model
+          anthropic/claude
           Budget
           20 steps · 15 min
           State
@@ -522,6 +529,8 @@ describe('the rendered text of the agents overview', () => {
           Last run
           No runs yet.
           Start one from its page.
+          model
+          anthropic/claude
           Budget
           20 steps · 15 min
           State
@@ -588,6 +597,8 @@ describe('the rendered text of the agents overview', () => {
           completed
           0000000a
           about 1 hour ago
+          model
+          anthropic/claude
           Budget
           20 steps · 15 min
           State
@@ -696,6 +707,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           0 2 * * *
@@ -703,6 +715,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -804,6 +819,9 @@ describe('the rendered text of the agent page', () => {
           Start run
           View all runs
           http
+          model
+          anthropic/claude
+          from code
           max steps
           —
           timeout
@@ -863,6 +881,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -933,6 +954,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           0 2 * * *
@@ -940,6 +962,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -990,6 +1015,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           0 2 * * *
@@ -997,6 +1023,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -1048,6 +1077,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           0 2 * * *
@@ -1055,6 +1085,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -1103,6 +1136,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           0 2 * * *
@@ -1110,6 +1144,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -1170,6 +1207,7 @@ describe('the rendered text of the agent page', () => {
           digest
           private
           View all runs
+          Settings
           cron
           30 7 * * 1-5
           max steps
@@ -1217,6 +1255,7 @@ describe('the rendered text of the agent page', () => {
           digest
           private
           View all runs
+          Settings
           cron
           30 7 * * 1-5
           max steps
@@ -1255,6 +1294,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           0 2 * * *
@@ -1262,6 +1302,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout
@@ -1332,6 +1375,7 @@ describe('the rendered text of the agent page', () => {
           deploy
           Start run
           View all runs
+          Settings
           http
           cron
           nightly
@@ -1339,6 +1383,9 @@ describe('the rendered text of the agent page', () => {
           push
           github
           issues.opened
+          model
+          anthropic/claude
+          from code
           max steps
           20
           timeout

@@ -496,6 +496,11 @@ describe('the rendered text of the run page', () => {
                     depth: 1,
                 },
             },
+            settings: {
+                model: 'team/large', 
+                maxTokens: false, 
+                timeoutMs: 100_000, 
+            },
             subtreeUsage: { inputTokens: 3000, outputTokens: 500 },
             taint: { at: '2026-11-28T09:31:00.000Z', source: 'web_fetch' },
         } as Partial<RunWire>);
@@ -524,6 +529,10 @@ describe('the rendered text of the run page', () => {
           <started>
           finished
           20 minutes ago
+          settings
+          Model: team/large
+          Max tokens: no limit
+          Timeout: 100 s
           live
           off
           Steps

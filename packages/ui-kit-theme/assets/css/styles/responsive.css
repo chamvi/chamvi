@@ -44,6 +44,7 @@
         .ch-head-note { padding: 9px 16px; }
         a.ch-rrow { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; }
         a.ch-rrow .ch-chip { grid-column: 1 / -1; justify-self: start; }
+        .ch-setting { grid-template-columns: minmax(0, 1fr); }
         .ch-agent-cards { grid-template-columns: minmax(0, 1fr); }
 
         /* tables collapse into stacked rows */

@@ -98,4 +98,16 @@
     .ch-model-input { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; align-items: start; }
     .ch-model-dialog { display: grid; gap: 14px; }
     .ch-model-reset { margin-right: auto; }
+    .ch-settings { display: grid; gap: 14px; max-width: 860px; }
+    .ch-setting { display: grid; grid-template-columns: 200px minmax(0, 1fr) 190px; gap: 10px 22px; align-items: start; padding: 16px 18px; }
+    .ch-setting + .ch-setting { border-top: 1px solid var(--ch-line); }
+    .ch-setting-name { display: grid; gap: 3px; }
+    .ch-setting-name b { font-weight: 500; }
+    .ch-setting-control { display: flex; align-items: center; gap: 8px; }
+    .ch-setting-control .vc-form-input { max-width: 160px; }
+    .ch-setting-source { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; overflow-wrap: anywhere; }
+    .ch-setting-note { width: 100%; }
+    .ch-setting-now { color: var(--ch-wait); font-weight: 500; }
+    .ch-settings-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+    .ch-settings-foot p { flex: 1 1 320px; }
 }

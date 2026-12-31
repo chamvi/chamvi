@@ -257,7 +257,9 @@ async function reset(name: string): Promise<void> {
                             :data-agent="agent"
                         >
                             <td :data-label="agentColumn.agent">
-                                {{ agent }}
+                                <RouterLink :to="{ name: RouteName.AGENT_SETTINGS, params: { name: agent } }">
+                                    {{ agent }}
+                                </RouterLink>
                             </td>
                             <td :data-label="t.modelForNewRuns">
                                 <span class="ch-mono ch-muted">{{ model ?? '—' }}</span>
