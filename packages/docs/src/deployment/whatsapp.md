@@ -112,7 +112,7 @@ const WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS: 5000;
 | `logger`, `userName` | The Chat SDK logger (default level `warn`) and bot user name (default `chamvi`) |
 | `socketOptions` | Further Baileys `SocketConfig` fields (`version`, `browser`, ...); `auth` and `logger` are chamvi's. A `version` here is used as is and turns the version lookup off |
 | `socketFactory` | Default Baileys' `makeWASocket`; tests pass a fake |
-| `lookupVersion(signal)` | Resolves the WhatsApp Web version (`[2, 3000, <revision>]`) before every socket, or `undefined` for Baileys' built-in one; the signal aborts at `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and on stop or reset. Default Baileys' `fetchLatestWaWebVersion` (web.whatsapp.com); tests pass a fake |
+| `lookupVersion(signal)` | Resolves the WhatsApp Web version (`[2, 3000, <revision>]`) before every socket, or `undefined` for Baileys' built-in one; the signal aborts at `WHATSAPP_VERSION_LOOKUP_TIMEOUT_MS` (5 s) and on stop or reset. Default Baileys' `fetchLatestWaWebVersion` (web.whatsapp.com), through the HTTP agent or dispatcher of `socketOptions` (`fetchAgent`, `options.agent`, `options.dispatcher`); tests pass a fake |
 
 Throws `InvalidAgentDefinitionError` for a missing or malformed option. The factory acquires nothing and builds no socket; neither does `chamvi start --check`.
 

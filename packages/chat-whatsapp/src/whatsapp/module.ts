@@ -14,7 +14,7 @@ import { isObject } from 'smob';
 import { CHAT_VOICE_MAX_BYTES, chatChannel, createChatIngressAdapter } from '@chamvi/chat';
 import type { ChatIncoming, ChatPlatformPost } from '@chamvi/chat';
 import { createWhatsAppAdapter, encodeWhatsAppThread } from './adapter.ts';
-import { fetchWhatsAppWebVersion } from './helpers/index.ts';
+import { createWhatsAppVersionLookup } from './helpers/index.ts';
 import { MESSAGE_ID_PREFIX, WHATSAPP_ADAPTER_NAME } from './constants.ts';
 import {
     isAllowed,
@@ -97,7 +97,7 @@ export function createWhatsAppChat(options: WhatsAppChatOptions): WhatsAppChatSe
         auth: options.auth,
         socketFactory: options.socketFactory ?? makeWASocket,
         ...(options.socketOptions ? { socketOptions: options.socketOptions } : {}),
-        lookupVersion: options.lookupVersion ?? fetchWhatsAppWebVersion,
+        lookupVersion: options.lookupVersion ?? createWhatsAppVersionLookup(options.socketOptions),
         onPairing: options.onPairing,
         ...(options.onStatus ? { onStatus: options.onStatus } : {}),
         onError,
