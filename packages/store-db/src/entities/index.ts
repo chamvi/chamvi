@@ -6,6 +6,7 @@
  */
 
 export * from './agent-revision.ts';
+export * from './agent-setting.ts';
 export * from './artifact.ts';
 export * from './checkpoint.ts';
 export * from './connection.ts';

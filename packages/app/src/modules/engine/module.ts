@@ -125,6 +125,8 @@ export class EngineModule implements IModule {
             idempotencyService: container.resolve(AppToken.IDEMPOTENCY_SERVICE),
             limitService: container.resolve(AppToken.LIMIT_SERVICE),
             agentRevisionService: container.resolve(AppToken.AGENT_REVISION_SERVICE),
+            // optional: a store without agent settings registers no service for them
+            ...(container.has(AppToken.AGENT_SETTING_SERVICE) && { agentSettingService: container.resolve(AppToken.AGENT_SETTING_SERVICE) }),
             // optional: a store without connections registers no connection service
             ...(container.has(AppToken.CONNECTION_SERVICE) && { connectionService: container.resolve(AppToken.CONNECTION_SERVICE) }),
             // always: without stored connections it still lists the declared ones

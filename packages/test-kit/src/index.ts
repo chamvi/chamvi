@@ -6,6 +6,7 @@
  */
 
 export * from './agent-revision-contract/index.ts';
+export * from './agent-setting-contract/index.ts';
 export * from './artifact-contract/index.ts';
 export * from './checkpoint-contract/index.ts';
 export * from './clock/index.ts';

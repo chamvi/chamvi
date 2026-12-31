@@ -56,6 +56,7 @@ export const ERROR_CODE_TO_STATUS: Readonly<Partial<Record<ErrorCode, number>>> 
     // a stored seal no key of the keyring opens (one dropped); the message names at most a key id
     [ErrorCode.DECRYPTION_FAILED]: 409,
     [ErrorCode.INVALID_RUN_STATE]: 409,
+    [ErrorCode.AGENT_SETTING_CHANGED]: 409,
     [ErrorCode.ENTITY_CONFLICT]: 409,
     // a lock cycle victim; nothing it wrote was kept, the caller retries
     [ErrorCode.ENTITY_DEADLOCK]: 409,

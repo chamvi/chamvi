@@ -7,6 +7,7 @@
 
 import {
     AgentRevisionService,
+    AgentSettingService,
     ArtifactService,
     CheckpointService,
     ConnectionService,
@@ -22,6 +23,7 @@ import {
 } from '@chamvi/core';
 import {
     MemoryAgentRevisionRepository,
+    MemoryAgentSettingRepository,
     MemoryArtifactRepository,
     MemoryCheckpointRepository,
     MemoryConnectionRepository,
@@ -167,6 +169,7 @@ describe('the services of the store step', () => {
         expect(container.resolve(AppToken.IDEMPOTENCY_REPOSITORY)).toBeInstanceOf(MemoryIdempotencyRepository);
         expect(container.resolve(AppToken.LIMIT_REPOSITORY)).toBeInstanceOf(MemoryLimitRepository);
         expect(container.resolve(AppToken.AGENT_REVISION_REPOSITORY)).toBeInstanceOf(MemoryAgentRevisionRepository);
+        expect(container.resolve(AppToken.AGENT_SETTING_REPOSITORY)).toBeInstanceOf(MemoryAgentSettingRepository);
         expect(container.resolve(AppToken.CONNECTION_REPOSITORY)).toBeInstanceOf(MemoryConnectionRepository);
         expect(container.resolve(AppToken.CONVERSATION_REPOSITORY)).toBeInstanceOf(MemoryConversationRepository);
 
@@ -180,6 +183,7 @@ describe('the services of the store step', () => {
         expect(container.resolve(AppToken.IDEMPOTENCY_SERVICE)).toBeInstanceOf(IdempotencyService);
         expect(container.resolve(AppToken.LIMIT_SERVICE)).toBeInstanceOf(LimitService);
         expect(container.resolve(AppToken.AGENT_REVISION_SERVICE)).toBeInstanceOf(AgentRevisionService);
+        expect(container.resolve(AppToken.AGENT_SETTING_SERVICE)).toBeInstanceOf(AgentSettingService);
         expect(container.resolve(AppToken.CONNECTION_SERVICE)).toBeInstanceOf(ConnectionService);
         expect(container.resolve(AppToken.CONVERSATION_SERVICE)).toBeInstanceOf(ConversationService);
         await harness.stop();
@@ -237,6 +241,8 @@ describe('the services of the store step', () => {
             .toMatchObject({ createdAt: new Date(clock.now()) });
 
         // optional aggregates it does not register stay absent, with their services
+        expect(container.has(AppToken.AGENT_SETTING_REPOSITORY)).toBe(false);
+        expect(container.has(AppToken.AGENT_SETTING_SERVICE)).toBe(false);
         expect(container.has(AppToken.CONNECTION_REPOSITORY)).toBe(false);
         expect(container.has(AppToken.CONNECTION_SERVICE)).toBe(false);
         expect(container.has(AppToken.CONVERSATION_REPOSITORY)).toBe(false);
@@ -336,6 +342,7 @@ describe('the services of the store step', () => {
                 registry,
                 connections: false,
                 conversations: false,
+                agentSettings: false,
             }),
         });
         const { container } = second.harness;
@@ -344,6 +351,7 @@ describe('the services of the store step', () => {
         expect(container.resolve(AppToken.STORE_KIND)).toBe('memory');
         expect(container.has(AppToken.CONNECTION_SERVICE)).toBe(false);
         expect(container.has(AppToken.CONVERSATION_SERVICE)).toBe(false);
+        expect(container.has(AppToken.AGENT_SETTING_SERVICE)).toBe(false);
         await second.harness.stop();
     });
 

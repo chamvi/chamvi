@@ -192,6 +192,8 @@ describe('public api', () => {
             'AGENT_ISSUES',
             'AGENT_REVISION_REPOSITORY',
             'AGENT_REVISION_SERVICE',
+            'AGENT_SETTING_REPOSITORY',
+            'AGENT_SETTING_SERVICE',
             'ARTIFACT_REPOSITORY',
             'ARTIFACT_SERVICE',
             'AUTHENTICATORS',
@@ -365,7 +367,7 @@ describe('public api', () => {
 
     it('@chamvi/app/testing takes no record of repositories', () => {
         expectTypeOf<Parameters<typeof testing.memoryStoreModule>>().toEqualTypeOf<[options?: testing.MemoryStoreModuleOptions]>();
-        expectTypeOf<keyof testing.MemoryStoreModuleOptions>().toEqualTypeOf<'registry' | 'connections' | 'conversations'>();
+        expectTypeOf<keyof testing.MemoryStoreModuleOptions>().toEqualTypeOf<'registry' | 'connections' | 'conversations' | 'agentSettings'>();
     });
 
     it('takes a store module of a URL or a data source only', () => {

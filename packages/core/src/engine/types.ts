@@ -33,6 +33,7 @@ import type { IEffectService } from '../effect/types.ts';
 import type { IIdempotencyService } from '../idempotency/types.ts';
 import type { ILimitService } from '../limit/types.ts';
 import type { ILockService } from '../lock/types.ts';
+import type { IAgentSettingService } from '../agent-setting/types.ts';
 import type { IRunService } from '../run/types.ts';
 import type { IStateService } from '../state/types.ts';
 import type { IStepService } from '../step/types.ts';
@@ -75,6 +76,11 @@ export interface IEngine extends IContextProvider {
      * engine has it; an agent with `limits` needs it.
      */
     readonly limitService: ILimitService | undefined;
+    /**
+     * What operators set of agents (their model and limits), when the store
+     * keeps it; without it every agent runs as its code says.
+     */
+    readonly agentSettingService: IAgentSettingService | undefined;
     /**
      * Conversations over the conversation repository, when the store keeps
      * them; the conversation capability (`conversations`) needs it.
@@ -232,6 +238,11 @@ export type EngineOptions = {
      * check locks through `lockService`.
      */
     limitService?: ILimitService;
+    /**
+     * What operators set of agents (their model and limits), when the store
+     * keeps it (optional).
+     */
+    agentSettingService?: IAgentSettingService;
     /**
      * Conversations, when the store keeps them (optional): required by the
      * conversation capability (`conversations`), built on the engine's

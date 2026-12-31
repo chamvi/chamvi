@@ -8,6 +8,7 @@
 import type { Run } from '@chamvi/core-kit';
 import type { Agent } from '../../agent/types.ts';
 import type { IAgentRevisionService } from '../../agent-revision/types.ts';
+import type { IAgentSettingService } from '../../agent-setting/types.ts';
 import type { IArtifactService } from '../../artifact/types.ts';
 import type { IChannel } from '../../channel/types.ts';
 import type { ICheckpointService } from '../../checkpoint/types.ts';
@@ -52,6 +53,7 @@ export type EngineContextInput = {
     idempotencyService: IIdempotencyService;
     connectionService: IConnectionService | undefined;
     limitService: ILimitService | undefined;
+    agentSettingService: IAgentSettingService | undefined;
     conversationService: IConversationService | undefined;
     peers: IPeerResolver | undefined;
     clock: IClock;
@@ -72,7 +74,8 @@ export type EngineContextInput = {
 export type EngineServices = Pick<
     EngineContextInput,
     'runService' | 'stepService' | 'checkpointService' | 'effectService' | 'artifactService' | 'stateService' |
-    'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' | 'limitService'
+    'agentRevisionService' | 'lockService' | 'idempotencyService' | 'connectionService' | 'conversationService' | 'limitService' |
+    'agentSettingService'
 >;
 
 /**

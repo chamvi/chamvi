@@ -45,6 +45,21 @@ describe('domain records', () => {
         expectTypeOf<kit.AgentRevisionRecord>().toEqualTypeOf<kit.AgentRevision & { id: string }>();
     });
 
+    it('keeps the agent setting records', () => {
+        expectTypeOf<kit.AgentSetting>().toEqualTypeOf<{
+            agent: string;
+            name: 'model' | 'maxSteps' | 'maxTokens' | 'timeoutMs' | 'concurrencyMaxRuns';
+            value: string | number | false;
+            revision: string;
+            updatedAt: Date;
+            updatedBy?: string;
+        }>();
+        expectTypeOf<kit.AgentSettingRecord>().toEqualTypeOf<kit.AgentSetting & { id: string }>();
+        // the closed name list and the shape of the values say the same
+        expectTypeOf<keyof kit.AgentSettings>().toEqualTypeOf<kit.AgentSetting['name']>();
+        expectTypeOf<keyof kit.RunSettings>().toEqualTypeOf<'model' | 'maxSteps' | 'maxTokens' | 'timeoutMs'>();
+    });
+
     it('keeps the approval option', () => {
         expectTypeOf<kit.ApprovalOption>().toEqualTypeOf<{
             id: string;
@@ -401,6 +416,7 @@ describe('domain records', () => {
             cancelRequested?: boolean;
             crashes?: number;
             agentRevision?: string;
+            settings?: kit.RunSettings;
             conversation?: kit.ConversationBinding;
             createdAt: Date;
             updatedAt: Date;

@@ -7,6 +7,7 @@
 
 export * from './account/index.ts';
 export * from './agent-revision/index.ts';
+export * from './agent-setting/index.ts';
 export * from './agent/index.ts';
 export * from './approval/index.ts';
 export * from './artifact/index.ts';

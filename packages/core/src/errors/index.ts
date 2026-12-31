@@ -8,6 +8,7 @@
 export * from './agent-definition.ts';
 export * from './agent-not-found.ts';
 export * from './agent-replaced.ts';
+export * from './agent-setting-changed.ts';
 export * from './artifact-not-found.ts';
 export * from './budget-exceeded.ts';
 export * from './channel-not-found.ts';

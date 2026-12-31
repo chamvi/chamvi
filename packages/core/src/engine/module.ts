@@ -35,6 +35,7 @@ import type { IConnectionService } from '../connection/types.ts';
 import type { IIdempotencyService } from '../idempotency/types.ts';
 import type { ILimitService } from '../limit/types.ts';
 import type { ILockService } from '../lock/types.ts';
+import type { IAgentSettingService } from '../agent-setting/types.ts';
 import type { IRunService } from '../run/types.ts';
 import type { IStateService } from '../state/types.ts';
 import type { IStepService } from '../step/types.ts';
@@ -101,6 +102,9 @@ export class Engine implements IEngine {
 
     /** The counted uses of tool limits, when the engine has them (agents with `limits` need it). */
     readonly limitService: ILimitService | undefined;
+
+    /** What operators set of agents (their model and limits), when the store keeps it. */
+    readonly agentSettingService: IAgentSettingService | undefined;
 
     /** Conversations over the conversation repository, when the store keeps them (the conversation capability needs it). */
     readonly conversationService: IConversationService | undefined;
@@ -197,6 +201,7 @@ export class Engine implements IEngine {
         this.connectionService = opts.connectionService;
         this.connectionConfigService = opts.connectionConfigService;
         this.limitService = opts.limitService;
+        this.agentSettingService = opts.agentSettingService;
         this.conversationService = opts.conversationService;
         this.clock = opts.clock ?? systemClock;
         this.peers = opts.peers;

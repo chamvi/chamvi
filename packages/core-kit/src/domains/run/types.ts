@@ -5,6 +5,7 @@
  * view the LICENSE file that was distributed with this source code.
  */
 
+import type { RunSettings } from '../agent-setting/types.ts';
 import type { ApprovalOption } from '../approval/types.ts';
 import type { AttachmentRequestBody } from '../artifact/types.ts';
 import type { ConversationBinding } from '../conversation/types.ts';
@@ -150,6 +151,12 @@ export type Run = {
      * (a folder agent's content hash); absent for an agent without one.
      */
     agentRevision?: string;
+    /**
+     * The agent settings the run's first execution found, used by every
+     * later one (a value absent here follows the code); absent before it,
+     * and for a run started before settings existed.
+     */
+    settings?: RunSettings;
     /** The conversation the run belongs to; set by the trusted conversation intake only, never by dispatch(). */
     conversation?: ConversationBinding;
     createdAt: Date;

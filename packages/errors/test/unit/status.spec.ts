@@ -40,6 +40,7 @@ describe('httpStatusFromCode', () => {
         [ErrorCode.CONNECTION_HELD, 409],
         [ErrorCode.DECRYPTION_FAILED, 409],
         [ErrorCode.INVALID_RUN_STATE, 409],
+        [ErrorCode.AGENT_SETTING_CHANGED, 409],
         [ErrorCode.ENTITY_CONFLICT, 409],
         [ErrorCode.ENTITY_DEADLOCK, 409],
         [ErrorCode.REQUEST_ENTITY_TOO_LARGE, 413],

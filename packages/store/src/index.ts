@@ -7,6 +7,7 @@
 
 // The package entry composes the folder barrels.
 export * from './agent-revision/index.ts';
+export * from './agent-setting/index.ts';
 export * from './artifact/index.ts';
 export * from './checkpoint/index.ts';
 export * from './connection/index.ts';

@@ -12,6 +12,7 @@ import type {
     ConnectionValue,
     ConnectionValues,
     IAgentRevisionService,
+    IAgentSettingService,
     IArtifactService,
     IChannel,
     ICheckpointService,
@@ -38,6 +39,7 @@ import type {
 } from '@chamvi/core';
 import type {
     IAgentRevisionRepository,
+    IAgentSettingRepository,
     IArtifactRepository,
     ICheckpointRepository,
     IConnectionRepository,
@@ -323,6 +325,17 @@ export type AppTokens = {
     AGENT_REVISION_REPOSITORY: IAgentRevisionRepository;
     /** The revision markers of folder agents over `AGENT_REVISION_REPOSITORY`; the engine module passes it to the engine. */
     AGENT_REVISION_SERVICE: IAgentRevisionService;
+    /**
+     * The agent setting repository the store module registers (memory,
+     * database or a replacing module's); optional (`container.has()`).
+     */
+    AGENT_SETTING_REPOSITORY: IAgentSettingRepository;
+    /**
+     * What operators set of agents (their model and limits), over
+     * `AGENT_SETTING_REPOSITORY`, on the app clock. Registered only while
+     * the store keeps them; the engine module passes it to the engine.
+     */
+    AGENT_SETTING_SERVICE: IAgentSettingService;
     /**
      * The connection repository the store module registers (memory,
      * database or a replacing module's); optional (`container.has()`).

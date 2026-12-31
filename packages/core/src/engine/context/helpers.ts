@@ -147,6 +147,7 @@ export function engineServicesOf(source: EngineServices): EngineServices {
         connectionService: source.connectionService,
         conversationService: source.conversationService,
         limitService: source.limitService,
+        agentSettingService: source.agentSettingService,
     };
 }
 

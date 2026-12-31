@@ -13,6 +13,7 @@ describe('public api', () => {
         'migrateStore',
         'pendingMigrations',
         'assertStoreNotLegacy',
+        'DatabaseAgentSettingRepository',
         'DatabaseRunRepository',
         'DatabaseStepRepository',
         'DatabaseCheckpointRepository',
@@ -69,10 +70,10 @@ describe('public api', () => {
 
     it('exports the entities, migrations and lock name', () => {
         expect(pkg.STORE_ENTITIES).toBeInstanceOf(Array);
-        expect(pkg.STORE_ENTITIES).toHaveLength(19);
+        expect(pkg.STORE_ENTITIES).toHaveLength(20);
         expect(pkg.STORE_MIGRATIONS).toBeInstanceOf(Array);
-        expect(pkg.STORE_MIGRATIONS).toHaveLength(7);
-        expect(pkg.STORE_MIGRATIONS.at(-1)?.name).toBe('RunCrashes1798641139804');
+        expect(pkg.STORE_MIGRATIONS).toHaveLength(8);
+        expect(pkg.STORE_MIGRATIONS.at(-1)?.name).toBe('AgentSettings1798710626812');
         expect(pkg.MIGRATION_LOCK_NAME).toBe('chamvi:migrations');
         expect(pkg.STORE_LEGACY_SCHEMA_CODE).toBe('store_legacy_schema');
         expect(pkg.DatabaseErrorCode).toEqual({
@@ -104,6 +105,7 @@ describe('public api', () => {
             pkg.DatabaseIdempotencyRepository,
             pkg.DatabaseLimitRepository,
             pkg.DatabaseAgentRevisionRepository,
+            pkg.DatabaseAgentSettingRepository,
             pkg.DatabaseConnectionRepository,
             pkg.DatabaseConnectionEntryRepository,
             pkg.DatabaseConnectionSecretRepository,

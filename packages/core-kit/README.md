@@ -33,6 +33,7 @@ One folder per domain under `src/domains/`, each with its record types and, wher
 | `account` | `MeView` |
 | `agent` | `AgentSummary`, `AgentIssue`, `ScheduleSummary`, `ScheduleOverlap` |
 | `agent-revision` | `AgentRevision`, `AgentRevisionRecord` |
+| `agent-setting` | `AgentSetting`, `AgentSettings`, `AgentSettingName`, `AGENT_SETTING_NAMES` (per kind of agent), `AGENT_SETTING_DEFAULT`, `isAgentSettingName`, `isAgentSettingValue`, `isModelString`, `RunSettings` |
 | `approval` | `ApprovalOption` |
 | `artifact` | `Artifact`, `ArtifactInput`, `ArtifactRecord` |
 | `authorization` | `AuthorizationCheckView` |
