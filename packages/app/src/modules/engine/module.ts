@@ -24,7 +24,7 @@ import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
-import { resolveConnectionConfigService, runHooks } from '../../module/helpers/index.ts';
+import { modelIssuesOf, resolveConnectionConfigService, runHooks } from '../../module/helpers/index.ts';
 import { registerStartStep } from '../../module/start.ts';
 import type { EngineModuleOptions } from './types.ts';
 
@@ -137,6 +137,9 @@ export class EngineModule implements IModule {
             agents: [...context.agents],
             ...(context.skills !== undefined && { skills: context.skills }),
             ...(this.model !== undefined && { model: this.model }),
+            // with a database an operator can still set one
+            modelRequired: !container.has(AppToken.AGENT_SETTING_SERVICE) ||
+                !container.has(AppToken.STORE_KIND) || container.resolve(AppToken.STORE_KIND) !== 'database',
             ...(this.models !== undefined && { models: this.models }),
             // optional: registered only by a peers module (peerModule() of @chamvi/peer/module)
             ...(container.has(AppToken.PEERS) && { peers: container.resolve(AppToken.PEERS) }),
@@ -165,7 +168,14 @@ export class EngineModule implements IModule {
 
         if (context.mode === 'start') {
             // started once every onReady checked its configuration (authenticators, routes); starts the channels
-            registerStartStep(container, ModuleName.ENGINE, () => engine.start({ signal: context.signal }));
+            registerStartStep(container, ModuleName.ENGINE, async () => {
+                await engine.start({ signal: context.signal });
+
+                // the agent folders are registered by now
+                for (const { message } of await modelIssuesOf(engine)) {
+                    logger.warn(message);
+                }
+            });
         }
     }
 
@@ -200,6 +210,11 @@ export class EngineModule implements IModule {
             }
 
             const ref = agent.definition.model ?? options.model;
+
+            // modelIssuesOf() names an agent without a model
+            if (ref === undefined) {
+                return;
+            }
 
             warned.add(agent.name);
             logger.warn(unknownContextWindowMessage(agent.name, typeof ref === 'string' ? ref : undefined));

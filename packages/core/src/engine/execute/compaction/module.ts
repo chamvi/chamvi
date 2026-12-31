@@ -15,6 +15,7 @@ import { resolveContextWindow } from '../../../model/module.ts';
 import { hasAnthropicReasoning, isAnthropicModel } from '../../../model/provider.ts';
 import { retainedToolNames } from '../../../tool/helpers.ts';
 import { toRunError } from '../helpers/index.ts';
+import type { ExecuteContext } from '../types.ts';
 import type { RunExecution } from '../run/module.ts';
 import { splitCompactionTranscript, triggerMessageOf } from './boundary.ts';
 import {
@@ -319,17 +320,35 @@ export class ExecutionCompaction {
 }
 
 /**
+ * The context window of the run's model. The agent's `context.contextWindow`
+ * describes the model of its code: on another one it only lowers the known window.
+ */
+function runContextWindow({
+    agent,
+    model,
+    models,
+}: ExecuteContext): number | undefined {
+    const own = agent.definition.model;
+    const window = resolveContextWindow(agent, { model, models });
+
+    if (own === undefined || own === model || typeof model !== 'string') {
+        return window;
+    }
+
+    const known = models?.contextWindow?.(model);
+    const declared = agent.kind === 'model' && agent.definition.context ? agent.definition.context.contextWindow : undefined;
+
+    return known !== undefined && declared !== undefined ? Math.min(known, declared) : known ?? declared;
+}
+
+/**
  * The compaction of an execution whose model and tools are resolved;
  * undefined when the agent turned it off. Without a known context window it
  * only answers an overflow the provider reports.
  * Throws InvalidAgentDefinitionError for a summary model that cannot resolve.
  */
 export function createExecutionCompaction(execution: RunExecution, tools: ToolSet): ExecutionCompaction | undefined {
-    const {
-        agent,
-        model,
-        models,
-    } = execution.ctx;
+    const { agent, models } = execution.ctx;
     const { context = {} } = agent.definition;
 
     if (context === false) {
@@ -337,7 +356,7 @@ export function createExecutionCompaction(execution: RunExecution, tools: ToolSe
     }
 
     return new ExecutionCompaction(execution, {
-        contextWindow: resolveContextWindow(agent, { model, models }),
+        contextWindow: runContextWindow(execution.ctx),
         thresholdPercent: context.thresholdPercent ?? DEFAULT_CONTEXT_THRESHOLD_PERCENT,
         keepRecent: context.keepRecent ?? DEFAULT_CONTEXT_KEEP_RECENT,
         summaryModel: context.summaryModel === undefined ?

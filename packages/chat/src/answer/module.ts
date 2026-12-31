@@ -155,7 +155,7 @@ function isChatApprovalWhole(ctx: ChatIntakeContext, run: Run, waiting: Approval
 /** The model that reads the reply, or undefined (reported to `onError`) when it does not resolve. */
 function resolveChatAnswerModel(ctx: ChatIntakeContext, run: Run): LanguageModel | undefined {
     try {
-        return ctx.context.engine.resolveModel(ctx.options.answers?.model, run.agent);
+        return ctx.context.engine.resolveModel(ctx.options.answers?.model ?? run.settings?.model, run.agent);
     } catch (error) {
         reportError(ctx.options, error);
 

@@ -9,11 +9,14 @@ import { randomUUID } from 'node:crypto';
 import type { Agent } from '../../agent/types.ts';
 import { RunStatus } from '@chamvi/core-kit';
 import type { Run } from '@chamvi/core-kit';
+import type { AgentRunCap } from '../settings/types.ts';
 import type { RunQueueOptions } from './types.ts';
 
-function hasCaps(agent: Agent | undefined): boolean {
-    return typeof agent?.definition.concurrencyMaxRuns === 'number' ||
-        (agent?.definition.channels ?? []).some((subscription) => typeof subscription.concurrencyMaxRuns === 'number');
+const definitionCap: AgentRunCap = ({ definition }) => definition.concurrencyMaxRuns;
+
+function hasCaps(agent: Agent, capOf: AgentRunCap): boolean {
+    return typeof capOf(agent) === 'number' ||
+        (agent.definition.channels ?? []).some((subscription) => typeof subscription.concurrencyMaxRuns === 'number');
 }
 
 /** Count and transition share the agent lock, including starts of uncapped sibling subscriptions. */
@@ -21,9 +24,11 @@ export async function admitRun(
     opts: RunQueueOptions,
     run: Run,
     start: (candidate: Run) => Promise<Run | undefined>,
-    mayStart?: (candidate: Run) => boolean,
+    { mayStart, capOf = definitionCap }: { mayStart?: (candidate: Run) => boolean; capOf?: AgentRunCap } = {},
 ): Promise<Run | undefined> {
-    if (!hasCaps(opts.getAgent(run.agent))) {
+    const registered = opts.getAgent(run.agent);
+
+    if (!registered || !hasCaps(registered, capOf)) {
         return start(run);
     }
 
@@ -48,7 +53,7 @@ export async function admitRun(
         }
 
         if (!candidate.cancelRequested && agent) {
-            const agentCap = agent.definition.concurrencyMaxRuns;
+            const agentCap = capOf(agent);
             const subscriptionCap = agent.definition.channels
                 ?.find((subscription) => subscription.id === candidate.trigger.trigger)?.concurrencyMaxRuns;
 

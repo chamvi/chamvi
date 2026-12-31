@@ -22,6 +22,7 @@ import type { CancelReason, IEngineRegistry } from '../registry/types.ts';
 import type { IEngineRemote } from '../remote/caller/types.ts';
 import type { IEnginePeerReceiver } from '../remote/receiver/types.ts';
 import type { IEngineRunner, RunPatch } from '../runner/types.ts';
+import type { IEngineSettings } from '../settings/types.ts';
 import type { IEngineSettlement } from '../settlement/types.ts';
 import type { IEngineSkills } from '../skills/types.ts';
 import type { IEngine } from '../types.ts';
@@ -64,6 +65,7 @@ export type EngineParts = {
     conversationOperations: IEngineConversations;
     guard: IEngineStartGuard;
     runner: IEngineRunner;
+    settings: IEngineSettings;
     approvals: IEngineApprovals;
     lifecycle: IEngineLifecycle;
 };

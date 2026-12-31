@@ -10,6 +10,7 @@ import type { IClock } from '../../clock/index.ts';
 import type { Run } from '@chamvi/core-kit';
 import type { ILockService } from '../../lock/types.ts';
 import type { IRunService } from '../../run/types.ts';
+import type { AgentRunCap } from '../settings/types.ts';
 
 export type RunQueueOptions = {
     /** The keyed-run and admission locks. */
@@ -34,6 +35,8 @@ export type RunQueueOptions = {
      * (it stays `queued`) before any claim.
      */
     prepareStart?: () => Promise<(run: Run) => boolean>;
+    /** Called once per scheduling pass that found queued runs: the run caps in force; without it those of the definitions. */
+    readRunCaps?: () => Promise<AgentRunCap>;
     /**
      * Called right before a pass lists the queued runs; the returned function
      * gets that listing (also an empty one) once it is read.

@@ -207,6 +207,8 @@ describe('executeRun', () => {
         await engine.idle();
         expect(running).toEqual([
             { inputTokens: 0, outputTokens: 0 },
+            // the settings it keeps
+            { inputTokens: 0, outputTokens: 0 },
             { inputTokens: 3, outputTokens: 4 },
             { inputTokens: 8, outputTokens: 10 },
         ]);

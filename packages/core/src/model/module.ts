@@ -61,7 +61,8 @@ function checkModelString(ref: string, agent: string, models: IModelResolver | u
 }
 
 /**
- * Refuses an agent the engine could not run: no model and no default, a
+ * Refuses an agent the engine could not run: no model and no default (unless
+ * `required` is false), a
  * model that is neither a non-empty string nor an object, or a string (the
  * model or `context.summaryModel`) the resolver refuses or the engine has no
  * resolver for (InvalidAgentDefinitionError). Objects are never checked.
@@ -69,11 +70,13 @@ function checkModelString(ref: string, agent: string, models: IModelResolver | u
 export function checkAgentModel(agent: Agent, options: ModelCheckOptions): void {
     const ref: unknown = agent.definition.model ?? options.model;
 
-    if (ref === undefined || ref === null) {
+    const isMissing = ref === undefined || ref === null;
+
+    if (isMissing && options.required !== false) {
         throw new InvalidAgentDefinitionError(noModelMessage(agent.name));
     }
 
-    if (!isModelRef(ref)) {
+    if (!isMissing && !isModelRef(ref)) {
         throw new InvalidAgentDefinitionError(`Agent "${agent.name}": model ${SHAPE}`);
     }
 
@@ -109,8 +112,8 @@ export function resolveContextWindow(agent: Agent, options: ModelCheckOptions): 
 }
 
 /**
- * The LanguageModel for `ref`, else the model of `agent` in the live
- * registry, else the engine's default. A string goes through the resolver;
+ * The LanguageModel for `ref`, else the model `runId` executes on, else that
+ * of `agent` in the live registry, else the engine's default. A string goes through the resolver;
  * without one, or with no model at all, it is an
  * InvalidAgentDefinitionError. Shared by resolveModel(ctx) and
  * IEngine.resolveModel().
@@ -119,8 +122,9 @@ export function resolveModelRef(
     context: ModelContext,
     ref: ModelRef | undefined,
     agent: string | undefined,
+    runId?: string,
 ): LanguageModel {
-    const wanted = ref ?? (agent === undefined ? undefined : context.agentModel(agent)) ?? context.model;
+    const wanted = ref ?? (agent === undefined ? undefined : context.agentModel(agent, runId)) ?? context.model;
 
     if (typeof wanted === 'string' && !context.models) {
         throw new InvalidAgentDefinitionError(
@@ -172,8 +176,8 @@ export function resolveTranscriptionModelRef(
 }
 
 /**
- * The LanguageModel for `ref` or, without one, for the run's agent model
- * (its own, else the engine's default), read from the live registry. A
+ * The LanguageModel for `ref` or, without one, the model the run executes on
+ * (what an operator set, the agent's own, else the default). A
  * string goes through EngineOptions.models; without a resolver it is an
  * InvalidAgentDefinitionError. A context the engine did not pass throws
  * ContextNotProvidedError.
@@ -182,5 +186,5 @@ export function resolveModel<S extends StateSchema = StateSchema>(
     ctx: ToolContext<S>,
     ref?: ModelRef,
 ): LanguageModel {
-    return resolveModelRef(inject(ctx, MODEL_CONTEXT), ref, ctx.run.agent);
+    return resolveModelRef(inject(ctx, MODEL_CONTEXT), ref, ctx.run.agent, ctx.run.runId);
 }

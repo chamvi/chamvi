@@ -408,10 +408,10 @@ describe('dispatch wait heal', () => {
         await a.engine.start();
 
         const running = Promise.withResolvers<void>();
-        let started = 0;
+        const started = new Set<string>();
 
         a.engine.on('run.updated', ({ run }) => {
-            if (run.parentRunId !== undefined && run.status === 'running' && ++started === 2) {
+            if (run.parentRunId !== undefined && run.status === 'running' && started.add(run.id).size === 2) {
                 running.resolve();
             }
         });

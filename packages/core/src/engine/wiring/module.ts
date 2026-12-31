@@ -40,6 +40,8 @@ import type { IEnginePeerReceiver } from '../remote/receiver/types.ts';
 import type { RemoteEngineContext } from '../remote/types.ts';
 import { EngineRunner } from '../runner/module.ts';
 import type { IEngineRunner } from '../runner/types.ts';
+import { EngineSettings } from '../settings/module.ts';
+import type { IEngineSettings } from '../settings/types.ts';
 import { EngineSettlement } from '../settlement/module.ts';
 import type { IEngineSettlement } from '../settlement/types.ts';
 import { EngineSkills } from '../skills/module.ts';
@@ -82,6 +84,7 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
     const registry: IEngineRegistry = new EngineRegistry({
         ...context,
         model: opts.model,
+        modelRequired: opts.modelRequired,
         models: opts.models,
         skills,
         hasConversations: conversations !== undefined,
@@ -135,6 +138,12 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
         registry.assertRegistrable(agent);
     }
 
+    const settings: IEngineSettings = new EngineSettings({
+        ...context,
+        model: opts.model,
+        models: opts.models,
+        update: (runId, patch) => runner.executionUpdate(runId, patch),
+    });
     const queue: RunQueue = new RunQueue({
         // the context's lockService, runService, getAgent, clock, owner and claimTtlMs
         ...context,
@@ -149,6 +158,7 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
         },
         onLeaseLost: (runId) => runner.loseLease(runId),
         prepareStart: () => guard.prepareStart(),
+        readRunCaps: () => settings.readRunCaps(),
         beforeList: () => guard.pruneCheckedRuns(),
     });
     const cancellation: IEngineCancel = new EngineCancel({
@@ -183,7 +193,7 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
         finish: (id, patch) => host.finish(id, patch),
         registry: registry.state,
         skills,
-        model: opts.model,
+        settings,
         models: opts.models,
         conversations,
         conversationOperations,
@@ -235,6 +245,7 @@ export function createEngineParts(opts: EngineOptions, host: EnginePartsHost): E
         conversationOperations,
         guard,
         runner,
+        settings,
         approvals,
         lifecycle,
     };

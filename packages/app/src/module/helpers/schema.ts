@@ -19,8 +19,8 @@ export function isSchemaBehindError(error: unknown): boolean {
         return false;
     }
 
-    // TypeORM's QueryFailedError carries the driver's error, with its SQLSTATE
-    const code = isObject(error.driverError) ? error.driverError.code : error.code;
+    // the SQLSTATE: of a repository's DatabaseUnavailableError, else of the driver's error in TypeORM's QueryFailedError
+    const code = error.driverCode ?? (isObject(error.driverError) ? error.driverError.code : error.code);
 
     return typeof code === 'string' && SCHEMA_BEHIND_SQLSTATES.includes(code);
 }

@@ -25,6 +25,7 @@ import type { IRunService } from '../../run/types.ts';
 import type { IStateService } from '../../state/types.ts';
 import type { IStepService } from '../../step/types.ts';
 import type { CancelReason } from '../registry/types.ts';
+import type { ModelRef } from '../../model/types.ts';
 import type { EngineEvent } from '../types.ts';
 
 /**
@@ -36,6 +37,8 @@ export type EngineExecution = {
     controller: AbortController;
     done: Promise<void>;
     stop?: 'cancel' | 'drain' | 'lease-lost';
+    /** The model it runs on: what resolveModel(ctx) gives its tools. */
+    model?: ModelRef;
     /** What a cancel by the registry stores on the run when it settles `cancelled`. */
     cancelReason?: CancelReason;
 };

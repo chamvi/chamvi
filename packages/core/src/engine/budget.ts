@@ -10,15 +10,17 @@ import { DEFAULT_MAX_STEPS } from '../agent/constants.ts';
 import type { ModelAgent, SimpleAgent } from '../agent/types.ts';
 import type { IClock } from '../clock/index.ts';
 import { TimeoutError } from '../errors/index.ts';
-import type { Budget, Usage } from '@chamvi/core-kit';
+import type { Budget, RunSettings, Usage } from '@chamvi/core-kit';
 
-export function resolveBudget(agent: ModelAgent | SimpleAgent): Budget {
+/** The limits of a run: those it keeps (`Run.settings`), else its agent's. */
+export function resolveBudget(agent: ModelAgent | SimpleAgent, settings: RunSettings = {}): Budget {
     const { budget } = agent.definition;
+    const maxTokens = settings.maxTokens ?? budget.maxTokens;
 
     return {
-        maxSteps: budget.maxSteps ?? DEFAULT_MAX_STEPS,
-        maxTokens: budget.maxTokens,
-        timeoutMs: budget.timeoutMs,
+        maxSteps: settings.maxSteps ?? budget.maxSteps ?? DEFAULT_MAX_STEPS,
+        maxTokens: maxTokens === false ? undefined : maxTokens,
+        timeoutMs: settings.timeoutMs ?? budget.timeoutMs,
     };
 }
 

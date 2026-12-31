@@ -13,7 +13,7 @@ import type {
     SimpleAgent,
 } from '../../agent/types.ts';
 import type { IConversations } from '../../conversation/types.ts';
-import type { IModelResolver, ModelRef } from '../../model/types.ts';
+import type { IModelResolver } from '../../model/types.ts';
 import type { SkillContribution } from '../../skill/types.ts';
 import type { EngineContext } from '../context/types.ts';
 import type { IEngineConversations } from '../conversations/types.ts';
@@ -22,6 +22,7 @@ import type { IEngineStartGuard } from '../guard/types.ts';
 import type { RunQueue } from '../queue/module.ts';
 import type { EngineRegistryState } from '../registry/types.ts';
 import type { IEngineRemote } from '../remote/caller/types.ts';
+import type { IEngineSettings } from '../settings/types.ts';
 import type { IEngineSettlement } from '../settlement/types.ts';
 import type { IEngineSkills } from '../skills/types.ts';
 import type { IEngine } from '../types.ts';
@@ -38,7 +39,7 @@ export interface IEngineRunner {
         skills: SkillContribution,
         signal: AbortSignal,
         conversation?: ExecuteContext['conversation'],
-    ): ExecuteContext;
+    ): Promise<ExecuteContext>;
     executionUpdate(runId: string, patch: Partial<Run>): Promise<Run>;
     remoteExecuteContext(run: Run, agent: RemoteAgent, signal: AbortSignal): RemoteExecuteContext;
     guardedExecute(run: Run): Promise<void>;
@@ -63,8 +64,7 @@ export type EngineRunnerContext = Pick<
     /** The live registry, read by reference. */
     registry: Pick<EngineRegistryState, 'agents' | 'revisions'>;
     skills: IEngineSkills;
-    /** The default model of agents without one. */
-    model?: ModelRef;
+    settings: IEngineSettings;
     /** Resolves string model refs. */
     models?: IModelResolver;
     /** The conversation capability, when the engine has one. */
