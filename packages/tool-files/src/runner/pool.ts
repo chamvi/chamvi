@@ -18,6 +18,8 @@ export class InterpreterPool {
 
     /** Runs the job once a process may start; `timeoutMs` counts from there. */
     async run(job: InterpreterJob, limits: InterpreterLimits): Promise<InterpreterOutcome> {
+        limits.signal.throwIfAborted();
+
         while (this.running >= FILES_MAX_PROCESSES) {
             if (this.ended.listenerCount('end') >= FILES_MAX_WAITING) {
                 return { type: 'failed', message: 'Too many files are being processed, try again later.' };

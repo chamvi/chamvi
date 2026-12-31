@@ -184,21 +184,25 @@ describe('interpreter isolation', () => {
 });
 
 describe('process limit', () => {
-    it('refuses a command once enough of them wait', async () => {
+    it('refuses a command once enough of them wait, unless it is cancelled already', async () => {
         const controller = new AbortController();
+        const reason = new Error('cancelled');
         const pool = new InterpreterPool();
-        const start = () => pool.run(ENDLESS, { timeoutMs: 30_000, signal: controller.signal });
-        const accepted = Promise.allSettled(Array.from({ length: FILES_MAX_PROCESSES + FILES_MAX_WAITING }, start));
+        const start = (signal = controller.signal) => pool.run(ENDLESS, { timeoutMs: 30_000, signal });
+        const accepted = Promise.allSettled(Array.from({ length: FILES_MAX_PROCESSES + FILES_MAX_WAITING }, () => start()));
 
         try {
             expect(await Promise.race([start(), sleep(2_000, 'waits')])).toMatchObject({
                 type: 'failed',
                 message: expect.stringMatching(/try again/),
             });
+            await expect(start(AbortSignal.abort(reason))).rejects.toBe(reason);
         } finally {
-            controller.abort(new Error('cancelled'));
-            await accepted;
+            controller.abort(reason);
         }
+
+        // none of them was refused
+        expect(await accepted).toEqual(Array.from({ length: FILES_MAX_PROCESSES + FILES_MAX_WAITING }, () => ({ status: 'rejected', reason })));
     });
 
     it('starts a waiting command when another one ends, and drops a cancelled one', async () => {
