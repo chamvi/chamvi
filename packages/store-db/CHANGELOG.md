@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.16.0](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.16.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477))
+
+### Features
+
+* add chamvi connections rewrap and fix the leftovers of the roadmap ([#476](https://github.com/chamvi/chamvi/issues/476)) ([49531ae](https://github.com/chamvi/chamvi/commit/49531ae038eb4666b43f2f70d50245f7ad010a99)), refs [#200](https://github.com/chamvi/chamvi/issues/200) [#470](https://github.com/chamvi/chamvi/issues/470) [#471](https://github.com/chamvi/chamvi/issues/471) [#472](https://github.com/chamvi/chamvi/issues/472) [#473](https://github.com/chamvi/chamvi/issues/473) [#474](https://github.com/chamvi/chamvi/issues/474)
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477)) ([1a9d216](https://github.com/chamvi/chamvi/commit/1a9d216bc80a0675ee7f0bfe606b10ceaef443a0)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+
+
+### Bug Fixes
+
+* **core,github:** limit crash recovery and defuse proposal text ([#461](https://github.com/chamvi/chamvi/issues/461)) ([4ec5849](https://github.com/chamvi/chamvi/commit/4ec5849ca9a3beeedb47d545da455b2e333b121f))
+* **store-db:** run the store migrations in the schema of the data source ([#468](https://github.com/chamvi/chamvi/issues/468)) ([275df34](https://github.com/chamvi/chamvi/commit/275df3425078ae664cc95e44c59012f66ca427fa))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/store bumped from ^0.15.0 to ^0.16.0
+  * devDependencies
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/store-memory bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/test-kit bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

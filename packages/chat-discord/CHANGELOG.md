@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.16.0](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.16.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477))
+
+### Features
+
+* add chamvi connections rewrap and fix the leftovers of the roadmap ([#476](https://github.com/chamvi/chamvi/issues/476)) ([49531ae](https://github.com/chamvi/chamvi/commit/49531ae038eb4666b43f2f70d50245f7ad010a99)), refs [#200](https://github.com/chamvi/chamvi/issues/200) [#470](https://github.com/chamvi/chamvi/issues/470) [#471](https://github.com/chamvi/chamvi/issues/471) [#472](https://github.com/chamvi/chamvi/issues/472) [#473](https://github.com/chamvi/chamvi/issues/473) [#474](https://github.com/chamvi/chamvi/issues/474)
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477)) ([1a9d216](https://github.com/chamvi/chamvi/commit/1a9d216bc80a0675ee7f0bfe606b10ceaef443a0)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+
+
+### Bug Fixes
+
+* **chat:** keep retrying a failed session store and Discord login ([#460](https://github.com/chamvi/chamvi/issues/460)) ([8f88a6e](https://github.com/chamvi/chamvi/commit/8f88a6e6b173839a354637c0139524d3f0f61838))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * devDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/channel-cron bumped from ^0.15.0 to ^0.15.1
+    * @chamvi/chat bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/store-memory bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/test-kit bumped from ^0.15.0 to ^0.16.0
+  * peerDependencies
+    * @chamvi/app bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/chat bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

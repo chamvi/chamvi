@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.16.0](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.16.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477))
+
+### Features
+
+* add chamvi connections rewrap and fix the leftovers of the roadmap ([#476](https://github.com/chamvi/chamvi/issues/476)) ([49531ae](https://github.com/chamvi/chamvi/commit/49531ae038eb4666b43f2f70d50245f7ad010a99)), refs [#200](https://github.com/chamvi/chamvi/issues/200) [#470](https://github.com/chamvi/chamvi/issues/470) [#471](https://github.com/chamvi/chamvi/issues/471) [#472](https://github.com/chamvi/chamvi/issues/472) [#473](https://github.com/chamvi/chamvi/issues/473) [#474](https://github.com/chamvi/chamvi/issues/474)
+* change the models and limits of agents at runtime ([#477](https://github.com/chamvi/chamvi/issues/477)) ([1a9d216](https://github.com/chamvi/chamvi/commit/1a9d216bc80a0675ee7f0bfe606b10ceaef443a0)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+* **core:** survive stalled, invalid and overflowing model calls ([#462](https://github.com/chamvi/chamvi/issues/462)) ([d64884f](https://github.com/chamvi/chamvi/commit/d64884f27bd8edd90a275ab2709765537336d52f))
+* **ui:** show and change the models and limits of agents in the dashboard ([#478](https://github.com/chamvi/chamvi/issues/478)) ([941b39f](https://github.com/chamvi/chamvi/commit/941b39fe2e2cccf2737955a79b545289eaa71ee6)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+
+
+### Bug Fixes
+
+* **core,github:** limit crash recovery and defuse proposal text ([#461](https://github.com/chamvi/chamvi/issues/461)) ([4ec5849](https://github.com/chamvi/chamvi/commit/4ec5849ca9a3beeedb47d545da455b2e333b121f))
+* **core:** cover the check of a stored answer with the run's timeout ([#466](https://github.com/chamvi/chamvi/issues/466)) ([dec5b71](https://github.com/chamvi/chamvi/commit/dec5b7181ce17cd57c068c81a5009646f40e057d))
+* **core:** settle a stored final answer instead of repeating its model call ([#464](https://github.com/chamvi/chamvi/issues/464)) ([905622f](https://github.com/chamvi/chamvi/commit/905622fb430f9be3ea05a963244080ffec8dd794))
+* **store-db:** run the store migrations in the schema of the data source ([#468](https://github.com/chamvi/chamvi/issues/468)) ([275df34](https://github.com/chamvi/chamvi/commit/275df3425078ae664cc95e44c59012f66ca427fa))
+
+
+### Dependencies
+
+* The following workspace dependencies were updated
+  * dependencies
+    * @chamvi/access bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/core-kit bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/errors bumped from ^0.15.0 to ^0.16.0
+    * @chamvi/store bumped from ^0.15.0 to ^0.16.0
+  * devDependencies
+    * @chamvi/store-memory bumped from ^0.15.0 to ^0.16.0
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 

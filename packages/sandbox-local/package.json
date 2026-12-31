@@ -1,6 +1,6 @@
 {
     "name": "@chamvi/sandbox-local",
-    "version": "0.15.0",
+    "version": "0.15.1",
     "type": "module",
     "description": "Local sandbox provider for chamvi: workspaces in a temporary directory, no isolation.",
     "author": {
@@ -51,14 +51,14 @@
         "smob": "^1.6.2"
     },
     "devDependencies": {
-        "@chamvi/core": "^0.15.0",
-        "@chamvi/errors": "^0.15.0",
-        "@chamvi/sandbox": "^0.15.0",
-        "@chamvi/test-kit": "^0.15.0"
+        "@chamvi/core": "^0.16.0",
+        "@chamvi/errors": "^0.16.0",
+        "@chamvi/sandbox": "^0.15.1",
+        "@chamvi/test-kit": "^0.16.0"
     },
     "peerDependencies": {
-        "@chamvi/core": "^0.15.0",
-        "@chamvi/errors": "^0.15.0",
-        "@chamvi/sandbox": "^0.15.0"
+        "@chamvi/core": "^0.16.0",
+        "@chamvi/errors": "^0.16.0",
+        "@chamvi/sandbox": "^0.15.1"
     }
 }

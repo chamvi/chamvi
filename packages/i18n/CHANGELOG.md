@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/chamvi/chamvi/compare/v0.15.0...v0.15.1) (2026-12-31)
+
+
+### Features
+
+* **ui:** show and change the models and limits of agents in the dashboard ([#478](https://github.com/chamvi/chamvi/issues/478)) ([941b39f](https://github.com/chamvi/chamvi/commit/941b39fe2e2cccf2737955a79b545289eaa71ee6)), refs [#200](https://github.com/chamvi/chamvi/issues/200)
+
 ## [0.15.0](https://github.com/chamvi/chamvi/compare/v0.14.1...v0.15.0) (2026-12-28)
 
 
