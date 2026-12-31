@@ -140,6 +140,12 @@ class Engine {
 
 <<< ../../../core/src/run/types.ts{ts}
 
+```ts
+function reportUsage(ctx: Pick<ToolContext, 'run'>, usage: Usage): void;
+```
+
+`reportUsage()` adds tokens a tool spent on models outside the run's own calls to `run.usage`, so `budget.maxTokens` and the dashboard include them. It throws `InvalidRunStateError` outside an executing tool call of the run.
+
 The records `Run`, `RunStatusLiteral`, `WaitPoint`, `Usage`, `Budget`, `Step` and `Checkpoint`, from `@chamvi/core-kit`:
 
 <<< ../../../core-kit/src/domains/run/types.ts{ts}

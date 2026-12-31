@@ -203,3 +203,7 @@ Checked 2026-12-25 against this file's contract map, not a template checkout: no
 ## Agent settings and stored model providers (unreleased)
 
 Checked 2026-12-31 against this file's contract map, not a template checkout: no CLI argument, exit code, signal, env name or default, port, probe, image or sandbox RBAC changes, so the template needs no change. New routes under `basePath` (`/agents/:name/settings`, `/models`), one permission (`chamvi_agent_write`) and one store migration, run like any other. An agent without a model or with an unknown provider no longer fails the start on a database; `chamvi start --check` still exits 2 for it.
+
+## Model gateway contract check (2026-12-31, unreleased)
+
+Checked against this file's contract map only. `@chamvi/model-gateway` and `@chamvi/coding-claude-code` are optional packages: no change of the template is needed. New optional variable `MODEL_GATEWAY_URL` (only with `modelGatewayModule()`) and image `ghcr.io/chamvi/sandbox-claude-code`. Downstream action after the release: a README note.

@@ -34,6 +34,10 @@ An agent's model and limits and the model providers can be changed at run time, 
 - A provider key or header with a line break or another character no header can carry fails the start.
 - An account named `model-provider-<name>` belongs to that type.
 
+### Claude Code as a coding backend
+
+`coding_task` hands a whole task to Claude Code in the run's workspace, and `modelGatewayModule()` gives it a model without the provider key. Both are optional, see [Claude Code](/guide/claude-code). An own `ICodingBackend` gets the tool context as `task.context`.
+
 ### Stored connections can move to a new encryption key
 
 `chamvi connections rewrap` moves every stored connection to the first key of `ENCRYPTION_KEYS`, so an older key can be removed. See [Encryption keys](/deployment/replicas#encryption-keys). An own `IKeyring` needs `wrap(key, context)`, an own `IConnectionService` needs `rewrapKey(name, key, { wrappedKey })`.

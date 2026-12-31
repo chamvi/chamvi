@@ -12,7 +12,12 @@ import {
     createKeyring,
     defineModelAgent,
 } from '@chamvi/core';
-import type { ActorContext, ConnectionConfigUpdate, IDestinationGuard } from '@chamvi/core';
+import type {
+    ActorContext,
+    ConnectionConfigUpdate,
+    IDestinationGuard,
+    ModelUpstream,
+} from '@chamvi/core';
 import { MemoryRegistry } from '@chamvi/store-memory';
 import { ControllableClock, textModel } from '@chamvi/test-kit';
 import { customProvider } from 'ai';
@@ -142,6 +147,7 @@ async function start(options: StartOptions = {}) {
         engine,
         configs,
         models: container.resolve(AppToken.MODELS),
+        upstream: container.resolve(AppToken.MODEL_UPSTREAM),
         inventory: () => container.resolve(HTTP_MODELS).providers(),
         service: engine.connectionConfigService!,
         reload: () => type().reload!(new AbortController().signal),
@@ -631,5 +637,103 @@ describe('a provider another replica stored', () => {
 
         expect((await app.run()).error?.message).toContain('"team", which is not configured');
         expect(app.logger.entries.filter(({ msg }) => msg === 'model provider refresh failed')).toHaveLength(1);
+    });
+});
+
+describe('the upstream of a provider', () => {
+    const send = async (upstream: ModelUpstream) => upstream.send('/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer of the caller' },
+        body: '{"model":"m"}',
+    });
+
+    it('adds the key of a stored provider, saved after the start too', async () => {
+        const app = await start();
+
+        await app.store('team');
+
+        const upstream = await app.upstream('team');
+
+        expect(upstream.type).toBe('openai-compatible');
+        expect((await send(upstream)).status).toBe(200);
+        expect(endpoint.requests).toMatchObject([{
+            path: '/v1/messages', 
+            headers: { authorization: `Bearer ${KEY}` }, 
+            model: 'm', 
+        }]);
+    });
+
+    it('adds the key and the headers of a declared provider, in the way of its type', async () => {
+        const app = await start({
+            providers: {
+                claude: {
+                    type: 'anthropic',
+                    apiKey: KEY,
+                    baseURL: endpoint.url,
+                    headers: { 'x-team': 'ops' },
+                },
+            },
+        });
+
+        await send(await app.upstream('claude'));
+
+        expect(endpoint.requests[0]!.headers).toMatchObject({ 'x-api-key': KEY, 'x-team': 'ops' });
+    });
+
+    it('names neither the key nor the base URL in a refused answer, and follows no redirect', async () => {
+        const app = await start({
+            providers: {
+                local: {
+                    type: 'openai-compatible', 
+                    apiKey: KEY, 
+                    baseURL: endpoint.url, 
+                }, 
+            }, 
+        });
+        const upstream = await app.upstream('local');
+
+        endpoint.status = 400;
+        endpoint.echo = true;
+
+        const refused = await upstream.send('/messages', {
+            method: 'POST', 
+            headers: { 'x-auth': `at ${endpoint.url}` }, 
+            body: '{}', 
+        });
+
+        expect((await refused.json()).error.message).toBe('refused Bearer [redacted] at [redacted]');
+
+        endpoint.redirect = 'http://127.0.0.1:1/elsewhere';
+        expect((await send(upstream)).status).toBe(307);
+    });
+
+    it('goes through the destination guard for a stored provider', async () => {
+        const guard = createDestinationGuard({ lookup: async () => [{ address: '10.0.0.5', family: 4 }] });
+        const app = await start({ env: {}, guard });
+
+        await app.store('team', provider({ baseUrl: 'https://llm.internal/v1' }));
+
+        await expect((async () => send(await app.upstream('team')))()).rejects.toThrow('is not a public address');
+    });
+
+    it('is refused for an unknown provider, one given as an object and a stored one with a problem', async () => {
+        const app = await start();
+
+        await app.store('gpt', { settings: { type: 'openai' }, secrets: { set: { apiKey: KEY } } });
+        await app.reload();
+
+        await expect(app.upstream('code')).rejects.toThrow('is given as an object in code');
+        await expect(app.upstream('gpt')).rejects.toThrow('cannot be used: Provider type "openai" needs package');
+
+        let refusal: string | undefined;
+
+        app.upstream('nobody').catch((error: Error) => {
+            refusal = error.message;
+        });
+
+        await vi.waitFor(() => {
+            app.clock.advance(60_000);
+            expect(refusal).toBe('The provider "nobody" is not configured.');
+        });
     });
 });

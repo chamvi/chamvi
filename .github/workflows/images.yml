@@ -77,6 +77,52 @@ jobs:
                   registryTag: ${{ steps.tags.outputs.list }}
                   platforms: linux/amd64,linux/arm64
 
+    # sandbox-dev plus the pinned CLI, so it follows that image
+    sandbox-claude-code:
+        name: sandbox-claude-code
+        needs: sandbox-dev
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v7
+
+            - name: Smoke test
+              run: |
+                  set -eu
+                  IMAGE=sandbox-claude-code:smoke
+                  docker build --pull -t "$IMAGE" images/sandbox-claude-code
+                  VERSION=$(sed -n 's/^ARG CLAUDE_VERSION=//p' images/sandbox-claude-code/Dockerfile)
+                  # as root with the providers' capability set, and in the hardened mode
+                  docker run --rm --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER --cap-add FSETID \
+                      --cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true -e HOME=/home/sandbox "$IMAGE" \
+                      claude --version | grep -q "^$VERSION "
+                  docker run --rm --user 1000:1000 --read-only --tmpfs /tmp -v /home/sandbox -e HOME=/home/sandbox "$IMAGE" \
+                      claude --version | grep -q "^$VERSION "
+                  test "$(docker run --rm "$IMAGE" printenv DISABLE_AUTOUPDATER)" = "1"
+                  echo 'smoke ok'
+
+            # <version>-<short sha> only for the push of a commit, as for sandbox-dev
+            - name: Tags
+              id: tags
+              run: |
+                  VERSION=$(sed -n 's/^ARG CLAUDE_VERSION=//p' images/sandbox-claude-code/Dockerfile)
+                  {
+                      echo 'list<<TAGS'
+                      echo 'trixie'
+                      echo "$VERSION"
+                      if [ "$GITHUB_EVENT_NAME" = 'push' ]; then echo "$VERSION-$(git rev-parse --short HEAD)"; fi
+                      echo 'TAGS'
+                  } >> "$GITHUB_OUTPUT"
+
+            - name: Publish
+              if: github.event_name != 'pull_request'
+              uses: tada5hi/craneship@v4
+              with:
+                  dockerFilePath: images/sandbox-claude-code
+                  registryRepository: chamvi/sandbox-claude-code
+                  registryTag: ${{ steps.tags.outputs.list }}
+                  platforms: linux/amd64,linux/arm64
+
     # deprecated: replaced by sandbox-dev, kept building for one release
     node:
         name: node

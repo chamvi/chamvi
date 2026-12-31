@@ -122,23 +122,25 @@ Every tool takes an optional `workspace` id (from `create_workspace`). Omitted, 
 
 ## Coding backends
 
-`ICodingBackend` is the contract for something that solves a coding task in a workspace with its own tool loop (Claude Code, or these tools in a nested agent):
+`codingTaskTools(workspaces, backend)` returns the tool `coding_task`: `{ task, workspace? }` hands a whole task to a backend that solves it in the workspace with its own tool loop, and returns `{ status, summary, diff }`. [`@chamvi/coding-claude-code`](../coding-claude-code) runs Claude Code; the contract is small:
 
 ```ts
 interface ICodingBackend {
     code(task: CodingTask): Promise<CodingResult>;
 }
-// CodingTask: { workspace, task, budget?: { maxSteps?, maxTokens?, timeoutMs? }, signal? }
+// CodingTask: { workspace, task, context, budget?: { maxSteps?, maxTokens?, timeoutMs? }, signal? }
 // CodingResult: { status: 'done' | 'stuck', summary, diff }
 ```
 
-The package ships the contract only; backends are planned.
+The result taints the run, like that of every tool here. `coding_task` is no effect tool either: a crash during it repeats the task on the workspace as it is then. A backend builds `diff` with `workspaceDiff(workspace, { signal })`: everything since the checkout, commits and untracked files included, a long one cut like the output of `bash` with the whole of it in a log.
 
 ## API
 
 | Export | Kind | Purpose |
 |---|---|---|
 | `codingTools` | function | The coding tools over a workspace manager |
+| `codingTaskTools` | function | `coding_task` over a workspace manager and a coding backend |
+| `workspaceDiff` | function | The diff of a workspace since its checkout, bounded |
 | `READ_MAX_LINES`, `READ_MAX_CHARS` | constant | `2_000`, `65_536` |
 | `SEARCH_MAX_RESULTS`, `LIST_MAX_RESULTS` | constant | `500`, `5_000` |
 | `LINE_MAX_CHARS` | constant | `500` |

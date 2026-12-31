@@ -57,7 +57,7 @@ function reportError(result: ExecResult): SandboxError {
 }
 
 /** Runs one foreground command and reads its report (again, after a timeout killed the script). */
-async function runCommand(
+export async function runCommand(
     workspace: IWorkspace,
     input: {
         command: string;

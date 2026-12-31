@@ -25,6 +25,7 @@ import { HTTP_MODELS, describeModels } from '../../models/inventory.ts';
 import { ModelProviderBuilder } from '../../models/provider.ts';
 import { createModelResolver } from '../../models/resolver.ts';
 import { readModelSettings } from '../../models/settings/index.ts';
+import { createModelUpstreamResolver } from '../../models/upstream.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
 import { remainingDrainMs } from '../../module/drain.ts';
 import { modelIssuesOf, resolveConnectionConfigService, runHooks } from '../../module/helpers/index.ts';
@@ -126,6 +127,7 @@ export class EngineModule implements IModule {
         this.models = resolver;
         // the resolver other modules resolve model strings through (embedding models included)
         container.register(AppToken.MODELS, { useValue: this.models });
+        container.register(AppToken.MODEL_UPSTREAM, { useValue: createModelUpstreamResolver(settings, context.models ?? {}, stored) });
         container.register(HTTP_MODELS, { useValue: describeModels(settings, context.models ?? {}, resolver, stored) });
     }
 

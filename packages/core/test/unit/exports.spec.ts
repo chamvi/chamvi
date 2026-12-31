@@ -281,6 +281,7 @@ describe('public api', () => {
         'checkAgentModel',
         'resolveContextWindow',
         'resolveModel',
+        'reportUsage',
         'extract',
         'agentChannel',
         'dispatch',

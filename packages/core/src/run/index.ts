@@ -8,3 +8,4 @@
 export { waitIdOf } from './helpers.ts';
 export * from './service.ts';
 export type * from './types.ts';
+export { reportUsage } from './usage.ts';

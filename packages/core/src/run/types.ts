@@ -24,6 +24,8 @@ export type RunContext = {
     trigger: TriggerEnvelope;
     /** Aborts on cancel, drain, a lost lease or the run timeout, and once the execution has ended. */
     signal: AbortSignal;
+    /** When the run timeout ends this execution; absent without a timeout. */
+    expiresAt?: Date;
 };
 
 export type RunServiceContext = {

@@ -57,6 +57,7 @@ export const AppToken = {
     DESTINATION_GUARD: token('DESTINATION_GUARD'),
     ENGINE: token('ENGINE'),
     MODELS: token('MODELS'),
+    MODEL_UPSTREAM: token('MODEL_UPSTREAM'),
     PEERS: token('PEERS'),
     SHUTDOWN: token('SHUTDOWN'),
     SERVER: token('SERVER'),

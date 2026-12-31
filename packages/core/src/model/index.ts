@@ -10,5 +10,7 @@ export type {
     IModelResolver,
     ModelCheckOptions,
     ModelRef,
+    ModelUpstream,
+    ModelUpstreamResolver,
     TranscriptionModelRef,
 } from './types.ts';

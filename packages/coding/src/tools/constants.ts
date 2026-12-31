@@ -468,3 +468,6 @@ export const GREP_SCRIPT = [
 
 /** How every provider's `readFile`/`readBytes` names a missing file (a `SandboxError`). */
 export const FILE_NOT_FOUND = 'file not found: ';
+
+/** git's id of a tree without files: the base of a workspace that was not checked out from a repository. */
+export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
