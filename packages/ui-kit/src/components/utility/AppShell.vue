@@ -15,7 +15,7 @@ import {
     TranslatorTranslationEntityKey,
     TranslatorTranslationNamespace,
 } from '@chamvi/i18n';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import type { MeWire } from '@chamvi/http-kit';
 import { useAppContext } from '../../core/context/module.ts';
 import BrandLogo from './BrandLogo.vue';
@@ -35,12 +35,25 @@ const props = defineProps<{
     onSignOut?: () => void;
 }>();
 
-const { config, session } = useAppContext();
+const {
+    config,
+    models,
+    session,
+} = useAppContext();
 const {
     pages,
     types,
     connections,
 } = useUiPages();
+
+// the models concern every agent, and the permission check only says that a grant exists, also one for a
+// single agent: so GET /models is asked; one that failed again with the next answer of the check
+watch(session.permissions, () => {
+    if (session.allowed(Permission.AGENT_WRITE) && !models.view.value) {
+        void models.refresh();
+    }
+}, { immediate: true });
+
 const { host } = globalThis.location;
 const colorMode = useColorMode();
 
@@ -50,6 +63,7 @@ const entities = useTranslationsForNamespace(TranslatorTranslationNamespace.ENTI
     { key: TranslatorTranslationEntityKey.RUN },
     { key: TranslatorTranslationEntityKey.APPROVAL },
     { key: TranslatorTranslationEntityKey.SCHEDULE },
+    { key: TranslatorTranslationEntityKey.MODEL },
     { key: TranslatorTranslationEntityKey.COMPONENT },
     { key: TranslatorTranslationEntityKey.CONNECTION },
 ]);
@@ -90,6 +104,11 @@ const items: ReadonlyArray<{
         icon: 'schedules',
     },
     {
+        key: 'models',
+        label: () => entities.model,
+        icon: 'models',
+    },
+    {
         key: 'components',
         label: () => entities.component,
         icon: 'components',
@@ -101,10 +120,14 @@ const items: ReadonlyArray<{
     },
 ];
 
-// connections show only when the app exposes one this principal may read, components only to a principal allowed to list them
+// connections show only when the app exposes one this principal may read, models and components only to a principal allowed to list them
 const visible = computed(() => items.filter((item) => {
     if (item.key === 'connections') {
         return connections.value.length > 0;
+    }
+
+    if (item.key === 'models') {
+        return models.view.value !== undefined && session.allowed(Permission.AGENT_WRITE);
     }
 
     if (item.key === 'components') {

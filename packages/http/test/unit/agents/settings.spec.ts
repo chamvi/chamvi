@@ -100,6 +100,26 @@ describe('GET /agents/{name}/settings', () => {
         expect(settingOf(body, 'model')).not.toHaveProperty('object');
     });
 
+    it('is what GET /agents says of the model: a label, and what a stored one replaces', async () => {
+        const { app } = createModelTestApp();
+        const modelOf = async (name: string) => (await (await call(app, 'GET', '/agents', { token: ADMIN_TOKEN })).json())
+            .data.find((agent: { name: string }) => agent.name === name).model;
+        const label = settingOf(await read(app, 'vault'), 'model')!.value;
+
+        expect(await modelOf('vault')).toEqual({
+            ref: label,
+            object: true,
+            source: 'code',
+        });
+        expect(await modelOf('ops')).toEqual({ ref: 'team/default', source: 'default' });
+        await change(app, [{ name: 'model', value: 'team/m' }], 'vault');
+        expect(await modelOf('vault')).toEqual({
+            ref: 'team/m',
+            source: 'setting',
+            overridden: label,
+        });
+    });
+
     it('is a 404 for an unknown agent, the name of the default included', async () => {
         const { app } = createModelTestApp();
 

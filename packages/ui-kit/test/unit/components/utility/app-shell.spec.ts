@@ -64,6 +64,8 @@ type World = {
     principal?: Partial<MeWire>;
     connections?: ConnectionWire[];
     pages?: unknown[];
+    /** Answers `GET /models`. */
+    models?: () => Response;
     current?: string;
     navigate?: (path: string) => void;
     accounts?: () => unknown;
@@ -88,6 +90,14 @@ function clientOf(world: World): IClient {
 
         if (url === '/ui-pages') {
             return json({ data: world.pages ?? [MAIL_PAGE] });
+        }
+
+        if (url === '/models') {
+            return world.models?.() ?? json({
+                providers: [],
+                default: {},
+                agents: [],
+            });
         }
 
         if (url === '/connection-types') {
@@ -212,9 +222,25 @@ describe('AppShell', () => {
         });
         const labels = [...root.querySelectorAll('a.ch-nav-item')].map((link) => link.textContent?.trim());
 
-        expect(labels).toEqual(['Agents', 'Runs', 'Approvals', 'Schedules', 'Components', 'Connections', 'Mail']);
+        expect(labels).toEqual(['Agents', 'Runs', 'Approvals', 'Schedules', 'Models', 'Components', 'Connections', 'Mail']);
         expect(root.querySelector('a[data-nav="agents"]')?.getAttribute('href')).toBe('/ui/agents');
         expect(root.querySelector('a[data-nav="components"]')?.getAttribute('href')).toBe('/ui/components');
+    });
+
+    it('hides the models item when the permission is for single agents only: GET /models refuses', async () => {
+        const models = vi.fn(() => json({ code: 'forbidden', message: 'no' }, 403));
+        const root = await mountShell({ allowed: [Permission.AGENT_WRITE], models });
+
+        expect(root.querySelector('a[data-nav="models"]')).toBeNull();
+        expect(models).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for the models only with chamvi_agent_write', async () => {
+        const models = vi.fn(() => json({}));
+        const root = await mountShell({ allowed: ALL.filter((name) => name !== Permission.AGENT_WRITE), models });
+
+        expect(root.querySelector('a[data-nav="models"]')).toBeNull();
+        expect(models).not.toHaveBeenCalled();
     });
 
     it('hides the components item from a session not allowed chamvi_component_read', async () => {

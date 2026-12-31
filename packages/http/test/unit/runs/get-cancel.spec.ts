@@ -15,6 +15,7 @@ import {
     restricted,
     tokenFor,
 } from '../../utils/app.ts';
+import { createModelTestApp } from '../../utils/models.ts';
 
 async function start(app: ReturnType<typeof createRunTestApp>['app'], agent: string): Promise<string> {
     const response = await call(app, 'POST', `/agents/${agent}/runs`, { token: ADMIN_TOKEN });
@@ -40,6 +41,61 @@ describe('GET /runs/:id', () => {
         expect(body.steps.length).toBeGreaterThan(0);
         expect(body).not.toHaveProperty('claim');
         await engine.drain();
+    });
+
+    it('carries the limits the run is bounded by, whatever was stored since it started', async () => {
+        const {
+            app,
+            engine,
+            settings,
+        } = createModelTestApp();
+        const run = async (agent: string) => {
+            const { runId } = await engine.dispatch({
+                agent,
+                channel: 'http',
+                trigger: 'http',
+                payload: {},
+            });
+
+            await engine.idle();
+
+            return runId;
+        };
+        const budgetOf = async (runId: string) => (await (await call(app, 'GET', `/runs/${runId}`, { token: ADMIN_TOKEN })).json()).budget;
+
+        await engine.start();
+
+        const before = await run('ops');
+
+        await settings.save('ops', [{ name: 'maxSteps', value: 9 }, { name: 'maxTokens', value: 500 }]);
+
+        const after = await run('ops');
+
+        await settings.save('ops', (await settings.find('ops')).map(({ name, revision }) => ({
+            name,
+            value: null,
+            revision,
+        })));
+
+        expect(await budgetOf(before)).toEqual({ maxSteps: 5, timeoutMs: 900_000 });
+        expect(await budgetOf(after)).toEqual({
+            maxSteps: 9,
+            maxTokens: 500,
+            timeoutMs: 900_000,
+        });
+        await engine.drain();
+    });
+
+    it('carries no limits before the run started, as a setting may still change them', async () => {
+        const { app, engine } = createModelTestApp();
+        const { runId } = await engine.dispatch({
+            agent: 'ops',
+            channel: 'http',
+            trigger: 'http',
+            payload: {},
+        });
+
+        expect(await (await call(app, 'GET', `/runs/${runId}`, { token: ADMIN_TOKEN })).json()).not.toHaveProperty('budget');
     });
 
     it('answers 404 for a missing run', async () => {

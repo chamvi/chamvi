@@ -29,6 +29,15 @@ A run takes the stored settings when it starts and keeps them, also over an appr
 
 A model that came from the code or the default is not kept in the run: a waiting run follows a deploy that changes it.
 
+## In the dashboard
+
+The [dashboard](/guide/ui) changes settings in two places:
+
+- **Models** in the sidebar lists the default model, every agent with the model of its next run, and the providers. **Change** sets a model; for a model that was set here, the same dialog goes back to the one from code or the default. **Add provider** stores a [provider](#providers), a stored one opens with its name. Needs `chamvi_agent_write` for every agent.
+- **Settings** on an agent's page holds the model and the limits of this agent. Each value shows where it comes from (`overridden`, `from code`, `default`) and what it replaces. **Reset** takes effect with **Save**; an empty limit that shows `no limit` has none. Needs `chamvi_agent_write` for this agent only.
+
+If somebody else saved the same setting while you were typing, the page keeps your text, shows the stored value next to it and saves on the second try. A value equal to the one in effect is not stored, so the agent keeps following its code or the default. Settings of an agent the app does not register are listed on the Models page as `not registered` and can be reset there.
+
 ## Over the API
 
 `GET /agents/:name/settings` answers what applies and why:

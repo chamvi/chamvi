@@ -221,7 +221,7 @@ describe('uiKitTheme', () => {
               "trigger": "",
             },
             "alertDialogPrimary": {
-              "action": "bg-primary-600 hover:bg-primary-700",
+              "action": "bg-primary-600 text-on-primary hover:bg-primary-700",
             },
             "formDateRange": {
               "field": "",

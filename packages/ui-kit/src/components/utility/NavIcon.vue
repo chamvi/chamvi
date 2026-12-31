@@ -67,6 +67,15 @@ defineProps<{ name: IconName }>();
             />
             <path d="M8 4.5V8l2.5 1.5" />
         </template>
+        <template v-else-if="name === 'models'">
+            <rect
+                x="4"
+                y="4"
+                width="8"
+                height="8"
+            />
+            <path d="M6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2" />
+        </template>
         <template v-else-if="name === 'sun'">
             <circle
                 cx="8"

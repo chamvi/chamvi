@@ -9,6 +9,7 @@ import type { App, Component } from 'vue';
 import ConnectionPanel from './components/entities/connection/ConnectionPanel.vue';
 import StatusBadge from './components/entities/connection/StatusBadge.vue';
 import { APP_CONTEXT } from './core/context/constants.ts';
+import { createModelsState } from './core/models/module.ts';
 import BrandLogo from './components/utility/BrandLogo.vue';
 import NavIcon from './components/utility/NavIcon.vue';
 import StatusChip from './components/utility/StatusChip.vue';
@@ -41,7 +42,7 @@ export function installComponents(app: App, input?: boolean | string[]): void {
  */
 export function install(app: App, options: UiKitOptions = {}): void {
     if (options.context) {
-        app.provide(APP_CONTEXT, options.context);
+        app.provide(APP_CONTEXT, { ...options.context, models: createModelsState(options.context) });
     }
 
     installComponents(app, options.components);

@@ -9,7 +9,7 @@ import { provideAlertDialogManager, provideToastManager } from '@vuecs/overlays'
 import { createApp } from 'vue';
 import type { Component } from 'vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { APP_CONTEXT, DEV_CONFIG, installVuecs } from '@chamvi/ui-kit';
+import { DEV_CONFIG, install, installVuecs } from '@chamvi/ui-kit';
 import type { AppContext, UiConfig } from '@chamvi/ui-kit';
 import type { IClient } from '@chamvi/http-kit';
 import { RouteName } from '../../app/router/constants.ts';
@@ -40,6 +40,9 @@ export async function mountView(view: Component, input: {
     const routes = [
         { path: '/agents', name: RouteName.AGENTS },
         { path: '/agents/:name', name: RouteName.AGENT },
+        { path: '/agents/:name/settings', name: RouteName.AGENT_SETTINGS },
+        { path: '/models', name: RouteName.MODELS },
+        { path: '/models/providers/:name?', name: RouteName.PROVIDER },
         { path: '/runs', name: RouteName.RUNS },
         { path: '/runs/:id', name: RouteName.RUN },
         { path: '/approvals', name: RouteName.APPROVALS },
@@ -70,16 +73,18 @@ export async function mountView(view: Component, input: {
     host.use(router);
     installVuecs(host);
     // App.vue's providers hold these queues; the confirmation is answered by the test
-    provideToastManager(undefined, host);
 
+    const toasts = provideToastManager(undefined, host);
     const dialogs = provideAlertDialogManager(undefined, host);
 
-    host.provide(APP_CONTEXT, {
-        config: { ...DEV_CONFIG, ...input.config },
-        client: input.client,
-        session: { ...sessionOf(input.names), ...input.session },
-        storage: sessionStorage,
-    } as unknown as AppContext);
+    install(host, {
+        context: {
+            config: { ...DEV_CONFIG, ...input.config },
+            client: input.client,
+            session: { ...sessionOf(input.names), ...input.session } as unknown as AppContext['session'],
+            storage: sessionStorage,
+        },
+    });
     host.mount(root);
     await settle();
 
@@ -88,6 +93,7 @@ export async function mountView(view: Component, input: {
         router,
         /** Answers the open confirmation dialog. */
         confirm: (value: boolean) => dialogs.settle(value),
+        toasts: () => toasts.entries.value.map((toast) => toast.title),
         testId: (id: string) => root.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`),
         unmount: () => {
             host.unmount();

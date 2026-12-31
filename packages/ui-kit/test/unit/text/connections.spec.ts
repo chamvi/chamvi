@@ -917,6 +917,7 @@ describe('the rendered text of ConnectionsPage', () => {
           Runs
           Approvals
           Schedules
+          Models
           Components
           localhost:3000
           PE
@@ -999,6 +1000,7 @@ describe('the rendered text of ConnectionsPage', () => {
           Runs
           Approvals
           Schedules
+          Models
           Components
           Connections
           localhost:3000

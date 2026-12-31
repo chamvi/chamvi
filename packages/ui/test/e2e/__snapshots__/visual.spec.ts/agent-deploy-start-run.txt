@@ -5,6 +5,7 @@ Runs
 Approvals
 1
 Schedules
+Models
 Components
 Connections
 Connect
@@ -17,7 +18,11 @@ agents / deploy
 deploy
 Start run
 View all runs
+Settings
 http
+model
+mock-provider/mock-model-id
+from code
 max steps
 20
 timeout

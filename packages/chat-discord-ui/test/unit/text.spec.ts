@@ -18,7 +18,7 @@ import {
 import { createApp, shallowRef } from 'vue';
 import type { App } from 'vue';
 import { Client } from '@chamvi/http-kit';
-import { APP_CONTEXT, installVuecs } from '@chamvi/ui-kit';
+import { install, installVuecs } from '@chamvi/ui-kit';
 import type { AppContext } from '@chamvi/ui-kit';
 import Page from '../../app/App.vue';
 import { MODULE_TOKEN } from '../utils/constants.ts';
@@ -106,37 +106,39 @@ async function mount(): Promise<HTMLElement> {
 
     installVuecs(app);
 
-    app.provide(APP_CONTEXT, {
-        config: {
-            apiBase: '',
-            uiBase: '/ui',
-            auth: { tokens: true },
-        },
-        // every request of the page goes to the real app
-        client: new Client({
-            baseURL: '',
-            transport: {
-                dispatch: async (request) => {
-                    pending++;
-
-                    try {
-                        return await call(
-                            request.method ?? 'GET',
-                            request.url,
-                            typeof request.body === 'string' ? request.body : undefined,
-                        );
-                    } finally {
-                        pending--;
-                    }
-                },
+    install(app, {
+        context: {
+            config: {
+                apiBase: '',
+                uiBase: '/ui',
+                auth: { tokens: true },
             },
-        }),
-        session: {
-            principal: shallowRef({ id: 'ops', kind: 'token' }),
-            permissions: shallowRef(new Set(permissions)),
-            allowed: (name: string) => permissions.includes(name),
-        },
-    } as unknown as AppContext);
+            // every request of the page goes to the real app
+            client: new Client({
+                baseURL: '',
+                transport: {
+                    dispatch: async (request) => {
+                        pending++;
+
+                        try {
+                            return await call(
+                                request.method ?? 'GET',
+                                request.url,
+                                typeof request.body === 'string' ? request.body : undefined,
+                            );
+                        } finally {
+                            pending--;
+                        }
+                    },
+                },
+            }),
+            session: {
+                principal: shallowRef({ id: 'ops', kind: 'token' }),
+                permissions: shallowRef(new Set(permissions)),
+                allowed: (name: string) => permissions.includes(name),
+            },
+        } as unknown as AppContext,
+    });
     app.mount(root);
     mounted = app;
 

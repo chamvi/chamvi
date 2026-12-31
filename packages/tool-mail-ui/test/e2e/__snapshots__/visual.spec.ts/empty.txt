@@ -4,6 +4,7 @@ Agents
 Runs
 Approvals
 Schedules
+Models
 Components
 Connect
 Mail

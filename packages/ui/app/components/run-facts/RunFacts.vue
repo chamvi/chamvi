@@ -12,6 +12,7 @@ import type { RunWire } from '@chamvi/http-kit';
 import type { DescriptionListItem } from '@vuecs/elements';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
+import { settingLabel, settingText } from '../../agents/settings/helpers.ts';
 import { RouteName } from '../../router/constants.ts';
 import { formatTokens, parentOf, subtreeTotal } from '../../runs/helpers/index.ts';
 
@@ -26,6 +27,7 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.RUN, [
     { key: TranslatorTranslationRunKey.FACT_INVOKER },
     { key: TranslatorTranslationRunKey.FACT_STARTED },
     { key: TranslatorTranslationRunKey.FACT_FINISHED },
+    { key: TranslatorTranslationRunKey.FACT_SETTINGS },
     { key: TranslatorTranslationRunKey.FACT_LIVE },
     { key: TranslatorTranslationRunKey.LIVE_ON },
     { key: TranslatorTranslationRunKey.LIVE_OFF },
@@ -39,6 +41,10 @@ const subtreeText = computed(() => translate({
 }));
 const parent = computed(() => parentOf(props.run, translate));
 const startedAt = computed(() => new Date(props.run.startedAt ?? props.run.createdAt).toLocaleTimeString());
+
+/** The stored settings the run took when it started, not the model it used. */
+const settings = computed(() => Object.entries(props.run.settings ?? {})
+    .map(([name, value]) => `${settingLabel(name, translate)}: ${settingText(name, value, translate)}`));
 
 /** The facts of the run head; a hidden one is left out, its value is the `value-<key>` slot. */
 const facts = computed((): DescriptionListItem[] => [
@@ -69,6 +75,11 @@ const facts = computed((): DescriptionListItem[] => [
         key: 'finished',
         label: t.factFinished,
         hidden: !props.run.finishedAt,
+    },
+    {
+        key: 'settings',
+        label: t.factSettings,
+        hidden: settings.value.length === 0,
     },
     { key: 'live', label: t.factLive },
 ]);
@@ -128,6 +139,18 @@ const facts = computed((): DescriptionListItem[] => [
                 v-if="run.finishedAt"
                 :datetime="run.finishedAt"
             />
+        </template>
+        <template #value-settings>
+            <span
+                class="ch-trigs"
+                data-testid="run-settings"
+            >
+                <span
+                    v-for="text in settings"
+                    :key="text"
+                    class="ch-tag"
+                >{{ text }}</span>
+            </span>
         </template>
         <template #value-live>
             <span data-testid="live">{{ live ? t.liveOn : t.liveOff }}</span>

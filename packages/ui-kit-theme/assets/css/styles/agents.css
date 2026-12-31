@@ -64,7 +64,7 @@
     .ch-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 12px 16px 11px; border-bottom: 1px solid var(--ch-line); }
     .ch-panel-head h3 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
     .ch-panel-head h3 .ch-badge { margin-left: 6px; vertical-align: 1px; }
-    .ch-panel-head a, .ch-panel-head > span { font: 400 12px var(--ch-font-mono); }
+    .ch-panel-head a:not(.ch-btn), .ch-panel-head > span { font: 400 12px var(--ch-font-mono); }
     .ch-panel-head > span { color: var(--ch-muted); }
     .ch-rows { list-style: none; margin: 0; padding: 0; }
     .ch-rows > li + li { border-top: 1px solid var(--ch-line); }
@@ -90,4 +90,25 @@
     .ch-endpoint em { font-style: normal; flex: none; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ch-muted); min-width: 52px; }
     .ch-endpoint code { overflow-wrap: anywhere; min-width: 0; }
     .ch-endpoint .ch-countdown { color: var(--ch-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    /* models and settings */
+    .ch-model-name { font: 500 13px var(--ch-font-mono); color: var(--ch-ink); overflow-wrap: anywhere; }
+    .ch-model-default { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; margin-bottom: 26px; padding: 16px 18px; }
+    .ch-model-default-text { display: grid; gap: 7px; min-width: 0; }
+    .ch-model-input { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; align-items: start; }
+    .ch-model-dialog { display: grid; gap: 14px; }
+    .ch-model-reset { justify-self: start; }
+    .ch-model-table { margin-bottom: 18px; }
+    .ch-settings { display: grid; gap: 14px; max-width: 860px; }
+    .ch-setting { display: grid; grid-template-columns: 200px minmax(0, 1fr) 190px; gap: 10px 22px; align-items: start; padding: 16px 18px; }
+    .ch-setting + .ch-setting { border-top: 1px solid var(--ch-line); }
+    .ch-setting-name { display: grid; gap: 3px; }
+    .ch-setting-name b { font-weight: 500; }
+    .ch-setting-control { display: flex; align-items: center; gap: 8px; }
+    .ch-setting-control .vc-form-input { max-width: 160px; }
+    .ch-setting-source { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; overflow-wrap: anywhere; }
+    .ch-setting-note { width: 100%; }
+    .ch-setting-now { color: var(--ch-wait); font-weight: 500; }
+    .ch-settings-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+    .ch-settings-foot p { flex: 1 1 320px; }
 }

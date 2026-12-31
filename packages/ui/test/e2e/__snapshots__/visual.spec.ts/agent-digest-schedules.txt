@@ -5,6 +5,7 @@ Runs
 Approvals
 1
 Schedules
+Models
 Components
 Connections
 Connect
@@ -16,10 +17,15 @@ token · 15 permissions
 agents / digest
 digest
 View all runs
+Settings
 cron
 0 8 * * 1-5
+model
+team/large
+assigned
+instead of anthropic/claude-sonnet-5-5
 max steps
-20
+30
 timeout
 15 min
 max tokens

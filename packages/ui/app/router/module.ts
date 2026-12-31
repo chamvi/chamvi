@@ -48,6 +48,11 @@ export function createUiRouter(config: UiConfig, guards: NavigationGuard[] = [],
                 component: () => import('../views/AgentView.vue'),
             },
             {
+                path: '/agents/:name/settings',
+                name: RouteName.AGENT_SETTINGS,
+                component: () => import('../views/AgentSettingsView.vue'),
+            },
+            {
                 path: '/runs/:id',
                 name: RouteName.RUN,
                 component: () => import('../views/RunView.vue'),
@@ -61,6 +66,17 @@ export function createUiRouter(config: UiConfig, guards: NavigationGuard[] = [],
                 path: '/schedules',
                 name: RouteName.SCHEDULES,
                 component: () => import('../views/SchedulesView.vue'),
+            },
+            {
+                path: '/models',
+                name: RouteName.MODELS,
+                component: () => import('../views/ModelsView.vue'),
+            },
+            {
+                // without a name: add one
+                path: '/models/providers/:name?',
+                name: RouteName.PROVIDER,
+                component: () => import('../views/ProviderView.vue'),
             },
             {
                 path: '/components',

@@ -17,13 +17,16 @@ describe('the Vue plugin', () => {
         expect(kit.install).toBe(install);
     });
 
-    it('provides the context and registers no component by default', () => {
+    it('provides the context with the models and registers no component by default', () => {
         const app = createApp(Root);
-        const context = { config: { uiBase: '/ui' } } as unknown as AppContext;
+        const context = { config: { uiBase: '/ui' } } as unknown as Omit<AppContext, 'models'>;
 
         app.use(kit, { context });
 
-        expect(app._context.provides[APP_CONTEXT as symbol]).toBe(context);
+        expect(app._context.provides[APP_CONTEXT as symbol]).toEqual({
+            ...context,
+            models: expect.objectContaining({ refresh: expect.any(Function) }),
+        });
         expect(app.component('StatusBadge')).toBeUndefined();
     });
 

@@ -32,6 +32,7 @@
     .ch-tag-effect { color: var(--ch-ok); background: var(--ch-ok-tint); border-color: color-mix(in srgb, var(--ch-ok) 30%, transparent); }
     .ch-tag-error { color: var(--ch-ink); background: var(--ch-fail-tint); border-color: color-mix(in srgb, var(--ch-fail) 35%, transparent); }
     .ch-tag-approve { color: var(--ch-wait); background: var(--ch-wait-tint); border-color: color-mix(in srgb, var(--ch-wait) 32%, transparent); }
+    .ch-tag-set { color: var(--ch-run); background: var(--ch-run-tint); border-color: color-mix(in srgb, var(--ch-run) 32%, transparent); }
     .ch-badge { display: inline-flex; min-width: 19px; height: 19px; padding: 0 6px; align-items: center; justify-content: center; border-radius: var(--ch-radius-sm); background: var(--ch-wait-tint); color: var(--ch-wait); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ch-wait) 40%, transparent); font: 500 11px/1 var(--ch-font-mono); }
     .ch-id { font: 500 13px var(--ch-font-mono); color: var(--ch-accent-text); }
     .ch-hint { font-size: 12.5px; color: var(--ch-muted); }

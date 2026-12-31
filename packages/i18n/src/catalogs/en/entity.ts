@@ -15,6 +15,7 @@ export const TranslatorTranslationEntityEnglish : NamespaceTranslations<`${Trans
     [TranslatorTranslationEntityKey.APPROVAL]: definePlural({ one: 'Approval', other: 'Approvals' }),
     [TranslatorTranslationEntityKey.COMPONENT]: definePlural({ one: 'Component', other: 'Components' }),
     [TranslatorTranslationEntityKey.CONNECTION]: definePlural({ one: 'Connection', other: 'Connections' }),
+    [TranslatorTranslationEntityKey.MODEL]: definePlural({ one: 'Model', other: 'Models' }),
     [TranslatorTranslationEntityKey.RUN]: definePlural({ one: 'Run', other: 'Runs' }),
     [TranslatorTranslationEntityKey.SCHEDULE]: definePlural({ one: 'Schedule', other: 'Schedules' }),
 };

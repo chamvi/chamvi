@@ -8,6 +8,7 @@
 export * from './auth/index.ts';
 export * from './config/index.ts';
 export * from './context/index.ts';
+export type * from './models/index.ts';
 export * from './mount/index.ts';
 export * from './polling/index.ts';
 export * from './translator/index.ts';

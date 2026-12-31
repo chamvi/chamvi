@@ -74,6 +74,7 @@ const ID = '01890000-0000-7000-8000-00000000000a';
 
 const runOf = (overrides: Partial<RunWire> = {}): RunWire => wireRun({
     id: ID,
+    budget: { maxSteps: 20, timeoutMs: 900_000 },
     status: 'completed',
     usage: { inputTokens: 1200, outputTokens: 340 },
     createdAt: at(-30 * MINUTE),
@@ -496,6 +497,13 @@ describe('the rendered text of the run page', () => {
                     depth: 1,
                 },
             },
+            settings: {
+                model: 'team/large',
+                maxTokens: false,
+                timeoutMs: 100_000,
+            },
+            // the limits as the server resolves them from the settings
+            budget: { maxSteps: 20, timeoutMs: 100_000 },
             subtreeUsage: { inputTokens: 3000, outputTokens: 500 },
             taint: { at: '2026-11-28T09:31:00.000Z', source: 'web_fetch' },
         } as Partial<RunWire>);
@@ -524,6 +532,10 @@ describe('the rendered text of the run page', () => {
           <started>
           finished
           20 minutes ago
+          settings
+          Model: team/large
+          Max tokens: no limit
+          Timeout: 100 s
           live
           off
           Steps
@@ -531,7 +543,7 @@ describe('the rendered text of the run page', () => {
           Tokens
           1.2k in · 340 out
           Time
-          10:00 / 15:00
+          10:00 / 1:40
           Steps
           5 done
           in

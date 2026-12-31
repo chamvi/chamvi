@@ -152,7 +152,6 @@ export default function uiKitTheme(): Theme {
                     cancel: drop(['alertDialog', 'classes', 'cancel'], ['text-sm', 'font-medium', 'text-fg']),
                     action: drop(['alertDialog', 'classes', 'action'], ['text-sm', 'font-medium']),
                 },
-                variants: { tone: { primary: { action: drop(['alertDialog', 'variants', 'tone', 'primary', 'action'], ['text-on-primary']) } } },
             },
             toast: {
                 classes: {

@@ -8,7 +8,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { pinRun } from './pins.ts';
-import { settle, signInBeforeLoad } from './visual.ts';
+import { freeze, settle, signInBeforeLoad } from './visual.ts';
 
 /**
  * What a control's look is made of (Chromium reads the `font` shorthand as
@@ -271,6 +271,7 @@ async function readStates(page: Page, control: Control) {
 
 for (const scheme of ['light', 'dark'] as const) {
     test(`control states, ${scheme}`, async ({ page }) => {
+        await page.clock.install();
         await page.emulateMedia({ colorScheme: scheme });
         await signInBeforeLoad(page);
         // more runs than a page holds, so the runs table shows its pager
@@ -287,8 +288,11 @@ for (const scheme of ['light', 'dark'] as const) {
         for (const control of CONTROLS) {
             if (control.path(runId) !== path) {
                 path = control.path(runId);
+                await page.clock.resume();
                 await page.goto(path);
                 await settle(page);
+                // the width of a table column follows its relative times: another one once the run is a minute old
+                await freeze(page);
                 // a transition would leave hover and focus half way when they are read
                 await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
             }

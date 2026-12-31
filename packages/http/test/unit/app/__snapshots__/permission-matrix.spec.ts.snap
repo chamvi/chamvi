@@ -285,6 +285,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -327,6 +328,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -356,6 +358,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -2113,6 +2116,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -2656,6 +2660,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -2698,6 +2703,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -3253,6 +3259,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -6118,6 +6125,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -6160,6 +6168,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -6189,6 +6198,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -6737,6 +6747,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -6779,6 +6790,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -11856,6 +11868,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -11898,6 +11911,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -16948,6 +16962,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -16990,6 +17005,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -17019,6 +17035,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -17570,6 +17587,7 @@ exports[`permission matrix > pins every route's outcome per principal (full) 1`]
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -19329,6 +19347,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -19400,6 +19419,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -21167,6 +21187,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -21709,6 +21730,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -22288,6 +22310,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -25144,6 +25167,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -25215,6 +25239,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -25762,6 +25787,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -30857,6 +30883,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -35930,6 +35957,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -36001,6 +36029,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -36552,6 +36581,7 @@ exports[`permission matrix > pins every route's outcome per principal (listed) 1
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38053,6 +38083,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38071,6 +38102,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38093,6 +38125,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38267,6 +38300,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38325,6 +38359,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38343,6 +38378,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38411,6 +38447,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38610,6 +38647,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38628,6 +38666,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38650,6 +38689,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38718,6 +38758,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -38736,6 +38777,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39150,6 +39192,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39168,6 +39211,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39572,6 +39616,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39590,6 +39635,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39612,6 +39658,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39680,6 +39727,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39832,6 +39880,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -39872,6 +39921,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40045,6 +40095,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40103,6 +40154,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40167,6 +40219,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40366,6 +40419,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40406,6 +40460,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40474,6 +40529,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -40883,6 +40939,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -41283,6 +41340,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -41323,6 +41381,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",
@@ -41391,6 +41450,7 @@ exports[`permission matrix > pins the MCP read and approve tools per principal (
       "keys": [
         "agent",
         "agentPrivate",
+        "budget",
         "createdAt",
         "finishedAt",
         "id",

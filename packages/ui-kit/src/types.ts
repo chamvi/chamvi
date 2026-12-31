@@ -9,7 +9,7 @@ import type { AppContext } from './core/context/types.ts';
 
 export type UiKitOptions = {
     /** Provides the app context to every component (`useAppContext`). */
-    context?: AppContext;
+    context?: Omit<AppContext, 'models'>;
     /** Registers the kit's components globally: all of them, or the named ones. */
     components?: boolean | string[];
 };

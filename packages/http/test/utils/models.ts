@@ -56,7 +56,8 @@ export function createModelTestApp(overrides: TestAppOverrides & { models?: Http
         models: resolver,
         peers: {
             names: () => ['dev'], 
-            has: () => true, 
+            has: () => true,
+            recognize: () => undefined,
             settings: () => ({}), 
         } as unknown as IPeerResolver,
         agents: [

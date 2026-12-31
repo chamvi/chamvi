@@ -44,6 +44,7 @@ const t = useTranslationsForNamespace(TranslatorTranslationNamespace.AGENT, [
     { key: TranslatorTranslationAgentKey.LAST_BEYOND, data: { count: ACTIVITY_LIMIT } },
     { key: TranslatorTranslationAgentKey.NO_RUNS },
     { key: TranslatorTranslationAgentKey.START_FROM_PAGE },
+    { key: TranslatorTranslationAgentKey.FACT_MODEL },
     { key: TranslatorTranslationAgentKey.BUDGET },
     { key: TranslatorTranslationAgentKey.NO_COLLECTIONS },
 ]);
@@ -61,6 +62,12 @@ const budget = computed(() => agentText(TranslatorTranslationAgentKey.BUDGET_SUM
     timeout: formatBudgetTime(props.agent.budget.timeoutMs, translate),
 }));
 const foot = computed((): DescriptionListItem[] => [
+    {
+        key: 'model',
+        label: t.factModel,
+        value: props.agent.model?.ref,
+        hidden: !props.agent.model,
+    },
     {
         key: 'budget',
         label: t.budget,

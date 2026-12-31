@@ -17,9 +17,8 @@ import {
 } from 'vue';
 import { CONNECTION_FORM_ACCOUNT_KEY } from '@chamvi/core-kit';
 import { TranslatorTranslationConnectionKey, TranslatorTranslationNamespace } from '@chamvi/i18n';
-import { asApiError } from '@chamvi/http-kit';
+import { ApiError, asApiError } from '@chamvi/http-kit';
 import type {
-    ApiError,
     ConnectionSettingsWire,
     ConnectionTestWire,
     ConnectionTypeWire,
@@ -249,7 +248,14 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
             definition.value = types.find((type) => type.type === options.type);
 
             if (definition.value && name !== undefined) {
-                view.value = await client.connection.getConfig(name);
+                const stored = await client.connection.getConfig(name);
+
+                // the name comes from the address: these are the fields of another type
+                if (stored.type !== options.type) {
+                    throw new ApiError(404, 'not_found', `No ${options.type} connection has this name.`);
+                }
+
+                view.value = stored;
             }
 
             seedValues();
@@ -364,9 +370,14 @@ export function useConnectionForm(client: Pick<IClient, 'connection' | 'connecti
         };
     }
 
-    function askDelete(): void {
+    async function askDelete(): Promise<void> {
         confirmError.value = undefined;
-        confirmation.value = { kind: 'delete' };
+
+        await exclusive(async () => {
+            const note = await options.describeDelete?.();
+
+            confirmation.value = { kind: 'delete', ...(note !== undefined && { note }) };
+        });
     }
 
     function cancelConfirmation(): void {

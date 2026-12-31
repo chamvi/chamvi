@@ -12,6 +12,7 @@ export enum TranslatorTranslationEntityKey {
     APPROVAL = 'approval',
     COMPONENT = 'component',
     CONNECTION = 'connection',
+    MODEL = 'model',
     RUN = 'run',
     SCHEDULE = 'schedule',
 }
