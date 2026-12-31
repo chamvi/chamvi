@@ -754,11 +754,12 @@ describe('the stand-in run: start', () => {
         expect(errors).toEqual([]);
     });
 
-    it('sends no resend of a cancelled start when retryAfterMs passes the peer\'s dedupe window', async () => {
+    it('waits no longer than one request deadline, whatever retryAfterMs the peer asks for', async () => {
         const {
-            engine, 
-            peers, 
-            errors, 
+            engine,
+            clock,
+            peers,
+            errors,
         } = setup();
         const sent = Promise.withResolvers<void>();
         const first = Promise.withResolvers<{ runId: string }>();
@@ -767,7 +768,7 @@ describe('the stand-in run: start', () => {
             sent.resolve();
 
             return first.promise;
-        });
+        }, { runId: 'r1' });
 
         const runId = await dispatchStandIn(engine);
 
@@ -775,10 +776,13 @@ describe('the stand-in run: start', () => {
         await engine.cancel(runId);
 
         first.reject(Object.assign(new Error('busy'), { retryAfterMs: IDEMPOTENCY_TTL_MS }));
+        await settleMicrotasks();
+        clock.advance(PEER_REQUEST_TIMEOUT_MS);
         await engine.idle();
 
-        expect(peers.calls.start).toHaveLength(1);
-        expect(errors).toEqual([expect.objectContaining({ message: expect.stringContaining('may still run there') })]);
+        expect(peers.calls.start).toHaveLength(2);
+        expect(peers.calls.cancel.map((call) => call.runId)).toEqual(['r1']);
+        expect(errors).toEqual([]);
     });
 
     it('ends the wait for retryAfterMs on drain, without a resend or an error', async () => {

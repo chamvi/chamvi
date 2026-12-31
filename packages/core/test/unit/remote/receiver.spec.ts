@@ -841,6 +841,54 @@ describe('the receiver: ping and notification', () => {
         expect(chat).toHaveLength(3);
     });
 
+    it('reads nothing more for an approval once a tick found nothing left to send', async () => {
+        const {
+            engine, 
+            store, 
+            chat, 
+        } = setup({ dev: { approvals: { channel: 'chat', address: 'dev-room' } } });
+
+        await engine.start();
+        // peer-started and notified; a local child without a peer up its lineage
+        await engine.dispatchPeer(envelope({ agent: 'gated', payload: {} }), fields({ role: 'default' }));
+        await engine.dispatch({
+            agent: 'top', 
+            trigger: 'test', 
+            channel: 'test', 
+            payload: {}, 
+        });
+        await engine.idle();
+
+        const { data } = await store.runService.find({ status: [RunStatus.WAITING] });
+        const approvals = data.filter((run) => run.waiting?.kind === 'approval');
+
+        expect(approvals.map((run) => run.parentRunId !== undefined).toSorted()).toEqual([false, true]);
+        expect(chat).toHaveLength(1);
+
+        const runReads = vi.spyOn(store.runService, 'findOne');
+        const effectReads = vi.spyOn(store.effectService, 'findOne');
+        const waiting = new Set(approvals.map((run) => run.id));
+        const readsOf = () => ({
+            runs: runReads.mock.calls.filter(([id]) => waiting.has(id)).length,
+            effects: effectReads.mock.calls.filter(([key]) => key.startsWith('peer-notify:')).length,
+        });
+
+        await engine.tick();
+        await engine.idle();
+
+        const first = readsOf();
+
+        expect(first).toEqual({ runs: 2, effects: 1 });
+
+        for (let i = 0; i < 3; i++) {
+            await engine.tick();
+            await engine.idle();
+        }
+
+        expect(readsOf()).toEqual(first);
+        expect(chat).toHaveLength(1);
+    });
+
     it('sends no notification again for an approval that expired', async () => {
         const {
             engine,

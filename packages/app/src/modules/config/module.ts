@@ -12,6 +12,7 @@ import { readConfig } from '../../config/module.ts';
 import { readKeyring } from '../../keyring/module.ts';
 import { createLogger } from '../../logger/module.ts';
 import { AppToken, ModuleName } from '../../module/constants.ts';
+import { databaseModeOf } from '../../module/helpers/index.ts';
 import type { ConfigModuleOptions } from './types.ts';
 
 /**
@@ -29,7 +30,7 @@ export class ConfigModule implements IModule {
 
     async setup(container: IContainer): Promise<void> {
         const context = container.resolve(AppToken.CONTEXT);
-        const config = readConfig(context.env, { mode: context.mode, dev: context.dev });
+        const config = readConfig(context.env, { mode: databaseModeOf(context), dev: context.dev });
         const clock = this.options.clock ?? systemClock;
         const logger = this.options.logger ?? createLogger({ level: config.logLevel, clock });
 

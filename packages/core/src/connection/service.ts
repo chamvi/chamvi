@@ -37,7 +37,6 @@ import {
     assertConnectionEntryKeyPage,
     assertConnectionEntryWrite,
     assertConnectionName,
-    assertConnectionRewrap,
 } from './validate.ts';
 
 /** Unlocked config reads `findConfig` tries before one read under the connection row's lock. */
@@ -285,7 +284,6 @@ export class ConnectionService implements IConnectionService {
 
     async rewrapKey(name: string, key: WrappedKey, expected: Pick<ConnectionWriteExpectation, 'wrappedKey'>): Promise<void> {
         assertConnectionName(name);
-        assertConnectionRewrap(key, expected);
 
         await this.repository.transaction(async (repository) => {
             const record = await repository.findOneBy({ name });

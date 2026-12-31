@@ -188,6 +188,8 @@ export type ConnectionRewrapOptions = {
     connectionService: Pick<IConnectionService, 'find' | 'findOne' | 'rewrapKey'>;
     /** Its active key wraps every data key; the older ones open the rows that still need them. */
     keyring: IKeyring;
+    /** Called per connection as soon as it is done, so a failure further on hides nothing already written. */
+    onResult: (result: ConnectionRewrap) => void;
 };
 
 /** What `rewrapConnectionKeys()` did with one connection; no key material. */
@@ -569,7 +571,8 @@ export interface IConnectionService {
     /**
      * Stores `key`, the same data key wrapped under another master key, and
      * nothing else: the id, the revision and `updatedAt` stay, so no reload
-     * runs and a save that read the revision is still current.
+     * runs. A `writeConfig` whose caller read the row before it is refused
+     * with ConnectionChangedError, since the wrapped key it expects is gone.
      * RepositoryNotFoundError when absent; ConnectionChangedError, nothing
      * written, when the stored wrappedKey differs from `expected.wrappedKey`.
      * Takes no fence: what is sealed under the data key stays readable.

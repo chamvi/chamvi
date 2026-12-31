@@ -6,7 +6,6 @@
  */
 
 import * as nodeModule from 'node:module';
-import { rewrapAppConnections } from '@chamvi/app';
 import type { ConnectionRewrap } from '@chamvi/app';
 import { defineCommand } from 'citty';
 import type { CommandDef } from 'citty';
@@ -73,18 +72,20 @@ export function createConnectionsCommand(context: CliContext): CommandDef<typeof
                 kind: 'built',
             });
             const app = await loadEntryApp(entry, context, CONNECTIONS_DEFAULT_APP_NOTICE);
-            const results = await rewrapAppConnections(app, { env: context.env });
-            const unreadable = results.filter(({ status }) => status === 'unreadable');
+            let total = 0;
+            let unreadable = 0;
 
-            for (const result of results) {
-                const write = result.status === 'unreadable' ? context.stderr : context.stdout;
+            await app.rewrapConnections((result) => {
+                const isUnreadable = result.status === 'unreadable';
 
-                write(`${describeRewrap(result)}\n`);
-            }
+                total += 1;
+                unreadable += isUnreadable ? 1 : 0;
+                (isUnreadable ? context.stderr : context.stdout)(`${describeRewrap(result)}\n`);
+            }, { env: context.env });
 
-            context.stdout(`${results.length - unreadable.length} of ${results.length} stored connection(s) under the active key\n`);
+            context.stdout(`${total - unreadable} of ${total} stored connection(s) under the active key\n`);
 
-            if (unreadable.length > 0) {
+            if (unreadable > 0) {
                 context.setExitCode(EXIT_CODE.FAILURE);
             }
         },

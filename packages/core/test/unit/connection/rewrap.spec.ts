@@ -9,14 +9,18 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
     ConnectionChangedError,
-    InvalidAgentDefinitionError,
     RepositoryNotFoundError,
     createConnectionConfigStore,
     createConnectionVault,
     createKeyring,
     rewrapConnectionKeys,
 } from '@chamvi/core';
-import type { IConnectionService, IKeyring } from '@chamvi/core';
+import type {
+    ConnectionRewrap,
+    ConnectionRewrapOptions,
+    IConnectionService,
+    IKeyring,
+} from '@chamvi/core';
 import { ControllableClock } from '../../utils/clock.ts';
 import { createTestServices } from '../../utils/engine.ts';
 
@@ -55,6 +59,20 @@ const setup = () => {
         on,
     };
 };
+
+/** Every result of a rewrap. */
+async function rewrapAll(options: Omit<ConnectionRewrapOptions, 'onResult'>): Promise<ConnectionRewrap[]> {
+    const results: ConnectionRewrap[] = [];
+
+    await rewrapConnectionKeys({
+        ...options,
+        onResult: (result) => {
+            results.push(result); 
+        }, 
+    });
+
+    return results;
+}
 
 /** The service, running `before` once ahead of the next key write. */
 function interrupted(connections: IConnectionService, before: () => Promise<unknown>): IConnectionService {
@@ -100,7 +118,7 @@ describe('rewrapConnectionKeys', () => {
         const row = await connections.findOneOrFail('mail');
 
         clock.advance(5_000);
-        expect(await rewrapConnectionKeys({ connectionService: connections, keyring: rotated })).toEqual([
+        expect(await rewrapAll({ connectionService: connections, keyring: rotated })).toEqual([
             {
                 name: 'mail', 
                 keyId: 'k1', 
@@ -140,11 +158,11 @@ describe('rewrapConnectionKeys', () => {
         } = setup();
 
         await on(old).config.create('mail', 'mail', {});
-        await rewrapConnectionKeys({ connectionService: connections, keyring: rotated });
+        await rewrapAll({ connectionService: connections, keyring: rotated });
 
         const before = await connections.findOneOrFail('mail');
 
-        expect(await rewrapConnectionKeys({ connectionService: connections, keyring: rotated })).toEqual([
+        expect(await rewrapAll({ connectionService: connections, keyring: rotated })).toEqual([
             {
                 name: 'mail', 
                 keyId: 'k2', 
@@ -170,7 +188,7 @@ describe('rewrapConnectionKeys', () => {
 
         const before = await connections.findOneOrFail('a');
 
-        expect(await rewrapConnectionKeys({ connectionService: connections, keyring: rotated })).toEqual([
+        expect(await rewrapAll({ connectionService: connections, keyring: rotated })).toEqual([
             {
                 name: 'a', 
                 keyId: 'k0', 
@@ -204,7 +222,7 @@ describe('rewrapConnectionKeys', () => {
         await session.write({ set: { creds: bytes('one') } });
         await session.flush();
         // no lease is taken: the session holds it
-        expect(await rewrapConnectionKeys({ connectionService: connections, keyring: rotated }))
+        expect(await rewrapAll({ connectionService: connections, keyring: rotated }))
             .toEqual([{
                 name: 'wa', 
                 keyId: 'k1', 
@@ -244,7 +262,7 @@ describe('rewrapConnectionKeys', () => {
             await session.close();
         });
 
-        expect(await rewrapConnectionKeys({ connectionService: service, keyring: rotated }))
+        expect(await rewrapAll({ connectionService: service, keyring: rotated }))
             .toEqual([{
                 name: 'wa', 
                 keyId: 'k1', 
@@ -271,7 +289,7 @@ describe('rewrapConnectionKeys', () => {
 
         const service = interrupted(connections, () => config.update('mail', { secrets: { set: { token: 'tk' } } }));
 
-        await rewrapConnectionKeys({ connectionService: service, keyring: rotated });
+        await rewrapAll({ connectionService: service, keyring: rotated });
         expect((await on(next).config.read('mail'))?.values).toEqual({ password: 'pw', token: 'tk' });
     });
 
@@ -287,15 +305,40 @@ describe('rewrapConnectionKeys', () => {
 
         const service = interrupted(connections, () => connections.delete('mail'));
 
-        expect(await rewrapConnectionKeys({ connectionService: service, keyring: rotated })).toEqual([]);
+        expect(await rewrapAll({ connectionService: service, keyring: rotated })).toEqual([]);
         expect(await connections.find()).toEqual([]);
     });
 
-    it('needs a connection service', async () => {
-        const { rotated } = setup();
+    it('hands out what is done before a failure further on', async () => {
+        const {
+            connections, 
+            old, 
+            rotated, 
+            on,
+        } = setup();
 
-        await expect(rewrapConnectionKeys({ connectionService: undefined as never, keyring: rotated }))
-            .rejects.toBeInstanceOf(InvalidAgentDefinitionError);
+        await on(old).config.create('a', 'mail', {});
+        await on(old).config.create('b', 'mail', {});
+
+        const down = new Error('store down');
+        const results: ConnectionRewrap[] = [];
+
+        await expect(rewrapConnectionKeys({
+            connectionService: {
+                find: () => connections.find(),
+                findOne: (name) => connections.findOne(name),
+                rewrapKey: (name, ...rest) => (name === 'b' ? Promise.reject(down) : connections.rewrapKey(name, ...rest)),
+            },
+            keyring: rotated,
+            onResult: (result) => {
+                results.push(result); 
+            },
+        })).rejects.toBe(down);
+        expect(results).toEqual([{
+            name: 'a', 
+            keyId: 'k1', 
+            status: 'rewrapped', 
+        }]);
     });
 });
 

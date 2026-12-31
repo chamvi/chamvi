@@ -25,6 +25,9 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
     /** Whether a pass of retryNotifications() runs: at most one at a time, however many approvals wait. */
     protected retrying = false;
 
+    /** The listed approvals a pass has nothing left to do for: never read again, dropped once no longer listed. */
+    protected settled: ReadonlySet<string> = new Set();
+
     constructor(ctx: PeerReceiverContext) {
         this.ctx = ctx;
     }
@@ -89,37 +92,57 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
             return;
         }
 
-        const runs = listed.filter((run) => run.waiting && run.waiting.expiresAt.getTime() > now && this.mayNotify(run));
+        const waiting = new Map<string, Run>();
 
-        if (runs.length === 0) {
+        for (const run of listed) {
+            const approval = pendingApprovalOf(run);
+
+            if (approval && this.mayNotify(run) && run.waiting && run.waiting.expiresAt.getTime() > now) {
+                // a stand-in's remote approval id is unique in its own remote run only
+                waiting.set(`${run.id}:${approval.runId}:${approval.approvalId}`, run);
+            }
+        }
+
+        const settled = new Set(this.settled.values().filter((key) => waiting.has(key)));
+
+        this.settled = settled;
+
+        if (waiting.size === settled.size) {
             return;
         }
 
         this.retrying = true;
         ctx.detach(async (signal) => {
             try {
-                await this.notifyEach(runs, signal);
+                for (const [key, run] of waiting) {
+                    if (!settled.has(key) && await this.isNotified(run, signal)) {
+                        settled.add(key);
+                    }
+                }
             } finally {
                 this.retrying = false;
             }
         });
     }
 
-    /** Notifies the calling peer of each of `runs`, one after another; a failure reaches onError and the next one goes on. */
-    protected async notifyEach(runs: readonly Run[], signal: AbortSignal): Promise<void> {
-        for (const run of runs) {
+    /**
+     * Sends the approval of `run` to its calling peer when that is still due.
+     * True once there is nothing left to do: no peer up its lineage, no
+     * destination, or a recorded notification; a send answers false, so the
+     * next pass reads its record. A failure reaches onError.
+     */
+    protected async isNotified(run: Run, signal: AbortSignal): Promise<boolean> {
+        signal.throwIfAborted();
+
+        try {
+            const caller = await this.findCaller(run);
+
+            return !caller || await this.notifyApproval(caller.holder, caller.parent.peer, signal);
+        } catch (error) {
             signal.throwIfAborted();
+            this.ctx.onError(error, run);
 
-            try {
-                const caller = await this.findCaller(run);
-
-                if (caller) {
-                    await this.notifyApproval(caller.holder, caller.parent.peer, signal);
-                }
-            } catch (error) {
-                signal.throwIfAborted();
-                this.ctx.onError(error, run);
-            }
+            return false;
         }
     }
 
@@ -168,14 +191,15 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
      * `peerNotifyKey()`. The sent notification is recorded as
      * an effect under that key (the wait point's `notifiedAt` belongs to the
      * run's own destination), checked under the store lock `notify:<key>`.
+     * True when nothing was left to send.
      */
-    protected async notifyApproval(holder: Run, peer: string, signal: AbortSignal): Promise<void> {
+    protected async notifyApproval(holder: Run, peer: string, signal: AbortSignal): Promise<boolean> {
         const { ctx } = this;
         const destination = ctx.peers.has(peer) ? ctx.peers.settings(peer).approvals : undefined;
         const approval = pendingApprovalOf(holder);
 
         if (!destination || !approval) {
-            return;
+            return true;
         }
 
         const channel = ctx.getChannel(destination.channel);
@@ -186,9 +210,8 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
 
         const key = peerNotifyKey(peer, holder.id, approval);
 
-        // before the lock: a tick asks for every pending approval
         if (await ctx.effectService.findOne(key)) {
-            return;
+            return true;
         }
 
         // an approval of this app's own run links to this app; a remote one to the app that owns it
@@ -231,5 +254,8 @@ export class EnginePeerReceiver implements IEnginePeerReceiver {
                 throw error;
             },
         });
+
+        // sent and recorded, or another replica holds the lock: the record tells
+        return false;
     }
 }

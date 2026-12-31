@@ -10,7 +10,12 @@ import type { IContainer } from 'eldin';
 import { ApplicationErrorCode, isApplicationError } from 'orkos';
 import type { IApplication, IModule } from 'orkos';
 import { APP_ERROR_CODE, AppToken } from '../constants.ts';
-import type { AppContext, ILifecycleHook, LifecyclePhase } from '../types.ts';
+import type { 
+    AppContext, 
+    AppMode, 
+    ILifecycleHook, 
+    LifecyclePhase, 
+} from '../types.ts';
 
 /** The reason the context signal aborts with once stop() is called (internal). */
 export function createStoppedError(): ChamviError {
@@ -25,6 +30,11 @@ export function throwIfStopped(context: AppContext): void {
     if (context.signal.aborted) {
         throw context.signal.reason;
     }
+}
+
+/** The mode a database is opened in: a rewrap opens it as a job does, with migrations as configured. */
+export function databaseModeOf(context: AppContext): AppMode {
+    return context.rewrap ? 'job' : context.mode;
 }
 
 /**

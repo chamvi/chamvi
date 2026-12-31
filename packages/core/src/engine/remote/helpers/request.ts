@@ -22,6 +22,10 @@ export function peerRetryAfterOf(error: unknown): number {
 
 /** Resolves after `ms` on `clock`; rejects with the abort reason once `signal` aborts. */
 export async function waitPeerDelay(clock: IClock, signal: AbortSignal, ms: number): Promise<void> {
+    if (ms <= 0) {
+        return;
+    }
+
     const { promise, resolve } = Promise.withResolvers<void>();
     const timer = clock.setTimeout(resolve, ms);
 

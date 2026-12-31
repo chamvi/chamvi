@@ -33,6 +33,7 @@ Synchronous and side-effect free. `agents` may be omitted or empty: the agents c
 | `stop` | the shutdown sequence (see [Start and stop](/guide/app#start-and-stop)); memoized, waits for a setup in flight | `app_stop_failed` when a teardown failed (each failure is logged) |
 | `runJob` | config, store (migrated), engine (not started: `@chamvi/channel-cron` `runJob` starts it without channels, ticks and drains it); no http | the job's error; `app_in_use` |
 | `migrate` | config, store (`migrateStore`), every [database module](/guide/database) (its migrations), their teardown | `InvalidAgentDefinitionError` without `DATABASE_URL`; `app_in_use` |
+| `rewrapConnections` | as `migrate`, but the databases migrate unless `MIGRATE=false` and the store may be configured in code; then wraps each stored connection's data key under the first key of the app's keyring and hands every `ConnectionRewrap` to the callback as it is written ([rotation](/deployment/replicas#encryption-keys)) | `InvalidAgentDefinitionError` for a store in memory or no usable keyring; `app_in_use` |
 | `check` | the `start` path up to its start steps (`context.check`, mode `start`): config, store (connected, never migrated: pending migrations reject with `store_not_migrated` unless `MIGRATE` is on), the model settings, every module's setup and onReady, the agent folders loaded and checked (`engine.checkAgent()`, never `putAgent`), then the teardown. No engine or channel start, no server, no run, no store write (no migration, revision marker, cancel or lock). Resolves `{ issues }`, the agent folders' load issues | the setup error (`invalid_agent_definition` for a configuration error), the store's (`store_not_migrated`, a connection error); `app_in_use`: it is the app's one lifecycle |
 
 `runJob` resolves `exitCode: 0` for a `completed`, `waiting`, `skipped`, queued-behind-an-approval or signal-interrupted run, `1` for `failed` or `cancelled`.
@@ -44,7 +45,7 @@ Synchronous and side-effect free. `agents` may be omitted or empty: the agents c
 | Code | When |
 |---|---|
 | `app_stopped` | The lifecycle's abort reason once `stop()` was called; a start stopped while setting up rejects with it |
-| `app_in_use` | A second `start`, `runJob` or `migrate` on the same app |
+| `app_in_use` | A second lifecycle (`start`, `runJob`, `migrate`, `rewrapConnections` or `check`) on the same app |
 | `app_stop_failed` | `stop()` (or a job's teardown) after one or more teardown errors, each logged |
 
 Configuration errors (a malformed or missing variable, a model string naming a provider that is not configured, an agent with no model and no default, a duplicate module name) are core `InvalidAgentDefinitionError`s; they name the variable and never echo its value.
@@ -107,7 +108,6 @@ Read by `readConfig(env, { mode, dev })` once per lifecycle; the optional module
 function readConfig(env: Env, options: ReadConfigOptions): AppConfig;
 function approvalUrlOf(config: AppConfig): ((ref: ApprovalRef) => string) | undefined; // needs PUBLIC_URL
 function readKeyring(env: Env): IKeyring; // ENCRYPTION_KEYS, the value of AppToken.KEYRING
-function rewrapAppConnections(app: IApp, options?: { env?: Env }): Promise<ConnectionRewrap[]>; // what `chamvi connections rewrap` runs
 ```
 
 The env readers modules build on, each throwing `InvalidAgentDefinitionError` that names the variable:

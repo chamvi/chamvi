@@ -17,7 +17,7 @@ import type { DataSource } from 'typeorm';
 import type { AppConfig } from '../../config/types.ts';
 import type { Env } from '../../env/types.ts';
 import { APP_ERROR_CODE, AppToken, ModuleName } from '../../module/constants.ts';
-import { throwIfStopped } from '../../module/helpers/index.ts';
+import { databaseModeOf, throwIfStopped } from '../../module/helpers/index.ts';
 import type { AppContext } from '../../module/types.ts';
 import { STORE_CONNECT_TIMEOUT_MS, STORE_NOT_MIGRATED_HINT } from '../repository/constants.ts';
 import { DATABASE_DESCRIPTOR } from './constants.ts';
@@ -98,7 +98,7 @@ export class DatabaseModule implements IModule {
         const config = container.resolve(AppToken.CONFIG);
         const logger = container.resolve(AppToken.LOGGER);
         const descriptor = this[DATABASE_DESCRIPTOR];
-        const { url, production } = readDatabaseEnv(this.env ?? context.env, context.mode);
+        const { url, production } = readDatabaseEnv(this.env ?? context.env, databaseModeOf(context));
 
         if (this.postgres && url === undefined) {
             throw new InvalidAgentDefinitionError(`The database "${descriptor.name}" needs PostgreSQL: set DATABASE_URL.`);
@@ -121,7 +121,7 @@ export class DatabaseModule implements IModule {
             connectTimeoutMs: this.connectTimeoutMs,
             ...(this.installExtensions !== undefined && { installExtensions: this.installExtensions }),
             production,
-            mode: context.mode,
+            mode: databaseModeOf(context),
         }));
 
         throwIfStopped(context);
@@ -208,7 +208,7 @@ export class DatabaseModule implements IModule {
             return;
         }
 
-        const migrate = context.mode === 'migrate' || config.store.migrate;
+        const migrate = databaseModeOf(context) === 'migrate' || config.store.migrate;
 
         if (migrate && !context.check) {
             try {

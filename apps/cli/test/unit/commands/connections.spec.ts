@@ -13,6 +13,7 @@ import {
     describe,
     expect,
     it,
+    vi,
 } from 'vitest';
 import { runCli } from '../../../src/run/module.ts';
 import {
@@ -34,6 +35,8 @@ const envOf = (...keys: Key[]) => keys.map(({ id, key }) => `${id}:${Buffer.from
 async function run(env: Record<string, string>, ...args: string[]) {
     const fake = createFakeProcess();
 
+    // an App runs once; the entry's app then also comes from another @chamvi/app copy than the CLI's
+    vi.resetModules();
     await runCli(['connections', ...args, '--entry', entry], fake.context({ env }));
 
     return {
@@ -43,7 +46,6 @@ async function run(env: Record<string, string>, ...args: string[]) {
     };
 }
 
-// no vi.resetModules(): the CLI and the entry must share one @chamvi/app, as they do in the bin
 describe('connections', () => {
     it('without DATABASE_URL exits 2 naming it', async () => {
         const { exitCodes, stderr } = await run({ ENCRYPTION_KEYS: envOf(newKey('k1')) }, 'rewrap');

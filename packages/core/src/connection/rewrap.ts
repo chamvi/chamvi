@@ -9,35 +9,25 @@ import type { Connection } from '@chamvi/core-kit';
 import {
     ConnectionChangedError,
     DecryptionFailedError,
-    InvalidAgentDefinitionError,
     RepositoryNotFoundError,
 } from '../errors/index.ts';
-import type { IKeyring, WrappedKey } from '../keyring/types.ts';
+import type { IKeyring } from '../keyring/types.ts';
 import { dataKeyContextOf } from './helpers.ts';
 import type { ConnectionRewrap, ConnectionRewrapOptions } from './types.ts';
 
 /** How often a row whose data key is replaced between the read and the write is read again. */
 const REWRAP_ATTEMPTS = 5;
 
-/** The data key of `connection` under the active key; undefined when it does not open. */
-function wrapUnderActiveKey(keyring: IKeyring, connection: Connection): WrappedKey | undefined {
-    const context = dataKeyContextOf(connection.name);
-    let dataKey: Uint8Array;
-
+/** The data key of `connection`; undefined when it does not open. */
+function openDataKey(keyring: IKeyring, connection: Connection): Uint8Array | undefined {
     try {
-        dataKey = keyring.unwrap({ keyId: connection.keyId, wrapped: connection.wrappedKey }, context);
+        return keyring.unwrap({ keyId: connection.keyId, wrapped: connection.wrappedKey }, dataKeyContextOf(connection.name));
     } catch (error) {
         if (error instanceof DecryptionFailedError) {
             return undefined;
         }
 
         throw error;
-    }
-
-    try {
-        return keyring.wrap(dataKey, context);
-    } finally {
-        dataKey.fill(0);
     }
 }
 
@@ -49,9 +39,9 @@ async function rewrapConnectionKey(options: ConnectionRewrapOptions, listed: Con
 
     for (let attempt = 1; connection; attempt++) {
         const { keyId, wrappedKey } = connection;
-        const key = wrapUnderActiveKey(keyring, connection);
+        const dataKey = openDataKey(keyring, connection);
 
-        if (!key) {
+        if (!dataKey) {
             return {
                 name, 
                 keyId, 
@@ -59,16 +49,16 @@ async function rewrapConnectionKey(options: ConnectionRewrapOptions, listed: Con
             };
         }
 
-        if (keyId === keyring.activeId) {
-            return {
-                name, 
-                keyId, 
-                status: 'active', 
-            };
-        }
-
         try {
-            await connectionService.rewrapKey(name, key, { wrappedKey });
+            if (keyId === keyring.activeId) {
+                return {
+                    name, 
+                    keyId, 
+                    status: 'active', 
+                };
+            }
+
+            await connectionService.rewrapKey(name, keyring.wrap(dataKey, dataKeyContextOf(name)), { wrappedKey });
 
             return {
                 name, 
@@ -83,6 +73,8 @@ async function rewrapConnectionKey(options: ConnectionRewrapOptions, listed: Con
             if (!(error instanceof ConnectionChangedError) || attempt >= REWRAP_ATTEMPTS) {
                 throw error;
             }
+        } finally {
+            dataKey.fill(0);
         }
 
         // a recreate or a reset stored another data key, or another rewrap was first
@@ -100,20 +92,12 @@ async function rewrapConnectionKey(options: ConnectionRewrapOptions, listed: Con
  * (`unreadable`), its row left as it is; a connection deleted meanwhile is
  * left out. Repeatable: a failure in between leaves whole rows only.
  */
-export async function rewrapConnectionKeys(options: ConnectionRewrapOptions): Promise<ConnectionRewrap[]> {
-    if (!options.connectionService) {
-        throw new InvalidAgentDefinitionError('Rewrapping connection keys needs a connection service.');
-    }
-
-    const results: ConnectionRewrap[] = [];
-
+export async function rewrapConnectionKeys(options: ConnectionRewrapOptions): Promise<void> {
     for (const connection of await options.connectionService.find()) {
         const result = await rewrapConnectionKey(options, connection);
 
         if (result) {
-            results.push(result);
+            options.onResult(result);
         }
     }
-
-    return results;
 }

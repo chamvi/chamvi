@@ -13,7 +13,12 @@ import {
     expect,
     it,
 } from 'vitest';
-import type { IClock, IKeyring, ILockService } from '@chamvi/core';
+import type {
+    ConnectionRewrap,
+    IClock,
+    IKeyring,
+    ILockService,
+} from '@chamvi/core';
 import { ValidationError } from '@chamvi/errors';
 import {
     ConnectionChangedError,
@@ -278,8 +283,16 @@ describePostgres('connection service in postgres', () => {
 
         const before = await connections.findConfig('wa');
         const saves = Array.from({ length: 5 }, (_, index) => session.write({ set: { [`e${index}`]: new Uint8Array([index]) } }));
-        const [results] = await Promise.all([
-            rewrapConnectionKeys({ connectionService: connections, keyring: createKeyring([k2, k1]) }),
+        const results: ConnectionRewrap[] = [];
+
+        await Promise.all([
+            rewrapConnectionKeys({
+                connectionService: connections,
+                keyring: createKeyring([k2, k1]),
+                onResult: (result) => {
+                    results.push(result); 
+                },
+            }),
             ...saves,
         ]);
 
