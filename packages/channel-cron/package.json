@@ -49,7 +49,7 @@
     },
     "license": "Apache-2.0",
     "dependencies": {
-        "cron-parser": "^5.12.0",
+        "cron-parser": "^5.12.1",
         "hubwire": "^0.2.4",
         "smob": "^1.6.2"
     },
@@ -60,7 +60,7 @@
         "@chamvi/store-memory": "^0.15.0",
         "@chamvi/test-kit": "^0.15.0",
         "@hubwire/test": "^0.1.4",
-        "ai": "^7.1.21",
+        "ai": "^7.1.22",
         "zod": "^4.6.7"
     },
     "peerDependencies": {

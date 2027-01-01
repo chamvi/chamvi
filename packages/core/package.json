@@ -63,10 +63,10 @@
     },
     "devDependencies": {
         "@chamvi/store-memory": "^0.15.0",
-        "ai": "^7.1.21",
+        "ai": "^7.1.22",
         "zod": "^4.6.7"
     },
     "peerDependencies": {
-        "ai": "^7.1.21"
+        "ai": "^7.1.22"
     }
 }
