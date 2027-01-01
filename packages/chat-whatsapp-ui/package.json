@@ -59,7 +59,7 @@
         "@chamvi/ui-kit-theme": "^0.15.0",
         "@ilingo/vue": "^6.3.0",
         "@playwright/test": "^1.66.1",
-        "ai": "^7.1.21",
+        "ai": "^7.1.22",
         "happy-dom": "^21.0.4",
         "typescript": "^6.0.3",
         "uqr": "^0.1.3",

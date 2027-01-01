@@ -61,7 +61,7 @@
         "@chamvi/http": "^0.15.0",
         "@chamvi/store-memory": "^0.15.0",
         "@chamvi/test-kit": "^0.15.0",
-        "ai": "^7.1.21",
+        "ai": "^7.1.22",
         "chat": "^4.49.0",
         "zod": "^4.6.7"
     },

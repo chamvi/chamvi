@@ -57,7 +57,7 @@
         "@chamvi/test-kit": "^0.15.0",
         "@swc/core": "^1.16.32",
         "@testcontainers/postgresql": "^12.2.4",
-        "ai": "^7.1.21",
+        "ai": "^7.1.22",
         "pg": "^8.23.1",
         "typeorm": "^1.1.4",
         "typeorm-extension": "^4.10.0",

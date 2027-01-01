@@ -67,7 +67,7 @@
         "@swc/core": "^1.16.32",
         "@testcontainers/postgresql": "^12.2.4",
         "@types/better-sqlite3": "^9.6.0",
-        "ai": "^7.1.21",
+        "ai": "^7.1.22",
         "better-sqlite3": "^13.2.0",
         "pg": "^8.23.1",
         "typeorm": "^1.1.4",
